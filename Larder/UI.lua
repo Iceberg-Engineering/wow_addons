@@ -38,6 +38,7 @@ function UI.setFont(fs, key, size)
 end
 
 local texts = {} -- every font string we made, so text can be set again (see Refont)
+local buttons = {} -- flat buttons, measured again after a refont
 
 function UI.text(parent, key, size, hex, justify)
     local fs = parent:CreateFontString(nil, "OVERLAY")
@@ -57,6 +58,7 @@ function UI.Refont()
         t.fs:SetText("")
         t.fs:SetText(words)
     end
+    for _, b in ipairs(buttons) do b:setLabel(b.label:GetText()) end
 end
 
 function UI.fill(parent, layer, hex, alpha)
@@ -118,6 +120,7 @@ function UI.button(parent, label, onClick, primary)
         self:SetWidth(math.max(24, 24 + self.label:GetStringWidth()))
     end
     b:setLabel(label)
+    buttons[#buttons + 1] = b
     b:SetScript("OnClick", onClick)
     b:SetScript("OnEnter", function() bg:SetColorTexture(color(hover)) end)
     b:SetScript("OnLeave", function() bg:SetColorTexture(color(base)) end)

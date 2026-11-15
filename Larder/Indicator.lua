@@ -7,18 +7,30 @@ local _, ns = ...
 local ICON_DEFAULT = 133950 -- generic food icon
 local box
 
--- True when the player has a Well Fed buff that boosts XP. If the buff's
--- text has not loaded yet, count it as an XP buff rather than nag.
-function ns.HasXpBuff()
-    local aura = ns.Core.FindPlayerAura("Well Fed")
-    if not aura then return false end
-    local desc = aura.spellId and C_Spell.GetSpellDescription(aura.spellId)
-    if type(desc) ~= "string" or desc == "" then
-        -- Not loaded yet: ask for it; SPELL_DATA_LOAD_RESULT refreshes us.
-        if aura.spellId and C_Spell.RequestLoadSpellData then C_Spell.RequestLoadSpellData(aura.spellId) end
-        return true
+local WELL_RESTED_ID = 429959
+
+-- The buff that covers the player's XP bonus, or nil. In WoW Forever the
+-- Well Fed buff's own text may list only the stat, so any Well Fed buff
+-- counts; so does any other food buff whose text mentions experience.
+-- Returns the aura and a short reason for /larder status.
+function ns.FindXpBuff()
+    for _, aura in ipairs(ns.Core.PlayerBuffs()) do
+        local name = type(aura.name) == "string" and aura.name or ""
+        if name:find("Well Fed", 1, true) then
+            return aura, "Well Fed"
+        end
+        if aura.spellId ~= WELL_RESTED_ID and name ~= "Well-Rested" and aura.spellId then
+            local desc = C_Spell.GetSpellDescription(aura.spellId)
+            if type(desc) == "string" and desc:lower():find("experience gained", 1, true) then
+                return aura, name
+            end
+        end
     end
-    return desc:lower():find("experience", 1, true) ~= nil
+    return nil
+end
+
+function ns.HasXpBuff()
+    return ns.FindXpBuff() ~= nil
 end
 
 -- WoW Forever's sleeping bag gives "Well-Rested", which also turns on the
@@ -65,13 +77,9 @@ function ns.ReminderReason()
         return HasWellRested() and "in a capital city" or "resting (city or inn)"
     end
     if UnitIsDeadOrGhost("player") then return "dead" end
-    if ns.HasXpBuff() then
-        local aura = ns.Core.FindPlayerAura("Well Fed")
-        local desc = aura and aura.spellId and C_Spell.GetSpellDescription(aura.spellId)
-        if type(desc) ~= "string" or desc == "" then
-            return ("Well Fed, but its text isn't loaded (spell %s)"):format(tostring(aura and aura.spellId))
-        end
-        return ("you have an XP Well Fed buff (spell %s)"):format(tostring(aura.spellId))
+    local aura, why = ns.FindXpBuff()
+    if aura then
+        return ("you have %s (spell %s)"):format(why, tostring(aura.spellId))
     end
     return nil
 end
@@ -183,7 +191,14 @@ function ns.RefreshReminder()
     local best = result and result.buff and result.buff.chosen and result.buff.chosen.buff
     local iconID = best and C_Item.GetItemIconByID and C_Item.GetItemIconByID(best.id)
     box.icon:SetTexture(iconID or ICON_DEFAULT)
-    box:Show()
+    if not box:IsShown() then
+        box:Show()
+        -- Set the words again in case the font was still loading at login.
+        C_Timer.After(0.3, function()
+            box.text:SetText(""); box.text:SetText("No XP buff")
+            box.sub:SetText(""); box.sub:SetText("Eat your Larder Buff food")
+        end)
+    end
 end
 
 -- Size of the reminder, 0.5 to 3 (1 = normal). Keeps its position.

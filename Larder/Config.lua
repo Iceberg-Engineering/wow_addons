@@ -112,7 +112,11 @@ end
 
 local function IsInstalled(folder)
     if C_AddOns and C_AddOns.DoesAddOnExist then return C_AddOns.DoesAddOnExist(folder) end
-    if C_AddOns and C_AddOns.GetAddOnInfo then return C_AddOns.GetAddOnInfo(folder) ~= nil end
+    local info = (C_AddOns and C_AddOns.GetAddOnInfo) or GetAddOnInfo
+    if info then
+        local name, _, _, _, reason = info(folder)
+        return name ~= nil and reason ~= "MISSING"
+    end
     return false
 end
 
@@ -176,16 +180,12 @@ local function Tabs(f)
     local rule = UI.fill(bar, "BORDER", UI.LINE)
     rule:SetPoint("BOTTOMLEFT"); rule:SetPoint("BOTTOMRIGHT"); rule:SetHeight(1)
     f.tabs, f.pages = {}, {}
-    local x = 10
     for _, t in ipairs(TABS) do
         local b = CreateFrame("Button", nil, bar)
         b.label = UI.text(b, "body", 12.5, UI.MUTED, "CENTER")
         b.label:SetPoint("CENTER", 0, 1)
         b.label:SetText(t.label)
-        local width = math.max(60, b.label:GetStringWidth() + 26)
-        b:SetSize(width, 30)
-        b:SetPoint("TOPLEFT", x, 0)
-        x = x + width + 2
+        b:SetHeight(30)
         b.line = UI.fill(b, "OVERLAY", UI.ACCENT)
         b.line:SetHeight(2)
         b.line:SetPoint("BOTTOMLEFT"); b.line:SetPoint("BOTTOMRIGHT")
@@ -199,6 +199,20 @@ local function Tabs(f)
         page:SetPoint("BOTTOMRIGHT", -1, 1)
         page:Hide()
         f.pages[t.id] = page
+    end
+end
+
+-- Sizes and places the tabs from their text; again on show, since a font
+-- can finish loading after the window is built.
+local function LayoutTabs(f)
+    local x = 10
+    for _, t in ipairs(TABS) do
+        local b = f.tabs[t.id]
+        local width = math.max(60, b.label:GetStringWidth() + 26)
+        b:SetWidth(width)
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", x, 0)
+        x = x + width + 2
     end
 end
 
@@ -378,14 +392,15 @@ local function Build()
     BuildBuff(f, f.pages.buff)
     BuildAbout(f, f.pages.about)
     f.SetTab = SetTab
+    LayoutTabs(f)
     SetTab(f, "settings")
     f:SetScript("OnShow", function()
         Refresh()
         -- Fonts can finish loading a moment after first use; set text again.
-        UI.Refont()
-        Refresh()
-        C_Timer.After(0, function() UI.Refont(); Refresh() end)
-        C_Timer.After(0.3, function() UI.Refont(); Refresh() end)
+        local function again() UI.Refont(); LayoutTabs(f); Refresh() end
+        again()
+        C_Timer.After(0, again)
+        C_Timer.After(0.3, again)
     end)
     return f
 end

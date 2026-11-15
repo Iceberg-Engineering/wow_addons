@@ -254,6 +254,23 @@ local function isUsable(itemID, playerLevel)
 end
 
 -- Keys in a categories table that are flags, not categories.
+-- The player's buffs as a list of { name =, spellId = } (up to 40).
+function Core.PlayerBuffs()
+    local list, A = {}, C_UnitAuras
+    for i = 1, 40 do
+        local aura
+        if A and A.GetAuraDataByIndex then
+            aura = A.GetAuraDataByIndex("player", i, "HELPFUL")
+        elseif UnitBuff then
+            local n, _, _, _, _, _, _, _, _, id = UnitBuff("player", i)
+            aura = n and { name = n, spellId = id }
+        end
+        if not aura then break end
+        list[#list + 1] = aura
+    end
+    return list
+end
+
 -- Finds a buff on the player by (English) name and returns
 -- { name =, spellId = } or nil. WoW Forever's client lacks
 -- C_UnitAuras.GetPlayerAuraBySpellName, so try what each client has.

@@ -1057,12 +1057,12 @@ do -- missing-XP-buff reminder
     W.wellFed = true; W.wellFedSpell = 70; W.descs[70] = "Spell damage increased by 4. Experience gained from kills increased by 5%."
     ns.RefreshReminder()
     eq(r:IsShown(), false, "hidden with an XP Well Fed buff")
-    W.descs[70] = "Stamina increased by 12."
+    W.descs[70] = "Stamina increased by 5."
     ns.RefreshReminder()
-    eq(r:IsShown(), true, "shown with a Well Fed buff that gives no XP")
+    eq(r:IsShown(), false, "Forever: Well Fed text lists only the stat, still counts")
     W.descs[70] = nil
     ns.RefreshReminder()
-    eq(r:IsShown(), false, "buff text not loaded yet: assume it gives XP rather than nag")
+    eq(r:IsShown(), false, "buff text not loaded yet: still counts")
     W.wellFed = false; ns.RefreshReminder()
     W.combat = true; W.wellFed = true; ns.RefreshReminder()
     eq(r:IsShown(), true, "kept as it is in combat")
