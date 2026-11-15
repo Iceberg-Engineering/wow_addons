@@ -156,12 +156,6 @@ local function Build()
     sub:SetText("Eat your Larder Buff food")
     f.sub = sub
 
-    -- Mouse wheel over the box changes its size.
-    f:EnableMouseWheel(true)
-    f:SetScript("OnMouseWheel", function(_, delta)
-        ns.SetReminderScale((ns.GetDB().reminderScale or 1) + delta * 0.1)
-    end)
-
     f:SetScale(ClampScale(ns.GetDB().reminderScale))
     ApplyPosition(f)
     f:Hide()

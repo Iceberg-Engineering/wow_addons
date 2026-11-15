@@ -440,7 +440,7 @@ local HELP = {
     "/larder weight <stat> <number> | default - change one weight for this spec",
     "/larder xpchoice spec | health - between XP foods, HP/MP pick by spec stats (default) or most health",
     "/larder minimap on | off - show or hide the minimap button",
-    "/larder xpreminder size <50-300> - reminder size in percent (or scroll the mouse wheel over it)",
+    "/larder xpreminder size <50-300> - reminder size in percent",
     "/larder xpreminder on | off - show a reminder outside cities when you have no XP buff (default on)",
 }
 
