@@ -25,7 +25,7 @@ Made for **WoW Forever** (not Classic Era). Reading buff food from tooltips need
 - **Doesn't get stuck.** A healthstone on cooldown is left out so it can't block your potion, and it comes back when it's ready. The potion is repeated so a long fight can use several.
 - **Buff food for your spec.** Larder reads the Well Fed part of each food's tooltip (for example Smoked Sagefish: +4 Spell Damage and +5% XP) and scores it with stat weights for your spec. Your spec is detected from your talents, or you can pick it. Every spec starts with sensible default weights that you can change.
 - **XP food while levelling.** In WoW Forever some food also gives bonus XP from kills. While you level, Larder eats that food first. Once you're Well Fed it switches back to plain food, so buff food isn't wasted.
-- **No XP buff reminder.** While levelling, a small box appears when you're outside a city or inn and not Well Fed, and it shows the food to eat. You can move it, resize it, or turn it off.
+- **No XP buff reminder.** While levelling, a small box appears when you're outside a city or inn and not Well Fed (it stays hidden on flight paths), and it shows the food to eat. You can move it, resize it, or turn it off.
 - **Never eats your raid food by accident.** Other buff food is only used by Larder Buff, or when you allow it.
 - **Safe in combat.** WoW doesn't let addons change macros in combat, so Larder waits until combat ends. It also waits while the macro window is open.
 - **Minimap button.** Left-click opens the options, right-click shows what each macro uses. You can drag it or hide it.

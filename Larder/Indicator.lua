@@ -1,5 +1,5 @@
 -- Larder XP reminder: a small movable box that says "No XP buff" while you
--- are levelling, outside a city or inn, and not Well Fed with a buff that
+-- are levelling, outside a city or inn, not on a flight path, and not Well Fed with a buff that
 -- raises experience. Display only; use the Larder Buff macro to eat.
 
 local _, ns = ...
@@ -77,6 +77,7 @@ function ns.ReminderReason()
         return HasWellRested() and "in a capital city" or "resting (city or inn)"
     end
     if UnitIsDeadOrGhost("player") then return "dead" end
+    if UnitOnTaxi and UnitOnTaxi("player") then return "on a flight path" end
     local aura, why = ns.FindXpBuff()
     if aura then
         return ("you have %s (spell %s)"):format(why, tostring(aura.spellId))
@@ -214,7 +215,7 @@ local events = CreateFrame("Frame")
 for _, event in ipairs({
     "PLAYER_ENTERING_WORLD", "PLAYER_UPDATE_RESTING", "ZONE_CHANGED_NEW_AREA", "PLAYER_LEVEL_UP",
     "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST", "ENABLE_XP_GAIN", "DISABLE_XP_GAIN",
-    "PLAYER_REGEN_ENABLED", "SPELL_DATA_LOAD_RESULT",
+    "PLAYER_REGEN_ENABLED", "SPELL_DATA_LOAD_RESULT", "PLAYER_CONTROL_LOST", "PLAYER_CONTROL_GAINED",
 }) do
     pcall(events.RegisterEvent, events, event)
 end

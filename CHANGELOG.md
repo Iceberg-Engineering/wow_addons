@@ -2,6 +2,10 @@
 
 All notable changes to the addons in this repository. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+- The No XP buff reminder now stays hidden while you're on a flight path.
+
 ## Larder 0.1.0 (2026-11-15)
 
 - New addon **Larder**: keeps three macros, **Larder HP**, **Larder MP** and **Larder Buff**, up to date with the best consumables in your bags. Out of combat they eat your best food or drink your best water; in combat they switch to your best healthstone or mana gem, then your best potion. The macros update when your bags change and wait until combat ends to do so.

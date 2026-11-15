@@ -138,6 +138,7 @@ function IsResting() return W.resting end
 C_Map = { GetBestMapForUnit = function() return W.mapID end }
 function GetRealZoneText() return W.zone or "Elwynn Forest" end
 function UnitIsDeadOrGhost() return W.dead end
+function UnitOnTaxi() return W.taxi end
 function InCombatLockdown() return W.combat end
 function wipe(t) for k in pairs(t) do t[k] = nil end return t end
 function print(...) table.insert(W.printed, table.concat({ ... }, " ")) end
@@ -1054,6 +1055,10 @@ do -- missing-XP-buff reminder
     W.resting = false; W.dead = true; ns.RefreshReminder()
     eq(r:IsShown(), false, "hidden while dead")
     W.dead = false
+    W.taxi = true; ns.RefreshReminder()
+    eq(r:IsShown(), false, "hidden on a flight path")
+    W.taxi = false; ns.RefreshReminder()
+    eq(r:IsShown(), true, "back after landing")
     W.wellFed = true; W.wellFedSpell = 70; W.descs[70] = "Spell damage increased by 4. Experience gained from kills increased by 5%."
     ns.RefreshReminder()
     eq(r:IsShown(), false, "hidden with an XP Well Fed buff")
