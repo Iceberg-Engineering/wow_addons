@@ -357,7 +357,7 @@ end
 ---------------------------------------------------------------------------
 
 local HELP = {
-    "/larder config - open the options window",
+    "/larder config (or options) - open the options window",
     "/larder status - show which items each macro uses",
     "/larder rebuild - rebuild both macros now",
     "/larder on | off - turn automatic updates on or off",
