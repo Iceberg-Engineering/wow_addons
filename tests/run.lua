@@ -1008,6 +1008,10 @@ do -- missing-XP-buff reminder
 
     W.resting = true; ns.RefreshReminder()
     eq(r:IsShown(), false, "hidden in a city or inn")
+    SlashCmdList.LARDER("status")
+    local said = false
+    for _, line in ipairs(W.printed) do if line:find("reminder: hidden, resting") then said = true end end
+    check(said, "status says why the reminder is hidden")
     -- Sleeping bag: Well-Rested turns resting on outside towns too.
     W.wellRested = true
     ns.RefreshReminder()

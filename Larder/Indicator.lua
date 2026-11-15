@@ -52,12 +52,29 @@ ns.InTown = InTown
 local function ShouldShow()
     -- Keep the box as it is in combat: newer clients hide aura details then.
     if InCombatLockdown() and box then return box:IsShown() end
+    return ns.ReminderReason() == nil
+end
+
+-- Why the reminder is hidden right now, or nil when it should show.
+-- Also used by /larder status, so players can see which check blocks it.
+function ns.ReminderReason()
     local db = ns.GetDB and ns.GetDB()
-    if not db or not db.xpReminder then return false end
-    if not ns.IsLeveling() then return false end
-    if InTown() then return false end -- cities and inns
-    if UnitIsDeadOrGhost("player") then return false end
-    return not ns.HasXpBuff()
+    if not db then return "not loaded yet" end
+    if not db.xpReminder then return "turned off (/larder xpreminder on)" end
+    if not ns.IsLeveling() then return "not levelling (level cap reached or XP gain off)" end
+    if InTown() then
+        return HasWellRested() and "in a capital city" or "resting (city or inn)"
+    end
+    if UnitIsDeadOrGhost("player") then return "dead" end
+    if ns.HasXpBuff() then
+        local aura = C_UnitAuras.GetPlayerAuraBySpellName("Well Fed")
+        local desc = aura and aura.spellId and C_Spell.GetSpellDescription(aura.spellId)
+        if type(desc) ~= "string" or desc == "" then
+            return ("Well Fed, but its text isn't loaded (spell %s)"):format(tostring(aura and aura.spellId))
+        end
+        return ("you have an XP Well Fed buff (spell %d)"):format(aura.spellId)
+    end
+    return nil
 end
 
 local function Build()

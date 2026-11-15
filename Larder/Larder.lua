@@ -450,6 +450,12 @@ local function Status()
         db.buffFood and "on" or "off",
         db.xpFood and "on" or "off",
         pending and ", update waiting for combat to end" or ""))
+    if ns.ReminderReason then
+        local why = ns.ReminderReason()
+        local box = ns.GetReminderFrame and ns.GetReminderFrame()
+        Print("No XP buff reminder: " .. (why and ("hidden, " .. why) or
+            ((box and box:IsShown()) and "showing" or "should show; it updates within a second")) .. ".")
+    end
     if not lastResult then
         Print("no scan yet.")
         return
