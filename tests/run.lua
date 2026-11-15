@@ -137,7 +137,39 @@ function EditMacro(i, name, icon, body)
     return i
 end
 
-function CreateFrame()
+-- Catch-all UI widget for the options window: records scripts, text and
+-- checked state; any other method is a no-op.
+local function Widget(kind)
+    local w = { kind = kind, scripts = {}, shown = true, checked = false }
+    w.SetScript = function(self, k, fn) self.scripts[k] = fn end
+    w.GetScript = function(self, k) return self.scripts[k] end
+    w.SetText = function(self, t) self.text = t end
+    w.GetText = function(self) return self.text end
+    w.SetChecked = function(self, c) self.checked = c and true or false end
+    w.GetChecked = function(self) return self.checked end
+    w.Show = function(self)
+        if not self.shown then
+            self.shown = true
+            if self.scripts.OnShow then self.scripts.OnShow(self) end
+        end
+    end
+    w.Hide = function(self) self.shown = false end
+    w.IsShown = function(self) return self.shown end
+    w.CreateFontString = function() return Widget("FontString") end
+    w.CreateTexture = function() return Widget("Texture") end
+    return setmetatable(w, { __index = function() return function() end end })
+end
+UIParent = Widget("Frame")
+UISpecialFrames = {}
+
+function CreateFrame(kind, name, _, template)
+    if name or template or (kind and kind ~= "Frame") then
+        local w = Widget(kind)
+        w.name, w.template = name, template
+        W.widgets = W.widgets or {}
+        table.insert(W.widgets, w)
+        return w
+    end
     local f = { events = {} }
     function f:RegisterEvent(e) self.events[e] = true end
     function f:RegisterUnitEvent(e, unit) self.events[e] = unit end
@@ -175,7 +207,7 @@ end
 ---------------------------------------------------------------------------
 
 local ns = {}
-for _, file in ipairs({ "Data.lua", "Core.lua", "Larder.lua" }) do
+for _, file in ipairs({ "Data.lua", "Core.lua", "Larder.lua", "Config.lua" }) do
     local chunk = assert(loadfile("Larder/" .. file))
     chunk("Larder", ns)
 end
@@ -509,7 +541,7 @@ do -- full character macro slots fall back to account
     for i = 1, 18 do table.insert(W.macros, { name = "m" .. i, body = "", perCharacter = true }) end
     LarderCharDB = nil
     ns = {}
-    for _, file in ipairs({ "Data.lua", "Core.lua", "Larder.lua" }) do
+    for _, file in ipairs({ "Data.lua", "Core.lua", "Larder.lua", "Config.lua" }) do
         assert(loadfile("Larder/" .. file))("Larder", ns)
     end
     frame = W.frames[1]
@@ -521,7 +553,7 @@ end
 local function reload()
     LarderCharDB = nil
     ns = {}
-    for _, file in ipairs({ "Data.lua", "Core.lua", "Larder.lua" }) do
+    for _, file in ipairs({ "Data.lua", "Core.lua", "Larder.lua", "Config.lua" }) do
         assert(loadfile("Larder/" .. file))("Larder", ns)
     end
     frame = W.frames[#W.frames]
@@ -642,6 +674,71 @@ do -- XP drink in the MP macro, with "drink" wording in the tip
     local found = false
     for _, line in ipairs(W.printed) do if line:find("Larder MP will drink Riverglade Tea") then found = true end end
     check(found, "tip says drink for MP")
+end
+
+do -- options window
+    resetWorld()
+    bag({ { 8950, 3 }, { 13446 }, { 8079, 10 } })
+    reload()
+    fire("PLAYER_ENTERING_WORLD"); fire("UPDATE_MACROS"); advance(2)
+
+    SlashCmdList.LARDER("config")
+    local f = ns.GetConfigFrame()
+    check(f ~= nil, "config window built")
+    eq(f:IsShown(), true, "config window shown")
+    eq(UISpecialFrames[#UISpecialFrames], "LarderConfigFrame", "Esc closes the window")
+    eq(#f.checks, 5, "five toggles")
+    eq(f.checks[1]:GetChecked(), true, "updates toggle reflects db")
+    eq(f.checks[4]:GetChecked(), false, "order toggle reflects db")
+    check(f.hp:GetText():find("Larder HP") and f.hp:GetText():find("item 8950") or f.hp:GetText():find("8950"),
+        "HP pick line shows resting food")
+    check(f.mp:GetText():find("8079"), "MP pick line shows water")
+
+    local function click(i)
+        local cb = f.checks[i]
+        cb:SetChecked(not cb:GetChecked())
+        cb.scripts.OnClick(cb)
+    end
+
+    -- Potion first: db changes and the macro is rebuilt.
+    click(4)
+    eq(LarderCharDB.order, "potion", "order toggle sets db.order")
+    advance(1)
+    eq(W.macros[GetMacroIndexByName("Larder HP")].body,
+        "#showtooltip\n/use [combat] item:13446\n/use [nocombat] item:8950", "rebuild after toggle")
+
+    click(3); eq(LarderCharDB.buffFood, true, "buff food toggle")
+    click(2); eq(LarderCharDB.xpFood, false, "xp food toggle")
+    click(5); eq(LarderCharDB.perCharacter, false, "per character toggle")
+
+    -- Turning updates off stops rebuilds; Rebuild now after turning on works.
+    click(1); eq(LarderCharDB.enabled, false, "updates toggle")
+    bag({ { 4540 } })
+    fire("BAG_UPDATE_DELAYED"); advance(1)
+    check(W.macros[GetMacroIndexByName("Larder HP")].body:find("8950"), "no rebuild while off")
+    click(1); eq(LarderCharDB.enabled, true, "updates back on")
+    f.rebuild.scripts.OnClick(f.rebuild)
+    eq(W.macros[GetMacroIndexByName("Larder HP")].body, "#showtooltip\n/use [nocombat] item:4540", "rebuild now")
+    check(f.hp:GetText():find("4540"), "pick line refreshed after rebuild")
+
+    -- Pick lines refresh after a rebuild triggered by bags.
+    bag({ { 8950 } })
+    fire("BAG_UPDATE_DELAYED"); advance(1)
+    check(f.hp:GetText():find("8950"), "pick line refreshed on bag change")
+
+    -- Combat: note shows a pending update.
+    W.combat = true
+    bag({ { 4540 } })
+    fire("BAG_UPDATE_DELAYED"); advance(1)
+    check(f.note:GetText():find("waiting"), "pending note shown")
+    W.combat = false
+    fire("PLAYER_REGEN_ENABLED"); advance(1)
+    eq(f.note:GetText(), "", "pending note cleared")
+
+    SlashCmdList.LARDER("config")
+    eq(f:IsShown(), false, "second /larder config closes it")
+    SlashCmdList.LARDER("config")
+    eq(f:IsShown(), true, "and opens it again")
 end
 
 eq(W.combatAttempts, 0, "never touched macros in combat (last world)")

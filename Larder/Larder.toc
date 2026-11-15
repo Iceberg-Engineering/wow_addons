@@ -9,3 +9,4 @@
 Data.lua
 Core.lua
 Larder.lua
+Config.lua

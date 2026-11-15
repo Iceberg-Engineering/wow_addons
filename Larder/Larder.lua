@@ -130,12 +130,20 @@ local function HasMana()
     return (UnitPowerMax("player", 0) or 0) > 0 -- 0 = Enum.PowerType.Mana
 end
 
+-- An update is owed once combat ends / the macro window closes.
+local function MarkPending()
+    if not pending then
+        pending = true
+        if ns.OnUpdated then ns.OnUpdated() end
+    end
+end
+
 local function Update()
     if not ready or not macrosLoaded or not db.enabled then
         return
     end
     if InCombatLockdown() or MacroUIOpen() then
-        pending = true
+        MarkPending()
         return
     end
     pending = false
@@ -165,6 +173,8 @@ local function Update()
         end
     end
 
+    if ns.OnUpdated then ns.OnUpdated() end
+
     if nextRetry then
         ScheduleRetry(nextRetry)
     elseif needsRetry then
@@ -187,6 +197,28 @@ end
 ns.RequestUpdate = RequestUpdate
 
 ---------------------------------------------------------------------------
+-- Accessors for the options window (Config.lua)
+---------------------------------------------------------------------------
+
+ns.MACRO_NAMES = MACRO_NAMES
+ns.ItemLabel = ItemLabel
+ns.Print = Print
+ns.Update = Update
+function ns.GetDB() return db end
+function ns.GetState() return lastResult, pending end
+
+-- Changes one setting and rebuilds the macros if it affects them.
+function ns.SetOption(key, value)
+    db[key] = value
+    if key ~= "perCharacter" then RequestUpdate() end
+end
+
+function ns.SetIgnored(itemID, ignored)
+    db.ignore[itemID] = ignored and true or nil
+    RequestUpdate()
+end
+
+---------------------------------------------------------------------------
 -- Events
 ---------------------------------------------------------------------------
 
@@ -203,7 +235,7 @@ local handlers = {}
 
 local function Generic()
     if InCombatLockdown() then
-        pending = true
+        MarkPending()
     else
         RequestUpdate()
     end
@@ -284,7 +316,7 @@ end
 local cooldownScheduled = false
 function handlers.BAG_UPDATE_COOLDOWN()
     if InCombatLockdown() then
-        pending = true
+        MarkPending()
         return
     end
     if cooldownScheduled then return end
@@ -313,6 +345,7 @@ end
 ---------------------------------------------------------------------------
 
 local HELP = {
+    "/larder config - open the options window",
     "/larder status - show which items each macro uses",
     "/larder rebuild - rebuild both macros now",
     "/larder on | off - turn automatic updates on or off",
@@ -350,7 +383,9 @@ end
 SLASH_LARDER1 = "/larder"
 SlashCmdList.LARDER = function(msg)
     local cmd, arg = (msg or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
-    if cmd == "status" or cmd == "" then
+    if (cmd == "config" or cmd == "options") and ns.ToggleConfig then
+        ns.ToggleConfig()
+    elseif cmd == "status" or cmd == "" then
         Status()
     elseif cmd == "rebuild" then
         if not db.enabled then
@@ -377,9 +412,9 @@ SlashCmdList.LARDER = function(msg)
         RequestUpdate()
     elseif (cmd == "ignore" or cmd == "unignore") and tonumber(arg) then
         local id = tonumber(arg)
-        db.ignore[id] = cmd == "ignore" or nil
+        ns.SetIgnored(id, cmd == "ignore")
         Print(ItemLabel(id) .. (cmd == "ignore" and " will not be used." or " can be used again."))
-        RequestUpdate()
+        if ns.OnUpdated then ns.OnUpdated() end
     elseif cmd == "character" or cmd == "account" then
         db.perCharacter = cmd == "character"
         Print("new macros will be " .. cmd .. "-specific. Delete the existing Larder macros to move them.")

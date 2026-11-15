@@ -38,6 +38,7 @@ In WoW Forever some buff food also increases the experience you gain from kills.
 
 | Command | Effect |
 | --- | --- |
+| `/larder config` | Open the options window |
 | `/larder` or `/larder status` | Show which items each macro uses |
 | `/larder rebuild` | Rebuild both macros now |
 | `/larder on` / `off` | Turn automatic updates on or off |
@@ -48,6 +49,10 @@ In WoW Forever some buff food also increases the experience you gain from kills.
 | `/larder character` / `account` | Create new macros as character macros (default) or account macros |
 
 Settings are saved per character.
+
+### Options window
+
+`/larder config` opens a small window with the same settings as checkboxes: automatic updates, bonus-XP food while levelling, any Well Fed food, potion first in combat, and character macros. It also shows which items the two macros use right now and has a **Rebuild now** button. Drag it by the title bar; Esc closes it. The ignore list is only available through `/larder ignore`.
 
 ## Notes
 
