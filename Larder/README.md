@@ -38,7 +38,7 @@ In WoW Forever some buff food also increases the experience you gain from kills.
 
 | Command | Effect |
 | --- | --- |
-| `/larder config` | Open the options window |
+| `/larder config` (or `/larder options`) | Open the options window |
 | `/larder` or `/larder status` | Show which items each macro uses |
 | `/larder rebuild` | Rebuild both macros now |
 | `/larder on` / `off` | Turn automatic updates on or off |

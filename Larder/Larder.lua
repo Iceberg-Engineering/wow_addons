@@ -139,6 +139,11 @@ local function MarkPending()
 end
 
 local function Update()
+    if db and not db.enabled and pending then
+        -- Updates were switched off while one was owed: nothing is owed now.
+        pending = false
+        if ns.OnUpdated then ns.OnUpdated() end
+    end
     if not ready or not macrosLoaded or not db.enabled then
         return
     end
@@ -210,7 +215,14 @@ function ns.GetState() return lastResult, pending end
 -- Changes one setting and rebuilds the macros if it affects them.
 function ns.SetOption(key, value)
     db[key] = value
-    if key ~= "perCharacter" then RequestUpdate() end
+    if key == "perCharacter" then
+        Print("new macros will be " .. (value and "character" or "account") ..
+            "-specific. Delete the existing Larder macros to move them.")
+    elseif key == "enabled" and not value then
+        Update() -- clears any pending update
+    else
+        RequestUpdate()
+    end
 end
 
 function ns.SetIgnored(itemID, ignored)
@@ -395,9 +407,8 @@ SlashCmdList.LARDER = function(msg)
         Update()
         if pending then Print("in combat or macro window open; will rebuild afterwards.") end
     elseif cmd == "on" or cmd == "off" then
-        db.enabled = cmd == "on"
         Print("automatic updates " .. cmd .. ".")
-        if db.enabled then RequestUpdate() end
+        ns.SetOption("enabled", cmd == "on")
     elseif cmd == "order" and (arg == "stone" or arg == "potion") then
         db.order = arg
         Print("combat order set to " .. arg .. " first.")
@@ -414,7 +425,6 @@ SlashCmdList.LARDER = function(msg)
         local id = tonumber(arg)
         ns.SetIgnored(id, cmd == "ignore")
         Print(ItemLabel(id) .. (cmd == "ignore" and " will not be used." or " can be used again."))
-        if ns.OnUpdated then ns.OnUpdated() end
     elseif cmd == "character" or cmd == "account" then
         db.perCharacter = cmd == "character"
         Print("new macros will be " .. cmd .. "-specific. Delete the existing Larder macros to move them.")

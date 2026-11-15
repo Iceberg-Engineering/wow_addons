@@ -64,7 +64,7 @@ ns.OnUpdated = Refresh
 
 local function Build()
     local f = CreateFrame("Frame", "LarderConfigFrame", UIParent, "BasicFrameTemplateWithInset")
-    f:SetSize(WIDTH, 350)
+    f:SetSize(WIDTH, 380)
     f:SetPoint("CENTER")
     f:SetFrameStrata("DIALOG")
     f:SetClampedToScreen(true)
@@ -78,8 +78,12 @@ local function Build()
     -- Esc closes it.
     table.insert(UISpecialFrames, "LarderConfigFrame")
 
-    local title = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    title:SetPoint("TOP", f, "TOP", 0, -5)
+    -- BasicFrameTemplateWithInset provides TitleText; fall back just in case.
+    local title = f.TitleText
+    if not title then
+        title = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        title:SetPoint("TOP", f, "TOP", 0, -5)
+    end
     title:SetText("Larder")
 
     f.checks = {}
@@ -92,11 +96,19 @@ local function Build()
             opt.set(self:GetChecked() and true or false)
             Refresh()
         end)
-        local label = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        -- Use the template's own label (.Text on modern clients, .text on
+        -- older ones) so clicking the text toggles the box too.
+        local label = cb.Text or cb.text
+        if not label then
+            label = cb:CreateFontString(nil, "OVERLAY")
+        end
+        label:SetFontObject("GameFontHighlightSmall")
+        label:ClearAllPoints()
         label:SetPoint("LEFT", cb, "RIGHT", 2, 0)
         label:SetWidth(WIDTH - PAD * 2 - 30)
         label:SetJustifyH("LEFT")
         label:SetText(opt.label)
+        cb:SetHitRectInsets(0, -(WIDTH - PAD * 2 - 30), 0, 0)
         f.checks[i] = cb
         y = y - 26
     end
@@ -127,6 +139,10 @@ local function Build()
             return
         end
         ns.Update()
+        local _, pending = ns.GetState()
+        if pending then
+            ns.Print("in combat or macro window open; will rebuild afterwards.")
+        end
         Refresh()
     end)
     f.rebuild = rebuild

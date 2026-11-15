@@ -137,8 +137,15 @@ function EditMacro(i, name, icon, body)
     return i
 end
 
--- Catch-all UI widget for the options window: records scripts, text and
--- checked state; any other method is a no-op.
+-- UI widget mock for the options window: records scripts, text and checked
+-- state. Only real FrameXML methods are accepted as no-ops, so a misspelt
+-- or non-existent method fails the tests.
+local WIDGET_NOOPS = {}
+for _, m in ipairs({
+    "SetSize", "SetPoint", "ClearAllPoints", "SetFrameStrata", "SetClampedToScreen", "SetMovable",
+    "EnableMouse", "RegisterForDrag", "StartMoving", "StopMovingOrSizing", "SetWidth", "SetHeight",
+    "SetJustifyH", "SetJustifyV", "SetTextColor", "SetFontObject", "SetHitRectInsets", "SetEnabled",
+}) do WIDGET_NOOPS[m] = function() end end
 local function Widget(kind)
     local w = { kind = kind, scripts = {}, shown = true, checked = false }
     w.SetScript = function(self, k, fn) self.scripts[k] = fn end
@@ -157,7 +164,10 @@ local function Widget(kind)
     w.IsShown = function(self) return self.shown end
     w.CreateFontString = function() return Widget("FontString") end
     w.CreateTexture = function() return Widget("Texture") end
-    return setmetatable(w, { __index = function() return function() end end })
+    return setmetatable(w, { __index = function(_, k)
+        if WIDGET_NOOPS[k] then return WIDGET_NOOPS[k] end
+        error("widget mock: unknown method or field " .. tostring(k), 2)
+    end })
 end
 UIParent = Widget("Frame")
 UISpecialFrames = {}
@@ -166,6 +176,9 @@ function CreateFrame(kind, name, _, template)
     if name or template or (kind and kind ~= "Frame") then
         local w = Widget(kind)
         w.name, w.template = name, template
+        -- Child regions the real templates provide.
+        if template == "BasicFrameTemplateWithInset" then w.TitleText = Widget("FontString") end
+        if template == "UICheckButtonTemplate" then w.Text = Widget("FontString") end
         W.widgets = W.widgets or {}
         table.insert(W.widgets, w)
         return w
@@ -690,8 +703,7 @@ do -- options window
     eq(#f.checks, 5, "five toggles")
     eq(f.checks[1]:GetChecked(), true, "updates toggle reflects db")
     eq(f.checks[4]:GetChecked(), false, "order toggle reflects db")
-    check(f.hp:GetText():find("Larder HP") and f.hp:GetText():find("item 8950") or f.hp:GetText():find("8950"),
-        "HP pick line shows resting food")
+    check(f.hp:GetText():find("Larder HP") and f.hp:GetText():find("8950"), "HP pick line shows resting food")
     check(f.mp:GetText():find("8079"), "MP pick line shows water")
 
     local function click(i)
@@ -734,6 +746,24 @@ do -- options window
     W.combat = false
     fire("PLAYER_REGEN_ENABLED"); advance(1)
     eq(f.note:GetText(), "", "pending note cleared")
+
+    -- Rebuild clicked in combat explains it will happen afterwards.
+    W.combat = true
+    f.rebuild.scripts.OnClick(f.rebuild)
+    check(W.printed[#W.printed]:find("will rebuild afterwards"), "rebuild in combat explains")
+    -- Turning updates off while an update is owed clears the note.
+    check(f.note:GetText():find("waiting"), "pending before turning off")
+    click(1)
+    eq(f.note:GetText(), "", "turning updates off clears the pending note")
+    W.combat = false
+    click(1)
+    advance(1)
+
+    -- Character-macro toggle explains how to move existing macros.
+    click(5)
+    check(W.printed[#W.printed]:find("Delete the existing Larder macros"), "per-character toggle explains")
+    eq(f.TitleText:GetText(), "Larder", "title uses the template's TitleText")
+    eq(f.checks[1].Text:GetText(), "Keep the macros updated automatically", "label uses the template's Text")
 
     SlashCmdList.LARDER("config")
     eq(f:IsShown(), false, "second /larder config closes it")
