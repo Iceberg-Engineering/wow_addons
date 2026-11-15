@@ -65,13 +65,18 @@ While you are levelling, a small **No XP buff** box appears when you are outside
 | `/larder spec auto` / `<spec>` | Spec used to rate buff food (default auto) |
 | `/larder weights` | Show the weights used for your spec |
 | `/larder weight <stat> <number>` / `default` | Change one weight for your spec (0 to 10). Stats: str, agi, sta, int, spi, ap, sp, heal, mp5, hp5 |
+| `/larder minimap on` / `off` | Show or hide the minimap button (default shown) |
 | `/larder xpreminder on` / `off` | Show the No XP buff reminder while levelling (default on) |
 
 Settings are saved per character.
 
 ### Options window
 
-`/larder config` opens a small window with the same settings as checkboxes: automatic updates, bonus-XP food while levelling, any Well Fed food, potion first in combat, the Larder Buff macro, the No XP buff reminder, and character macros. Below them are the buff food stat weights for your spec: click the spec button to switch spec, type a number in a box and press Enter to change a weight, or click **Defaults**. It also shows which items the macros use right now and has a **Rebuild now** button. Drag it by the title bar; Esc closes it. The ignore list is only available through `/larder ignore`.
+`/larder config` opens a small window with the same settings as checkboxes: automatic updates, bonus-XP food while levelling, any Well Fed food, potion first in combat, the Larder Buff macro, the No XP buff reminder, the minimap button, and character macros. Below them are the buff food stat weights for your spec: click the spec button to switch spec, type a number in a box and press Enter to change a weight, or click **Defaults**. It also shows which items the macros use right now and has a **Rebuild now** button. Drag it by the title bar; Esc closes it.
+
+### Minimap button
+
+The Larder button on the minimap opens the options window with a left-click and shows what each macro uses with a right-click. Drag it to move it around the minimap edge. Untick **Show the minimap button** in the options window, or type `/larder minimap off`, to hide it; `/larder minimap on` brings it back. The ignore list is only available through `/larder ignore`.
 
 ## Notes
 

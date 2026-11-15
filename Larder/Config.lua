@@ -41,6 +41,11 @@ local OPTIONS = {
         end,
     },
     {
+        label = "Show the minimap button",
+        get = function(db) return not (db.minimap and db.minimap.hide) end,
+        set = function(v) ns.SetMinimapShown(v) end,
+    },
+    {
         label = "Create new macros for this character only",
         get = function(db) return db.perCharacter end,
         set = function(v) ns.SetOption("perCharacter", v) end,
@@ -105,7 +110,7 @@ ns.OnUpdated = Refresh
 
 local function Build()
     local f = CreateFrame("Frame", "LarderConfigFrame", UIParent, "BasicFrameTemplateWithInset")
-    f:SetSize(WIDTH, 640)
+    f:SetSize(WIDTH, 666)
     f:SetPoint("CENTER")
     f:SetFrameStrata("DIALOG")
     f:SetClampedToScreen(true)

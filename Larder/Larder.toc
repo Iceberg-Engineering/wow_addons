@@ -13,3 +13,4 @@ Buff.lua
 Larder.lua
 Config.lua
 Indicator.lua
+Minimap.lua

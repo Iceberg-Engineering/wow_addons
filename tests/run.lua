@@ -165,7 +165,8 @@ for _, m in ipairs({
     "SetSize", "SetPoint", "ClearAllPoints", "SetFrameStrata", "SetClampedToScreen", "SetMovable",
     "EnableMouse", "RegisterForDrag", "StartMoving", "StopMovingOrSizing", "SetWidth", "SetHeight",
     "SetJustifyH", "SetJustifyV", "SetTextColor", "SetFontObject", "SetHitRectInsets", "SetEnabled",
-    "SetAutoFocus", "SetMaxLetters", "ClearFocus", "SetTexture",
+    "SetAutoFocus", "SetMaxLetters", "ClearFocus", "SetTexture", "SetFrameLevel", "RegisterForClicks",
+    "SetHighlightTexture",
 }) do WIDGET_NOOPS[m] = function() end end
 local function Widget(kind)
     local w = { kind = kind, scripts = {}, shown = true, checked = false }
@@ -188,6 +189,7 @@ local function Widget(kind)
     w.HasFocus = function() return false end
     w.GetPoint = function() return "TOP", UIParent, "TOP", 0, -120 end
     w.SetTexture = function(self, t) self.texture = t end
+    w.SetPoint = function(self, ...) self.point = { ... } end
     return setmetatable(w, { __index = function(_, k)
         if WIDGET_NOOPS[k] then return WIDGET_NOOPS[k] end
         error("widget mock: unknown method or field " .. tostring(k), 2)
@@ -195,6 +197,12 @@ local function Widget(kind)
 end
 UIParent = Widget("Frame")
 GameTooltip = Widget("GameTooltip")
+Minimap = Widget("Minimap")
+Minimap.GetWidth = function() return 140 end
+Minimap.GetCenter = function() return 1000, 600 end
+Minimap.GetEffectiveScale = function() return 1 end
+local cursor = { 0, 0 }
+function GetCursorPosition() return cursor[1], cursor[2] end
 UISpecialFrames = {}
 
 function CreateFrame(kind, name, _, template)
@@ -240,7 +248,7 @@ local function bag(items)
     end
 end
 
-local FILES = { "Data.lua", "Core.lua", "Buff.lua", "Larder.lua", "Config.lua", "Indicator.lua" }
+local FILES = { "Data.lua", "Core.lua", "Buff.lua", "Larder.lua", "Config.lua", "Indicator.lua", "Minimap.lua" }
 
 ---------------------------------------------------------------------------
 -- Load addon
@@ -727,7 +735,7 @@ do -- options window
     check(f ~= nil, "config window built")
     eq(f:IsShown(), true, "config window shown")
     eq(UISpecialFrames[#UISpecialFrames], "LarderConfigFrame", "Esc closes the window")
-    eq(#f.checks, 7, "seven toggles")
+    eq(#f.checks, 8, "eight toggles")
     eq(f.checks[1]:GetChecked(), true, "updates toggle reflects db")
     eq(f.checks[4]:GetChecked(), false, "order toggle reflects db")
     check(f.hp:GetText():find("Larder HP") and f.hp:GetText():find("8950"), "HP pick line shows resting food")
@@ -748,7 +756,7 @@ do -- options window
 
     click(3); eq(LarderCharDB.buffFood, true, "buff food toggle")
     click(2); eq(LarderCharDB.xpFood, false, "xp food toggle")
-    click(7); eq(LarderCharDB.perCharacter, false, "per character toggle")
+    click(8); eq(LarderCharDB.perCharacter, false, "per character toggle")
 
     -- Turning updates off stops rebuilds; Rebuild now after turning on works.
     click(1); eq(LarderCharDB.enabled, false, "updates toggle")
@@ -787,7 +795,7 @@ do -- options window
     advance(1)
 
     -- Character-macro toggle explains how to move existing macros.
-    click(7)
+    click(8)
     check(W.printed[#W.printed]:find("Delete the existing Larder macros"), "per-character toggle explains")
     eq(f.TitleText:GetText(), "Larder", "title uses the template's TitleText")
     eq(f.checks[1].Text:GetText(), "Keep the macros updated automatically", "label uses the template's Text")
@@ -991,6 +999,50 @@ do -- missing-XP-buff reminder
     eq(r:IsShown(), true, "and back on")
     W.level = 60; ns.RefreshReminder()
     eq(r:IsShown(), false, "hidden at the level cap")
+end
+
+do -- minimap button
+    resetWorld()
+    reload()
+    fire("PLAYER_ENTERING_WORLD"); fire("UPDATE_MACROS"); advance(2)
+    ns.RefreshMinimap() -- PLAYER_LOGIN
+    local b = ns.GetMinimapButton()
+    check(b and b:IsShown(), "minimap button shown by default")
+    eq(b.icon.texture, "Interface\\AddOns\\Larder\\media\\logo", "uses the Larder icon")
+    local x, y = b.point[4], b.point[5]
+    check(math.abs(math.sqrt(x * x + y * y) - 75) < 0.01, "sits on the minimap edge")
+
+    b.scripts.OnClick(b, "LeftButton")
+    eq(ns.GetConfigFrame():IsShown(), true, "left-click opens the options")
+    b.scripts.OnClick(b, "LeftButton")
+    eq(ns.GetConfigFrame():IsShown(), false, "and closes them")
+    local printed = #W.printed
+    b.scripts.OnClick(b, "RightButton")
+    check(#W.printed > printed, "right-click prints the status")
+
+    -- Dragging moves it around the edge and saves the angle.
+    b.scripts.OnDragStart(b)
+    cursor[1], cursor[2] = 1000, 700 -- straight above the centre
+    b.scripts.OnUpdate(b)
+    b.scripts.OnDragStop(b)
+    eq(LarderCharDB.minimap.angle, 90, "angle saved")
+    check(math.abs(b.point[4]) < 0.01 and math.abs(b.point[5] - 75) < 0.01, "moved to the top")
+    eq(b.scripts.OnUpdate, nil, "stops following the cursor")
+
+    SlashCmdList.LARDER("minimap off")
+    eq(b:IsShown(), false, "/larder minimap off hides it")
+    eq(LarderCharDB.minimap.hide, true, "hidden state saved")
+    SlashCmdList.LARDER("minimap on")
+    eq(b:IsShown(), true, "/larder minimap on shows it")
+
+    SlashCmdList.LARDER("config")
+    local f = ns.GetConfigFrame()
+    eq(f.checks[7]:GetChecked(), true, "options checkbox reflects it")
+    f.checks[7]:SetChecked(false); f.checks[7].scripts.OnClick(f.checks[7])
+    eq(b:IsShown(), false, "options checkbox hides it")
+    f.checks[7]:SetChecked(true); f.checks[7].scripts.OnClick(f.checks[7])
+    eq(b:IsShown(), true, "and shows it again")
+    SlashCmdList.LARDER("config")
 end
 
 eq(W.combatAttempts, 0, "never touched macros in combat (last world)")

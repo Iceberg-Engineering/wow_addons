@@ -20,6 +20,7 @@ local DEFAULTS = {
     spec = "auto",         -- spec used for buff food weights, or "auto" to detect
     weights = {},          -- ["CLASS:spec"] = { stat = weight } edits over the defaults
     xpReminder = true,     -- show the missing-XP-buff reminder while levelling
+    minimap = {},          -- { hide = true, angle = degrees } for the minimap button
 }
 
 local db
@@ -435,6 +436,7 @@ local HELP = {
     "/larder spec auto | <spec> - spec used to rate buff food (default auto)",
     "/larder weights - show the stat weights used to rate buff food",
     "/larder weight <stat> <number> | default - change one weight for this spec",
+    "/larder minimap on | off - show or hide the minimap button",
     "/larder xpreminder on | off - show a reminder outside cities when you have no XP buff (default on)",
 }
 
@@ -504,6 +506,9 @@ SlashCmdList.LARDER = function(msg)
         db.buffMacro = arg == "on"
         Print("Larder Buff macro " .. arg .. (arg == "off" and "; delete it from /macro if you no longer want it." or "."))
         RequestUpdate()
+    elseif cmd == "minimap" and (arg == "on" or arg == "off") then
+        ns.SetMinimapShown(arg == "on")
+        Print("minimap button " .. (arg == "on" and "shown." or "hidden. Bring it back with /larder minimap on."))
     elseif cmd == "xpreminder" and (arg == "on" or arg == "off") then
         db.xpReminder = arg == "on"
         Print("missing-XP-buff reminder " .. arg .. ".")

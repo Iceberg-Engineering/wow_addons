@@ -28,6 +28,7 @@ Made for **WoW Forever**.
 - **No XP buff reminder.** While levelling, a small box appears when you're outside a city or inn without an XP buff, and it shows the food to eat. You can move it or turn it off.
 - **Never eats your raid food by accident.** Other buff food is only used by Larder Buff, or when you allow it.
 - **Safe in combat.** WoW doesn't let addons change macros in combat, so Larder waits until combat ends. It also waits while the macro window is open.
+- **Minimap button.** Left-click opens the options, right-click shows what each macro uses. You can drag it or hide it.
 - **Knows new food.** Classic food, water, potions, healthstones and mana gems are built in. Anything else is read from its tooltip, so new WoW Forever items work too.
 
 ### Getting started
@@ -57,6 +58,7 @@ Characters without mana (warriors, rogues) don't get Larder MP.
 | `/larder spec auto` / `<spec>` | The spec used to rate buff food |
 | `/larder weights` | Show the stat weights for your spec |
 | `/larder weight <stat> <number>` | Change one weight (0 to 10), or use `default` to reset it |
+| `/larder minimap on` / `off` | Show or hide the minimap button |
 | `/larder xpreminder on` / `off` | Show the No XP buff reminder (default on) |
 | `/larder ignore <itemID>` / `unignore <itemID>` | Never use an item, or allow it again |
 | `/larder character` / `account` | Create new macros per character (default) or for the whole account |
