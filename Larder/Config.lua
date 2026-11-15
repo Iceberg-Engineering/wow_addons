@@ -1,9 +1,12 @@
--- Larder options window: /larder config. Plain frames only (no Settings
--- API), built on first open so it costs nothing until it is used.
+-- Larder options window: /larder config. Drawn with the RaidSage look
+-- (UI.lua) and three tabs: Settings, Buff food and About. Built on first
+-- open so it costs nothing until it is used.
 
 local _, ns = ...
 
-local WIDTH, PAD = 380, 14
+local WIDTH, HEIGHT, PAD = 440, 560, 14
+local UI = ns.UI
+local TABS = { { id = "settings", label = "Settings" }, { id = "buff", label = "Buff food" }, { id = "about", label = "About" } }
 local panel
 
 local OPTIONS = {
@@ -93,15 +96,33 @@ local function NextSpec()
     return list[2] or "auto"
 end
 
+-- Other addons by the same author, for the About tab.
+local OTHER_ADDONS = {
+    {
+        folder = "RaidSage_Bridge", name = "RaidSage Bridge",
+        line = "Load the raid plan from RaidSage: invite, sort groups, show your jobs.",
+        url = "raidsage.io",
+    },
+}
+
+local function AddonVersion()
+    local get = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+    return get and get("Larder", "Version") or "?"
+end
+
+local function IsInstalled(folder)
+    if C_AddOns and C_AddOns.DoesAddOnExist then return C_AddOns.DoesAddOnExist(folder) end
+    if C_AddOns and C_AddOns.GetAddOnInfo then return C_AddOns.GetAddOnInfo(folder) ~= nil end
+    return false
+end
+
 local function Refresh()
     if not panel or not panel:IsShown() then return end
     local db = ns.GetDB()
-    for i, opt in ipairs(OPTIONS) do
-        panel.checks[i]:SetChecked(opt.get(db) and true or false)
-    end
+    for _, t in ipairs(panel.checks) do t.refresh() end
     local _, spec, auto = ns.ActiveSpec()
     panel.size:SetText(("%d%%"):format((db.reminderScale or 1) * 100 + 0.5))
-    panel.spec:SetText(ns.Buff.SpecLabel(spec) .. (auto and " (auto)" or ""))
+    panel.spec:setLabel(ns.Buff.SpecLabel(spec) .. (auto and " (auto)" or ""))
     local weights = ns.CurrentWeights()
     for stat, box in pairs(panel.weights) do
         if not box:HasFocus() then box:SetText(FormatWeight(weights[stat])) end
@@ -110,108 +131,166 @@ local function Refresh()
     panel.hp:SetText(PickLine("hp"))
     panel.mp:SetText(PickLine("mp"))
     panel.buff:SetText(PickLine("buff"))
+    panel.buffPick:SetText(PickLine("buff"))
     panel.note:SetText(pending and "Update waiting for combat to end (or the macro window to close)." or "")
 end
 ns.OnUpdated = Refresh
 
-local function Build()
-    local f = CreateFrame("Frame", "LarderConfigFrame", UIParent, "BasicFrameTemplateWithInset")
-    f:SetSize(WIDTH, 718)
-    f:SetPoint("CENTER")
-    f:SetFrameStrata("DIALOG")
-    f:SetClampedToScreen(true)
-    f:SetMovable(true)
-    f:EnableMouse(true)
-    f:RegisterForDrag("LeftButton")
-    f:SetScript("OnDragStart", f.StartMoving)
-    f:SetScript("OnDragStop", f.StopMovingOrSizing)
-    f:SetScript("OnShow", Refresh)
-    f:Hide()
-    -- Esc closes it.
-    table.insert(UISpecialFrames, "LarderConfigFrame")
-
-    -- BasicFrameTemplateWithInset provides TitleText; fall back just in case.
-    local title = f.TitleText
-    if not title then
-        title = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        title:SetPoint("TOP", f, "TOP", 0, -5)
+local function SetTab(f, id)
+    f.tab = id
+    for _, t in ipairs(TABS) do
+        local on = t.id == id
+        local b = f.tabs[t.id]
+        if on then f.pages[t.id]:Show() else f.pages[t.id]:Hide() end
+        if on then b.line:Show() else b.line:Hide() end
+        b.label:SetTextColor(UI.color(on and UI.INK or UI.MUTED))
     end
-    title:SetText("Larder")
+end
 
+local function Header(f)
+    local logo = f:CreateTexture(nil, "ARTWORK")
+    logo:SetTexture(UI.LOGO)
+    logo:SetSize(28, 28)
+    logo:SetPoint("TOPLEFT", 12, -9)
+    f.word = UI.text(f, "head", 15, UI.INK)
+    f.word:SetPoint("TOPLEFT", 48, -8)
+    f.word:SetText("larder")
+    local tail = UI.text(f, "head", 15, UI.MUTED)
+    tail:SetPoint("LEFT", f.word, "RIGHT", 5, 0)
+    tail:SetText("options")
+    local sub = UI.text(f, "body", 11.5, UI.MUTED)
+    sub:SetPoint("TOPLEFT", 48, -27)
+    sub:SetText("Your best food, water, potions and buff food, one button each.")
+    local close = UI.glyphButton(f, "\195\151", 24, function() f:Hide() end)
+    close:SetPoint("TOPRIGHT", -8, -9)
+    f.close = close
+    local line = UI.fill(f, "BORDER", UI.LINE)
+    line:SetPoint("TOPLEFT", 1, -46); line:SetPoint("TOPRIGHT", -1, -46); line:SetHeight(1)
+end
+
+local function Tabs(f)
+    local bar = CreateFrame("Frame", nil, f)
+    bar:SetPoint("TOPLEFT", 1, -47)
+    bar:SetPoint("TOPRIGHT", -1, -47)
+    bar:SetHeight(30)
+    local rule = UI.fill(bar, "BORDER", UI.LINE)
+    rule:SetPoint("BOTTOMLEFT"); rule:SetPoint("BOTTOMRIGHT"); rule:SetHeight(1)
+    f.tabs, f.pages = {}, {}
+    local x = 10
+    for _, t in ipairs(TABS) do
+        local b = CreateFrame("Button", nil, bar)
+        b.label = UI.text(b, "body", 12.5, UI.MUTED, "CENTER")
+        b.label:SetPoint("CENTER", 0, 1)
+        b.label:SetText(t.label)
+        local width = math.max(60, b.label:GetStringWidth() + 26)
+        b:SetSize(width, 30)
+        b:SetPoint("TOPLEFT", x, 0)
+        x = x + width + 2
+        b.line = UI.fill(b, "OVERLAY", UI.ACCENT)
+        b.line:SetHeight(2)
+        b.line:SetPoint("BOTTOMLEFT"); b.line:SetPoint("BOTTOMRIGHT")
+        b.line:Hide()
+        b:SetScript("OnClick", function() SetTab(f, t.id) end)
+        b:SetScript("OnEnter", function() if f.tab ~= t.id then b.label:SetTextColor(UI.color(UI.INK)) end end)
+        b:SetScript("OnLeave", function() if f.tab ~= t.id then b.label:SetTextColor(UI.color(UI.MUTED)) end end)
+        f.tabs[t.id] = b
+        local page = CreateFrame("Frame", nil, f)
+        page:SetPoint("TOPLEFT", 1, -78)
+        page:SetPoint("BOTTOMRIGHT", -1, 1)
+        page:Hide()
+        f.pages[t.id] = page
+    end
+end
+
+local function Heading(page, label, y)
+    local fs = UI.text(page, "bodyBold", 12.5, UI.INK)
+    fs:SetPoint("TOPLEFT", PAD, y)
+    fs:SetText(label)
+    return fs
+end
+
+local function Help(page, width)
+    local fs = UI.text(page, "body", 11.5, UI.MUTED)
+    fs:SetWidth(width or (WIDTH - PAD * 2))
+    return fs
+end
+
+local function BuildSettings(f, page)
     f.checks = {}
-    local y = -32
+    local y = -12
     for i, opt in ipairs(OPTIONS) do
-        local cb = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
-        cb:SetSize(24, 24)
-        cb:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, y)
-        cb:SetScript("OnClick", function(self)
-            opt.set(self:GetChecked() and true or false)
+        local t = UI.toggle(page, opt.label, WIDTH - PAD * 2, function() return opt.get(ns.GetDB()) end, function(v)
+            opt.set(v)
             Refresh()
         end)
-        -- Use the template's own label (.Text on modern clients, .text on
-        -- older ones) so clicking the text toggles the box too.
-        local label = cb.Text or cb.text
-        if not label then
-            label = cb:CreateFontString(nil, "OVERLAY")
-        end
-        label:SetFontObject("GameFontHighlightSmall")
-        label:ClearAllPoints()
-        label:SetPoint("LEFT", cb, "RIGHT", 2, 0)
-        label:SetWidth(WIDTH - PAD * 2 - 30)
-        label:SetJustifyH("LEFT")
-        label:SetText(opt.label)
-        cb:SetHitRectInsets(0, -(WIDTH - PAD * 2 - 30), 0, 0)
-        f.checks[i] = cb
-        y = y - 26
+        t:SetPoint("TOPLEFT", PAD, y)
+        f.checks[i] = t
+        y = y - 24
     end
 
     -- No XP buff reminder size.
-    local sizeLabel = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    sizeLabel:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + 4, y - 6)
+    local sizeLabel = UI.text(page, "body", 12.5, UI.INK)
+    sizeLabel:SetPoint("TOPLEFT", PAD + 38, y - 6)
     sizeLabel:SetText("Reminder size")
-    local function SizeButton(text, delta, x)
-        local b = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-        b:SetSize(24, 20)
-        b:SetPoint("TOPLEFT", f, "TOPLEFT", x, y - 2)
-        b:SetText(text)
-        b:SetScript("OnClick", function()
-            ns.SetReminderScale((ns.GetDB().reminderScale or 1) + delta)
-            Refresh()
-        end)
-        return b
+    local function Step(delta)
+        ns.SetReminderScale((ns.GetDB().reminderScale or 1) + delta)
+        Refresh()
     end
-    f.sizeDown = SizeButton("-", -0.1, PAD + 110)
-    f.size = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    f.size:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + 140, y - 6)
-    f.sizeUp = SizeButton("+", 0.1, PAD + 182)
-    y = y - 26
+    f.sizeDown = UI.glyphButton(page, "-", 20, function() Step(-0.1) end, true)
+    f.sizeDown:SetPoint("TOPLEFT", PAD + 150, y - 2)
+    f.size = UI.text(page, "mono", 11, UI.INK, "CENTER")
+    f.size:SetWidth(44)
+    f.size:SetPoint("LEFT", f.sizeDown, "RIGHT", 4, 0)
+    f.sizeUp = UI.glyphButton(page, "+", 20, function() Step(0.1) end, true)
+    f.sizeUp:SetPoint("LEFT", f.size, "RIGHT", 4, 0)
+    y = y - 34
 
-    -- Buff food stat weights for the active spec.
-    local wHeader = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    wHeader:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, y - 8)
-    wHeader:SetText("Buff food stat weights for")
-    local specButton = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-    specButton:SetSize(140, 22)
-    specButton:SetPoint("LEFT", wHeader, "RIGHT", 8, 0)
-    specButton:SetScript("OnClick", function()
+    local rule = UI.fill(page, "BORDER", UI.LINE)
+    rule:SetPoint("TOPLEFT", PAD, y); rule:SetPoint("TOPRIGHT", -PAD, y); rule:SetHeight(1)
+    local header = Heading(page, "Currently using", y - 12)
+    f.hp = Help(page); f.hp:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, -6)
+    f.mp = Help(page); f.mp:SetPoint("TOPLEFT", f.hp, "BOTTOMLEFT", 0, -6)
+    f.buff = Help(page); f.buff:SetPoint("TOPLEFT", f.mp, "BOTTOMLEFT", 0, -6)
+    f.note = UI.text(page, "body", 11.5, UI.WARN)
+    f.note:SetWidth(WIDTH - PAD * 2)
+    f.note:SetPoint("TOPLEFT", f.buff, "BOTTOMLEFT", 0, -6)
+
+    f.rebuild = UI.button(page, "Rebuild now", function()
+        if not ns.GetDB().enabled then
+            ns.Print("automatic updates are off; switch them on in Settings first.")
+            return
+        end
+        ns.Update()
+        local _, pending = ns.GetState()
+        if pending then
+            ns.Print("in combat or macro window open; will rebuild afterwards.")
+        end
+        Refresh()
+    end, true)
+    f.rebuild:SetPoint("BOTTOMRIGHT", -PAD, 12)
+end
+
+local function BuildBuff(f, page)
+    local h = Heading(page, "Stat weights for", -16)
+    f.spec = UI.button(page, "?", function()
         ns.SetSpec(NextSpec())
         Refresh()
     end)
-    f.spec = specButton
-    y = y - 38
+    f.spec:SetPoint("LEFT", h, "RIGHT", 10, 0)
+    local hint = Help(page)
+    hint:SetPoint("TOPLEFT", PAD, -42)
+    hint:SetText("Click the spec to change it. Each number is the value of one point of that stat; 0 ignores it. Press Enter to save.")
 
     f.weights = {}
     local colWidth = (WIDTH - PAD * 2) / 2
+    local y = -84
     for i, stat in ipairs(ns.Buff.STATS) do
         local col, row = (i - 1) % 2, math.floor((i - 1) / 2)
-        local label = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        label:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + col * colWidth, y - row * 24 - 4)
+        local label = UI.text(page, "body", 12, UI.INK)
+        label:SetPoint("TOPLEFT", PAD + col * colWidth, y - row * 28 - 4)
         label:SetText(ns.Buff.STAT_LABELS[stat])
-        local box = CreateFrame("EditBox", nil, f, "InputBoxTemplate")
-        box:SetSize(44, 20)
-        box:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + col * colWidth + colWidth - 56, y - row * 24)
-        box:SetAutoFocus(false)
-        box:SetMaxLetters(5)
+        local box = UI.numberBox(page, 48)
+        box:SetPoint("TOPLEFT", PAD + col * colWidth + colWidth - 62, y - row * 28)
         local function commit(self)
             local n = tonumber(self:GetText())
             if n and n >= 0 and n <= 10 then
@@ -223,8 +302,7 @@ local function Build()
         end
         box:SetScript("OnEnterPressed", commit)
         box:SetScript("OnEditFocusLost", function(self)
-            local n = tonumber(self:GetText())
-            if n then commit(self) else Refresh() end
+            if tonumber(self:GetText()) then commit(self) else Refresh() end
         end)
         box:SetScript("OnEscapePressed", function(self)
             self:ClearFocus()
@@ -232,59 +310,83 @@ local function Build()
         end)
         f.weights[stat] = box
     end
-    y = y - math.ceil(#ns.Buff.STATS / 2) * 24 - 4
+    y = y - math.ceil(#ns.Buff.STATS / 2) * 28 - 8
 
-    local hint = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    hint:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, y - 4)
-    hint:SetWidth(WIDTH - PAD * 2 - 90)
-    hint:SetJustifyH("LEFT")
-    hint:SetText("Value of one point of each stat. 0 ignores it.")
-    local reset = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-    reset:SetSize(80, 20)
-    reset:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, y)
-    reset:SetText("Defaults")
-    reset:SetScript("OnClick", function()
+    f.reset = UI.button(page, "Defaults", function()
         ns.ResetWeights()
         Refresh()
     end)
-    f.reset = reset
-    y = y - 26
+    f.reset:SetPoint("TOPRIGHT", -PAD, y)
+    y = y - 40
+    local rule = UI.fill(page, "BORDER", UI.LINE)
+    rule:SetPoint("TOPLEFT", PAD, y); rule:SetPoint("TOPRIGHT", -PAD, y); rule:SetHeight(1)
+    local header = Heading(page, "Larder Buff eats", y - 12)
+    f.buffPick = Help(page)
+    f.buffPick:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, -6)
+end
 
-    local header = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    header:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, y - 8)
-    header:SetText("Currently using")
+local function BuildAbout(f, page)
+    local logo = page:CreateTexture(nil, "ARTWORK")
+    logo:SetTexture(UI.LOGO)
+    logo:SetSize(56, 56)
+    logo:SetPoint("TOPLEFT", PAD, -16)
+    local name = UI.text(page, "head", 20, UI.INK)
+    name:SetPoint("TOPLEFT", PAD + 68, -20)
+    name:SetText("larder")
+    f.version = UI.text(page, "mono", 11, UI.ACCENT)
+    f.version:SetPoint("LEFT", name, "RIGHT", 8, -1)
+    f.version:SetText("v" .. AddonVersion())
+    local by = Help(page, WIDTH - PAD * 2 - 68)
+    by:SetPoint("TOPLEFT", PAD + 68, -46)
+    by:SetText("Made by Iceberg Engineering AB. Free and open source (MIT licence).")
 
-    local function Line(anchor, offset)
-        local fs = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        fs:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, offset)
-        fs:SetWidth(WIDTH - PAD * 2)
-        fs:SetJustifyH("LEFT")
-        return fs
+    local rule = UI.fill(page, "BORDER", UI.LINE)
+    rule:SetPoint("TOPLEFT", PAD, -92); rule:SetPoint("TOPRIGHT", -PAD, -92); rule:SetHeight(1)
+    Heading(page, "More addons from us", -106)
+    f.others = {}
+    local y = -134
+    for _, a in ipairs(OTHER_ADDONS) do
+        local card = CreateFrame("Frame", nil, page)
+        card:SetPoint("TOPLEFT", PAD, y)
+        card:SetPoint("TOPRIGHT", -PAD, y)
+        card:SetHeight(64)
+        UI.fill(card, "BACKGROUND", UI.SURFACE):SetAllPoints()
+        UI.border(card, UI.LINE2)
+        local title = UI.text(card, "bodyBold", 12.5, UI.INK)
+        title:SetPoint("TOPLEFT", 12, -10)
+        title:SetText(a.name)
+        local state = UI.text(card, "mono", 10, IsInstalled(a.folder) and UI.ACCENT or UI.DIM, "RIGHT")
+        state:SetPoint("TOPRIGHT", -12, -11)
+        state:SetText(IsInstalled(a.folder) and "installed" or "not installed")
+        local line = UI.text(card, "body", 11.5, UI.MUTED)
+        line:SetPoint("TOPLEFT", 12, -28)
+        line:SetWidth(WIDTH - PAD * 2 - 24)
+        line:SetText(a.line)
+        local url = UI.text(card, "mono", 10, UI.ACCENT)
+        url:SetPoint("TOPLEFT", 12, -45)
+        url:SetText(a.url)
+        f.others[#f.others + 1] = { title = title, state = state, url = url }
+        y = y - 72
     end
-    f.hp = Line(header, -6)
-    f.mp = Line(f.hp, -8)
-    f.buff = Line(f.mp, -8)
-    f.note = Line(f.buff, -8)
-    f.note:SetTextColor(1, 0.82, 0)
+end
 
-    local rebuild = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-    rebuild:SetSize(110, 22)
-    rebuild:SetPoint("BOTTOM", f, "BOTTOM", 0, 12)
-    rebuild:SetText("Rebuild now")
-    rebuild:SetScript("OnClick", function()
-        if not ns.GetDB().enabled then
-            ns.Print("automatic updates are off; tick the first box to turn them on.")
-            return
-        end
-        ns.Update()
-        local _, pending = ns.GetState()
-        if pending then
-            ns.Print("in combat or macro window open; will rebuild afterwards.")
-        end
+local function Build()
+    local f = UI.window("LarderConfigFrame", WIDTH, HEIGHT)
+    Header(f)
+    Tabs(f)
+    BuildSettings(f, f.pages.settings)
+    BuildBuff(f, f.pages.buff)
+    BuildAbout(f, f.pages.about)
+    f.SetTab = SetTab
+    SetTab(f, "settings")
+    f:SetScript("OnShow", function()
         Refresh()
+        -- Fonts can finish loading a moment after first use; set text again.
+        UI.Refont()
+        Refresh()
+        C_Timer.After(0, function() UI.Refont(); Refresh() end)
+        C_Timer.After(0.3, function() UI.Refont(); Refresh() end)
     end)
-    f.rebuild = rebuild
-
     return f
 end
 

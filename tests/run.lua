@@ -180,7 +180,8 @@ for _, m in ipairs({
     "EnableMouse", "RegisterForDrag", "StartMoving", "StopMovingOrSizing", "SetWidth", "SetHeight",
     "SetJustifyH", "SetJustifyV", "SetTextColor", "SetFontObject", "SetHitRectInsets", "SetEnabled",
     "SetAutoFocus", "SetMaxLetters", "ClearFocus", "SetTexture", "SetFrameLevel", "RegisterForClicks",
-    "SetHighlightTexture", "SetTexCoord", "EnableMouseWheel",
+    "SetHighlightTexture", "SetTexCoord", "EnableMouseWheel", "SetColorTexture", "SetVertexColor",
+    "SetAlpha", "SetTextInsets", "SetAllPoints",
 }) do WIDGET_NOOPS[m] = function() end end
 local function Widget(kind)
     local w = { kind = kind, scripts = {}, shown = true, checked = false }
@@ -206,6 +207,9 @@ local function Widget(kind)
     w.CreateFontString = function() return Widget("FontString") end
     w.CreateTexture = function() return Widget("Texture") end
     w.HasFocus = function() return false end
+    w.SetFont = function(self, path) self.font = path end
+    w.GetFont = function(self) return self.font end
+    w.GetStringWidth = function(self) return #(self.text or "") * 6 end
     w.GetPoint = function() return "TOP", UIParent, "TOP", 0, -120 end
     w.scale = 1
     w.SetScale = function(self, v) self.scale = v end
@@ -219,6 +223,11 @@ local function Widget(kind)
     end })
 end
 UIParent = Widget("Frame")
+STANDARD_TEXT_FONT = "Fonts\\FRIZQT__.TTF"
+C_AddOns = {
+    GetAddOnMetadata = function(addon, field) if addon == "Larder" and field == "Version" then return "0.1.0" end end,
+    DoesAddOnExist = function(folder) return W.installed and W.installed[folder] or false end,
+}
 GameTooltip = Widget("GameTooltip")
 Minimap = Widget("Minimap")
 Minimap.GetWidth = function() return 140 end
@@ -228,8 +237,8 @@ local cursor = { 0, 0 }
 function GetCursorPosition() return cursor[1], cursor[2] end
 UISpecialFrames = {}
 
-function CreateFrame(kind, name, _, template)
-    if name or template or (kind and kind ~= "Frame") then
+function CreateFrame(kind, name, parent, template)
+    if name or template or parent or (kind and kind ~= "Frame") then
         local w = Widget(kind)
         w.name, w.template = name, template
         -- Child regions the real templates provide.
@@ -271,7 +280,7 @@ local function bag(items)
     end
 end
 
-local FILES = { "Data.lua", "Core.lua", "Buff.lua", "Larder.lua", "Config.lua", "Indicator.lua", "Minimap.lua" }
+local FILES = { "Data.lua", "Core.lua", "Buff.lua", "Larder.lua", "UI.lua", "Config.lua", "Indicator.lua", "Minimap.lua" }
 
 ---------------------------------------------------------------------------
 -- Load addon
@@ -763,14 +772,13 @@ do -- options window
     eq(f:IsShown(), true, "config window shown")
     eq(UISpecialFrames[#UISpecialFrames], "LarderConfigFrame", "Esc closes the window")
     eq(#f.checks, 9, "nine toggles")
-    eq(f.checks[1]:GetChecked(), true, "updates toggle reflects db")
-    eq(f.checks[5]:GetChecked(), false, "order toggle reflects db")
+    eq(f.checks[1].IsOn(), true, "updates toggle reflects db")
+    eq(f.checks[5].IsOn(), false, "order toggle reflects db")
     check(f.hp:GetText():find("Larder HP") and f.hp:GetText():find("8950"), "HP pick line shows resting food")
     check(f.mp:GetText():find("8079"), "MP pick line shows water")
 
     local function click(i)
         local cb = f.checks[i]
-        cb:SetChecked(not cb:GetChecked())
         cb.scripts.OnClick(cb)
     end
 
@@ -824,8 +832,17 @@ do -- options window
     -- Character-macro toggle explains how to move existing macros.
     click(9)
     check(W.printed[#W.printed]:find("Delete the existing Larder macros"), "per-character toggle explains")
-    eq(f.TitleText:GetText(), "Larder", "title uses the template's TitleText")
-    eq(f.checks[1].Text:GetText(), "Keep the macros updated automatically", "label uses the template's Text")
+    eq(f.word:GetText(), "larder", "wordmark in the header")
+    eq(f.checks[1].label:GetText(), "Keep the macros updated automatically", "toggle label")
+    -- Tabs: Settings shown first; About shows the version and other addons.
+    eq(f.pages.settings:IsShown(), true, "settings tab shown first")
+    f.tabs.about.scripts.OnClick(f.tabs.about)
+    eq(f.pages.about:IsShown(), true, "about tab opens")
+    eq(f.pages.settings:IsShown(), false, "settings tab hidden")
+    eq(f.version:GetText(), "v0.1.0", "about shows the version from the TOC")
+    eq(f.others[1].title:GetText(), "RaidSage Bridge", "about lists RaidSage Bridge")
+    eq(f.others[1].state:GetText(), "not installed", "and whether it is installed")
+    f.tabs.settings.scripts.OnClick(f.tabs.settings)
 
     SlashCmdList.LARDER("config")
     eq(f:IsShown(), false, "second /larder config closes it")
@@ -980,7 +997,7 @@ do -- Larder Buff macro, slash commands and settings
     -- Config window: spec button and weight boxes.
     SlashCmdList.LARDER("config")
     local f = ns.GetConfigFrame()
-    eq(f.spec:GetText(), "Shadow (auto)", "spec button shows detected spec")
+    eq(f.spec.label:GetText(), "Shadow (auto)", "spec button shows detected spec")
     eq(f.weights.sp:GetText(), "1", "weight box shows default")
     check(f.buff:GetText():find("21072") and f.buff:GetText():find("Spell"), "buff pick line")
     f.weights.agi:SetText("5")
@@ -995,7 +1012,7 @@ do -- Larder Buff macro, slash commands and settings
     eq(LarderCharDB.weights["PRIEST:shadow"], nil, "Defaults button resets the spec")
     f.spec.scripts.OnClick(f.spec)
     eq(LarderCharDB.spec, "discipline", "spec button cycles from auto to the first spec")
-    eq(f.spec:GetText(), "Discipline", "spec button label")
+    eq(f.spec.label:GetText(), "Discipline", "spec button label")
     f.spec.scripts.OnClick(f.spec); f.spec.scripts.OnClick(f.spec); f.spec.scripts.OnClick(f.spec)
     eq(LarderCharDB.spec, "auto", "and back to auto")
     SlashCmdList.LARDER("config")
@@ -1119,13 +1136,13 @@ do -- minimap button
 
     SlashCmdList.LARDER("config")
     local f = ns.GetConfigFrame()
-    eq(f.checks[8]:GetChecked(), true, "options checkbox reflects it")
-    f.checks[8]:SetChecked(false); f.checks[8].scripts.OnClick(f.checks[8])
+    eq(f.checks[8].IsOn(), true, "options checkbox reflects it")
+    f.checks[8].scripts.OnClick(f.checks[8])
     eq(b:IsShown(), false, "options checkbox hides it")
-    f.checks[8]:SetChecked(true); f.checks[8].scripts.OnClick(f.checks[8])
+    f.checks[8].scripts.OnClick(f.checks[8])
     eq(b:IsShown(), true, "and shows it again")
     SlashCmdList.LARDER("minimap off")
-    eq(f.checks[8]:GetChecked(), false, "slash command updates the open window")
+    eq(f.checks[8].IsOn(), false, "slash command updates the open window")
     SlashCmdList.LARDER("minimap on")
     SlashCmdList.LARDER("config")
 end

@@ -74,7 +74,13 @@ Settings are saved per character.
 
 ### Options window
 
-`/larder config` opens a small window with the same settings as checkboxes: automatic updates, bonus-XP food while levelling, any Well Fed food, potion first in combat, the Larder Buff macro, the No XP buff reminder, the minimap button, and character macros. Below them are the buff food stat weights for your spec: click the spec button to switch spec, type a number in a box and press Enter to change a weight, or click **Defaults**. It also shows which items the macros use right now and has a **Rebuild now** button. Drag it by the title bar; Esc closes it.
+`/larder config` (or a left-click on the minimap button) opens the options window. It uses the same look as RaidSage Bridge: a flat dark window with an orange accent. It has three tabs:
+
+- **Settings:** a switch for each setting (automatic updates, bonus-XP food while levelling, how XP foods are ranked, any Well Fed food, potion first in combat, the Larder Buff macro, the No XP buff reminder, the minimap button, character macros), the reminder size, what each macro uses right now, and a **Rebuild now** button.
+- **Buff food:** the spec used to rate buff food (click it to switch, Auto first) and a box per stat weight. Type a number and press Enter; **Defaults** puts the spec back to the starting weights. Below is the food Larder Buff eats.
+- **About:** Larder's version and maker, and our other addons with whether they are installed.
+
+Drag the window by its header; Esc or × closes it. The ignore list is only available through `/larder ignore`.
 
 ### Minimap button
 
@@ -95,3 +101,5 @@ Larder targets WoW Forever, which runs on the modern client API (`C_Container`, 
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+The fonts in `media/fonts` (Figtree, Familjen Grotesk, JetBrains Mono) are under the SIL Open Font License 1.1; their licences are next to them (`OFL-*.txt`).

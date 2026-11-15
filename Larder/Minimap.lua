@@ -34,29 +34,24 @@ end
 
 local function Build()
     local b = CreateFrame("Button", "LarderMinimapButton", Minimap)
-    b:SetSize(31, 31)
+    b:SetSize(30, 30)
     b:SetFrameStrata("MEDIUM")
     b:SetFrameLevel(8)
     b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     b:RegisterForDrag("LeftButton")
-    b:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
-
-    local background = b:CreateTexture(nil, "BACKGROUND")
-    background:SetTexture("Interface\\Minimap\\UI-Minimap-Background")
-    background:SetSize(20, 20)
-    background:SetPoint("TOPLEFT", b, "TOPLEFT", 7, -5)
+    -- The RaidSage look: a dark disc with a thin ring, like RaidSage Bridge.
+    local UI = ns.UI
+    local ring = UI.dot(b, 30, UI.LINE2, "BACKGROUND", 0)
+    ring:SetPoint("CENTER")
+    local back = UI.dot(b, 27, UI.BG, "BACKGROUND", 1)
+    back:SetPoint("CENTER")
+    b.ring = ring
 
     local icon = b:CreateTexture(nil, "ARTWORK")
     icon:SetTexture(ICON)
-    icon:SetSize(17, 17)
-    icon:SetPoint("TOPLEFT", b, "TOPLEFT", 7, -6)
-    icon:SetTexCoord(0.05, 0.95, 0.05, 0.95) -- trim the empty margin so the shelves fill the ring
+    icon:SetSize(20, 20)
+    icon:SetPoint("CENTER")
     b.icon = icon
-
-    local border = b:CreateTexture(nil, "OVERLAY")
-    border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
-    border:SetSize(53, 53)
-    border:SetPoint("TOPLEFT", b, "TOPLEFT", 0, 0)
 
     b:SetScript("OnClick", function(_, mouse)
         if mouse == "RightButton" then
@@ -77,6 +72,7 @@ local function Build()
         self:SetScript("OnUpdate", nil)
     end)
     b:SetScript("OnEnter", function(self)
+        ring:SetVertexColor(UI.color(UI.ACCENT))
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
         GameTooltip:SetText("Larder")
         GameTooltip:AddLine("Left-click: options", 1, 1, 1)
@@ -84,7 +80,10 @@ local function Build()
         GameTooltip:AddLine("Drag to move. Hide with /larder minimap off.", 0.7, 0.7, 0.7, true)
         GameTooltip:Show()
     end)
-    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    b:SetScript("OnLeave", function()
+        ring:SetVertexColor(UI.color(UI.LINE2))
+        GameTooltip:Hide()
+    end)
     return b
 end
 

@@ -19,4 +19,4 @@ lua5.1 tests/run.lua
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). Fonts bundled with an addon (for example `Larder/media/fonts`) keep their own SIL Open Font License, included next to them.

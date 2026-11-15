@@ -41,7 +41,7 @@ Characters without mana (warriors, rogues) don't get Larder MP.
 
 ### Options window
 
-`/larder config` opens a small window with checkboxes for every setting. It also has the buff food stat weights for your spec, the items each macro uses right now, and a **Rebuild now** button.
+`/larder config`, or a left-click on the minimap button, opens a clean dark window with three tabs. **Settings** has a switch for every option, the reminder size, and what each macro uses right now. **Buff food** has your spec and its stat weights, ready to edit. **About** shows the version and our other addons.
 
 ### Commands
 

@@ -107,7 +107,7 @@ end
 
 local function Build()
     local f = CreateFrame("Frame", "LarderXPReminder", UIParent)
-    f:SetSize(150, 36)
+    f:SetSize(190, 40)
     f:SetFrameStrata("MEDIUM")
     f:SetClampedToScreen(true)
     f:SetMovable(true)
@@ -127,16 +127,26 @@ local function Build()
     end)
     f:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
+    -- The RaidSage look: flat dark panel, 1px border, orange accent.
+    local UI = ns.UI
+    UI.fill(f, "BACKGROUND", UI.BG, 0.92):SetAllPoints()
+    UI.border(f, UI.LINE2)
+    local bar = UI.fill(f, "ARTWORK", UI.ACCENT)
+    bar:SetPoint("TOPLEFT", 1, -1); bar:SetPoint("BOTTOMLEFT", 1, 1); bar:SetWidth(3)
+
     local icon = f:CreateTexture(nil, "ARTWORK")
-    icon:SetSize(32, 32)
-    icon:SetPoint("LEFT", f, "LEFT", 2, 0)
+    icon:SetSize(26, 26)
+    icon:SetPoint("LEFT", f, "LEFT", 9, 0)
     f.icon = icon
 
-    local text = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    text:SetPoint("LEFT", icon, "RIGHT", 6, 0)
-    text:SetTextColor(1, 0.3, 0.3)
+    local text = UI.text(f, "bodyBold", 13, UI.INK)
+    text:SetPoint("TOPLEFT", icon, "TOPRIGHT", 8, 0)
     text:SetText("No XP buff")
     f.text = text
+    local sub = UI.text(f, "body", 10.5, UI.MUTED)
+    sub:SetPoint("BOTTOMLEFT", icon, "BOTTOMRIGHT", 8, 0)
+    sub:SetText("Eat your Larder Buff food")
+    f.sub = sub
 
     -- Mouse wheel over the box changes its size.
     f:EnableMouseWheel(true)
