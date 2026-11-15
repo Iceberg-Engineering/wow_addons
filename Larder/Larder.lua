@@ -1,0 +1,591 @@
+-- Larder: keeps macros ("Larder HP", "Larder MP", "Larder Buff") pointed at the best
+-- food/water out of combat and the best healthstone/mana gem + potion in
+-- combat. Macros cannot be changed in combat, so updates wait until it ends.
+
+local addonName, ns = ...
+local Core = ns.Core
+
+local MACRO_NAMES = { hp = "Larder HP", mp = "Larder MP", buff = "Larder Buff" }
+local MACRO_ORDER = { "hp", "mp", "buff" } -- status prints in this order
+local MACRO_ICON = 134400 -- the "?" icon: lets #showtooltip show the item it will use
+local THROTTLE = 0.5
+
+local DEFAULTS = {
+    enabled = true,
+    order = "stone",       -- "stone": healthstone/mana gem before potion; "potion": the reverse
+    buffFood = false,      -- allow any "Well Fed" food
+    xpFood = true,         -- while levelling, prefer Well Fed food that boosts XP
+    perCharacter = true,   -- create character-specific macros (falls back to account)
+    ignore = {},           -- [itemID] = true
+    buffMacro = true,      -- keep a "Larder Buff" macro on the best buff food for the spec
+    spec = "auto",         -- spec used for buff food weights, or "auto" to detect
+    weights = {},          -- ["CLASS:spec"] = { stat = weight } edits over the defaults
+    xpReminder = true,     -- show the missing-XP-buff reminder while levelling
+    xpBySpec = true,       -- between XP foods, HP/MP pick by spec stats (false: most health)
+    minimap = {},          -- { hide = true, angle = degrees } for the minimap button
+}
+
+local db
+local ready = false        -- PLAYER_ENTERING_WORLD has fired
+local macrosLoaded = false -- macro data is available (UPDATE_MACROS seen)
+local levelOverride       -- PLAYER_LEVEL_UP passes the new level before UnitLevel updates
+local pending = false     -- an update is owed once combat / the macro UI allows
+local scheduled = false
+local retryToken = 0
+local retryAt             -- GetTime() at which the pending retry timer fires
+local warnedFull = false
+local waitingForData = false -- some bag item's data was still loading at last scan
+local lastResult
+local wellFed = false     -- player currently has the Well Fed buff
+local xpTipShown = false
+
+local frame = CreateFrame("Frame")
+ns.frame = frame
+
+local function Print(msg)
+    print("|cff7fbf3fLarder|r: " .. msg)
+end
+
+local function ItemLabel(id)
+    if not id then return "none" end
+    local name = C_Item.GetItemNameByID and C_Item.GetItemNameByID(id)
+    return name and ("%s (%d)"):format(name, id) or ("item %d"):format(id)
+end
+
+local function MacroUIOpen()
+    return MacroFrame and MacroFrame:IsShown()
+end
+
+-- Macros whose icon has been reset to "?" this session (see WriteMacro).
+local iconReset = {}
+
+-- Creates or updates one macro. Returns false if it had to be deferred.
+local function WriteMacro(name, body)
+    local index = GetMacroIndexByName(name)
+    if index and index > 0 then
+        if GetMacroBody(index) == body and iconReset[name] then
+            return true
+        end
+        -- Always write the "?" icon. Only that icon lets #showtooltip swap the
+        -- button picture when [combat] flips. GetMacroInfo returns the picture
+        -- shown right now (e.g. the food), so passing that back would freeze
+        -- the icon. The first write each session also repairs macros saved by
+        -- older versions that did exactly that.
+        local ok, err = pcall(EditMacro, index, name, MACRO_ICON, body)
+        iconReset[name] = ok or nil
+        if not ok then
+            Print("could not update macro " .. name .. ": " .. tostring(err))
+        end
+        return ok
+    end
+
+    local numAccount, numCharacter = GetNumMacros()
+    local maxAccount = MAX_ACCOUNT_MACROS or 120
+    local maxCharacter = MAX_CHARACTER_MACROS or 18
+    local perCharacter = db.perCharacter
+    if perCharacter and numCharacter >= maxCharacter then
+        perCharacter = false
+    elseif not perCharacter and numAccount >= maxAccount then
+        perCharacter = true
+    end
+    if (perCharacter and numCharacter >= maxCharacter) or (not perCharacter and numAccount >= maxAccount) then
+        if not warnedFull then
+            Print("your macro slots are full; delete a macro so Larder can create " .. name .. ".")
+            warnedFull = true
+        end
+        return true
+    end
+    local ok, err = pcall(CreateMacro, name, MACRO_ICON, body, perCharacter)
+    iconReset[name] = ok or nil
+    if not ok then
+        Print("could not create macro " .. name .. ": " .. tostring(err))
+    end
+    return ok
+end
+
+local RequestUpdate
+
+-- Keeps at most one live retry timer; re-arming for the same moment is a no-op.
+local function ScheduleRetry(seconds)
+    local at = GetTime() + seconds + 0.1
+    if retryAt and math.abs(retryAt - at) < 1 then
+        return
+    end
+    retryAt = at
+    retryToken = retryToken + 1
+    local token = retryToken
+    C_Timer.After(seconds + 0.1, function()
+        if token == retryToken then
+            retryAt = nil
+            RequestUpdate()
+        end
+    end)
+end
+
+-- WoW Forever's level cap. Not read from GetMaxLevelForPlayerExpansion():
+-- Forever runs on the retail client, which may report the retail cap.
+local LEVEL_CAP = 60
+
+-- Still earning XP: below the cap and XP not switched off at an XP vendor.
+local function IsLeveling(level)
+    if IsXPUserDisabled and IsXPUserDisabled() then return false end
+    return level < LEVEL_CAP
+end
+
+-- English aura name; on other locales this is false and Larder simply
+-- keeps preferring XP food while levelling.
+local function HasWellFed()
+    if Core.FindPlayerAura then
+        return Core.FindPlayerAura("Well Fed") ~= nil
+    end
+    return false
+end
+
+-- Returns "CLASS:spec", the spec key, whether it was auto-detected.
+local function ActiveSpec()
+    local _, class = UnitClass("player")
+    class = class or "WARRIOR"
+    local spec, auto = db and db.spec, false
+    local valid = false
+    for _, s in ipairs(ns.Buff.SPECS[class] or {}) do
+        if s.key == spec then valid = true end
+    end
+    if not valid then
+        spec, auto = ns.Buff.DetectSpec(class), true
+    end
+    return class .. ":" .. spec, spec, auto, class
+end
+ns.ActiveSpec = ActiveSpec
+
+local function HasMana()
+    if not UnitPowerMax then return true end
+    return (UnitPowerMax("player", 0) or 0) > 0 -- 0 = Enum.PowerType.Mana
+end
+
+-- An update is owed once combat ends / the macro window closes.
+local function MarkPending()
+    if not pending then
+        pending = true
+        if ns.OnUpdated then ns.OnUpdated() end
+    end
+end
+
+local function Update()
+    if db and not db.enabled and pending then
+        -- Updates were switched off while one was owed: nothing is owed now.
+        pending = false
+        if ns.OnUpdated then ns.OnUpdated() end
+    end
+    if not ready or not macrosLoaded or not db.enabled then
+        return
+    end
+    if InCombatLockdown() or MacroUIOpen() then
+        MarkPending()
+        return
+    end
+    pending = false
+    if not ns.Buff then
+        Print("Buff.lua did not load; reinstall Larder.")
+        db.buffMacro = false
+    end
+
+    -- Copy so the level override never lands in SavedVariables.
+    local level = levelOverride or UnitLevel("player") or 1
+    wellFed = HasWellFed()
+    local specKey = ns.Buff and ActiveSpec()
+    local settings = setmetatable({
+        level = levelOverride,
+        leveling = IsLeveling(level),
+        wellFed = wellFed,
+        weights = ns.Buff and ns.Buff.Weights(specKey, db.weights) or {},
+    }, { __index = db })
+    -- Classes without mana (warriors, rogues) get no MP macro.
+    local skip = { mp = not HasMana() or nil, buff = not db.buffMacro or nil }
+    local result, nextRetry, needsRetry = Core.Compute(settings, GetTime(), skip)
+    lastResult = result
+    waitingForData = needsRetry
+    for key, name in pairs(MACRO_NAMES) do
+        if result[key] then
+            WriteMacro(name, result[key].body)
+            local chosen = result[key].chosen
+            if chosen.restXp and not xpTipShown then
+                xpTipShown = true
+                Print(("you're levelling, so %s will %s %s for its bonus-XP Well Fed buff. Turn this off with /larder xpfood off."):format(
+                    name, key == "mp" and "drink" or "eat", ItemLabel(chosen.rest)))
+            end
+        end
+    end
+
+    if ns.OnUpdated then ns.OnUpdated() end
+    if ns.RefreshReminder then ns.RefreshReminder() end
+
+    if nextRetry then
+        ScheduleRetry(nextRetry)
+    elseif needsRetry then
+        -- Some item data was still loading; GET_ITEM_INFO_RECEIVED usually
+        -- covers this, the timer is a safety net.
+        ScheduleRetry(2)
+    end
+end
+
+RequestUpdate = function()
+    if scheduled then
+        return
+    end
+    scheduled = true
+    C_Timer.After(THROTTLE, function()
+        scheduled = false
+        Update()
+    end)
+end
+ns.RequestUpdate = RequestUpdate
+
+---------------------------------------------------------------------------
+-- Accessors for the options window (Config.lua)
+---------------------------------------------------------------------------
+
+ns.MACRO_NAMES = MACRO_NAMES
+ns.ItemLabel = ItemLabel
+ns.Print = Print
+ns.Update = Update
+function ns.GetDB() return db end
+function ns.GetState() return lastResult, pending end
+
+-- Changes one setting and rebuilds the macros if it affects them.
+function ns.SetOption(key, value)
+    db[key] = value
+    if key == "perCharacter" then
+        Print("new macros will be " .. (value and "character" or "account") ..
+            "-specific. Delete the existing Larder macros to move them.")
+    elseif key == "enabled" and not value then
+        Update() -- clears any pending update
+    else
+        RequestUpdate()
+    end
+end
+
+-- Spec for buff food weights: a spec key of the player's class, or "auto".
+function ns.SetSpec(spec)
+    db.spec = spec
+    RequestUpdate()
+end
+
+-- One stat weight for the active spec; nil restores the default.
+function ns.SetWeight(stat, value)
+    local specKey = ActiveSpec()
+    db.weights[specKey] = db.weights[specKey] or {}
+    db.weights[specKey][stat] = value
+    if next(db.weights[specKey]) == nil then db.weights[specKey] = nil end
+    RequestUpdate()
+end
+
+function ns.ResetWeights()
+    db.weights[ActiveSpec()] = nil
+    RequestUpdate()
+end
+
+function ns.CurrentWeights()
+    return ns.Buff.Weights((ActiveSpec()), db.weights)
+end
+
+function ns.IsLeveling()
+    return IsLeveling(levelOverride or UnitLevel("player") or 1)
+end
+
+function ns.SetIgnored(itemID, ignored)
+    db.ignore[itemID] = ignored and true or nil
+    RequestUpdate()
+end
+
+---------------------------------------------------------------------------
+-- Events
+---------------------------------------------------------------------------
+
+local function HookMacroUI()
+    if MacroFrame and not frame.macroHooked then
+        frame.macroHooked = true
+        MacroFrame:HookScript("OnHide", function()
+            if pending then RequestUpdate() end
+        end)
+    end
+end
+
+local handlers = {}
+
+local function Generic()
+    if InCombatLockdown() then
+        MarkPending()
+    else
+        RequestUpdate()
+    end
+end
+
+function handlers.ADDON_LOADED(name)
+    if name == addonName then
+        LarderCharDB = LarderCharDB or {}
+        db = LarderCharDB
+        for k, v in pairs(DEFAULTS) do
+            if db[k] == nil then
+                db[k] = type(v) == "table" and {} or v
+            end
+        end
+    elseif name == "Blizzard_MacroUI" then
+        HookMacroUI()
+    end
+end
+
+function handlers.PLAYER_ENTERING_WORLD()
+    HookMacroUI()
+    ready = true
+    -- Creating a macro before the client has loaded the existing ones would
+    -- make a duplicate, so wait for UPDATE_MACROS (registered at load, so it
+    -- cannot be missed). The timer is a last resort if it never fires.
+    if macrosLoaded then
+        RequestUpdate()
+    else
+        C_Timer.After(5, function()
+            macrosLoaded = true
+            RequestUpdate()
+        end)
+    end
+end
+
+function handlers.UPDATE_MACROS()
+    if not macrosLoaded then
+        macrosLoaded = true
+        RequestUpdate()
+    end
+end
+
+function handlers.PLAYER_LEVEL_UP(level)
+    levelOverride = tonumber(level)
+    Generic()
+end
+
+function handlers.PLAYER_REGEN_ENABLED()
+    -- Always rebuild after combat: cooldowns and stacks have likely changed.
+    RequestUpdate()
+end
+
+for _, event in ipairs({
+    "BAG_UPDATE_DELAYED", "PLAYER_ALIVE",
+    "PLAYER_UNGHOST", "ZONE_CHANGED_NEW_AREA", "ENABLE_XP_GAIN", "DISABLE_XP_GAIN",
+    "PLAYER_TALENT_UPDATE", "CHARACTER_POINTS_CHANGED", "ACTIVE_TALENT_GROUP_CHANGED",
+}) do
+    handlers[event] = Generic
+end
+
+-- These fire for every item/spell the client loads, so only react while a
+-- bag item we could not classify yet is still waiting for its data.
+local function DataLoaded()
+    if waitingForData then Generic() end
+end
+handlers.GET_ITEM_INFO_RECEIVED = DataLoaded
+handlers.SPELL_DATA_LOAD_RESULT = DataLoaded
+
+-- Only the Well Fed buff matters, so ignore every other aura change.
+function handlers.UNIT_AURA(unit)
+    if unit ~= "player" then return end
+    if HasWellFed() ~= wellFed then
+        Generic()
+    end
+end
+
+-- Fires on many item and spell uses. Cooldowns only matter for the start of
+-- a healthstone or mana gem cooldown, so a slower, coalesced rebuild is enough.
+local cooldownScheduled = false
+function handlers.BAG_UPDATE_COOLDOWN()
+    if InCombatLockdown() then
+        MarkPending()
+        return
+    end
+    if cooldownScheduled then return end
+    cooldownScheduled = true
+    C_Timer.After(2, function()
+        cooldownScheduled = false
+        Generic()
+    end)
+end
+
+frame:SetScript("OnEvent", function(_, event, ...)
+    handlers[event](...)
+end)
+for event in pairs(handlers) do
+    -- Not every event exists in every client; registering an unknown one errors.
+    if event == "UNIT_AURA" and frame.RegisterUnitEvent then
+        -- Player only; otherwise this fires for every nameplate and raid member.
+        pcall(frame.RegisterUnitEvent, frame, event, "player")
+    else
+        pcall(frame.RegisterEvent, frame, event)
+    end
+end
+
+---------------------------------------------------------------------------
+-- Slash command
+---------------------------------------------------------------------------
+
+local HELP = {
+    "/larder config (or options) - open the options window",
+    "/larder status - show which items each macro uses",
+    "/larder rebuild - rebuild the macros now",
+    "/larder on | off - turn automatic updates on or off",
+    "/larder order stone | potion - in combat, use healthstone/mana gem first (default) or potion first",
+    "/larder bufffood on | off - allow any Well Fed food (default off)",
+    "/larder xpfood on | off - while levelling, prefer Well Fed food that boosts XP (default on)",
+    "/larder ignore <itemID> | unignore <itemID> - never use an item, or allow it again",
+    "/larder character | account - where new macros are created (default character)",
+    "/larder buffmacro on | off - keep a Larder Buff macro on the best buff food for your spec (default on)",
+    "/larder spec auto | <spec> - spec used to rate buff food (default auto)",
+    "/larder weights - show the stat weights used to rate buff food",
+    "/larder weight <stat> <number> | default - change one weight for this spec",
+    "/larder xpchoice spec | health - between XP foods, HP/MP pick by spec stats (default) or most health",
+    "/larder minimap on | off - show or hide the minimap button",
+    "/larder xpreminder size <50-300> - reminder size in percent",
+    "/larder xpreminder on | off - show a reminder outside cities when you have no XP buff (default on)",
+}
+
+-- One line on the No XP buff reminder; any error in its checks is shown
+-- instead of silently cutting /larder status short.
+local function ReminderStatus()
+    if not ns.ReminderReason then return end
+    local ok, why = pcall(ns.ReminderReason)
+    if not ok then
+        Print("No XP buff reminder: error, please report: " .. tostring(why))
+        return
+    end
+    local box = ns.GetReminderFrame and ns.GetReminderFrame()
+    Print("No XP buff reminder: " .. (why and ("hidden, " .. why) or
+        ((box and box:IsShown()) and "showing" or "should show; it updates within a second")) .. ".")
+end
+
+local function Status()
+    Print(("updates %s, combat order: %s first, buff food %s, XP food while levelling %s%s."):format(
+        db.enabled and "on" or "off",
+        db.order == "potion" and "potion" or "healthstone/mana gem",
+        db.buffFood and "on" or "off",
+        db.xpFood and "on" or "off",
+        pending and ", update waiting for combat to end" or ""))
+    if not lastResult then
+        Print("no scan yet.")
+        ReminderStatus()
+        return
+    end
+    for _, key in ipairs(MACRO_ORDER) do
+        local name = MACRO_NAMES[key]
+        local chosen = lastResult[key] and lastResult[key].chosen
+        if not chosen then
+            Print(name .. ": not used on this character.")
+        elseif key == "buff" then
+            local _, spec = ActiveSpec()
+            local best = chosen.buff
+            Print(("%s (%s): %s"):format(name, ns.Buff.SpecLabel(spec), best and
+                ("%s, %s, score %.1f"):format(ItemLabel(best.id), ns.Buff.Describe(best.stats), best.score) or "none"))
+        else
+            local combat = {}
+            for i, id in ipairs(chosen.combat) do combat[i] = ItemLabel(id) end
+            Print(("%s: resting %s; combat %s"):format(name, ItemLabel(chosen.rest),
+                #combat > 0 and table.concat(combat, " then ") or "none"))
+        end
+    end
+    ReminderStatus()
+end
+
+SLASH_LARDER1 = "/larder"
+SlashCmdList.LARDER = function(msg)
+    local cmd, arg = (msg or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
+    if (cmd == "config" or cmd == "options") and ns.ToggleConfig then
+        ns.ToggleConfig()
+    elseif cmd == "status" or cmd == "" then
+        Status()
+    elseif cmd == "rebuild" then
+        if not db.enabled then
+            Print("automatic updates are off; turn them on with /larder on.")
+            return
+        end
+        Update()
+        if pending then Print("in combat or macro window open; will rebuild afterwards.") end
+    elseif cmd == "on" or cmd == "off" then
+        Print("automatic updates " .. cmd .. ".")
+        ns.SetOption("enabled", cmd == "on")
+    elseif cmd == "order" and (arg == "stone" or arg == "potion") then
+        db.order = arg
+        Print("combat order set to " .. arg .. " first.")
+        RequestUpdate()
+    elseif cmd == "xpfood" and (arg == "on" or arg == "off") then
+        db.xpFood = arg == "on"
+        Print("XP food while levelling " .. arg .. ".")
+        RequestUpdate()
+    elseif cmd == "bufffood" and (arg == "on" or arg == "off") then
+        db.buffFood = arg == "on"
+        Print("buff food " .. arg .. ".")
+        RequestUpdate()
+    elseif (cmd == "ignore" or cmd == "unignore") and tonumber(arg) then
+        local id = tonumber(arg)
+        ns.SetIgnored(id, cmd == "ignore")
+        Print(ItemLabel(id) .. (cmd == "ignore" and " will not be used." or " can be used again."))
+    elseif cmd == "buffmacro" and (arg == "on" or arg == "off") then
+        db.buffMacro = arg == "on"
+        Print("Larder Buff macro " .. arg .. (arg == "off" and "; delete it from /macro if you no longer want it." or "."))
+        RequestUpdate()
+    elseif cmd == "xpchoice" and (arg == "spec" or arg == "health") then
+        ns.SetOption("xpBySpec", arg == "spec")
+        Print("between XP foods, Larder HP and MP pick " .. (arg == "spec" and "the best stats for your spec." or "the one that restores most."))
+        if ns.OnUpdated then ns.OnUpdated() end
+    elseif cmd == "minimap" and (arg == "on" or arg == "off") then
+        ns.SetMinimapShown(arg == "on")
+        Print("minimap button " .. (arg == "on" and "shown." or "hidden. Bring it back with /larder minimap on."))
+    elseif cmd == "xpreminder" and arg:match("^size") then
+        local pct = tonumber(arg:match("^size%s+(%d+)%%?$"))
+        if pct then
+            local scale = ns.SetReminderScale(pct / 100)
+            Print(("reminder size %d%%."):format(scale * 100 + 0.5))
+        else
+            Print("usage: /larder xpreminder size <50-300> (percent)")
+        end
+    elseif cmd == "xpreminder" and (arg == "on" or arg == "off") then
+        db.xpReminder = arg == "on"
+        Print("missing-XP-buff reminder " .. arg .. ".")
+        if ns.RefreshReminder then ns.RefreshReminder() end
+        if ns.OnUpdated then ns.OnUpdated() end
+    elseif cmd == "spec" and arg ~= "" then
+        local _, class = UnitClass("player")
+        local ok = arg == "auto"
+        for _, s in ipairs(ns.Buff.SPECS[class] or {}) do
+            if s.key == arg then ok = true end
+        end
+        if ok then
+            ns.SetSpec(arg)
+            local _, spec, auto = ActiveSpec()
+            Print(("buff food rated for %s%s."):format(ns.Buff.SpecLabel(spec), auto and " (detected)" or ""))
+        else
+            local keys = {}
+            for i, s in ipairs(ns.Buff.SPECS[class] or {}) do keys[i] = s.key end
+            Print("spec must be auto or one of: " .. table.concat(keys, ", ") .. ".")
+        end
+    elseif cmd == "weights" then
+        local specKey, spec, auto = ActiveSpec()
+        local w = ns.Buff.Weights(specKey, db.weights)
+        local parts = {}
+        for _, stat in ipairs(ns.Buff.STATS) do
+            table.insert(parts, ("%s %s"):format(stat, tostring(w[stat])))
+        end
+        Print(("weights for %s%s: %s"):format(ns.Buff.SpecLabel(spec), auto and " (detected)" or "",
+            table.concat(parts, ", ")))
+    elseif cmd == "weight" then
+        local stat, value = arg:match("^(%a+%d?)%s+(%S+)$")
+        local known = false
+        for _, s in ipairs(ns.Buff.STATS) do if s == stat then known = true end end
+        local n = tonumber(value)
+        if known and (value == "default" or (n and n >= 0 and n <= 10)) then
+            ns.SetWeight(stat, value ~= "default" and n or nil)
+            Print(("%s weight set to %s."):format(stat, value))
+        else
+            Print("usage: /larder weight <" .. table.concat(ns.Buff.STATS, "|") .. "> <0-10 | default>")
+        end
+    elseif cmd == "character" or cmd == "account" then
+        db.perCharacter = cmd == "character"
+        Print("new macros will be " .. cmd .. "-specific. Delete the existing Larder macros to move them.")
+    else
+        for _, line in ipairs(HELP) do Print(line) end
+    end
+end

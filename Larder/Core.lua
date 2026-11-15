@@ -1,0 +1,582 @@
+-- Larder core: bag scanning, item ranking and macro body generation.
+-- Nothing in this file touches macros or registers events, so it can be
+-- unit tested against a mocked API (see tests/).
+
+local _, ns = ...
+ns = ns or {}
+
+local Core = {}
+ns.Core = Core
+
+local Data = ns.Data
+
+-- Cooldowns at or below this are the global cooldown, not a real item cooldown.
+local GCD_THRESHOLD = 1.5
+-- How many extra potion steps follow the first two in a /castsequence.
+local SEQUENCE_REPEATS = 3
+
+-- Which categories feed which macro, and in what role.
+-- "rest" items are used out of combat, "combat" items in combat.
+Core.MACROS = {
+    {
+        key = "hp",
+        rest = "food",
+        combat = { "healthstone", "healthPotion" }, -- order when "stone first"
+        emptyHint = "no food, healthstones or healing potions in your bags",
+    },
+    {
+        key = "mp",
+        rest = "drink",
+        combat = { "manaGem", "manaPotion" },
+        emptyHint = "no water, mana gems or mana potions in your bags",
+    },
+}
+
+-- itemID -> { [category] = amount }
+local index = {}
+Core.index = index
+
+local function addToIndex(category, list)
+    for _, entry in ipairs(list) do
+        local id, amount = entry[1], entry[2]
+        index[id] = index[id] or {}
+        index[id][category] = amount
+    end
+end
+
+for _, category in ipairs({ "food", "drink", "healthstone", "healthPotion", "manaGem", "manaPotion" }) do
+    addToIndex(category, Data[category])
+end
+
+---------------------------------------------------------------------------
+-- Tooltip fallback for items not in Data.lua (English clients only).
+---------------------------------------------------------------------------
+
+-- itemID -> categories table (possibly empty). Only definitive answers are
+-- cached; items whose data has not loaded yet are retried on the next scan.
+local fallbackCache = {}
+Core.fallbackCache = fallbackCache
+
+-- itemID -> GetTime() when its data was first found missing. Login fires
+-- hundreds of data-load events, so the give-up rule is time based, not a scan count.
+local firstMissing = {}
+local GIVE_UP_AFTER = 30
+
+-- Tooltip text that marks an item as unsafe to fire from a panic button even
+-- though it also restores health or mana (Dreamless Sleep puts you to sleep).
+local UNSAFE_WORDS = { "sleep", "stun", "asleep", "while you", "unable to" }
+
+local CONSUMABLE = 0
+local SUB_POTION = 1
+local SUB_FOOD_DRINK = 5
+
+-- Parses "Restores 1,050 to 1,750 health" / "Restores 2148 health" style text.
+-- Percent-based effects ("4% of your health") are ignored on purpose.
+function Core.ParseAmount(text, resource)
+    text = text:gsub("(%d),(%d)", "%1%2")
+    local lo, hi = text:match("(%d+) to (%d+) " .. resource)
+    if lo then
+        return math.floor((tonumber(lo) + tonumber(hi)) / 2)
+    end
+    local n = text:match("(%d+) " .. resource)
+    return n and tonumber(n) or nil
+end
+
+local function hasWord(text, word)
+    return text:find("%f[%a]" .. word .. "%f[%A]") ~= nil
+end
+
+-- Data for some items never loads (removed items, broken spells). Give up
+-- 30 seconds after first finding it missing instead of rescanning forever.
+local function givenUp(itemID)
+    local now = GetTime()
+    firstMissing[itemID] = firstMissing[itemID] or now
+    return now - firstMissing[itemID] >= GIVE_UP_AFTER
+end
+
+local function notLoaded(itemID)
+    if givenUp(itemID) then
+        fallbackCache[itemID] = {}
+        return fallbackCache[itemID]
+    end
+    return nil
+end
+
+-- Returns a categories table, or nil when the client has not loaded the data yet.
+function Core.Classify(itemID)
+    local cached = fallbackCache[itemID]
+    if cached then
+        return cached
+    end
+    if Data.exclude[itemID] then
+        fallbackCache[itemID] = {}
+        return fallbackCache[itemID]
+    end
+
+    local _, _, _, _, _, classID, subclassID = C_Item.GetItemInfoInstant(itemID)
+    if classID == nil then
+        return notLoaded(itemID)
+    end
+    if classID ~= CONSUMABLE then
+        fallbackCache[itemID] = {}
+        return fallbackCache[itemID]
+    end
+
+    local name = C_Item.GetItemNameByID and C_Item.GetItemNameByID(itemID)
+    local _, spellID = C_Item.GetItemSpell(itemID)
+    if not spellID then
+        -- Either no use effect or not cached yet; ask for it and retry later.
+        if C_Item.RequestLoadItemDataByID then
+            C_Item.RequestLoadItemDataByID(itemID)
+        end
+        if name then
+            -- Item data is loaded and still no spell: it has no use effect.
+            fallbackCache[itemID] = {}
+            return fallbackCache[itemID]
+        end
+        return notLoaded(itemID)
+    end
+
+    local desc = C_Spell.GetSpellDescription(spellID)
+    if not desc or desc == "" then
+        if C_Spell.RequestLoadSpellData then
+            C_Spell.RequestLoadSpellData(spellID)
+        end
+        return notLoaded(itemID)
+    end
+
+    local lower = desc:lower()
+    local health = Core.ParseAmount(lower, "health")
+    local mana = Core.ParseAmount(lower, "mana")
+    local result = {}
+
+    if subclassID ~= SUB_FOOD_DRINK then
+        for _, word in ipairs(UNSAFE_WORDS) do
+            if lower:find(word, 1, true) then
+                fallbackCache[itemID] = result
+                return result
+            end
+        end
+    end
+
+    if subclassID == SUB_FOOD_DRINK then
+        local seated = hasWord(lower, "eating") or hasWord(lower, "drinking") or hasWord(lower, "seated")
+        local wellFed = lower:find("well fed") ~= nil
+        if seated then
+            if health then result.food = health end
+            if mana then result.drink = mana end
+            if wellFed and (health or mana) then
+                result.buffFood = true
+                -- WoW Forever buff food can also boost kill XP.
+                result.xpFood = hasWord(lower, "experience") or nil
+                -- What the buff gives, for the Larder Buff macro.
+                result.buffStats = ns.Buff and ns.Buff.Parse(lower) or nil
+            end
+        end
+    elseif subclassID == SUB_POTION then
+        if not hasWord(lower, "seated") then
+            if health then result.healthPotion = health end
+            if mana then result.manaPotion = mana end
+        end
+    elseif name and name:lower():find("healthstone") and health then
+        result.healthstone = health
+    end
+
+    fallbackCache[itemID] = result
+    return result
+end
+
+---------------------------------------------------------------------------
+-- Bag scan
+---------------------------------------------------------------------------
+
+local function lastBagIndex()
+    return NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4
+end
+
+-- Returns { [itemID] = count }.
+function Core.ScanBags()
+    local counts = {}
+    for bag = 0, lastBagIndex() do
+        local slots = C_Container.GetContainerNumSlots(bag) or 0
+        for slot = 1, slots do
+            local info = C_Container.GetContainerItemInfo(bag, slot)
+            if info and info.itemID then
+                counts[info.itemID] = (counts[info.itemID] or 0) + (info.stackCount or 1)
+            end
+        end
+    end
+    return counts
+end
+
+---------------------------------------------------------------------------
+-- Ranking
+---------------------------------------------------------------------------
+
+-- Seconds of real (non-GCD) cooldown left on an item, or 0.
+function Core.CooldownRemaining(itemID, now)
+    local getCooldown = (C_Container and C_Container.GetItemCooldown) or (C_Item and C_Item.GetItemCooldown)
+    if not getCooldown then
+        return 0
+    end
+    local start, duration, enable = getCooldown(itemID)
+    if enable == false then enable = 0 end
+    if not start or enable == 0 or not duration or duration <= GCD_THRESHOLD or start <= 0 then
+        return 0
+    end
+    local remaining = start + duration - now
+    return remaining > 0 and remaining or 0
+end
+
+-- Returns usable, notLoaded.
+local function isUsable(itemID, playerLevel)
+    local name, _, _, _, minLevel = C_Item.GetItemInfo(itemID)
+    if not name then
+        -- Level requirement unknown yet: skip for now and retry when data
+        -- arrives. If it never does, stop waiting and fall back to IsUsableItem.
+        if not givenUp(itemID) then
+            if C_Item.RequestLoadItemDataByID then
+                C_Item.RequestLoadItemDataByID(itemID)
+            end
+            return false, true
+        end
+    end
+    if minLevel and minLevel > playerLevel then
+        return false
+    end
+    if C_Item.IsUsableItem then
+        local usable = C_Item.IsUsableItem(itemID)
+        if usable == false then
+            return false
+        end
+    end
+    return true
+end
+
+-- Keys in a categories table that are flags, not categories.
+-- The player's buffs as a list of { name =, spellId = } (up to 40).
+function Core.PlayerBuffs()
+    local list, A = {}, C_UnitAuras
+    for i = 1, 40 do
+        local aura
+        if A and A.GetAuraDataByIndex then
+            aura = A.GetAuraDataByIndex("player", i, "HELPFUL")
+        elseif UnitBuff then
+            local n, _, _, _, _, _, _, _, _, id = UnitBuff("player", i)
+            aura = n and { name = n, spellId = id }
+        end
+        if not aura then break end
+        list[#list + 1] = aura
+    end
+    return list
+end
+
+-- Finds a buff on the player by (English) name and returns
+-- { name =, spellId = } or nil. WoW Forever's client lacks
+-- C_UnitAuras.GetPlayerAuraBySpellName, so try what each client has.
+function Core.FindPlayerAura(name)
+    local A = C_UnitAuras
+    if A and A.GetPlayerAuraBySpellName then
+        return A.GetPlayerAuraBySpellName(name)
+    end
+    if A and A.GetAuraDataBySpellName then
+        local ok, aura = pcall(A.GetAuraDataBySpellName, "player", name, "HELPFUL")
+        if ok and aura then return aura end
+    end
+    for i = 1, 40 do
+        local aura
+        if A and A.GetAuraDataByIndex then
+            aura = A.GetAuraDataByIndex("player", i, "HELPFUL")
+        elseif UnitBuff then
+            local n, _, _, _, _, _, _, _, _, id = UnitBuff("player", i)
+            aura = n and { name = n, spellId = id }
+        end
+        if not aura then return nil end
+        if aura.name == name then return aura end
+    end
+    return nil
+end
+
+local FLAGS = { buffFood = true, xpFood = true, buffStats = true }
+
+-- Buff food is allowed when the player opted in, or when it boosts XP and
+-- the character is still levelling (settings.leveling, set by Larder.lua).
+local function buffAllowed(tip, settings)
+    if settings.buffFood then return true end
+    return tip.xpFood and settings.leveling and settings.xpFood ~= false or false
+end
+
+-- Food and drink are always checked against the live tooltip, even when
+-- Data.lua knows the item: WoW Forever gave some classic food a Well Fed buff
+-- (Rockscale Cod gains +Fishing and +XP) and changed amounts. The tooltip's
+-- amount wins, and Well Fed food is dropped unless buff food is allowed.
+-- Returns categories (or nil), needsRetry.
+function Core.Categories(itemID, settings)
+    local known = index[itemID]
+    if known and not (known.food or known.drink) then
+        return known, false -- potions, stones, gems: Data.lua is enough
+    end
+    local tip = Core.Classify(itemID)
+
+    if not known then
+        if tip == nil then
+            return nil, true
+        end
+        if tip.buffFood and not buffAllowed(tip, settings) then
+            return nil, false
+        end
+        return tip, false
+    end
+
+    local cats, retry = {}, false
+    for category, amount in pairs(known) do
+        if category ~= "food" and category ~= "drink" then
+            cats[category] = amount
+        end
+    end
+    if tip == nil then
+        -- Tooltip not loaded yet: hold food/drink back until we know it is
+        -- not buff food. Classify gives up after 30 s, returning {}.
+        retry = true
+    elseif tip.buffFood and not buffAllowed(tip, settings) then
+        return cats, false -- Well Fed: leave food/drink out
+    elseif tip.food or tip.drink then
+        cats.food = known.food and (tip.food or known.food) or nil
+        cats.drink = known.drink and (tip.drink or known.drink) or nil
+        cats.buffFood, cats.xpFood, cats.buffStats = tip.buffFood, tip.xpFood, tip.buffStats
+    else
+        -- Tooltip could not be parsed (e.g. non-English client): trust Data.lua.
+        cats.food, cats.drink = known.food, known.drink
+    end
+    return cats, retry
+end
+
+-- Builds { [category] = { {id=, amount=, count=}, ... } } sorted best first.
+-- Returns candidates, needsRetry (true if some item data was not loaded yet).
+function Core.Rank(counts, settings)
+    settings = settings or {}
+    local ignored = settings.ignore or {}
+    local playerLevel = settings.level or UnitLevel("player") or 1
+    local byCategory = {}
+    local needsRetry = false
+
+    for itemID, count in pairs(counts) do
+        if not ignored[itemID] then
+            local cats, retry = Core.Categories(itemID, settings)
+            needsRetry = needsRetry or retry
+            local usable = false
+            if cats then
+                local notLoadedYet
+                usable, notLoadedYet = isUsable(itemID, playerLevel)
+                needsRetry = needsRetry or notLoadedYet or false
+            end
+            if usable then
+                for category, amount in pairs(cats) do
+                    if not FLAGS[category] then
+                        byCategory[category] = byCategory[category] or {}
+                        table.insert(byCategory[category], {
+                            id = itemID, amount = amount, count = count,
+                            buff = cats.buffFood or false, xp = cats.xpFood or false,
+                            stats = cats.buffStats,
+                        })
+                    end
+                end
+            end
+        end
+    end
+
+    for _, list in pairs(byCategory) do
+        table.sort(list, function(a, b)
+            if a.amount ~= b.amount then return a.amount > b.amount end
+            local ca, cb = Data.conjured[a.id] or false, Data.conjured[b.id] or false
+            if ca ~= cb then return ca end
+            -- Finish smaller stacks first to free bag space.
+            if a.count ~= b.count then return a.count < b.count end
+            return a.id < b.id
+        end)
+    end
+
+    return byCategory, needsRetry
+end
+
+---------------------------------------------------------------------------
+-- Macro bodies
+---------------------------------------------------------------------------
+
+-- Chooses the out-of-combat item from a ranked list.
+-- While levelling and not yet Well Fed, XP buff food comes first even if it
+-- heals less: the buff is worth more than the extra health. Between XP foods,
+-- the spec's stat weights decide (see Buff.lua). Once Well Fed,
+-- plain food comes first so buff food is not wasted re-applying the buff.
+function Core.PickRest(list, settings)
+    if not list or #list == 0 then return nil end
+    if settings.leveling and settings.xpFood ~= false and not settings.wellFed then
+        -- Among XP foods, the one whose other stats suit the spec best wins
+        -- (Stamina food over Rockscale Cod's Fishing); the list is already
+        -- sorted by amount, so ties keep the one that restores most.
+        local best, bestScore
+        for _, entry in ipairs(list) do
+            if entry.xp then
+                local score = (settings.xpBySpec ~= false and ns.Buff and entry.stats and settings.weights)
+                    and ns.Buff.Score(entry.stats, settings.weights, true) or 0
+                if not best or score > bestScore + 1e-9 then
+                    best, bestScore = entry, score
+                end
+            end
+        end
+        if best then return best end
+    end
+    if settings.wellFed then
+        for _, entry in ipairs(list) do
+            if not entry.buff then return entry end
+        end
+    end
+    return list[1]
+end
+
+-- Returns body, chosen, nextRetry where chosen = { rest = id?, combat = {ids} }
+-- and nextRetry is seconds until a skipped (cooling down) item is ready, or nil.
+function Core.BuildBody(spec, ranked, settings, now)
+    settings = settings or {}
+    local chosen = { combat = {} }
+    local nextRetry
+
+    local order = { spec.combat[1], spec.combat[2] }
+    if settings.order == "potion" then
+        order = { spec.combat[2], spec.combat[1] }
+    end
+
+    local found = {}
+    for _, category in ipairs(order) do
+        local best = ranked[category] and ranked[category][1]
+        if best then
+            table.insert(found, best.id)
+        end
+    end
+    for position, id in ipairs(found) do
+        -- A cooling-down item at the head of a /castsequence would block the
+        -- whole sequence, so leave it out and rebuild once it is ready. The
+        -- last item stays: nothing comes after it to block.
+        local remaining = Core.CooldownRemaining(id, now)
+        if remaining > 0 and position < #found then
+            nextRetry = math.min(nextRetry or remaining, remaining)
+        else
+            table.insert(chosen.combat, id)
+        end
+    end
+
+    local rest = Core.PickRest(ranked[spec.rest], settings)
+    if rest then
+        chosen.rest = rest.id
+        chosen.restXp = rest.xp
+    end
+
+    local lines = { "#showtooltip" }
+    if #chosen.combat == 1 then
+        table.insert(lines, ("/use [combat] item:%d"):format(chosen.combat[1]))
+    elseif #chosen.combat > 1 then
+        -- /castsequence cannot step past an item that is used up, so once it
+        -- wraps back to a consumed healthstone it would stick there. Repeating
+        -- the potion keeps it usable for a few more cooldowns in long fights,
+        -- whichever of the two goes first.
+        local items = {}
+        for i, id in ipairs(chosen.combat) do
+            items[i] = ("item:%d"):format(id)
+        end
+        local potion = ranked[spec.combat[2]] and ranked[spec.combat[2]][1]
+        if potion then
+            for _ = 1, SEQUENCE_REPEATS do
+                table.insert(items, ("item:%d"):format(potion.id))
+            end
+        end
+        table.insert(lines, "/castsequence [combat] reset=combat " .. table.concat(items, ", "))
+    end
+    if chosen.rest then
+        table.insert(lines, ("/use [nocombat] item:%d"):format(chosen.rest))
+    end
+    if #lines == 1 then
+        table.insert(lines, ("/run print(\"Larder: %s.\")"):format(spec.emptyHint))
+    end
+
+    return table.concat(lines, "\n"), chosen, nextRetry
+end
+
+---------------------------------------------------------------------------
+-- Buff food (Larder Buff macro)
+---------------------------------------------------------------------------
+
+-- Best Well Fed food or drink for the player's spec.
+-- settings: weights (from Buff.Weights), leveling, xpFood, ignore, level.
+-- While levelling, bonus-XP food comes first; otherwise the highest stat
+-- score wins. Food that scores 0 (say, only +Fishing) is never picked.
+-- Returns the best { id=, score=, stats=, xp= } or nil, and needsRetry.
+function Core.PickBuff(counts, settings)
+    local ignored = settings.ignore or {}
+    local playerLevel = settings.level or UnitLevel("player") or 1
+    local weights = settings.weights or {}
+    local wantXp = settings.leveling and settings.xpFood ~= false
+    local list, needsRetry = {}, false
+    for itemID, count in pairs(counts) do
+        if not ignored[itemID] then
+            local tip = Core.Classify(itemID)
+            if tip == nil then
+                needsRetry = true
+            elseif tip.buffFood and tip.buffStats then
+                local usable, notLoadedYet = isUsable(itemID, playerLevel)
+                needsRetry = needsRetry or notLoadedYet or false
+                if usable then
+                    local score = ns.Buff.Score(tip.buffStats, weights, settings.leveling)
+                    local xp = (wantXp and tip.xpFood) and true or false
+                    if score > 0 or xp then
+                        local price = select(11, C_Item.GetItemInfo(itemID)) or 0
+                        table.insert(list, { id = itemID, score = score, stats = tip.buffStats, xp = xp,
+                            heal = tip.food or tip.drink or 0, price = price, count = count })
+                    end
+                end
+            end
+        end
+    end
+    table.sort(list, function(a, b)
+        if a.xp ~= b.xp then return a.xp end
+        if math.abs(a.score - b.score) > 1e-9 then return a.score > b.score end
+        if a.heal ~= b.heal then return a.heal > b.heal end
+        if a.price ~= b.price then return a.price < b.price end -- cheap food before raid food
+        local ca, cb = Data.conjured[a.id] or false, Data.conjured[b.id] or false
+        if ca ~= cb then return ca end
+        if a.count ~= b.count then return a.count < b.count end
+        return a.id < b.id
+    end)
+    return list[1], needsRetry
+end
+
+function Core.BuffBody(best)
+    if best then
+        return ("#showtooltip\n/use [nocombat] item:%d"):format(best.id)
+    end
+    return '#showtooltip\n/run print("Larder: no buff food in your bags that suits your spec.")'
+end
+
+-- Full pipeline: returns { [key] = { body=, chosen= } }, nextRetry, needsRetry.
+-- Macros whose key is set in `skip` are not built.
+function Core.Compute(settings, now, skip)
+    local counts = Core.ScanBags()
+    local ranked, needsRetry = Core.Rank(counts, settings)
+    local out, nextRetry = {}, nil
+    for _, spec in ipairs(Core.MACROS) do
+        if not (skip and skip[spec.key]) then
+            local body, chosen, retry = Core.BuildBody(spec, ranked, settings, now)
+            out[spec.key] = { body = body, chosen = chosen }
+            if retry then
+                nextRetry = math.min(nextRetry or retry, retry)
+            end
+        end
+    end
+    if not (skip and skip.buff) then
+        local best, retry = Core.PickBuff(counts, settings)
+        needsRetry = needsRetry or retry
+        out.buff = { body = Core.BuffBody(best), chosen = { rest = best and best.id, combat = {}, buff = best } }
+    end
+    return out, nextRetry, needsRetry
+end
+
+return Core

@@ -1,0 +1,235 @@
+-- Larder XP reminder: a small movable box that says "No XP buff" while you
+-- are levelling, outside a city or inn, not on a flight path, and not Well Fed with a buff that
+-- raises experience. Display only; use the Larder Buff macro to eat.
+
+local _, ns = ...
+
+local ICON_DEFAULT = 133950 -- generic food icon
+local box
+
+local WELL_RESTED_ID = 429959
+
+-- The buff that covers the player's XP bonus, or nil. In WoW Forever the
+-- Well Fed buff's own text may list only the stat, so any Well Fed buff
+-- counts; so does any other food buff whose text mentions experience.
+-- Returns the aura and a short reason for /larder status.
+function ns.FindXpBuff()
+    for _, aura in ipairs(ns.Core.PlayerBuffs()) do
+        local name = type(aura.name) == "string" and aura.name or ""
+        if name:find("Well Fed", 1, true) then
+            return aura, "Well Fed"
+        end
+        if aura.spellId ~= WELL_RESTED_ID and name ~= "Well-Rested" and aura.spellId then
+            local desc = C_Spell.GetSpellDescription(aura.spellId)
+            if type(desc) == "string" and desc:lower():find("experience gained", 1, true) then
+                return aura, name
+            end
+        end
+    end
+    return nil
+end
+
+function ns.HasXpBuff()
+    return ns.FindXpBuff() ~= nil
+end
+
+-- WoW Forever's sleeping bag gives "Well-Rested", which also turns on the
+-- resting state anywhere. While it is up, resting alone no longer means a
+-- city or inn, so fall back to the capital cities by map or zone name.
+local WELL_RESTED = 429959
+local CAPITAL_MAPS = { [84] = true, [85] = true, [87] = true, [88] = true, [89] = true, [90] = true }
+local CAPITAL_NAMES = {
+    ["Stormwind City"] = true, ["Orgrimmar"] = true, ["Ironforge"] = true,
+    ["Thunder Bluff"] = true, ["Darnassus"] = true, ["Undercity"] = true,
+}
+
+local function HasWellRested()
+    if C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID and C_UnitAuras.GetPlayerAuraBySpellID(WELL_RESTED) then
+        return true
+    end
+    return ns.Core.FindPlayerAura("Well-Rested") ~= nil
+end
+
+local function InTown()
+    if not IsResting() then return false end
+    if not HasWellRested() then return true end -- resting really means a city or inn
+    local mapID = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+    if mapID and CAPITAL_MAPS[mapID] then return true end
+    local zone = GetRealZoneText and GetRealZoneText()
+    return zone and CAPITAL_NAMES[zone] or false
+end
+ns.InTown = InTown
+
+local function ShouldShow()
+    -- Keep the box as it is in combat: newer clients hide aura details then.
+    if InCombatLockdown() and box then return box:IsShown() end
+    return ns.ReminderReason() == nil
+end
+
+-- Why the reminder is hidden right now, or nil when it should show.
+-- Also used by /larder status, so players can see which check blocks it.
+function ns.ReminderReason()
+    local db = ns.GetDB and ns.GetDB()
+    if not db then return "not loaded yet" end
+    if not db.xpReminder then return "turned off (/larder xpreminder on)" end
+    if not ns.IsLeveling() then return "not levelling (level cap reached or XP gain off)" end
+    if InTown() then
+        return HasWellRested() and "in a capital city" or "resting (city or inn)"
+    end
+    if UnitIsDeadOrGhost("player") then return "dead" end
+    if UnitOnTaxi and UnitOnTaxi("player") then return "on a flight path" end
+    local aura, why = ns.FindXpBuff()
+    if aura then
+        return ("you have %s (spell %s)"):format(why, tostring(aura.spellId))
+    end
+    return nil
+end
+
+local MIN_SCALE, MAX_SCALE = 0.5, 3
+
+local function ClampScale(scale)
+    scale = tonumber(scale) or 1
+    return math.max(MIN_SCALE, math.min(MAX_SCALE, math.floor(scale * 10 + 0.5) / 10))
+end
+
+-- Saves the box position in screen terms (centre, unscaled), so it stays
+-- put when the size changes.
+local function SavePosition(f)
+    local x, y = f:GetCenter()
+    if not x then return end
+    local s = f:GetScale()
+    ns.GetDB().reminderPos = { "CENTER", "BOTTOMLEFT", x * s, y * s }
+end
+
+local function ApplyPosition(f)
+    local pos = ns.GetDB().reminderPos
+    local s = f:GetScale()
+    f:ClearAllPoints()
+    if pos and pos[1] == "CENTER" and pos[2] == "BOTTOMLEFT" then
+        f:SetPoint("CENTER", UIParent, "BOTTOMLEFT", pos[3] / s, pos[4] / s)
+    elseif pos then
+        f:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4]) -- older saves
+    else
+        f:SetPoint("TOP", UIParent, "TOP", 0, -120 / s)
+    end
+end
+
+local function Build()
+    local f = CreateFrame("Frame", "LarderXPReminder", UIParent)
+    f:SetSize(190, 40)
+    f:SetFrameStrata("MEDIUM")
+    f:SetClampedToScreen(true)
+    f:SetMovable(true)
+    f:EnableMouse(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", f.StartMoving)
+    f:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        SavePosition(self)
+    end)
+    f:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:SetText("Larder: no XP buff")
+        GameTooltip:AddLine("Eat buff food (your Larder Buff macro) for bonus experience.", 1, 1, 1, true)
+        GameTooltip:AddLine("Drag to move. Turn off with /larder xpreminder off.", 0.7, 0.7, 0.7, true)
+        GameTooltip:Show()
+    end)
+    f:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
+    -- The RaidSage look: flat dark panel, 1px border, orange accent.
+    local UI = ns.UI
+    UI.fill(f, "BACKGROUND", UI.BG, 0.92):SetAllPoints()
+    UI.border(f, UI.LINE2)
+    local bar = UI.fill(f, "ARTWORK", UI.ACCENT)
+    bar:SetPoint("TOPLEFT", 1, -1); bar:SetPoint("BOTTOMLEFT", 1, 1); bar:SetWidth(3)
+
+    local icon = f:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(26, 26)
+    icon:SetPoint("LEFT", f, "LEFT", 9, 0)
+    f.icon = icon
+
+    local text = UI.text(f, "bodyBold", 13, UI.INK)
+    text:SetPoint("TOPLEFT", icon, "TOPRIGHT", 8, 0)
+    text:SetText("No XP buff")
+    f.text = text
+    local sub = UI.text(f, "body", 10.5, UI.MUTED)
+    sub:SetPoint("BOTTOMLEFT", icon, "BOTTOMRIGHT", 8, 0)
+    sub:SetText("Eat your Larder Buff food")
+    f.sub = sub
+
+    f:SetScale(ClampScale(ns.GetDB().reminderScale))
+    ApplyPosition(f)
+    f:Hide()
+    return f
+end
+
+local errorShown = false
+
+function ns.RefreshReminder()
+    if not ns.GetDB or not ns.GetDB() then return end
+    local ok, show = pcall(ShouldShow)
+    if not ok then
+        -- Report once instead of failing silently on every aura change.
+        if not errorShown then
+            errorShown = true
+            ns.Print("the No XP buff reminder hit an error, please report: " .. tostring(show))
+        end
+        show = false
+    end
+    if not show then
+        if box then box:Hide() end
+        return
+    end
+    box = box or Build()
+    -- Show the buff food the Larder Buff macro would eat, if any.
+    local result = ns.GetState()
+    local best = result and result.buff and result.buff.chosen and result.buff.chosen.buff
+    local iconID = best and C_Item.GetItemIconByID and C_Item.GetItemIconByID(best.id)
+    box.icon:SetTexture(iconID or ICON_DEFAULT)
+    if not box:IsShown() then
+        box:Show()
+        -- Set the words again in case the font was still loading at login.
+        C_Timer.After(0.3, function()
+            box.text:SetText(""); box.text:SetText("No XP buff")
+            box.sub:SetText(""); box.sub:SetText("Eat your Larder Buff food")
+        end)
+    end
+end
+
+-- Size of the reminder, 0.5 to 3 (1 = normal). Keeps its position.
+function ns.SetReminderScale(scale)
+    scale = ClampScale(scale)
+    ns.GetDB().reminderScale = scale ~= 1 and scale or nil
+    if box then
+        if ns.GetDB().reminderPos then SavePosition(box) end
+        box:SetScale(scale)
+        ApplyPosition(box)
+    end
+    if ns.OnUpdated then ns.OnUpdated() end
+    return scale
+end
+
+ns.GetReminderFrame = function() return box end
+
+local events = CreateFrame("Frame")
+for _, event in ipairs({
+    "PLAYER_ENTERING_WORLD", "PLAYER_UPDATE_RESTING", "ZONE_CHANGED_NEW_AREA", "PLAYER_LEVEL_UP",
+    "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST", "ENABLE_XP_GAIN", "DISABLE_XP_GAIN",
+    "PLAYER_REGEN_ENABLED", "SPELL_DATA_LOAD_RESULT", "PLAYER_CONTROL_LOST", "PLAYER_CONTROL_GAINED",
+}) do
+    pcall(events.RegisterEvent, events, event)
+end
+if events.RegisterUnitEvent then
+    pcall(events.RegisterUnitEvent, events, "UNIT_AURA", "player")
+end
+-- Coalesced: UNIT_AURA can fire many times a second. The short delay also
+-- lets Larder record the new level after PLAYER_LEVEL_UP.
+local queued = false
+events:SetScript("OnEvent", function()
+    if queued then return end
+    queued = true
+    C_Timer.After(0.2, function()
+        queued = false
+        ns.RefreshReminder()
+    end)
+end)

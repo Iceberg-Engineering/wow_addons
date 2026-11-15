@@ -1,0 +1,417 @@
+-- Larder options window: /larder config. Drawn with the RaidSage look
+-- (UI.lua) and three tabs: Settings, Buff food and About. Built on first
+-- open so it costs nothing until it is used.
+
+local _, ns = ...
+
+local WIDTH, HEIGHT, PAD = 440, 560, 14
+local UI = ns.UI
+local TABS = { { id = "settings", label = "Settings" }, { id = "buff", label = "Buff food" }, { id = "about", label = "About" } }
+local panel
+
+local OPTIONS = {
+    {
+        label = "Keep the macros updated automatically",
+        get = function(db) return db.enabled end,
+        set = function(v) ns.SetOption("enabled", v) end,
+    },
+    {
+        label = "While levelling, eat bonus-XP food first",
+        get = function(db) return db.xpFood end,
+        set = function(v) ns.SetOption("xpFood", v) end,
+    },
+    {
+        label = "Between XP foods, pick by my spec's stats (not most health)",
+        get = function(db) return db.xpBySpec ~= false end,
+        set = function(v) ns.SetOption("xpBySpec", v) end,
+    },
+    {
+        label = "Allow any Well Fed food (raid buff food)",
+        get = function(db) return db.buffFood end,
+        set = function(v) ns.SetOption("buffFood", v) end,
+    },
+    {
+        label = "In combat, use the potion before the healthstone / mana gem",
+        get = function(db) return db.order == "potion" end,
+        set = function(v) ns.SetOption("order", v and "potion" or "stone") end,
+    },
+    {
+        label = "Keep a Larder Buff macro on the best buff food for my spec",
+        get = function(db) return db.buffMacro end,
+        set = function(v) ns.SetOption("buffMacro", v) end,
+    },
+    {
+        label = "Remind me outside cities when I have no XP buff (levelling)",
+        get = function(db) return db.xpReminder end,
+        set = function(v)
+            ns.GetDB().xpReminder = v
+            if ns.RefreshReminder then ns.RefreshReminder() end
+        end,
+    },
+    {
+        label = "Show the minimap button",
+        get = function(db) return not (db.minimap and db.minimap.hide) end,
+        set = function(v) ns.SetMinimapShown(v) end,
+    },
+    {
+        label = "Create new macros for this character only",
+        get = function(db) return db.perCharacter end,
+        set = function(v) ns.SetOption("perCharacter", v) end,
+    },
+}
+
+local function PickLine(key)
+    local name = ns.MACRO_NAMES[key]
+    local result = ns.GetState()
+    local chosen = result and result[key] and result[key].chosen
+    if not result then
+        return name .. ": not scanned yet"
+    elseif not chosen then
+        return name .. ": not used on this character"
+    end
+    if key == "buff" then
+        local best = chosen.buff
+        return best and ("%s: %s (%s)"):format(name, ns.ItemLabel(best.id), ns.Buff.Describe(best.stats))
+            or name .. ": no buff food in your bags suits this spec"
+    end
+    local combat = {}
+    for i, id in ipairs(chosen.combat) do combat[i] = ns.ItemLabel(id) end
+    return ("%s\n  resting: %s\n  combat: %s"):format(name, ns.ItemLabel(chosen.rest),
+        #combat > 0 and table.concat(combat, " then ") or "none")
+end
+
+local function FormatWeight(v)
+    return (("%.2f"):format(v or 0):gsub("0+$", ""):gsub("%.$", ""))
+end
+
+-- Spec button order: Auto, then the class's specs.
+local function NextSpec()
+    local db = ns.GetDB()
+    local _, class = UnitClass("player")
+    local list = { "auto" }
+    for _, s in ipairs(ns.Buff.SPECS[class] or {}) do table.insert(list, s.key) end
+    for i, key in ipairs(list) do
+        if key == db.spec then return list[i % #list + 1] end
+    end
+    return list[2] or "auto"
+end
+
+-- Other addons by the same author, for the About tab.
+local OTHER_ADDONS = {
+    {
+        folder = "RaidSage_Bridge", name = "RaidSage Bridge",
+        line = "Load the raid plan from RaidSage: invite, sort groups, show your jobs.",
+        url = "raidsage.io",
+    },
+}
+
+local function AddonVersion()
+    local get = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+    return get and get("Larder", "Version") or "?"
+end
+
+local function IsInstalled(folder)
+    if C_AddOns and C_AddOns.DoesAddOnExist then return C_AddOns.DoesAddOnExist(folder) end
+    local info = (C_AddOns and C_AddOns.GetAddOnInfo) or GetAddOnInfo
+    if info then
+        local name, _, _, _, reason = info(folder)
+        return name ~= nil and reason ~= "MISSING"
+    end
+    return false
+end
+
+local function Refresh()
+    if not panel or not panel:IsShown() then return end
+    local db = ns.GetDB()
+    for _, t in ipairs(panel.checks) do t.refresh() end
+    local _, spec, auto = ns.ActiveSpec()
+    panel.size:SetText(("%d%%"):format((db.reminderScale or 1) * 100 + 0.5))
+    panel.spec:setLabel(ns.Buff.SpecLabel(spec) .. (auto and " (auto)" or ""))
+    local weights = ns.CurrentWeights()
+    for stat, box in pairs(panel.weights) do
+        if not box:HasFocus() then box:SetText(FormatWeight(weights[stat])) end
+    end
+    local _, pending = ns.GetState()
+    panel.hp:SetText(PickLine("hp"))
+    panel.mp:SetText(PickLine("mp"))
+    panel.buff:SetText(PickLine("buff"))
+    panel.buffPick:SetText(PickLine("buff"))
+    panel.note:SetText(pending and "Update waiting for combat to end (or the macro window to close)." or "")
+end
+ns.OnUpdated = Refresh
+
+local function SetTab(f, id)
+    f.tab = id
+    for _, t in ipairs(TABS) do
+        local on = t.id == id
+        local b = f.tabs[t.id]
+        if on then f.pages[t.id]:Show() else f.pages[t.id]:Hide() end
+        if on then b.line:Show() else b.line:Hide() end
+        b.label:SetTextColor(UI.color(on and UI.INK or UI.MUTED))
+    end
+end
+
+local function Header(f)
+    local logo = f:CreateTexture(nil, "ARTWORK")
+    logo:SetTexture(UI.LOGO)
+    logo:SetSize(28, 28)
+    logo:SetPoint("TOPLEFT", 12, -9)
+    f.word = UI.text(f, "head", 15, UI.INK)
+    f.word:SetPoint("TOPLEFT", 48, -8)
+    f.word:SetText("larder")
+    local tail = UI.text(f, "head", 15, UI.MUTED)
+    tail:SetPoint("LEFT", f.word, "RIGHT", 5, 0)
+    tail:SetText("options")
+    local sub = UI.text(f, "body", 11.5, UI.MUTED)
+    sub:SetPoint("TOPLEFT", 48, -27)
+    sub:SetText("Your best food, water, potions and buff food, one button each.")
+    local close = UI.glyphButton(f, "\195\151", 24, function() f:Hide() end)
+    close:SetPoint("TOPRIGHT", -8, -9)
+    f.close = close
+    local line = UI.fill(f, "BORDER", UI.LINE)
+    line:SetPoint("TOPLEFT", 1, -46); line:SetPoint("TOPRIGHT", -1, -46); line:SetHeight(1)
+end
+
+local function Tabs(f)
+    local bar = CreateFrame("Frame", nil, f)
+    bar:SetPoint("TOPLEFT", 1, -47)
+    bar:SetPoint("TOPRIGHT", -1, -47)
+    bar:SetHeight(30)
+    local rule = UI.fill(bar, "BORDER", UI.LINE)
+    rule:SetPoint("BOTTOMLEFT"); rule:SetPoint("BOTTOMRIGHT"); rule:SetHeight(1)
+    f.tabs, f.pages = {}, {}
+    for _, t in ipairs(TABS) do
+        local b = CreateFrame("Button", nil, bar)
+        b.label = UI.text(b, "body", 12.5, UI.MUTED, "CENTER")
+        b.label:SetPoint("CENTER", 0, 1)
+        b.label:SetText(t.label)
+        b:SetHeight(30)
+        b.line = UI.fill(b, "OVERLAY", UI.ACCENT)
+        b.line:SetHeight(2)
+        b.line:SetPoint("BOTTOMLEFT"); b.line:SetPoint("BOTTOMRIGHT")
+        b.line:Hide()
+        b:SetScript("OnClick", function() SetTab(f, t.id) end)
+        b:SetScript("OnEnter", function() if f.tab ~= t.id then b.label:SetTextColor(UI.color(UI.INK)) end end)
+        b:SetScript("OnLeave", function() if f.tab ~= t.id then b.label:SetTextColor(UI.color(UI.MUTED)) end end)
+        f.tabs[t.id] = b
+        local page = CreateFrame("Frame", nil, f)
+        page:SetPoint("TOPLEFT", 1, -78)
+        page:SetPoint("BOTTOMRIGHT", -1, 1)
+        page:Hide()
+        f.pages[t.id] = page
+    end
+end
+
+-- Sizes and places the tabs from their text; again on show, since a font
+-- can finish loading after the window is built.
+local function LayoutTabs(f)
+    local x = 10
+    for _, t in ipairs(TABS) do
+        local b = f.tabs[t.id]
+        local width = math.max(60, b.label:GetStringWidth() + 26)
+        b:SetWidth(width)
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", x, 0)
+        x = x + width + 2
+    end
+end
+
+local function Heading(page, label, y)
+    local fs = UI.text(page, "bodyBold", 12.5, UI.INK)
+    fs:SetPoint("TOPLEFT", PAD, y)
+    fs:SetText(label)
+    return fs
+end
+
+local function Help(page, width)
+    local fs = UI.text(page, "body", 11.5, UI.MUTED)
+    fs:SetWidth(width or (WIDTH - PAD * 2))
+    return fs
+end
+
+local function BuildSettings(f, page)
+    f.checks = {}
+    local y = -12
+    for i, opt in ipairs(OPTIONS) do
+        local t = UI.toggle(page, opt.label, WIDTH - PAD * 2, function() return opt.get(ns.GetDB()) end, function(v)
+            opt.set(v)
+            Refresh()
+        end)
+        t:SetPoint("TOPLEFT", PAD, y)
+        f.checks[i] = t
+        y = y - 24
+    end
+
+    -- No XP buff reminder size.
+    local sizeLabel = UI.text(page, "body", 12.5, UI.INK)
+    sizeLabel:SetPoint("TOPLEFT", PAD + 38, y - 6)
+    sizeLabel:SetText("Reminder size")
+    local function Step(delta)
+        ns.SetReminderScale((ns.GetDB().reminderScale or 1) + delta)
+        Refresh()
+    end
+    f.sizeDown = UI.glyphButton(page, "-", 20, function() Step(-0.1) end, true)
+    f.sizeDown:SetPoint("TOPLEFT", PAD + 150, y - 2)
+    f.size = UI.text(page, "mono", 11, UI.INK, "CENTER")
+    f.size:SetWidth(44)
+    f.size:SetPoint("LEFT", f.sizeDown, "RIGHT", 4, 0)
+    f.sizeUp = UI.glyphButton(page, "+", 20, function() Step(0.1) end, true)
+    f.sizeUp:SetPoint("LEFT", f.size, "RIGHT", 4, 0)
+    y = y - 34
+
+    local rule = UI.fill(page, "BORDER", UI.LINE)
+    rule:SetPoint("TOPLEFT", PAD, y); rule:SetPoint("TOPRIGHT", -PAD, y); rule:SetHeight(1)
+    local header = Heading(page, "Currently using", y - 12)
+    f.hp = Help(page); f.hp:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, -6)
+    f.mp = Help(page); f.mp:SetPoint("TOPLEFT", f.hp, "BOTTOMLEFT", 0, -6)
+    f.buff = Help(page); f.buff:SetPoint("TOPLEFT", f.mp, "BOTTOMLEFT", 0, -6)
+    f.note = UI.text(page, "body", 11.5, UI.WARN)
+    f.note:SetWidth(WIDTH - PAD * 2)
+    f.note:SetPoint("TOPLEFT", f.buff, "BOTTOMLEFT", 0, -6)
+
+    f.rebuild = UI.button(page, "Rebuild now", function()
+        if not ns.GetDB().enabled then
+            ns.Print("automatic updates are off; switch them on in Settings first.")
+            return
+        end
+        ns.Update()
+        local _, pending = ns.GetState()
+        if pending then
+            ns.Print("in combat or macro window open; will rebuild afterwards.")
+        end
+        Refresh()
+    end, true)
+    f.rebuild:SetPoint("BOTTOMRIGHT", -PAD, 12)
+end
+
+local function BuildBuff(f, page)
+    local h = Heading(page, "Stat weights for", -16)
+    f.spec = UI.button(page, "?", function()
+        ns.SetSpec(NextSpec())
+        Refresh()
+    end)
+    f.spec:SetPoint("LEFT", h, "RIGHT", 10, 0)
+    local hint = Help(page)
+    hint:SetPoint("TOPLEFT", PAD, -42)
+    hint:SetText("Click the spec to change it. Each number is the value of one point of that stat; 0 ignores it. Press Enter to save.")
+
+    f.weights = {}
+    local colWidth = (WIDTH - PAD * 2) / 2
+    local y = -84
+    for i, stat in ipairs(ns.Buff.STATS) do
+        local col, row = (i - 1) % 2, math.floor((i - 1) / 2)
+        local label = UI.text(page, "body", 12, UI.INK)
+        label:SetPoint("TOPLEFT", PAD + col * colWidth, y - row * 28 - 4)
+        label:SetText(ns.Buff.STAT_LABELS[stat])
+        local box = UI.numberBox(page, 48)
+        box:SetPoint("TOPLEFT", PAD + col * colWidth + colWidth - 62, y - row * 28)
+        local function commit(self)
+            local n = tonumber(self:GetText())
+            if n and n >= 0 and n <= 10 then
+                local default = (ns.Buff.DEFAULT_WEIGHTS[(ns.ActiveSpec())] or {})[stat] or 0
+                ns.SetWeight(stat, n ~= default and n or nil)
+            end
+            self:ClearFocus()
+            Refresh()
+        end
+        box:SetScript("OnEnterPressed", commit)
+        box:SetScript("OnEditFocusLost", function(self)
+            if tonumber(self:GetText()) then commit(self) else Refresh() end
+        end)
+        box:SetScript("OnEscapePressed", function(self)
+            self:ClearFocus()
+            Refresh()
+        end)
+        f.weights[stat] = box
+    end
+    y = y - math.ceil(#ns.Buff.STATS / 2) * 28 - 8
+
+    f.reset = UI.button(page, "Defaults", function()
+        ns.ResetWeights()
+        Refresh()
+    end)
+    f.reset:SetPoint("TOPRIGHT", -PAD, y)
+    y = y - 40
+    local rule = UI.fill(page, "BORDER", UI.LINE)
+    rule:SetPoint("TOPLEFT", PAD, y); rule:SetPoint("TOPRIGHT", -PAD, y); rule:SetHeight(1)
+    local header = Heading(page, "Larder Buff eats", y - 12)
+    f.buffPick = Help(page)
+    f.buffPick:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, -6)
+end
+
+local function BuildAbout(f, page)
+    local logo = page:CreateTexture(nil, "ARTWORK")
+    logo:SetTexture(UI.LOGO)
+    logo:SetSize(56, 56)
+    logo:SetPoint("TOPLEFT", PAD, -16)
+    local name = UI.text(page, "head", 20, UI.INK)
+    name:SetPoint("TOPLEFT", PAD + 68, -20)
+    name:SetText("larder")
+    f.version = UI.text(page, "mono", 11, UI.ACCENT)
+    f.version:SetPoint("LEFT", name, "RIGHT", 8, -1)
+    f.version:SetText("v" .. AddonVersion())
+    local by = Help(page, WIDTH - PAD * 2 - 68)
+    by:SetPoint("TOPLEFT", PAD + 68, -46)
+    by:SetText("Made by Iceberg Engineering AB. Free and open source (MIT licence).")
+
+    local rule = UI.fill(page, "BORDER", UI.LINE)
+    rule:SetPoint("TOPLEFT", PAD, -92); rule:SetPoint("TOPRIGHT", -PAD, -92); rule:SetHeight(1)
+    Heading(page, "More addons from us", -106)
+    f.others = {}
+    local y = -134
+    for _, a in ipairs(OTHER_ADDONS) do
+        local card = CreateFrame("Frame", nil, page)
+        card:SetPoint("TOPLEFT", PAD, y)
+        card:SetPoint("TOPRIGHT", -PAD, y)
+        card:SetHeight(64)
+        UI.fill(card, "BACKGROUND", UI.SURFACE):SetAllPoints()
+        UI.border(card, UI.LINE2)
+        local title = UI.text(card, "bodyBold", 12.5, UI.INK)
+        title:SetPoint("TOPLEFT", 12, -10)
+        title:SetText(a.name)
+        local state = UI.text(card, "mono", 10, IsInstalled(a.folder) and UI.ACCENT or UI.DIM, "RIGHT")
+        state:SetPoint("TOPRIGHT", -12, -11)
+        state:SetText(IsInstalled(a.folder) and "installed" or "not installed")
+        local line = UI.text(card, "body", 11.5, UI.MUTED)
+        line:SetPoint("TOPLEFT", 12, -28)
+        line:SetWidth(WIDTH - PAD * 2 - 24)
+        line:SetText(a.line)
+        local url = UI.text(card, "mono", 10, UI.ACCENT)
+        url:SetPoint("TOPLEFT", 12, -45)
+        url:SetText(a.url)
+        f.others[#f.others + 1] = { title = title, state = state, url = url }
+        y = y - 72
+    end
+end
+
+local function Build()
+    local f = UI.window("LarderConfigFrame", WIDTH, HEIGHT)
+    Header(f)
+    Tabs(f)
+    BuildSettings(f, f.pages.settings)
+    BuildBuff(f, f.pages.buff)
+    BuildAbout(f, f.pages.about)
+    f.SetTab = SetTab
+    LayoutTabs(f)
+    SetTab(f, "settings")
+    f:SetScript("OnShow", function()
+        Refresh()
+        -- Fonts can finish loading a moment after first use; set text again.
+        local function again() UI.Refont(); LayoutTabs(f); Refresh() end
+        again()
+        C_Timer.After(0, again)
+        C_Timer.After(0.3, again)
+    end)
+    return f
+end
+
+function ns.ToggleConfig()
+    panel = panel or Build()
+    if panel:IsShown() then
+        panel:Hide()
+    else
+        panel:Show()
+    end
+end
+
+ns.GetConfigFrame = function() return panel end
