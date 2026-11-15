@@ -1,0 +1,71 @@
+# Larder: CurseForge listing
+
+Icon: `media/icon-400.png` (400×400). The in-game icon is `media/logo.tga`, and the SVG sources are next to it.
+
+## Summary
+
+Three self-updating macros: your best food and water out of combat, healthstone and potion in combat, and the right buff food for your spec.
+
+## Description
+
+**Larder** keeps three macros pointed at the best consumables in your bags. Put them on your action bars once, and one button per job is all you need. When your bags change, Larder rewrites the macros for you.
+
+Made for **WoW Forever**.
+
+### What it does
+
+| Macro | Out of combat | In combat |
+| --- | --- | --- |
+| **Larder HP** | Your best food | Your best healthstone, then your best healing potion |
+| **Larder MP** | Your best water | Your best mana gem, then your best mana potion |
+| **Larder Buff** | The best buff food for your spec | Nothing (you can't eat in combat) |
+
+- **Switches by itself in combat.** The same button eats out of combat and uses your healthstone or potion in combat. The icon follows along, so you always see what the next press will use.
+- **Picks the best item.** Items are ranked by how much they restore. Items above your level, or that you can't use, are skipped. Conjured food and water are eaten first, then the smaller stack, so bag slots free up.
+- **Doesn't get stuck.** A healthstone on cooldown is left out so it can't block your potion, and it comes back when it's ready. The potion is repeated so a long fight can use several.
+- **Buff food for your spec.** Larder reads the Well Fed part of each food's tooltip (for example Smoked Sagefish: +4 Spell Damage and +5% XP) and scores it with stat weights for your spec. Your spec is detected from your talents, or you can pick it. Every spec starts with sensible default weights that you can change.
+- **XP food while levelling.** In WoW Forever some food also gives bonus XP from kills. While you level, Larder eats that food first. Once you're Well Fed it switches back to plain food, so buff food isn't wasted.
+- **No XP buff reminder.** While levelling, a small box appears when you're outside a city or inn without an XP buff, and it shows the food to eat. You can move it or turn it off.
+- **Never eats your raid food by accident.** Other buff food is only used by Larder Buff, or when you allow it.
+- **Safe in combat.** WoW doesn't let addons change macros in combat, so Larder waits until combat ends. It also waits while the macro window is open.
+- **Knows new food.** Classic food, water, potions, healthstones and mana gems are built in. Anything else is read from its tooltip, so new WoW Forever items work too.
+
+### Getting started
+
+1. Install Larder and log in. The macros **Larder HP**, **Larder MP** and **Larder Buff** are created for you.
+2. Open the macro window with `/macro` and drag the three macros onto your action bars.
+3. That's it. Type `/larder config` to change settings.
+
+Characters without mana (warriors, rogues) don't get Larder MP.
+
+### Options window
+
+`/larder config` opens a small window with checkboxes for every setting. It also has the buff food stat weights for your spec, the items each macro uses right now, and a **Rebuild now** button.
+
+### Commands
+
+| Command | What it does |
+| --- | --- |
+| `/larder config` | Open the options window |
+| `/larder` or `/larder status` | Show which items each macro uses |
+| `/larder rebuild` | Rebuild the macros now |
+| `/larder on` / `off` | Turn automatic updates on or off |
+| `/larder order stone` / `potion` | In combat, use the healthstone or mana gem first (default) or the potion first |
+| `/larder xpfood on` / `off` | While levelling, eat bonus-XP food first (default on) |
+| `/larder bufffood on` / `off` | Let Larder HP and MP use any buff food (default off) |
+| `/larder buffmacro on` / `off` | Keep the Larder Buff macro updated (default on) |
+| `/larder spec auto` / `<spec>` | The spec used to rate buff food |
+| `/larder weights` | Show the stat weights for your spec |
+| `/larder weight <stat> <number>` | Change one weight (0 to 10), or use `default` to reset it |
+| `/larder xpreminder on` / `off` | Show the No XP buff reminder (default on) |
+| `/larder ignore <itemID>` / `unignore <itemID>` | Never use an item, or allow it again |
+| `/larder character` / `account` | Create new macros per character (default) or for the whole account |
+
+Settings are saved per character.
+
+### Good to know
+
+- Larder owns its three macros by name. Changes you make to them by hand are overwritten on the next update.
+- Tooltip reading only works on English clients. On other languages, Larder uses its built-in item list and can't spot buff food.
+- Bandages, runes and items that put you to sleep (such as Dreamless Sleep Potion) are never used.
+- If your character macro slots are full, Larder creates account macros instead.
