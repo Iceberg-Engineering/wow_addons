@@ -6,6 +6,7 @@ local addonName, ns = ...
 local Core = ns.Core
 
 local MACRO_NAMES = { hp = "Larder HP", mp = "Larder MP", buff = "Larder Buff" }
+local MACRO_ORDER = { "hp", "mp", "buff" } -- status prints in this order
 local MACRO_ICON = 134400 -- the "?" icon: lets #showtooltip show the item it will use
 local THROTTLE = 0.5
 
@@ -453,7 +454,8 @@ local function Status()
         Print("no scan yet.")
         return
     end
-    for key, name in pairs(MACRO_NAMES) do
+    for _, key in ipairs(MACRO_ORDER) do
+        local name = MACRO_NAMES[key]
         local chosen = lastResult[key] and lastResult[key].chosen
         if not chosen then
             Print(name .. ": not used on this character.")

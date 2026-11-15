@@ -640,9 +640,13 @@ do -- no-mana class gets no MP macro; level-up uses the new level
     eq(GetMacroIndexByName("Larder MP"), 0, "no MP macro without mana")
     eq(W.macros[GetMacroIndexByName("Larder HP")].body,
         '#showtooltip\n/run print("Larder: no food, healthstones or healing potions in your bags.")', "potion above level")
+    local before = #W.printed
     SlashCmdList.LARDER("status")
-    check(W.printed[#W.printed]:find("not used on this character") or W.printed[#W.printed - 1]:find("not used on this character"),
-        "status works without an MP macro")
+    local found = false
+    for i = before + 1, #W.printed do
+        if W.printed[i]:find("Larder MP: not used on this character") then found = true end
+    end
+    check(found, "status works without an MP macro")
     fire("PLAYER_LEVEL_UP", 45); advance(1)
     eq(LarderCharDB.level, nil, "level override not saved")
     eq(W.macros[GetMacroIndexByName("Larder HP")].body, "#showtooltip\n/use [combat] item:13446", "level-up applies new level")
