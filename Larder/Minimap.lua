@@ -44,12 +44,13 @@ local function Build()
     local background = b:CreateTexture(nil, "BACKGROUND")
     background:SetTexture("Interface\\Minimap\\UI-Minimap-Background")
     background:SetSize(20, 20)
-    background:SetPoint("CENTER", b, "CENTER", 0, 0)
+    background:SetPoint("TOPLEFT", b, "TOPLEFT", 7, -5)
 
     local icon = b:CreateTexture(nil, "ARTWORK")
     icon:SetTexture(ICON)
-    icon:SetSize(20, 20)
-    icon:SetPoint("CENTER", b, "CENTER", 0, 0)
+    icon:SetSize(17, 17)
+    icon:SetPoint("TOPLEFT", b, "TOPLEFT", 7, -6)
+    icon:SetTexCoord(0.05, 0.95, 0.05, 0.95) -- trim the empty margin so the shelves fill the ring
     b.icon = icon
 
     local border = b:CreateTexture(nil, "OVERLAY")
@@ -69,6 +70,10 @@ local function Build()
         GameTooltip:Hide()
     end)
     b:SetScript("OnDragStop", function(self)
+        self:SetScript("OnUpdate", nil)
+    end)
+    -- Hidden mid-drag: OnDragStop may never come, so stop following here.
+    b:SetScript("OnHide", function(self)
         self:SetScript("OnUpdate", nil)
     end)
     b:SetScript("OnEnter", function(self)
@@ -98,6 +103,7 @@ end
 function ns.SetMinimapShown(shown)
     Settings().hide = not shown or nil
     ns.RefreshMinimap()
+    if ns.OnUpdated then ns.OnUpdated() end -- keep the options checkbox in step
 end
 
 ns.GetMinimapButton = function() return button end

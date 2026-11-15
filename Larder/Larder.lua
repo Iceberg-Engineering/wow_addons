@@ -513,6 +513,7 @@ SlashCmdList.LARDER = function(msg)
         db.xpReminder = arg == "on"
         Print("missing-XP-buff reminder " .. arg .. ".")
         if ns.RefreshReminder then ns.RefreshReminder() end
+        if ns.OnUpdated then ns.OnUpdated() end
     elseif cmd == "spec" and arg ~= "" then
         local _, class = UnitClass("player")
         local ok = arg == "auto"

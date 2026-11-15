@@ -166,7 +166,7 @@ for _, m in ipairs({
     "EnableMouse", "RegisterForDrag", "StartMoving", "StopMovingOrSizing", "SetWidth", "SetHeight",
     "SetJustifyH", "SetJustifyV", "SetTextColor", "SetFontObject", "SetHitRectInsets", "SetEnabled",
     "SetAutoFocus", "SetMaxLetters", "ClearFocus", "SetTexture", "SetFrameLevel", "RegisterForClicks",
-    "SetHighlightTexture",
+    "SetHighlightTexture", "SetTexCoord",
 }) do WIDGET_NOOPS[m] = function() end end
 local function Widget(kind)
     local w = { kind = kind, scripts = {}, shown = true, checked = false }
@@ -182,7 +182,12 @@ local function Widget(kind)
             if self.scripts.OnShow then self.scripts.OnShow(self) end
         end
     end
-    w.Hide = function(self) self.shown = false end
+    w.Hide = function(self)
+        if self.shown then
+            self.shown = false
+            if self.scripts.OnHide then self.scripts.OnHide(self) end
+        end
+    end
     w.IsShown = function(self) return self.shown end
     w.CreateFontString = function() return Widget("FontString") end
     w.CreateTexture = function() return Widget("Texture") end
@@ -1029,9 +1034,11 @@ do -- minimap button
     check(math.abs(b.point[4]) < 0.01 and math.abs(b.point[5] - 75) < 0.01, "moved to the top")
     eq(b.scripts.OnUpdate, nil, "stops following the cursor")
 
+    b.scripts.OnDragStart(b) -- hidden mid-drag
     SlashCmdList.LARDER("minimap off")
     eq(b:IsShown(), false, "/larder minimap off hides it")
     eq(LarderCharDB.minimap.hide, true, "hidden state saved")
+    eq(b.scripts.OnUpdate, nil, "not following the cursor while hidden")
     SlashCmdList.LARDER("minimap on")
     eq(b:IsShown(), true, "/larder minimap on shows it")
 
@@ -1042,6 +1049,9 @@ do -- minimap button
     eq(b:IsShown(), false, "options checkbox hides it")
     f.checks[7]:SetChecked(true); f.checks[7].scripts.OnClick(f.checks[7])
     eq(b:IsShown(), true, "and shows it again")
+    SlashCmdList.LARDER("minimap off")
+    eq(f.checks[7]:GetChecked(), false, "slash command updates the open window")
+    SlashCmdList.LARDER("minimap on")
     SlashCmdList.LARDER("config")
 end
 
