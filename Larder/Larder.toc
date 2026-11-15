@@ -1,0 +1,11 @@
+## Interface: 16001, 120105
+## Title: Larder
+## Notes: Keeps two macros (Larder HP, Larder MP) on your best food/water out of combat and best healthstone, mana gem and potion in combat.
+## Author: lisberg
+## Version: 0.1.0
+## SavedVariablesPerCharacter: LarderCharDB
+## Category: Inventory
+
+Data.lua
+Core.lua
+Larder.lua

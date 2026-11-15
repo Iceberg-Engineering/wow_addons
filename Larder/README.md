@@ -1,0 +1,55 @@
+# Larder
+
+Larder keeps two macros pointed at the best consumables in your bags, so one button per resource is all you need.
+
+| Macro | Out of combat | In combat |
+| --- | --- | --- |
+| **Larder HP** | Best food | Best healthstone, then best healing potion |
+| **Larder MP** | Best water | Best mana gem, then best mana potion |
+
+Drag the macros from the macro window (`/macro`) onto your action bars once. Larder rewrites their contents as your bags change.
+
+## How it works
+
+A generated macro looks like this:
+
+```
+#showtooltip
+/castsequence [combat] reset=combat item:19013, item:13446
+/use [nocombat] item:8950
+```
+
+- `[combat]` and `[nocombat]` switch between the combat items and food or water automatically, so there is nothing to toggle.
+- In combat, the first press uses the healthstone (or mana gem), and the next press uses the potion. The sequence starts over when combat ends.
+- If the healthstone or mana gem is on cooldown when combat starts, Larder leaves it out so it cannot block the potion. Larder adds it back when the cooldown ends.
+- Items are ranked by how much they restore. Items above your level, or that you cannot use, are skipped. Conjured items win ties, then the smaller stack, so free food gets eaten and bag slots free up.
+- WoW does not allow addons to change macros in combat. Changes wait until combat ends, and while the macro window is open.
+- Bag changes are batched, so looting a stack of items triggers one update.
+
+### Items Larder knows about
+
+`Data.lua` lists the classic food, water, healthstones, mana gems, and healing and mana potions, including battleground draughts and mana biscuits. If an item is not listed, Larder reads its tooltip to find out what it restores. This means new WoW Forever food and potions work too, on English clients. Food that gives Well Fed is skipped by default, so raid buff food is not eaten by accident.
+
+## Commands
+
+| Command | Effect |
+| --- | --- |
+| `/larder` or `/larder status` | Show which items each macro uses |
+| `/larder rebuild` | Rebuild both macros now |
+| `/larder on` / `off` | Turn automatic updates on or off |
+| `/larder order stone` / `potion` | In combat, use the healthstone or mana gem first (default) or the potion first |
+| `/larder bufffood on` / `off` | Allow Well Fed food (default off) |
+| `/larder ignore <itemID>` / `unignore <itemID>` | Never use an item, or allow it again |
+| `/larder character` / `account` | Create new macros as character macros (default) or account macros |
+
+Settings are saved per character.
+
+## Notes
+
+- Larder owns the two macros by name. Edits you make to them by hand are overwritten on the next update.
+- If your character macro slots are full, Larder creates account macros instead. If both are full, it tells you once.
+- Bandages and runes (Demonic Rune, Dark Rune) are not used.
+
+## Compatibility
+
+Larder targets WoW Forever, which runs on the modern client API (`C_Container`, `C_Item`, `C_Spell`). The TOC declares `## Interface: 16001, 120105` (Forever and retail Midnight). It does not support the Classic Era client.
