@@ -117,7 +117,11 @@ function GetMacroIndexByName(name)
     return 0
 end
 function GetMacroBody(i) return W.macros[i] and W.macros[i].body end
-function GetMacroInfo(i) local m = W.macros[i]; if m then return m.name, m.icon, m.body end end
+-- Like the real client: a "?" macro reports the picture it shows right now.
+function GetMacroInfo(i)
+    local m = W.macros[i]
+    if m then return m.name, m.icon == 134400 and 133950 or m.icon, m.body end
+end
 function GetNumMacros()
     local a, c = 0, 0
     for _, m in ipairs(W.macros) do if m.perCharacter then c = c + 1 else a = a + 1 end end
@@ -781,6 +785,7 @@ do -- icon: always the "?" so #showtooltip can follow [combat]
     reload()
     fire("PLAYER_ENTERING_WORLD"); fire("UPDATE_MACROS"); advance(1)
     eq(W.macros[1].icon, 134400, "frozen icon repaired on first update")
+    eq(W.macros[1].body, "#showtooltip\n/use [combat] item:13446\n/use [nocombat] item:8950", "body unchanged by repair")
     local edits = W.editCount
     fire("BAG_UPDATE_DELAYED"); advance(1)
     eq(W.editCount, edits, "no further writes once repaired")

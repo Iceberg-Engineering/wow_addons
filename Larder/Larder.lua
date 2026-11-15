@@ -49,10 +49,10 @@ local function MacroUIOpen()
     return MacroFrame and MacroFrame:IsShown()
 end
 
--- Creates or updates one macro. Returns false if it had to be deferred.
 -- Macros whose icon has been reset to "?" this session (see WriteMacro).
 local iconReset = {}
 
+-- Creates or updates one macro. Returns false if it had to be deferred.
 local function WriteMacro(name, body)
     local index = GetMacroIndexByName(name)
     if index and index > 0 then
