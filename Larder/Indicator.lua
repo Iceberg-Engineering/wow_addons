@@ -72,7 +72,7 @@ function ns.ReminderReason()
         if type(desc) ~= "string" or desc == "" then
             return ("Well Fed, but its text isn't loaded (spell %s)"):format(tostring(aura and aura.spellId))
         end
-        return ("you have an XP Well Fed buff (spell %d)"):format(aura.spellId)
+        return ("you have an XP Well Fed buff (spell %s)"):format(tostring(aura.spellId))
     end
     return nil
 end
@@ -122,9 +122,19 @@ local function Build()
     return f
 end
 
+local errorShown = false
+
 function ns.RefreshReminder()
     if not ns.GetDB or not ns.GetDB() then return end
-    local show = ShouldShow()
+    local ok, show = pcall(ShouldShow)
+    if not ok then
+        -- Report once instead of failing silently on every aura change.
+        if not errorShown then
+            errorShown = true
+            ns.Print("the No XP buff reminder hit an error, please report: " .. tostring(show))
+        end
+        show = false
+    end
     if not show then
         if box then box:Hide() end
         return

@@ -443,6 +443,20 @@ local HELP = {
     "/larder xpreminder on | off - show a reminder outside cities when you have no XP buff (default on)",
 }
 
+-- One line on the No XP buff reminder; any error in its checks is shown
+-- instead of silently cutting /larder status short.
+local function ReminderStatus()
+    if not ns.ReminderReason then return end
+    local ok, why = pcall(ns.ReminderReason)
+    if not ok then
+        Print("No XP buff reminder: error, please report: " .. tostring(why))
+        return
+    end
+    local box = ns.GetReminderFrame and ns.GetReminderFrame()
+    Print("No XP buff reminder: " .. (why and ("hidden, " .. why) or
+        ((box and box:IsShown()) and "showing" or "should show; it updates within a second")) .. ".")
+end
+
 local function Status()
     Print(("updates %s, combat order: %s first, buff food %s, XP food while levelling %s%s."):format(
         db.enabled and "on" or "off",
@@ -450,14 +464,9 @@ local function Status()
         db.buffFood and "on" or "off",
         db.xpFood and "on" or "off",
         pending and ", update waiting for combat to end" or ""))
-    if ns.ReminderReason then
-        local why = ns.ReminderReason()
-        local box = ns.GetReminderFrame and ns.GetReminderFrame()
-        Print("No XP buff reminder: " .. (why and ("hidden, " .. why) or
-            ((box and box:IsShown()) and "showing" or "should show; it updates within a second")) .. ".")
-    end
     if not lastResult then
         Print("no scan yet.")
+        ReminderStatus()
         return
     end
     for _, key in ipairs(MACRO_ORDER) do
@@ -477,6 +486,7 @@ local function Status()
                 #combat > 0 and table.concat(combat, " then ") or "none"))
         end
     end
+    ReminderStatus()
 end
 
 SLASH_LARDER1 = "/larder"
