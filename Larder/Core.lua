@@ -169,6 +169,8 @@ function Core.Classify(itemID)
                 result.buffFood = true
                 -- WoW Forever buff food can also boost kill XP.
                 result.xpFood = hasWord(lower, "experience") or nil
+                -- What the buff gives, for the Larder Buff macro.
+                result.buffStats = ns.Buff and ns.Buff.Parse(lower) or nil
             end
         end
     elseif subclassID == SUB_POTION then
@@ -252,7 +254,7 @@ local function isUsable(itemID, playerLevel)
 end
 
 -- Keys in a categories table that are flags, not categories.
-local FLAGS = { buffFood = true, xpFood = true }
+local FLAGS = { buffFood = true, xpFood = true, buffStats = true }
 
 -- Buff food is allowed when the player opted in, or when it boosts XP and
 -- the character is still levelling (settings.leveling, set by Larder.lua).
@@ -298,7 +300,7 @@ function Core.Categories(itemID, settings)
     elseif tip.food or tip.drink then
         cats.food = known.food and (tip.food or known.food) or nil
         cats.drink = known.drink and (tip.drink or known.drink) or nil
-        cats.buffFood, cats.xpFood = tip.buffFood, tip.xpFood
+        cats.buffFood, cats.xpFood, cats.buffStats = tip.buffFood, tip.xpFood, tip.buffStats
     else
         -- Tooltip could not be parsed (e.g. non-English client): trust Data.lua.
         cats.food, cats.drink = known.food, known.drink
@@ -443,10 +445,66 @@ function Core.BuildBody(spec, ranked, settings, now)
     return table.concat(lines, "\n"), chosen, nextRetry
 end
 
+---------------------------------------------------------------------------
+-- Buff food (Larder Buff macro)
+---------------------------------------------------------------------------
+
+-- Best Well Fed food or drink for the player's spec.
+-- settings: weights (from Buff.Weights), leveling, xpFood, ignore, level.
+-- While levelling, bonus-XP food comes first; otherwise the highest stat
+-- score wins. Food that scores 0 (say, only +Fishing) is never picked.
+-- Returns the best { id=, score=, stats=, xp= } or nil, and needsRetry.
+function Core.PickBuff(counts, settings)
+    local ignored = settings.ignore or {}
+    local playerLevel = settings.level or UnitLevel("player") or 1
+    local weights = settings.weights or {}
+    local wantXp = settings.leveling and settings.xpFood ~= false
+    local list, needsRetry = {}, false
+    for itemID, count in pairs(counts) do
+        if not ignored[itemID] then
+            local tip = Core.Classify(itemID)
+            if tip == nil then
+                needsRetry = true
+            elseif tip.buffFood and tip.buffStats then
+                local usable, notLoadedYet = isUsable(itemID, playerLevel)
+                needsRetry = needsRetry or notLoadedYet or false
+                if usable then
+                    local score = ns.Buff.Score(tip.buffStats, weights, settings.leveling)
+                    local xp = (wantXp and tip.xpFood) and true or false
+                    if score > 0 or xp then
+                        local price = select(11, C_Item.GetItemInfo(itemID)) or 0
+                        table.insert(list, { id = itemID, score = score, stats = tip.buffStats, xp = xp,
+                            heal = tip.food or tip.drink or 0, price = price, count = count })
+                    end
+                end
+            end
+        end
+    end
+    table.sort(list, function(a, b)
+        if a.xp ~= b.xp then return a.xp end
+        if math.abs(a.score - b.score) > 1e-9 then return a.score > b.score end
+        if a.heal ~= b.heal then return a.heal > b.heal end
+        if a.price ~= b.price then return a.price < b.price end -- cheap food before raid food
+        local ca, cb = Data.conjured[a.id] or false, Data.conjured[b.id] or false
+        if ca ~= cb then return ca end
+        if a.count ~= b.count then return a.count < b.count end
+        return a.id < b.id
+    end)
+    return list[1], needsRetry
+end
+
+function Core.BuffBody(best)
+    if best then
+        return ("#showtooltip\n/use [nocombat] item:%d"):format(best.id)
+    end
+    return '#showtooltip\n/run print("Larder: no buff food in your bags that suits your spec.")'
+end
+
 -- Full pipeline: returns { [key] = { body=, chosen= } }, nextRetry, needsRetry.
 -- Macros whose key is set in `skip` are not built.
 function Core.Compute(settings, now, skip)
-    local ranked, needsRetry = Core.Rank(Core.ScanBags(), settings)
+    local counts = Core.ScanBags()
+    local ranked, needsRetry = Core.Rank(counts, settings)
     local out, nextRetry = {}, nil
     for _, spec in ipairs(Core.MACROS) do
         if not (skip and skip[spec.key]) then
@@ -456,6 +514,11 @@ function Core.Compute(settings, now, skip)
                 nextRetry = math.min(nextRetry or retry, retry)
             end
         end
+    end
+    if not (skip and skip.buff) then
+        local best, retry = Core.PickBuff(counts, settings)
+        needsRetry = needsRetry or retry
+        out.buff = { body = Core.BuffBody(best), chosen = { rest = best and best.id, combat = {}, buff = best } }
     end
     return out, nextRetry, needsRetry
 end

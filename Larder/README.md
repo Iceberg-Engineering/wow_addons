@@ -1,11 +1,12 @@
 # Larder
 
-Larder keeps two macros pointed at the best consumables in your bags, so one button per resource is all you need.
+Larder keeps three macros pointed at the best consumables in your bags, so one button per job is all you need.
 
 | Macro | Out of combat | In combat |
 | --- | --- | --- |
 | **Larder HP** | Best food | Best healthstone, then best healing potion |
 | **Larder MP** | Best water | Best mana gem, then best mana potion |
+| **Larder Buff** | Best buff food for your spec | Nothing (you can't eat in combat) |
 
 Drag the macros from the macro window (`/macro`) onto your action bars once. Larder rewrites their contents as your bags change.
 
@@ -34,29 +35,47 @@ A generated macro looks like this:
 
 In WoW Forever some buff food also increases the experience you gain from kills. While you are below the level cap and not already Well Fed, **Larder HP** and **Larder MP** eat or drink that XP food first, even if plain food would heal more, and Larder tells you once per session. When the Well Fed buff is active they switch back to plain food so the buff food is not wasted (if XP food is all you have, they still use it). If you have turned off XP gain, you count as not levelling. At the level cap, buff food is skipped again. Turn this off with `/larder xpfood off`.
 
+## Buff food for your spec
+
+**Larder Buff** eats the buff food that suits your spec best. Larder reads the Well Fed part of each food's tooltip and turns it into stats, for example Smoked Sagefish gives "+4 Spell Damage, +5% XP" and Spiced Wolf Meat gives "+1 Agility, +5% XP". Each stat is multiplied by a weight for your spec and the food with the highest total wins. Ties go to the food that heals more, then the cheaper one.
+
+- **Spec.** Larder detects your spec from your talents (the tree with the most points). With fewer than 5 points, or a tie, it uses the class default (for example Shadow for priests). You can pick a spec instead with `/larder spec <name>` or the spec button in the options window, and go back with `/larder spec auto`.
+- **Weights.** Every spec starts with default weights, for example Shadow: Spell damage 1, Mana per 5 sec 1.2, Intellect 0.6, Stamina 0.6, Spirit 0.5. You can change any weight for the spec you are using; your changes are kept per spec and the rest stay at the defaults. **Defaults** (or `/larder weight <stat> default`) puts them back.
+- **Levelling.** Below level 60, food that gives bonus XP always comes first, and Stamina and Spirit count a little extra because they cut downtime. Between two XP foods, the stats decide, so a shadow priest eats Smoked Sagefish before Spiced Wolf Meat. Food that only gives XP (such as Rockscale Cod, whose other bonus is Fishing) is still used while levelling if nothing better is in your bags.
+- Stats Larder understands: Strength, Agility, Stamina, Intellect, Spirit, attack power, spell damage, healing, mana per 5 sec and health per 5 sec. Other bonuses (such as Fishing) count as 0.
+
+### No XP buff reminder
+
+While you are levelling, a small **No XP buff** box appears when you are outside a city or inn and don't have a Well Fed buff that gives bonus XP. It shows the food Larder Buff would eat. Drag it to move it. Turn it off in the options window or with `/larder xpreminder off`. The box only reminds you; press your Larder Buff button to eat.
+
 ## Commands
 
 | Command | Effect |
 | --- | --- |
 | `/larder config` (or `/larder options`) | Open the options window |
 | `/larder` or `/larder status` | Show which items each macro uses |
-| `/larder rebuild` | Rebuild both macros now |
+| `/larder rebuild` | Rebuild the macros now |
 | `/larder on` / `off` | Turn automatic updates on or off |
 | `/larder order stone` / `potion` | In combat, use the healthstone or mana gem first (default) or the potion first |
 | `/larder bufffood on` / `off` | Allow any Well Fed food (default off) |
 | `/larder xpfood on` / `off` | While levelling, prefer Well Fed food that boosts XP (default on) |
 | `/larder ignore <itemID>` / `unignore <itemID>` | Never use an item, or allow it again |
 | `/larder character` / `account` | Create new macros as character macros (default) or account macros |
+| `/larder buffmacro on` / `off` | Keep the Larder Buff macro updated (default on) |
+| `/larder spec auto` / `<spec>` | Spec used to rate buff food (default auto) |
+| `/larder weights` | Show the weights used for your spec |
+| `/larder weight <stat> <number>` / `default` | Change one weight for your spec (0 to 10). Stats: str, agi, sta, int, spi, ap, sp, heal, mp5, hp5 |
+| `/larder xpreminder on` / `off` | Show the No XP buff reminder while levelling (default on) |
 
 Settings are saved per character.
 
 ### Options window
 
-`/larder config` opens a small window with the same settings as checkboxes: automatic updates, bonus-XP food while levelling, any Well Fed food, potion first in combat, and character macros. It also shows which items the two macros use right now and has a **Rebuild now** button. Drag it by the title bar; Esc closes it. The ignore list is only available through `/larder ignore`.
+`/larder config` opens a small window with the same settings as checkboxes: automatic updates, bonus-XP food while levelling, any Well Fed food, potion first in combat, the Larder Buff macro, the No XP buff reminder, and character macros. Below them are the buff food stat weights for your spec: click the spec button to switch spec, type a number in a box and press Enter to change a weight, or click **Defaults**. It also shows which items the macros use right now and has a **Rebuild now** button. Drag it by the title bar; Esc closes it. The ignore list is only available through `/larder ignore`.
 
 ## Notes
 
-- Larder owns the two macros by name. Edits you make to them by hand are overwritten on the next update.
+- Larder owns the macros by name. If you turn off Larder Buff, delete its macro from `/macro` yourself. Edits you make to them by hand are overwritten on the next update.
 - If your character macro slots are full, Larder creates account macros instead. If both are full, it tells you once.
 - Characters without mana (warriors, rogues) get no **Larder MP** macro.
 - Rejuvenation potions count as both a healing and a mana potion.

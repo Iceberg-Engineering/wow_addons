@@ -45,6 +45,14 @@ local function resetWorld()
         mana = 1000,
         combatAttempts = 0, -- CreateMacro/EditMacro calls made in combat
         wellFed = false,
+        class = "PRIEST",
+        spec = nil,         -- GetSpecialization() index, or nil for none
+        specNames = {},     -- [index] = name
+        talentTabs = nil,   -- { { name, points }, ... } for the classic API
+        resting = false,
+        dead = false,
+        prices = {},        -- [itemID] = vendor sell price
+        wellFedSpell = nil, -- spellId of the Well Fed aura
     }
 end
 resetWorld()
@@ -67,8 +75,9 @@ C_Container = {
 C_Item = {
     GetItemInfo = function(id)
         if W.uncached[id] then return nil end
-        return "Item" .. id, nil, nil, nil, W.minLevel[id] or 1
+        return "Item" .. id, nil, nil, nil, W.minLevel[id] or 1, nil, nil, nil, nil, nil, W.prices[id] or 0
     end,
+    GetItemIconByID = function(id) return 1000000 + id end,
     IsUsableItem = function(id) return not W.unusable[id], false end,
     GetItemInfoInstant = function(id)
         -- Items in bags always have instant info in the real client; default
@@ -99,7 +108,7 @@ function GetMaxLevelForPlayerExpansion() return 80 end -- retail value; Larder m
 function IsXPUserDisabled() return W.xpDisabled end
 C_UnitAuras = {
     GetPlayerAuraBySpellName = function(name)
-        if name == "Well Fed" and W.wellFed then return { name = name } end
+        if name == "Well Fed" and W.wellFed then return { name = name, spellId = W.wellFedSpell } end
     end,
 }
 MacroFrame = {
@@ -108,6 +117,13 @@ MacroFrame = {
     HookScript = function(self, _, fn) self.onHide = fn end,
 }
 function GetTime() return W.now end
+function UnitClass() return "Class", W.class end
+function GetSpecialization() return W.spec end
+function GetSpecializationInfo(i) return i, W.specNames[i] end
+function GetNumTalentTabs() return W.talentTabs and #W.talentTabs or 0 end
+function GetTalentTabInfo(i) local t = W.talentTabs[i]; return t[1], nil, t[2] end
+function IsResting() return W.resting end
+function UnitIsDeadOrGhost() return W.dead end
 function InCombatLockdown() return W.combat end
 function wipe(t) for k in pairs(t) do t[k] = nil end return t end
 function print(...) table.insert(W.printed, table.concat({ ... }, " ")) end
@@ -149,6 +165,7 @@ for _, m in ipairs({
     "SetSize", "SetPoint", "ClearAllPoints", "SetFrameStrata", "SetClampedToScreen", "SetMovable",
     "EnableMouse", "RegisterForDrag", "StartMoving", "StopMovingOrSizing", "SetWidth", "SetHeight",
     "SetJustifyH", "SetJustifyV", "SetTextColor", "SetFontObject", "SetHitRectInsets", "SetEnabled",
+    "SetAutoFocus", "SetMaxLetters", "ClearFocus", "SetTexture",
 }) do WIDGET_NOOPS[m] = function() end end
 local function Widget(kind)
     local w = { kind = kind, scripts = {}, shown = true, checked = false }
@@ -168,12 +185,16 @@ local function Widget(kind)
     w.IsShown = function(self) return self.shown end
     w.CreateFontString = function() return Widget("FontString") end
     w.CreateTexture = function() return Widget("Texture") end
+    w.HasFocus = function() return false end
+    w.GetPoint = function() return "TOP", UIParent, "TOP", 0, -120 end
+    w.SetTexture = function(self, t) self.texture = t end
     return setmetatable(w, { __index = function(_, k)
         if WIDGET_NOOPS[k] then return WIDGET_NOOPS[k] end
         error("widget mock: unknown method or field " .. tostring(k), 2)
     end })
 end
 UIParent = Widget("Frame")
+GameTooltip = Widget("GameTooltip")
 UISpecialFrames = {}
 
 function CreateFrame(kind, name, _, template)
@@ -219,17 +240,19 @@ local function bag(items)
     end
 end
 
+local FILES = { "Data.lua", "Core.lua", "Buff.lua", "Larder.lua", "Config.lua", "Indicator.lua" }
+
 ---------------------------------------------------------------------------
 -- Load addon
 ---------------------------------------------------------------------------
 
 local ns = {}
-for _, file in ipairs({ "Data.lua", "Core.lua", "Larder.lua", "Config.lua" }) do
+for _, file in ipairs(FILES) do
     local chunk = assert(loadfile("Larder/" .. file))
     chunk("Larder", ns)
 end
 local Core = ns.Core
-local frame = W.frames[1]
+local frame = ns.frame
 local function fire(event, ...) frame.onEvent(frame, event, ...) end
 
 local hp = Core.MACROS[1]
@@ -487,7 +510,7 @@ do
     eq(#W.macros, 0, "no macros created before macro data is loaded")
     fire("UPDATE_MACROS")
     advance(1)
-    eq(#W.macros, 2, "two macros created on login")
+    eq(#W.macros, 3, "three macros created on login")
     eq(W.macros[GetMacroIndexByName("Larder HP")].perCharacter, true, "macros are per character")
     eq(W.macros[GetMacroIndexByName("Larder MP")].body, "#showtooltip\n/use [nocombat] item:8079", "MP macro body")
 
@@ -558,10 +581,10 @@ do -- full character macro slots fall back to account
     for i = 1, 18 do table.insert(W.macros, { name = "m" .. i, body = "", perCharacter = true }) end
     LarderCharDB = nil
     ns = {}
-    for _, file in ipairs({ "Data.lua", "Core.lua", "Larder.lua", "Config.lua" }) do
+    for _, file in ipairs(FILES) do
         assert(loadfile("Larder/" .. file))("Larder", ns)
     end
-    frame = W.frames[1]
+    frame = ns.frame
     fire("ADDON_LOADED", "Larder")
     fire("PLAYER_ENTERING_WORLD"); fire("UPDATE_MACROS"); advance(2)
     eq(W.macros[GetMacroIndexByName("Larder HP")].perCharacter, false, "falls back to account macro")
@@ -570,10 +593,10 @@ end
 local function reload()
     LarderCharDB = nil
     ns = {}
-    for _, file in ipairs({ "Data.lua", "Core.lua", "Larder.lua", "Config.lua" }) do
+    for _, file in ipairs(FILES) do
         assert(loadfile("Larder/" .. file))("Larder", ns)
     end
-    frame = W.frames[#W.frames]
+    frame = ns.frame
     fire("ADDON_LOADED", "Larder")
 end
 
@@ -704,7 +727,7 @@ do -- options window
     check(f ~= nil, "config window built")
     eq(f:IsShown(), true, "config window shown")
     eq(UISpecialFrames[#UISpecialFrames], "LarderConfigFrame", "Esc closes the window")
-    eq(#f.checks, 5, "five toggles")
+    eq(#f.checks, 7, "seven toggles")
     eq(f.checks[1]:GetChecked(), true, "updates toggle reflects db")
     eq(f.checks[4]:GetChecked(), false, "order toggle reflects db")
     check(f.hp:GetText():find("Larder HP") and f.hp:GetText():find("8950"), "HP pick line shows resting food")
@@ -725,7 +748,7 @@ do -- options window
 
     click(3); eq(LarderCharDB.buffFood, true, "buff food toggle")
     click(2); eq(LarderCharDB.xpFood, false, "xp food toggle")
-    click(5); eq(LarderCharDB.perCharacter, false, "per character toggle")
+    click(7); eq(LarderCharDB.perCharacter, false, "per character toggle")
 
     -- Turning updates off stops rebuilds; Rebuild now after turning on works.
     click(1); eq(LarderCharDB.enabled, false, "updates toggle")
@@ -764,7 +787,7 @@ do -- options window
     advance(1)
 
     -- Character-macro toggle explains how to move existing macros.
-    click(5)
+    click(7)
     check(W.printed[#W.printed]:find("Delete the existing Larder macros"), "per-character toggle explains")
     eq(f.TitleText:GetText(), "Larder", "title uses the template's TitleText")
     eq(f.checks[1].Text:GetText(), "Keep the macros updated automatically", "label uses the template's Text")
@@ -793,6 +816,172 @@ do -- icon: always the "?" so #showtooltip can follow [combat]
     fire("BAG_UPDATE_DELAYED"); advance(1)
     eq(W.macros[1].icon, 134400, "edits keep the ? icon")
     eq(W.macros[GetMacroIndexByName("Larder MP")].icon, 134400, "created macros use the ? icon")
+end
+
+---------------------------------------------------------------------------
+-- Buff food: parsing, spec weights, Larder Buff macro, XP reminder
+---------------------------------------------------------------------------
+
+local SAGEFISH = "Restores 234 health over 21 sec. Must remain seated while eating. If you spend at least 10 sec eating, you will become well fed and gain 4 Spell Damage for 15 min. Additionally, experience gained from kills is increased by 5%."
+local WOLF = "Restores 58 health over 18 sec. Must remain seated while eating. If you spend at least 10 sec eating, you will become well fed and gain 1 Agility for 15 min. Additionally, experience gained from kills is increased by 5%."
+local COD = "Restores 841 health over 27 sec. Must remain seated while eating. If you spend at least 10 sec eating, you will become well fed and gain 12 Fishing Skill for 15 min. Additionally, experience gained from kills is increased by 5%."
+
+local function setupBuffFood()
+    W.instant[21072] = { 0, 5 }; W.spells[21072] = 60; W.descs[60] = SAGEFISH; W.names[21072] = "Smoked Sagefish"
+    W.instant[2680] = { 0, 5 }; W.spells[2680] = 61; W.descs[61] = WOLF; W.names[2680] = "Spiced Wolf Meat"
+    W.instant[4594] = { 0, 5 }; W.spells[4594] = 62; W.descs[62] = COD; W.names[4594] = "Rockscale Cod"
+end
+
+do -- tooltip parsing (exact WoW Forever texts)
+    local B = ns.Buff
+    local function parsed(text)
+        local t = B.Parse(text:lower())
+        local keys = {}
+        for k, v in pairs(t) do table.insert(keys, k .. "=" .. v) end
+        table.sort(keys)
+        return table.concat(keys, ",")
+    end
+    eq(parsed(SAGEFISH), "sp=4,xp=5", "Smoked Sagefish: spell damage and XP")
+    eq(parsed(WOLF), "agi=1,xp=5", "Spiced Wolf Meat: agility and XP")
+    eq(parsed(COD), "xp=5", "Rockscale Cod: fishing is not a weighted stat")
+    eq(parsed("you will become well fed and gain 12 Stamina and Spirit for 15 min."), "spi=12,sta=12", "stamina and spirit")
+    eq(parsed("you will become well fed and restore 8 mana every 5 seconds for 15 min."), "mp5=8", "mana per 5")
+    eq(parsed("well fed: increases spell damage done by up to 22 for 10 min."), "sp=22", "classic spell damage wording")
+    eq(parsed("restores 100 health. no buff."), "", "plain food has no stats")
+    eq(B.Describe({ sp = 4, xp = 5 }), "+4 Spell, +5% XP", "describe")
+end
+
+do -- per-spec choice between XP buff foods
+    resetWorld()
+    setupBuffFood()
+    local function pick(specKey, level, overrides)
+        W.level = level or 30
+        local leveling = W.level < 60
+        local best = Core.PickBuff(Core.ScanBags(), { leveling = leveling, xpFood = true,
+            weights = ns.Buff.Weights(specKey, overrides) })
+        return best and best.id
+    end
+    bag({ { 2680, 5 }, { 21072, 5 }, { 4594, 5 } })
+    eq(pick("PRIEST:shadow"), 21072, "shadow priest levelling: Sagefish")
+    eq(pick("ROGUE:combat"), 2680, "rogue levelling: Wolf Meat")
+    eq(pick("PRIEST:shadow", 30, { ["PRIEST:shadow"] = { agi = 10 } }), 2680, "player weights override defaults")
+    bag({ { 4594, 5 } })
+    eq(pick("WARRIOR:arms"), 4594, "warrior with only Cod: XP still counts")
+    eq(pick("WARRIOR:arms", 60), nil, "at the cap, no-stat Cod is not buff food")
+    bag({ { 2680, 5 }, { 21072, 5 } })
+    eq(pick("PRIEST:shadow", 60), 21072, "at the cap: still by stats")
+    eq(Core.BuffBody({ id = 21072 }), "#showtooltip\n/use [nocombat] item:21072", "buff macro body")
+    W.level = 60
+end
+
+do -- spec detection
+    local B = ns.Buff
+    W.level = 30
+    W.spec = 3; W.specNames = { [3] = "Shadow" }
+    eq(B.DetectSpec("PRIEST"), "shadow", "specialization API")
+    W.spec = nil
+    W.talentTabs = { { "Discipline", 2 }, { "Holy", 0 }, { "Shadow", 14 } }
+    eq(B.DetectSpec("PRIEST"), "shadow", "classic talent tabs: most points")
+    W.talentTabs = { { "Arms", 2 }, { "Fury", 1 }, { "Protection", 0 } }
+    eq(B.DetectSpec("WARRIOR"), "arms", "under 5 points: class default")
+    W.talentTabs = { { "Assassination", 10 }, { "Outlaw", 10 }, { "Subtlety", 0 } }
+    eq(B.DetectSpec("ROGUE"), "combat", "tie: class default")
+    W.talentTabs = { { "Balance", 0 }, { "Feral Combat", 20 }, { "Restoration", 0 } }
+    eq(B.DetectSpec("DRUID"), "feral", "feral combat tab")
+    W.talentTabs = nil
+    W.level = 60
+end
+
+do -- Larder Buff macro, slash commands and settings
+    resetWorld()
+    setupBuffFood()
+    W.level = 30
+    W.spec = 3; W.specNames = { [3] = "Shadow" }
+    bag({ { 2680, 5 }, { 21072, 5 }, { 4594, 5 }, { 8950, 5 } })
+    reload()
+    fire("PLAYER_ENTERING_WORLD"); fire("UPDATE_MACROS"); advance(2)
+    local function buffBody() return W.macros[GetMacroIndexByName("Larder Buff")].body end
+    eq(buffBody(), "#showtooltip\n/use [nocombat] item:21072", "Larder Buff on Sagefish for shadow")
+
+    SlashCmdList.LARDER("spec discipline"); advance(1)
+    eq(LarderCharDB.spec, "discipline", "spec set")
+    SlashCmdList.LARDER("spec warrior")
+    eq(LarderCharDB.spec, "discipline", "invalid spec rejected")
+    check(W.printed[#W.printed]:find("discipline, holy, shadow"), "invalid spec lists choices")
+    SlashCmdList.LARDER("spec auto"); advance(1)
+
+    SlashCmdList.LARDER("weight agi 5"); advance(1)
+    eq(LarderCharDB.weights["PRIEST:shadow"].agi, 5, "weight stored for the active spec")
+    eq(buffBody(), "#showtooltip\n/use [nocombat] item:2680", "edited weight changes the pick")
+    SlashCmdList.LARDER("weight agi default"); advance(1)
+    eq(LarderCharDB.weights["PRIEST:shadow"], nil, "default removes the edit")
+    eq(buffBody(), "#showtooltip\n/use [nocombat] item:21072", "back to the default pick")
+    SlashCmdList.LARDER("weight luck 3")
+    check(W.printed[#W.printed]:find("usage"), "unknown stat explains usage")
+    SlashCmdList.LARDER("weights")
+    check(W.printed[#W.printed]:find("Shadow %(detected%)") and W.printed[#W.printed]:find("sp 1"), "weights listed")
+    SlashCmdList.LARDER("status")
+
+    -- Config window: spec button and weight boxes.
+    SlashCmdList.LARDER("config")
+    local f = ns.GetConfigFrame()
+    eq(f.spec:GetText(), "Shadow (auto)", "spec button shows detected spec")
+    eq(f.weights.sp:GetText(), "1", "weight box shows default")
+    check(f.buff:GetText():find("21072") and f.buff:GetText():find("Spell"), "buff pick line")
+    f.weights.agi:SetText("5")
+    f.weights.agi.scripts.OnEnterPressed(f.weights.agi); advance(1)
+    eq(LarderCharDB.weights["PRIEST:shadow"].agi, 5, "weight edited in the window")
+    eq(buffBody(), "#showtooltip\n/use [nocombat] item:2680", "window edit rebuilds the macro")
+    f.weights.agi:SetText("abc")
+    f.weights.agi.scripts.OnEnterPressed(f.weights.agi)
+    eq(LarderCharDB.weights["PRIEST:shadow"].agi, 5, "invalid input ignored")
+    eq(f.weights.agi:GetText(), "5", "box restored after invalid input")
+    f.reset.scripts.OnClick(f.reset); advance(1)
+    eq(LarderCharDB.weights["PRIEST:shadow"], nil, "Defaults button resets the spec")
+    f.spec.scripts.OnClick(f.spec)
+    eq(LarderCharDB.spec, "discipline", "spec button cycles from auto to the first spec")
+    eq(f.spec:GetText(), "Discipline", "spec button label")
+    f.spec.scripts.OnClick(f.spec); f.spec.scripts.OnClick(f.spec); f.spec.scripts.OnClick(f.spec)
+    eq(LarderCharDB.spec, "auto", "and back to auto")
+    SlashCmdList.LARDER("config")
+
+    -- Turning the buff macro off stops writing it.
+    SlashCmdList.LARDER("buffmacro off"); advance(1)
+    bag({ { 2680, 5 }, { 8950, 5 } })
+    fire("BAG_UPDATE_DELAYED"); advance(1)
+    eq(buffBody(), "#showtooltip\n/use [nocombat] item:21072", "buff macro left alone when off")
+    W.level = 60
+end
+
+do -- missing-XP-buff reminder
+    resetWorld()
+    setupBuffFood()
+    W.level = 30
+    bag({ { 21072, 5 } })
+    reload()
+    fire("PLAYER_ENTERING_WORLD"); fire("UPDATE_MACROS"); advance(2)
+    local r = ns.GetReminderFrame()
+    check(r and r:IsShown(), "shown while levelling outside a city without an XP buff")
+    eq(r.icon.texture, 1000000 + 21072, "shows the buff food it would eat")
+
+    W.resting = true; ns.RefreshReminder()
+    eq(r:IsShown(), false, "hidden in a city or inn")
+    W.resting = false; W.dead = true; ns.RefreshReminder()
+    eq(r:IsShown(), false, "hidden while dead")
+    W.dead = false
+    W.wellFed = true; W.wellFedSpell = 70; W.descs[70] = "Spell damage increased by 4. Experience gained from kills increased by 5%."
+    ns.RefreshReminder()
+    eq(r:IsShown(), false, "hidden with an XP Well Fed buff")
+    W.descs[70] = "Stamina increased by 12."
+    ns.RefreshReminder()
+    eq(r:IsShown(), true, "shown with a Well Fed buff that gives no XP")
+    W.wellFed = false
+    SlashCmdList.LARDER("xpreminder off")
+    eq(r:IsShown(), false, "turned off with /larder xpreminder off")
+    SlashCmdList.LARDER("xpreminder on")
+    eq(r:IsShown(), true, "and back on")
+    W.level = 60; ns.RefreshReminder()
+    eq(r:IsShown(), false, "hidden at the level cap")
 end
 
 eq(W.combatAttempts, 0, "never touched macros in combat (last world)")

@@ -1,11 +1,11 @@
--- Larder: keeps two macros ("Larder HP" and "Larder MP") pointed at the best
+-- Larder: keeps macros ("Larder HP", "Larder MP", "Larder Buff") pointed at the best
 -- food/water out of combat and the best healthstone/mana gem + potion in
 -- combat. Macros cannot be changed in combat, so updates wait until it ends.
 
 local addonName, ns = ...
 local Core = ns.Core
 
-local MACRO_NAMES = { hp = "Larder HP", mp = "Larder MP" }
+local MACRO_NAMES = { hp = "Larder HP", mp = "Larder MP", buff = "Larder Buff" }
 local MACRO_ICON = 134400 -- the "?" icon: lets #showtooltip show the item it will use
 local THROTTLE = 0.5
 
@@ -16,6 +16,10 @@ local DEFAULTS = {
     xpFood = true,         -- while levelling, prefer Well Fed food that boosts XP
     perCharacter = true,   -- create character-specific macros (falls back to account)
     ignore = {},           -- [itemID] = true
+    buffMacro = true,      -- keep a "Larder Buff" macro on the best buff food for the spec
+    spec = "auto",         -- spec used for buff food weights, or "auto" to detect
+    weights = {},          -- ["CLASS:spec"] = { stat = weight } edits over the defaults
+    xpReminder = true,     -- show the missing-XP-buff reminder while levelling
 }
 
 local db
@@ -134,6 +138,22 @@ local function HasWellFed()
     return false
 end
 
+-- Returns "CLASS:spec", the spec key, whether it was auto-detected.
+local function ActiveSpec()
+    local _, class = UnitClass("player")
+    class = class or "WARRIOR"
+    local spec, auto = db and db.spec, false
+    local valid = false
+    for _, s in ipairs(ns.Buff.SPECS[class] or {}) do
+        if s.key == spec then valid = true end
+    end
+    if not valid then
+        spec, auto = ns.Buff.DetectSpec(class), true
+    end
+    return class .. ":" .. spec, spec, auto, class
+end
+ns.ActiveSpec = ActiveSpec
+
 local function HasMana()
     if not UnitPowerMax then return true end
     return (UnitPowerMax("player", 0) or 0) > 0 -- 0 = Enum.PowerType.Mana
@@ -165,13 +185,15 @@ local function Update()
     -- Copy so the level override never lands in SavedVariables.
     local level = levelOverride or UnitLevel("player") or 1
     wellFed = HasWellFed()
+    local specKey = ActiveSpec()
     local settings = setmetatable({
         level = levelOverride,
         leveling = IsLeveling(level),
         wellFed = wellFed,
+        weights = ns.Buff.Weights(specKey, db.weights),
     }, { __index = db })
     -- Classes without mana (warriors, rogues) get no MP macro.
-    local skip = { mp = not HasMana() or nil }
+    local skip = { mp = not HasMana() or nil, buff = not db.buffMacro or nil }
     local result, nextRetry, needsRetry = Core.Compute(settings, GetTime(), skip)
     lastResult = result
     waitingForData = needsRetry
@@ -188,6 +210,7 @@ local function Update()
     end
 
     if ns.OnUpdated then ns.OnUpdated() end
+    if ns.RefreshReminder then ns.RefreshReminder() end
 
     if nextRetry then
         ScheduleRetry(nextRetry)
@@ -232,6 +255,34 @@ function ns.SetOption(key, value)
     else
         RequestUpdate()
     end
+end
+
+-- Spec for buff food weights: a spec key of the player's class, or "auto".
+function ns.SetSpec(spec)
+    db.spec = spec
+    RequestUpdate()
+end
+
+-- One stat weight for the active spec; nil restores the default.
+function ns.SetWeight(stat, value)
+    local specKey = ActiveSpec()
+    db.weights[specKey] = db.weights[specKey] or {}
+    db.weights[specKey][stat] = value
+    if next(db.weights[specKey]) == nil then db.weights[specKey] = nil end
+    RequestUpdate()
+end
+
+function ns.ResetWeights()
+    db.weights[ActiveSpec()] = nil
+    RequestUpdate()
+end
+
+function ns.CurrentWeights()
+    return ns.Buff.Weights((ActiveSpec()), db.weights)
+end
+
+function ns.IsLeveling()
+    return IsLeveling(levelOverride or UnitLevel("player") or 1)
 end
 
 function ns.SetIgnored(itemID, ignored)
@@ -312,6 +363,7 @@ end
 for _, event in ipairs({
     "BAG_UPDATE_DELAYED", "PLAYER_ALIVE",
     "PLAYER_UNGHOST", "ZONE_CHANGED_NEW_AREA", "ENABLE_XP_GAIN", "DISABLE_XP_GAIN",
+    "PLAYER_TALENT_UPDATE", "CHARACTER_POINTS_CHANGED", "ACTIVE_TALENT_GROUP_CHANGED",
 }) do
     handlers[event] = Generic
 end
@@ -368,13 +420,18 @@ end
 local HELP = {
     "/larder config (or options) - open the options window",
     "/larder status - show which items each macro uses",
-    "/larder rebuild - rebuild both macros now",
+    "/larder rebuild - rebuild the macros now",
     "/larder on | off - turn automatic updates on or off",
     "/larder order stone | potion - in combat, use healthstone/mana gem first (default) or potion first",
     "/larder bufffood on | off - allow any Well Fed food (default off)",
     "/larder xpfood on | off - while levelling, prefer Well Fed food that boosts XP (default on)",
     "/larder ignore <itemID> | unignore <itemID> - never use an item, or allow it again",
     "/larder character | account - where new macros are created (default character)",
+    "/larder buffmacro on | off - keep a Larder Buff macro on the best buff food for your spec (default on)",
+    "/larder spec auto | <spec> - spec used to rate buff food (default auto)",
+    "/larder weights - show the stat weights used to rate buff food",
+    "/larder weight <stat> <number> | default - change one weight for this spec",
+    "/larder xpreminder on | off - show a reminder outside cities when you have no XP buff (default on)",
 }
 
 local function Status()
@@ -392,6 +449,11 @@ local function Status()
         local chosen = lastResult[key] and lastResult[key].chosen
         if not chosen then
             Print(name .. ": not used on this character.")
+        elseif key == "buff" then
+            local _, spec = ActiveSpec()
+            local best = chosen.buff
+            Print(("%s (%s): %s"):format(name, ns.Buff.SpecLabel(spec), best and
+                ("%s, %s, score %.1f"):format(ItemLabel(best.id), ns.Buff.Describe(best.stats), best.score) or "none"))
         else
             local combat = {}
             for i, id in ipairs(chosen.combat) do combat[i] = ItemLabel(id) end
@@ -434,6 +496,49 @@ SlashCmdList.LARDER = function(msg)
         local id = tonumber(arg)
         ns.SetIgnored(id, cmd == "ignore")
         Print(ItemLabel(id) .. (cmd == "ignore" and " will not be used." or " can be used again."))
+    elseif cmd == "buffmacro" and (arg == "on" or arg == "off") then
+        db.buffMacro = arg == "on"
+        Print("Larder Buff macro " .. arg .. (arg == "off" and "; delete it from /macro if you no longer want it." or "."))
+        RequestUpdate()
+    elseif cmd == "xpreminder" and (arg == "on" or arg == "off") then
+        db.xpReminder = arg == "on"
+        Print("missing-XP-buff reminder " .. arg .. ".")
+        if ns.RefreshReminder then ns.RefreshReminder() end
+    elseif cmd == "spec" and arg ~= "" then
+        local _, class = UnitClass("player")
+        local ok = arg == "auto"
+        for _, s in ipairs(ns.Buff.SPECS[class] or {}) do
+            if s.key == arg then ok = true end
+        end
+        if ok then
+            ns.SetSpec(arg)
+            local _, spec, auto = ActiveSpec()
+            Print(("buff food rated for %s%s."):format(ns.Buff.SpecLabel(spec), auto and " (detected)" or ""))
+        else
+            local keys = {}
+            for i, s in ipairs(ns.Buff.SPECS[class] or {}) do keys[i] = s.key end
+            Print("spec must be auto or one of: " .. table.concat(keys, ", ") .. ".")
+        end
+    elseif cmd == "weights" then
+        local specKey, spec, auto = ActiveSpec()
+        local w = ns.Buff.Weights(specKey, db.weights)
+        local parts = {}
+        for _, stat in ipairs(ns.Buff.STATS) do
+            table.insert(parts, ("%s %s"):format(stat, tostring(w[stat])))
+        end
+        Print(("weights for %s%s: %s"):format(ns.Buff.SpecLabel(spec), auto and " (detected)" or "",
+            table.concat(parts, ", ")))
+    elseif cmd == "weight" then
+        local stat, value = arg:match("^(%a+%d?)%s+(%S+)$")
+        local known = false
+        for _, s in ipairs(ns.Buff.STATS) do if s == stat then known = true end end
+        local n = tonumber(value)
+        if known and (value == "default" or (n and n >= 0 and n <= 10)) then
+            ns.SetWeight(stat, value ~= "default" and n or nil)
+            Print(("%s weight set to %s."):format(stat, value))
+        else
+            Print("usage: /larder weight <" .. table.concat(ns.Buff.STATS, "|") .. "> <0-10 | default>")
+        end
     elseif cmd == "character" or cmd == "account" then
         db.perCharacter = cmd == "character"
         Print("new macros will be " .. cmd .. "-specific. Delete the existing Larder macros to move them.")

@@ -3,7 +3,7 @@
 
 local _, ns = ...
 
-local WIDTH, PAD = 340, 14
+local WIDTH, PAD = 380, 14
 local panel
 
 local OPTIONS = {
@@ -28,6 +28,19 @@ local OPTIONS = {
         set = function(v) ns.SetOption("order", v and "potion" or "stone") end,
     },
     {
+        label = "Keep a Larder Buff macro on the best buff food for my spec",
+        get = function(db) return db.buffMacro end,
+        set = function(v) ns.SetOption("buffMacro", v) end,
+    },
+    {
+        label = "Remind me outside cities when I have no XP buff (levelling)",
+        get = function(db) return db.xpReminder end,
+        set = function(v)
+            ns.GetDB().xpReminder = v
+            if ns.RefreshReminder then ns.RefreshReminder() end
+        end,
+    },
+    {
         label = "Create new macros for this character only",
         get = function(db) return db.perCharacter end,
         set = function(v) ns.SetOption("perCharacter", v) end,
@@ -43,10 +56,31 @@ local function PickLine(key)
     elseif not chosen then
         return name .. ": not used on this character"
     end
+    if key == "buff" then
+        local best = chosen.buff
+        return best and ("%s: %s (%s)"):format(name, ns.ItemLabel(best.id), ns.Buff.Describe(best.stats))
+            or name .. ": no buff food in your bags suits this spec"
+    end
     local combat = {}
     for i, id in ipairs(chosen.combat) do combat[i] = ns.ItemLabel(id) end
     return ("%s\n  resting: %s\n  combat: %s"):format(name, ns.ItemLabel(chosen.rest),
         #combat > 0 and table.concat(combat, " then ") or "none")
+end
+
+local function FormatWeight(v)
+    return (("%.2f"):format(v or 0):gsub("0+$", ""):gsub("%.$", ""))
+end
+
+-- Spec button order: Auto, then the class's specs.
+local function NextSpec()
+    local db = ns.GetDB()
+    local _, class = UnitClass("player")
+    local list = { "auto" }
+    for _, s in ipairs(ns.Buff.SPECS[class] or {}) do table.insert(list, s.key) end
+    for i, key in ipairs(list) do
+        if key == db.spec then return list[i % #list + 1] end
+    end
+    return list[2] or "auto"
 end
 
 local function Refresh()
@@ -55,16 +89,23 @@ local function Refresh()
     for i, opt in ipairs(OPTIONS) do
         panel.checks[i]:SetChecked(opt.get(db) and true or false)
     end
+    local _, spec, auto = ns.ActiveSpec()
+    panel.spec:SetText(ns.Buff.SpecLabel(spec) .. (auto and " (auto)" or ""))
+    local weights = ns.CurrentWeights()
+    for stat, box in pairs(panel.weights) do
+        if not box:HasFocus() then box:SetText(FormatWeight(weights[stat])) end
+    end
     local _, pending = ns.GetState()
     panel.hp:SetText(PickLine("hp"))
     panel.mp:SetText(PickLine("mp"))
+    panel.buff:SetText(PickLine("buff"))
     panel.note:SetText(pending and "Update waiting for combat to end (or the macro window to close)." or "")
 end
 ns.OnUpdated = Refresh
 
 local function Build()
     local f = CreateFrame("Frame", "LarderConfigFrame", UIParent, "BasicFrameTemplateWithInset")
-    f:SetSize(WIDTH, 380)
+    f:SetSize(WIDTH, 640)
     f:SetPoint("CENTER")
     f:SetFrameStrata("DIALOG")
     f:SetClampedToScreen(true)
@@ -113,6 +154,70 @@ local function Build()
         y = y - 26
     end
 
+    -- Buff food stat weights for the active spec.
+    local wHeader = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    wHeader:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, y - 8)
+    wHeader:SetText("Buff food stat weights for")
+    local specButton = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+    specButton:SetSize(140, 22)
+    specButton:SetPoint("LEFT", wHeader, "RIGHT", 8, 0)
+    specButton:SetScript("OnClick", function()
+        ns.SetSpec(NextSpec())
+        Refresh()
+    end)
+    f.spec = specButton
+    y = y - 38
+
+    f.weights = {}
+    local colWidth = (WIDTH - PAD * 2) / 2
+    for i, stat in ipairs(ns.Buff.STATS) do
+        local col, row = (i - 1) % 2, math.floor((i - 1) / 2)
+        local label = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        label:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + col * colWidth, y - row * 24 - 4)
+        label:SetText(ns.Buff.STAT_LABELS[stat])
+        local box = CreateFrame("EditBox", nil, f, "InputBoxTemplate")
+        box:SetSize(44, 20)
+        box:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + col * colWidth + colWidth - 56, y - row * 24)
+        box:SetAutoFocus(false)
+        box:SetMaxLetters(5)
+        local function commit(self)
+            local n = tonumber(self:GetText())
+            if n and n >= 0 and n <= 10 then
+                local default = (ns.Buff.DEFAULT_WEIGHTS[(ns.ActiveSpec())] or {})[stat] or 0
+                ns.SetWeight(stat, n ~= default and n or nil)
+            end
+            self:ClearFocus()
+            Refresh()
+        end
+        box:SetScript("OnEnterPressed", commit)
+        box:SetScript("OnEditFocusLost", function(self)
+            local n = tonumber(self:GetText())
+            if n then commit(self) else Refresh() end
+        end)
+        box:SetScript("OnEscapePressed", function(self)
+            self:ClearFocus()
+            Refresh()
+        end)
+        f.weights[stat] = box
+    end
+    y = y - math.ceil(#ns.Buff.STATS / 2) * 24 - 4
+
+    local hint = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    hint:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, y - 4)
+    hint:SetWidth(WIDTH - PAD * 2 - 90)
+    hint:SetJustifyH("LEFT")
+    hint:SetText("Value of one point of each stat. 0 ignores it.")
+    local reset = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+    reset:SetSize(80, 20)
+    reset:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, y)
+    reset:SetText("Defaults")
+    reset:SetScript("OnClick", function()
+        ns.ResetWeights()
+        Refresh()
+    end)
+    f.reset = reset
+    y = y - 26
+
     local header = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     header:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, y - 8)
     header:SetText("Currently using")
@@ -126,7 +231,8 @@ local function Build()
     end
     f.hp = Line(header, -6)
     f.mp = Line(f.hp, -8)
-    f.note = Line(f.mp, -8)
+    f.buff = Line(f.mp, -8)
+    f.note = Line(f.buff, -8)
     f.note:SetTextColor(1, 0.82, 0)
 
     local rebuild = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
