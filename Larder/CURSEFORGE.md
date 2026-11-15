@@ -21,7 +21,7 @@ Made for **WoW Forever**.
 | **Larder Buff** | The best buff food for your spec | Nothing (you can't eat in combat) |
 
 - **Switches by itself in combat.** The same button eats out of combat and uses your healthstone or potion in combat. The icon follows along, so you always see what the next press will use.
-- **Picks the best item.** Items are ranked by how much they restore. Items above your level, or that you can't use, are skipped. Conjured food and water are eaten first, then the smaller stack, so bag slots free up.
+- **Picks the best item.** Items are ranked by how much they restore. Items above your level, or that you can't use, are skipped. When two items restore the same amount, conjured food and water go first, then the smaller stack, so bag slots free up.
 - **Doesn't get stuck.** A healthstone on cooldown is left out so it can't block your potion, and it comes back when it's ready. The potion is repeated so a long fight can use several.
 - **Buff food for your spec.** Larder reads the Well Fed part of each food's tooltip (for example Smoked Sagefish: +4 Spell Damage and +5% XP) and scores it with stat weights for your spec. Your spec is detected from your talents, or you can pick it. Every spec starts with sensible default weights that you can change.
 - **XP food while levelling.** In WoW Forever some food also gives bonus XP from kills. While you level, Larder eats that food first. Once you're Well Fed it switches back to plain food, so buff food isn't wasted.

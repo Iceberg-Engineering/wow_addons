@@ -10,4 +10,5 @@ All notable changes to the addons in this repository. Versions follow [Semantic 
 - `/larder config` opens a small options window with checkboxes for each setting, the items each macro uses right now, and a **Rebuild now** button.
 - A third macro, **Larder Buff**, eats the best buff food in your bags for your spec. Larder reads each food's Well Fed tooltip (for example Smoked Sagefish: +4 Spell Damage and +5% XP) and scores it with stat weights for your spec. Your spec is detected from your talents, or you can pick it. Every spec starts with default weights that you can change in the options window or with `/larder weight`. While levelling, food with bonus XP comes first.
 - An optional **No XP buff** reminder appears outside cities and inns while you are levelling and have no Well Fed buff that gives bonus XP. Drag it where you like, or turn it off in the options window or with `/larder xpreminder off`.
+- Larder has its own icon in the AddOns list.
 - The Larder macros always use the "?" icon, so the button shows the food out of combat and the healthstone or potion in combat. A custom icon you set on these two macros is reset when you log in.
