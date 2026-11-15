@@ -84,3 +84,7 @@ Settings are saved per character.
 ## Compatibility
 
 Larder targets WoW Forever, which runs on the modern client API (`C_Container`, `C_Item`, `C_Spell`). The TOC declares `## Interface: 16001, 120105` (Forever and retail Midnight). It does not support the Classic Era client.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

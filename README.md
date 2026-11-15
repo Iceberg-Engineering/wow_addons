@@ -16,3 +16,7 @@ Lint and unit tests run headless against a mocked WoW API:
 luacheck .
 lua5.1 tests/run.lua
 ```
+
+## License
+
+MIT. See [LICENSE](LICENSE).
