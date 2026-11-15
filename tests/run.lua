@@ -771,6 +771,25 @@ do -- options window
     eq(f:IsShown(), true, "and opens it again")
 end
 
+do -- icon: always the "?" so #showtooltip can follow [combat]
+    resetWorld()
+    bag({ { 8950 }, { 13446 } })
+    -- A macro saved by an older version with the food's picture frozen in,
+    -- and the same body Larder would write now.
+    table.insert(W.macros, { name = "Larder HP", icon = 133950, perCharacter = true,
+        body = "#showtooltip\n/use [combat] item:13446\n/use [nocombat] item:8950" })
+    reload()
+    fire("PLAYER_ENTERING_WORLD"); fire("UPDATE_MACROS"); advance(1)
+    eq(W.macros[1].icon, 134400, "frozen icon repaired on first update")
+    local edits = W.editCount
+    fire("BAG_UPDATE_DELAYED"); advance(1)
+    eq(W.editCount, edits, "no further writes once repaired")
+    bag({ { 4540 }, { 13446 } })
+    fire("BAG_UPDATE_DELAYED"); advance(1)
+    eq(W.macros[1].icon, 134400, "edits keep the ? icon")
+    eq(W.macros[GetMacroIndexByName("Larder MP")].icon, 134400, "created macros use the ? icon")
+end
+
 eq(W.combatAttempts, 0, "never touched macros in combat (last world)")
 io.write(("%d passed, %d failed\n"):format(passes, failures))
 os.exit(failures == 0 and 0 or 1)

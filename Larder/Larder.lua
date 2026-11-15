@@ -6,7 +6,7 @@ local addonName, ns = ...
 local Core = ns.Core
 
 local MACRO_NAMES = { hp = "Larder HP", mp = "Larder MP" }
-local MACRO_ICON = 134400 -- question mark; #showtooltip replaces it with the item
+local MACRO_ICON = 134400 -- the "?" icon: lets #showtooltip show the item it will use
 local THROTTLE = 0.5
 
 local DEFAULTS = {
@@ -50,14 +50,22 @@ local function MacroUIOpen()
 end
 
 -- Creates or updates one macro. Returns false if it had to be deferred.
+-- Macros whose icon has been reset to "?" this session (see WriteMacro).
+local iconReset = {}
+
 local function WriteMacro(name, body)
     local index = GetMacroIndexByName(name)
     if index and index > 0 then
-        if GetMacroBody(index) == body then
+        if GetMacroBody(index) == body and iconReset[name] then
             return true
         end
-        local _, icon = GetMacroInfo(index)
-        local ok, err = pcall(EditMacro, index, name, icon or MACRO_ICON, body)
+        -- Always write the "?" icon. Only that icon lets #showtooltip swap the
+        -- button picture when [combat] flips. GetMacroInfo returns the picture
+        -- shown right now (e.g. the food), so passing that back would freeze
+        -- the icon. The first write each session also repairs macros saved by
+        -- older versions that did exactly that.
+        local ok, err = pcall(EditMacro, index, name, MACRO_ICON, body)
+        iconReset[name] = ok or nil
         if not ok then
             Print("could not update macro " .. name .. ": " .. tostring(err))
         end
@@ -81,6 +89,7 @@ local function WriteMacro(name, body)
         return true
     end
     local ok, err = pcall(CreateMacro, name, MACRO_ICON, body, perCharacter)
+    iconReset[name] = ok or nil
     if not ok then
         Print("could not create macro " .. name .. ": " .. tostring(err))
     end
