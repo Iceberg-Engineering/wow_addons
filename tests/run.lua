@@ -110,6 +110,9 @@ C_UnitAuras = {
     GetPlayerAuraBySpellName = function(name)
         if name == "Well Fed" and W.wellFed then return { name = name, spellId = W.wellFedSpell } end
     end,
+    GetPlayerAuraBySpellID = function(id)
+        if id == 429959 and W.wellRested then return { name = "Well-Rested", spellId = id } end
+    end,
 }
 MacroFrame = {
     shown = false,
@@ -123,6 +126,8 @@ function GetSpecializationInfo(i) return i, W.specNames[i] end
 function GetNumTalentTabs() return W.talentTabs and #W.talentTabs or 0 end
 function GetTalentTabInfo(i) local t = W.talentTabs[i]; return t[1], nil, t[2] end
 function IsResting() return W.resting end
+C_Map = { GetBestMapForUnit = function() return W.mapID end }
+function GetRealZoneText() return W.zone or "Elwynn Forest" end
 function UnitIsDeadOrGhost() return W.dead end
 function InCombatLockdown() return W.combat end
 function wipe(t) for k in pairs(t) do t[k] = nil end return t end
@@ -999,6 +1004,15 @@ do -- missing-XP-buff reminder
 
     W.resting = true; ns.RefreshReminder()
     eq(r:IsShown(), false, "hidden in a city or inn")
+    -- Sleeping bag: Well-Rested turns resting on outside towns too.
+    W.wellRested = true
+    ns.RefreshReminder()
+    eq(r:IsShown(), true, "Well-Rested in the wild: resting is ignored")
+    W.mapID = 84; ns.RefreshReminder()
+    eq(r:IsShown(), false, "Well-Rested in Stormwind: hidden")
+    W.mapID = nil; W.zone = "Orgrimmar"; ns.RefreshReminder()
+    eq(r:IsShown(), false, "Well-Rested in a capital by zone name: hidden")
+    W.zone = nil; W.wellRested = false
     W.resting = false; W.dead = true; ns.RefreshReminder()
     eq(r:IsShown(), false, "hidden while dead")
     W.dead = false

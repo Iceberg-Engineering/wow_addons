@@ -22,13 +22,40 @@ function ns.HasXpBuff()
     return desc:lower():find("experience", 1, true) ~= nil
 end
 
+-- WoW Forever's sleeping bag gives "Well-Rested", which also turns on the
+-- resting state anywhere. While it is up, resting alone no longer means a
+-- city or inn, so fall back to the capital cities by map or zone name.
+local WELL_RESTED = 429959
+local CAPITAL_MAPS = { [84] = true, [85] = true, [87] = true, [88] = true, [89] = true, [90] = true }
+local CAPITAL_NAMES = {
+    ["Stormwind City"] = true, ["Orgrimmar"] = true, ["Ironforge"] = true,
+    ["Thunder Bluff"] = true, ["Darnassus"] = true, ["Undercity"] = true,
+}
+
+local function HasWellRested()
+    if C_UnitAuras.GetPlayerAuraBySpellID and C_UnitAuras.GetPlayerAuraBySpellID(WELL_RESTED) then
+        return true
+    end
+    return C_UnitAuras.GetPlayerAuraBySpellName and C_UnitAuras.GetPlayerAuraBySpellName("Well-Rested") ~= nil
+end
+
+local function InTown()
+    if not IsResting() then return false end
+    if not HasWellRested() then return true end -- resting really means a city or inn
+    local mapID = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+    if mapID and CAPITAL_MAPS[mapID] then return true end
+    local zone = GetRealZoneText and GetRealZoneText()
+    return zone and CAPITAL_NAMES[zone] or false
+end
+ns.InTown = InTown
+
 local function ShouldShow()
     -- Keep the box as it is in combat: newer clients hide aura details then.
     if InCombatLockdown() and box then return box:IsShown() end
     local db = ns.GetDB and ns.GetDB()
     if not db or not db.xpReminder then return false end
     if not ns.IsLeveling() then return false end
-    if IsResting() then return false end -- cities and inns
+    if InTown() then return false end -- cities and inns
     if UnitIsDeadOrGhost("player") then return false end
     return not ns.HasXpBuff()
 end
