@@ -87,7 +87,7 @@ local function hasWord(text, word)
 end
 
 -- Data for some items never loads (removed items, broken spells). Give up
--- after a few scans instead of rescanning forever.
+-- 30 seconds after first finding it missing instead of rescanning forever.
 local function givenUp(itemID)
     local now = GetTime()
     firstMissing[itemID] = firstMissing[itemID] or now
