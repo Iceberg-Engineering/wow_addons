@@ -251,10 +251,6 @@ local function isUsable(itemID, playerLevel)
     return true
 end
 
--- Food and drink are always checked against the live tooltip, even when
--- Data.lua knows the item: WoW Forever gave some classic food a Well Fed buff
--- (Rockscale Cod gains +Fishing and +XP) and changed amounts. The tooltip's
--- amount wins, and Well Fed food is dropped unless buff food is allowed.
 -- Keys in a categories table that are flags, not categories.
 local FLAGS = { buffFood = true, xpFood = true }
 
@@ -265,6 +261,10 @@ local function buffAllowed(tip, settings)
     return tip.xpFood and settings.leveling and settings.xpFood ~= false or false
 end
 
+-- Food and drink are always checked against the live tooltip, even when
+-- Data.lua knows the item: WoW Forever gave some classic food a Well Fed buff
+-- (Rockscale Cod gains +Fishing and +XP) and changed amounts. The tooltip's
+-- amount wins, and Well Fed food is dropped unless buff food is allowed.
 -- Returns categories (or nil), needsRetry.
 function Core.Categories(itemID, settings)
     local known = index[itemID]

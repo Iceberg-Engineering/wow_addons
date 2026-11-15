@@ -106,8 +106,14 @@ local function ScheduleRetry(seconds)
     end)
 end
 
-local function MaxLevel()
-    return (GetMaxLevelForPlayerExpansion and GetMaxLevelForPlayerExpansion()) or 60
+-- WoW Forever's level cap. Not read from GetMaxLevelForPlayerExpansion():
+-- Forever runs on the retail client, which may report the retail cap.
+local LEVEL_CAP = 60
+
+-- Still earning XP: below the cap and XP not switched off at an XP vendor.
+local function IsLeveling(level)
+    if IsXPUserDisabled and IsXPUserDisabled() then return false end
+    return level < LEVEL_CAP
 end
 
 -- English aura name; on other locales this is false and Larder simply
@@ -139,7 +145,7 @@ local function Update()
     wellFed = HasWellFed()
     local settings = setmetatable({
         level = levelOverride,
-        leveling = level < MaxLevel(),
+        leveling = IsLeveling(level),
         wellFed = wellFed,
     }, { __index = db })
     -- Classes without mana (warriors, rogues) get no MP macro.
@@ -153,8 +159,8 @@ local function Update()
             local chosen = result[key].chosen
             if chosen.restXp and not xpTipShown then
                 xpTipShown = true
-                Print(("you're levelling, so %s will eat %s for its bonus-XP Well Fed buff. Turn this off with /larder xpfood off."):format(
-                    name, ItemLabel(chosen.rest)))
+                Print(("you're levelling, so %s will %s %s for its bonus-XP Well Fed buff. Turn this off with /larder xpfood off."):format(
+                    name, key == "mp" and "drink" or "eat", ItemLabel(chosen.rest)))
             end
         end
     end
@@ -294,7 +300,12 @@ frame:SetScript("OnEvent", function(_, event, ...)
 end)
 for event in pairs(handlers) do
     -- Not every event exists in every client; registering an unknown one errors.
-    pcall(frame.RegisterEvent, frame, event)
+    if event == "UNIT_AURA" and frame.RegisterUnitEvent then
+        -- Player only; otherwise this fires for every nameplate and raid member.
+        pcall(frame.RegisterUnitEvent, frame, event, "player")
+    else
+        pcall(frame.RegisterEvent, frame, event)
+    end
 end
 
 ---------------------------------------------------------------------------

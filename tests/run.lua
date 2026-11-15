@@ -95,7 +95,8 @@ C_Timer = {
 
 function UnitLevel() return W.level end
 function UnitPowerMax() return W.mana end
-function GetMaxLevelForPlayerExpansion() return 60 end
+function GetMaxLevelForPlayerExpansion() return 80 end -- retail value; Larder must ignore it
+function IsXPUserDisabled() return W.xpDisabled end
 C_UnitAuras = {
     GetPlayerAuraBySpellName = function(name)
         if name == "Well Fed" and W.wellFed then return { name = name } end
@@ -139,6 +140,7 @@ end
 function CreateFrame()
     local f = { events = {} }
     function f:RegisterEvent(e) self.events[e] = true end
+    function f:RegisterUnitEvent(e, unit) self.events[e] = unit end
     function f:SetScript(_, fn) self.onEvent = fn end
     function f:HookScript() end
     table.insert(W.frames, f)
@@ -596,6 +598,50 @@ do -- levelling: XP food in the macro, tip once, Well Fed aura flips it
     tips = 0
     for _, line in ipairs(W.printed) do if line:find("bonus%-XP") then tips = tips + 1 end end
     eq(tips, 1, "tip only once per session")
+    eq(frame.events.UNIT_AURA, "player", "UNIT_AURA registered for the player only")
+
+    -- Aura change in combat waits for combat to end.
+    W.combat = true; W.wellFed = true
+    fire("UNIT_AURA", "player"); advance(1)
+    eq(W.macros[GetMacroIndexByName("Larder HP")].body, "#showtooltip\n/use [nocombat] item:4594", "no change in combat")
+    W.combat = false
+    fire("PLAYER_REGEN_ENABLED"); advance(1)
+    eq(W.macros[GetMacroIndexByName("Larder HP")].body, "#showtooltip\n/use [nocombat] item:8953", "applied after combat")
+    W.wellFed = false
+    fire("UNIT_AURA", "player"); advance(1)
+
+    -- /larder xpfood off|on
+    SlashCmdList.LARDER("xpfood off"); advance(1)
+    eq(W.macros[GetMacroIndexByName("Larder HP")].body, "#showtooltip\n/use [nocombat] item:8953", "xpfood off")
+    SlashCmdList.LARDER("xpfood on"); advance(1)
+    eq(W.macros[GetMacroIndexByName("Larder HP")].body, "#showtooltip\n/use [nocombat] item:4594", "xpfood on")
+
+    -- XP turned off at an XP vendor: not levelling.
+    W.xpDisabled = true
+    fire("BAG_UPDATE_DELAYED"); advance(1)
+    eq(W.macros[GetMacroIndexByName("Larder HP")].body, "#showtooltip\n/use [nocombat] item:8953", "XP disabled: plain food")
+    W.xpDisabled = false
+    fire("BAG_UPDATE_DELAYED"); advance(1)
+
+    -- Reaching level 60 (cap is 60 even though the client reports 80).
+    fire("PLAYER_LEVEL_UP", 60); advance(1)
+    eq(W.macros[GetMacroIndexByName("Larder HP")].body, "#showtooltip\n/use [nocombat] item:8953", "at 60: plain food")
+end
+
+do -- XP drink in the MP macro, with "drink" wording in the tip
+    resetWorld()
+    W.level = 30
+    W.instant[900050] = { 0, 5 }; W.spells[900050] = 50; W.names[900050] = "Riverglade Tea"
+    W.descs[50] = "Restores 1500 mana over 24 sec. Must remain seated while drinking. If you spend at least 10 sec drinking you will become well fed and experience gained from kills is increased by 5%."
+    W.instant[1708] = { 0, 5 }; W.spells[1708] = 51
+    W.descs[51] = "Restores 1344 mana over 27 sec. Must remain seated while drinking."
+    bag({ { 900050 }, { 1708 } })
+    reload()
+    fire("PLAYER_ENTERING_WORLD"); fire("UPDATE_MACROS"); advance(1)
+    eq(W.macros[GetMacroIndexByName("Larder MP")].body, "#showtooltip\n/use [nocombat] item:900050", "MP drinks XP drink")
+    local found = false
+    for _, line in ipairs(W.printed) do if line:find("Larder MP will drink Riverglade Tea") then found = true end end
+    check(found, "tip says drink for MP")
 end
 
 eq(W.combatAttempts, 0, "never touched macros in combat (last world)")
