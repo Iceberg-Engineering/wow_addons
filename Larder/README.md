@@ -46,7 +46,7 @@ In WoW Forever some buff food also increases the experience you gain from kills.
 
 ### No XP buff reminder
 
-While you are levelling, a small **No XP buff** box appears when you are outside a city or inn and don't have a Well Fed buff that gives bonus XP. It shows the food Larder Buff would eat. Drag it to move it. Change its size from 50% to 300% with the **-**/**+** buttons in the options window or `/larder xpreminder size 150`. Turn it off in the options window or with `/larder xpreminder off`. The box only reminds you; press your Larder Buff button to eat.
+While you are levelling, a small **No XP buff** box appears when you are outside a city or inn and not Well Fed (any Well Fed buff counts, since WoW Forever's buff text may list only the stat). The sleeping bag's Well-Rested buff doesn't count as being in a city. It shows the food Larder Buff would eat. Drag it to move it. Change its size from 50% to 300% with the **-**/**+** buttons in the options window or `/larder xpreminder size 150`. Turn it off in the options window or with `/larder xpreminder off`. The box only reminds you; press your Larder Buff button to eat.
 
 ## Commands
 
