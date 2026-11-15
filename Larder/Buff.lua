@@ -93,16 +93,33 @@ function Buff.Parse(text)
     local buff = text:sub(fed):gsub("(%d),(%d)", "%1%2")
 
     -- "12 stamina and 12 spirit", "12 stamina and spirit", "increases strength by 20"
+    -- Number first: the words right after it must start with an attribute
+    -- and may only continue with attributes and "and".
     for amount, words in buff:gmatch("(%d+)%s+([%a%s]-)%f[^%a%s]") do
         local n = tonumber(amount)
+        local first = true
         for word in words:gmatch("%a+") do
             local stat = ATTRIBUTES[word]
-            if stat then stats[stat] = math.max(stats[stat] or 0, n) end
+            if stat then
+                stats[stat] = math.max(stats[stat] or 0, n)
+            elseif first or word ~= "and" then
+                break
+            end
+            first = false
         end
     end
-    for word, amount in buff:gmatch("(%a+) by (%d+)") do
-        local stat = ATTRIBUTES[word]
-        if stat then stats[stat] = math.max(stats[stat] or 0, tonumber(amount)) end
+    -- Number last: "stamina and spirit by 12", "stamina by 10 and spirit by 6".
+    for words, amount in buff:gmatch("([%a%s]-) by (%d+)") do
+        local list = {}
+        for word in words:gmatch("%a+") do table.insert(list, word) end
+        for i = #list, 1, -1 do
+            local stat = ATTRIBUTES[list[i]]
+            if stat then
+                stats[stat] = math.max(stats[stat] or 0, tonumber(amount))
+            elseif list[i] ~= "and" or i == #list then
+                break
+            end
+        end
     end
 
     local mp5 = buff:match("(%d+) mana every 5 sec") or buff:match("(%d+) mana per 5 sec")

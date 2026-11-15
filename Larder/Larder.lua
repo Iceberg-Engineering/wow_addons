@@ -181,16 +181,20 @@ local function Update()
         return
     end
     pending = false
+    if not ns.Buff then
+        Print("Buff.lua did not load; reinstall Larder.")
+        db.buffMacro = false
+    end
 
     -- Copy so the level override never lands in SavedVariables.
     local level = levelOverride or UnitLevel("player") or 1
     wellFed = HasWellFed()
-    local specKey = ActiveSpec()
+    local specKey = ns.Buff and ActiveSpec()
     local settings = setmetatable({
         level = levelOverride,
         leveling = IsLeveling(level),
         wellFed = wellFed,
-        weights = ns.Buff.Weights(specKey, db.weights),
+        weights = ns.Buff and ns.Buff.Weights(specKey, db.weights) or {},
     }, { __index = db })
     -- Classes without mana (warriors, rogues) get no MP macro.
     local skip = { mp = not HasMana() or nil, buff = not db.buffMacro or nil }

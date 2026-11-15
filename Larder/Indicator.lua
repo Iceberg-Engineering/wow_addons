@@ -14,11 +14,17 @@ function ns.HasXpBuff()
     local aura = C_UnitAuras.GetPlayerAuraBySpellName("Well Fed")
     if not aura then return false end
     local desc = aura.spellId and C_Spell.GetSpellDescription(aura.spellId)
-    if not desc or desc == "" then return true end
+    if type(desc) ~= "string" or desc == "" then
+        -- Not loaded yet: ask for it; SPELL_DATA_LOAD_RESULT refreshes us.
+        if aura.spellId and C_Spell.RequestLoadSpellData then C_Spell.RequestLoadSpellData(aura.spellId) end
+        return true
+    end
     return desc:lower():find("experience", 1, true) ~= nil
 end
 
 local function ShouldShow()
+    -- Keep the box as it is in combat: newer clients hide aura details then.
+    if InCombatLockdown() and box then return box:IsShown() end
     local db = ns.GetDB and ns.GetDB()
     if not db or not db.xpReminder then return false end
     if not ns.IsLeveling() then return false end
@@ -94,6 +100,7 @@ local events = CreateFrame("Frame")
 for _, event in ipairs({
     "PLAYER_ENTERING_WORLD", "PLAYER_UPDATE_RESTING", "ZONE_CHANGED_NEW_AREA", "PLAYER_LEVEL_UP",
     "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST", "ENABLE_XP_GAIN", "DISABLE_XP_GAIN",
+    "PLAYER_REGEN_ENABLED", "SPELL_DATA_LOAD_RESULT",
 }) do
     pcall(events.RegisterEvent, events, event)
 end

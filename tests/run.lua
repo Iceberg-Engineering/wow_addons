@@ -848,6 +848,9 @@ do -- tooltip parsing (exact WoW Forever texts)
     eq(parsed("you will become well fed and restore 8 mana every 5 seconds for 15 min."), "mp5=8", "mana per 5")
     eq(parsed("well fed: increases spell damage done by up to 22 for 10 min."), "sp=22", "classic spell damage wording")
     eq(parsed("restores 100 health. no buff."), "", "plain food has no stats")
+    eq(parsed("well fed: increases stamina and spirit by 12 for 15 min."), "spi=12,sta=12", "stamina and spirit by N")
+    eq(parsed("well fed: increases stamina by 10 and spirit by 6 for 15 min."), "spi=6,sta=10", "two stats, two amounts")
+    eq(parsed("you will become well fed and gain 10 agility and 6 spirit."), "agi=10,spi=6", "number-first pairs")
     eq(B.Describe({ sp = 4, xp = 5 }), "+4 Spell, +5% XP", "describe")
 end
 
@@ -975,7 +978,13 @@ do -- missing-XP-buff reminder
     W.descs[70] = "Stamina increased by 12."
     ns.RefreshReminder()
     eq(r:IsShown(), true, "shown with a Well Fed buff that gives no XP")
-    W.wellFed = false
+    W.descs[70] = nil
+    ns.RefreshReminder()
+    eq(r:IsShown(), false, "buff text not loaded yet: assume it gives XP rather than nag")
+    W.wellFed = false; ns.RefreshReminder()
+    W.combat = true; W.wellFed = true; ns.RefreshReminder()
+    eq(r:IsShown(), true, "kept as it is in combat")
+    W.combat = false; W.wellFed = false
     SlashCmdList.LARDER("xpreminder off")
     eq(r:IsShown(), false, "turned off with /larder xpreminder off")
     SlashCmdList.LARDER("xpreminder on")
