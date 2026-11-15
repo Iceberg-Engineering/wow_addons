@@ -258,7 +258,7 @@ end
 
 for _, event in ipairs({
     "BAG_UPDATE_DELAYED", "PLAYER_ALIVE",
-    "PLAYER_UNGHOST", "ZONE_CHANGED_NEW_AREA",
+    "PLAYER_UNGHOST", "ZONE_CHANGED_NEW_AREA", "ENABLE_XP_GAIN", "DISABLE_XP_GAIN",
 }) do
     handlers[event] = Generic
 end
