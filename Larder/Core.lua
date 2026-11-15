@@ -57,9 +57,10 @@ end
 local fallbackCache = {}
 Core.fallbackCache = fallbackCache
 
--- itemID -> number of scans that found its data still missing.
-local attempts = {}
-local MAX_ATTEMPTS = 5
+-- itemID -> GetTime() when its data was first found missing. Login fires
+-- hundreds of data-load events, so the give-up rule is time based, not a scan count.
+local firstMissing = {}
+local GIVE_UP_AFTER = 30
 
 -- Tooltip text that marks an item as unsafe to fire from a panic button even
 -- though it also restores health or mana (Dreamless Sleep puts you to sleep).
@@ -87,9 +88,14 @@ end
 
 -- Data for some items never loads (removed items, broken spells). Give up
 -- after a few scans instead of rescanning forever.
+local function givenUp(itemID)
+    local now = GetTime()
+    firstMissing[itemID] = firstMissing[itemID] or now
+    return now - firstMissing[itemID] >= GIVE_UP_AFTER
+end
+
 local function notLoaded(itemID)
-    attempts[itemID] = (attempts[itemID] or 0) + 1
-    if attempts[itemID] >= MAX_ATTEMPTS then
+    if givenUp(itemID) then
         fallbackCache[itemID] = {}
         return fallbackCache[itemID]
     end
@@ -217,11 +223,14 @@ end
 local function isUsable(itemID, playerLevel)
     local name, _, _, _, minLevel = C_Item.GetItemInfo(itemID)
     if not name then
-        -- Level requirement unknown yet: skip for now, retry when data arrives.
-        if C_Item.RequestLoadItemDataByID then
-            C_Item.RequestLoadItemDataByID(itemID)
+        -- Level requirement unknown yet: skip for now and retry when data
+        -- arrives. If it never does, stop waiting and fall back to IsUsableItem.
+        if not givenUp(itemID) then
+            if C_Item.RequestLoadItemDataByID then
+                C_Item.RequestLoadItemDataByID(itemID)
+            end
+            return false, true
         end
-        return false, true
     end
     if minLevel and minLevel > playerLevel then
         return false

@@ -118,11 +118,11 @@ local function Update()
     end
     pending = false
 
-    db.level = levelOverride
+    -- Copy so the level override never lands in SavedVariables.
+    local settings = setmetatable({ level = levelOverride }, { __index = db })
     -- Classes without mana (warriors, rogues) get no MP macro.
     local skip = { mp = not HasMana() or nil }
-    local result, nextRetry, needsRetry = Core.Compute(db, GetTime(), skip)
-    db.level = nil
+    local result, nextRetry, needsRetry = Core.Compute(settings, GetTime(), skip)
     lastResult = result
     waitingForData = needsRetry
     for key, name in pairs(MACRO_NAMES) do
@@ -193,13 +193,8 @@ function handlers.PLAYER_ENTERING_WORLD()
     HookMacroUI()
     ready = true
     -- Creating a macro before the client has loaded the existing ones would
-    -- make a duplicate, so wait for UPDATE_MACROS. If it already fired before
-    -- we registered, existing macros prove the data is there; the timer is a
-    -- last resort for characters with no macros at all.
-    local numAccount, numCharacter = GetNumMacros()
-    if (numAccount or 0) + (numCharacter or 0) > 0 then
-        macrosLoaded = true
-    end
+    -- make a duplicate, so wait for UPDATE_MACROS (registered at load, so it
+    -- cannot be missed). The timer is a last resort if it never fires.
     if macrosLoaded then
         RequestUpdate()
     else
@@ -291,11 +286,15 @@ local function Status()
         return
     end
     for key, name in pairs(MACRO_NAMES) do
-        local chosen = lastResult[key].chosen
-        local combat = {}
-        for i, id in ipairs(chosen.combat) do combat[i] = ItemLabel(id) end
-        Print(("%s: resting %s; combat %s"):format(name, ItemLabel(chosen.rest),
-            #combat > 0 and table.concat(combat, " then ") or "none"))
+        local chosen = lastResult[key] and lastResult[key].chosen
+        if not chosen then
+            Print(name .. ": not used on this character.")
+        else
+            local combat = {}
+            for i, id in ipairs(chosen.combat) do combat[i] = ItemLabel(id) end
+            Print(("%s: resting %s; combat %s"):format(name, ItemLabel(chosen.rest),
+                #combat > 0 and table.concat(combat, " then ") or "none"))
+        end
     end
 end
 

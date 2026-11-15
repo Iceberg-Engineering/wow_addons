@@ -316,12 +316,12 @@ do -- review fixes: unsafe potions, rejuvenation, retry cap, uncached items, len
     -- An item whose description never loads stops asking after a few scans.
     W.instant[900030] = { 0, 1 }; W.spells[900030] = 30; W.names[900030] = "Broken Potion"
     bag({ { 900030 } })
-    local retries = 0
-    for _ = 1, 10 do
-        local _, again = Core.Rank(Core.ScanBags(), {})
-        if again then retries = retries + 1 end
-    end
-    check(retries > 0 and retries < 10, "retry loop is capped")
+    local _, again = Core.Rank(Core.ScanBags(), {})
+    for _ = 1, 50 do again = select(2, Core.Rank(Core.ScanBags(), {})) end
+    eq(again, true, "many quick rescans do not give up early")
+    W.now = W.now + 31
+    again = select(2, Core.Rank(Core.ScanBags(), {}))
+    eq(again, false, "gives up after 30 seconds")
 
     -- Known item whose data is not cached: skipped for now and retried.
     W.uncached[13446] = true
@@ -431,7 +431,7 @@ do -- full character macro slots fall back to account
     end
     frame = W.frames[1]
     fire("ADDON_LOADED", "Larder")
-    fire("PLAYER_ENTERING_WORLD"); advance(2)
+    fire("PLAYER_ENTERING_WORLD"); fire("UPDATE_MACROS"); advance(2)
     eq(W.macros[GetMacroIndexByName("Larder HP")].perCharacter, false, "falls back to account macro")
 end
 
@@ -450,7 +450,7 @@ do -- both macro pools full: one warning, nothing created
     for i = 1, 18 do table.insert(W.macros, { name = "c" .. i, body = "", perCharacter = true }) end
     for i = 1, 120 do table.insert(W.macros, { name = "a" .. i, body = "", perCharacter = false }) end
     reload()
-    fire("PLAYER_ENTERING_WORLD"); advance(2)
+    fire("PLAYER_ENTERING_WORLD"); fire("UPDATE_MACROS"); advance(2)
     eq(GetMacroIndexByName("Larder HP"), 0, "nothing created when full")
     local warnings = 0
     for _, line in ipairs(W.printed) do if line:find("slots are full") then warnings = warnings + 1 end end
@@ -467,7 +467,11 @@ do -- no-mana class gets no MP macro; level-up uses the new level
     eq(GetMacroIndexByName("Larder MP"), 0, "no MP macro without mana")
     eq(W.macros[GetMacroIndexByName("Larder HP")].body,
         '#showtooltip\n/run print("Larder: no food, healthstones or healing potions in your bags.")', "potion above level")
+    SlashCmdList.LARDER("status")
+    check(W.printed[#W.printed]:find("not used on this character") or W.printed[#W.printed - 1]:find("not used on this character"),
+        "status works without an MP macro")
     fire("PLAYER_LEVEL_UP", 45); advance(1)
+    eq(LarderCharDB.level, nil, "level override not saved")
     eq(W.macros[GetMacroIndexByName("Larder HP")].body, "#showtooltip\n/use [combat] item:13446", "level-up applies new level")
 end
 
