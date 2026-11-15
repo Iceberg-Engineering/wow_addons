@@ -106,9 +106,18 @@ function UnitLevel() return W.level end
 function UnitPowerMax() return W.mana end
 function GetMaxLevelForPlayerExpansion() return 80 end -- retail value; Larder must ignore it
 function IsXPUserDisabled() return W.xpDisabled end
+-- Like WoW Forever: no GetPlayerAuraBySpellName, so Larder must walk the
+-- player's buffs by index.
+local function playerBuffs()
+    local list = { { name = "Power Word: Fortitude", spellId = 1243 } }
+    if W.wellRested then table.insert(list, { name = "Well-Rested", spellId = 429959 }) end
+    if W.wellFed then table.insert(list, { name = "Well Fed", spellId = W.wellFedSpell }) end
+    return list
+end
 C_UnitAuras = {
-    GetPlayerAuraBySpellName = function(name)
-        if name == "Well Fed" and W.wellFed then return { name = name, spellId = W.wellFedSpell } end
+    GetAuraDataByIndex = function(unit, i, filter)
+        assert(unit == "player" and filter == "HELPFUL")
+        return playerBuffs()[i]
     end,
     GetPlayerAuraBySpellID = function(id)
         if id == 429959 and W.wellRested then return { name = "Well-Rested", spellId = id } end

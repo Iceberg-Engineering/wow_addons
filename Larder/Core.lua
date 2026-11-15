@@ -254,6 +254,32 @@ local function isUsable(itemID, playerLevel)
 end
 
 -- Keys in a categories table that are flags, not categories.
+-- Finds a buff on the player by (English) name and returns
+-- { name =, spellId = } or nil. WoW Forever's client lacks
+-- C_UnitAuras.GetPlayerAuraBySpellName, so try what each client has.
+function Core.FindPlayerAura(name)
+    local A = C_UnitAuras
+    if A and A.GetPlayerAuraBySpellName then
+        return A.GetPlayerAuraBySpellName(name)
+    end
+    if A and A.GetAuraDataBySpellName then
+        local ok, aura = pcall(A.GetAuraDataBySpellName, "player", name, "HELPFUL")
+        if ok and aura then return aura end
+    end
+    for i = 1, 40 do
+        local aura
+        if A and A.GetAuraDataByIndex then
+            aura = A.GetAuraDataByIndex("player", i, "HELPFUL")
+        elseif UnitBuff then
+            local n, _, _, _, _, _, _, _, _, id = UnitBuff("player", i)
+            aura = n and { name = n, spellId = id }
+        end
+        if not aura then return nil end
+        if aura.name == name then return aura end
+    end
+    return nil
+end
+
 local FLAGS = { buffFood = true, xpFood = true, buffStats = true }
 
 -- Buff food is allowed when the player opted in, or when it boosts XP and

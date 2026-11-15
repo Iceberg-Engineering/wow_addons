@@ -135,8 +135,8 @@ end
 -- English aura name; on other locales this is false and Larder simply
 -- keeps preferring XP food while levelling.
 local function HasWellFed()
-    if C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellName then
-        return C_UnitAuras.GetPlayerAuraBySpellName("Well Fed") ~= nil
+    if Core.FindPlayerAura then
+        return Core.FindPlayerAura("Well Fed") ~= nil
     end
     return false
 end

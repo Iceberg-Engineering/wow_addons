@@ -10,8 +10,7 @@ local box
 -- True when the player has a Well Fed buff that boosts XP. If the buff's
 -- text has not loaded yet, count it as an XP buff rather than nag.
 function ns.HasXpBuff()
-    if not (C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellName) then return true end
-    local aura = C_UnitAuras.GetPlayerAuraBySpellName("Well Fed")
+    local aura = ns.Core.FindPlayerAura("Well Fed")
     if not aura then return false end
     local desc = aura.spellId and C_Spell.GetSpellDescription(aura.spellId)
     if type(desc) ~= "string" or desc == "" then
@@ -33,10 +32,10 @@ local CAPITAL_NAMES = {
 }
 
 local function HasWellRested()
-    if C_UnitAuras.GetPlayerAuraBySpellID and C_UnitAuras.GetPlayerAuraBySpellID(WELL_RESTED) then
+    if C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID and C_UnitAuras.GetPlayerAuraBySpellID(WELL_RESTED) then
         return true
     end
-    return C_UnitAuras.GetPlayerAuraBySpellName and C_UnitAuras.GetPlayerAuraBySpellName("Well-Rested") ~= nil
+    return ns.Core.FindPlayerAura("Well-Rested") ~= nil
 end
 
 local function InTown()
@@ -67,7 +66,7 @@ function ns.ReminderReason()
     end
     if UnitIsDeadOrGhost("player") then return "dead" end
     if ns.HasXpBuff() then
-        local aura = C_UnitAuras.GetPlayerAuraBySpellName("Well Fed")
+        local aura = ns.Core.FindPlayerAura("Well Fed")
         local desc = aura and aura.spellId and C_Spell.GetSpellDescription(aura.spellId)
         if type(desc) ~= "string" or desc == "" then
             return ("Well Fed, but its text isn't loaded (spell %s)"):format(tostring(aura and aura.spellId))
