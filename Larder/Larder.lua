@@ -12,7 +12,8 @@ local THROTTLE = 0.5
 local DEFAULTS = {
     enabled = true,
     order = "stone",       -- "stone": healthstone/mana gem before potion; "potion": the reverse
-    buffFood = false,      -- allow "Well Fed" food found by the tooltip fallback
+    buffFood = false,      -- allow any "Well Fed" food
+    xpFood = true,         -- while levelling, prefer Well Fed food that boosts XP
     perCharacter = true,   -- create character-specific macros (falls back to account)
     ignore = {},           -- [itemID] = true
 }
@@ -28,6 +29,8 @@ local retryAt             -- GetTime() at which the pending retry timer fires
 local warnedFull = false
 local waitingForData = false -- some bag item's data was still loading at last scan
 local lastResult
+local wellFed = false     -- player currently has the Well Fed buff
+local xpTipShown = false
 
 local frame = CreateFrame("Frame")
 ns.frame = frame
@@ -103,6 +106,19 @@ local function ScheduleRetry(seconds)
     end)
 end
 
+local function MaxLevel()
+    return (GetMaxLevelForPlayerExpansion and GetMaxLevelForPlayerExpansion()) or 60
+end
+
+-- English aura name; on other locales this is false and Larder simply
+-- keeps preferring XP food while levelling.
+local function HasWellFed()
+    if C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellName then
+        return C_UnitAuras.GetPlayerAuraBySpellName("Well Fed") ~= nil
+    end
+    return false
+end
+
 local function HasMana()
     if not UnitPowerMax then return true end
     return (UnitPowerMax("player", 0) or 0) > 0 -- 0 = Enum.PowerType.Mana
@@ -119,7 +135,13 @@ local function Update()
     pending = false
 
     -- Copy so the level override never lands in SavedVariables.
-    local settings = setmetatable({ level = levelOverride }, { __index = db })
+    local level = levelOverride or UnitLevel("player") or 1
+    wellFed = HasWellFed()
+    local settings = setmetatable({
+        level = levelOverride,
+        leveling = level < MaxLevel(),
+        wellFed = wellFed,
+    }, { __index = db })
     -- Classes without mana (warriors, rogues) get no MP macro.
     local skip = { mp = not HasMana() or nil }
     local result, nextRetry, needsRetry = Core.Compute(settings, GetTime(), skip)
@@ -128,6 +150,12 @@ local function Update()
     for key, name in pairs(MACRO_NAMES) do
         if result[key] then
             WriteMacro(name, result[key].body)
+            local chosen = result[key].chosen
+            if chosen.restXp and not xpTipShown then
+                xpTipShown = true
+                Print(("you're levelling, so %s will eat %s for its bonus-XP Well Fed buff. Turn this off with /larder xpfood off."):format(
+                    name, ItemLabel(chosen.rest)))
+            end
         end
     end
 
@@ -237,6 +265,14 @@ end
 handlers.GET_ITEM_INFO_RECEIVED = DataLoaded
 handlers.SPELL_DATA_LOAD_RESULT = DataLoaded
 
+-- Only the Well Fed buff matters, so ignore every other aura change.
+function handlers.UNIT_AURA(unit)
+    if unit ~= "player" then return end
+    if HasWellFed() ~= wellFed then
+        Generic()
+    end
+end
+
 -- Fires on many item and spell uses. Cooldowns only matter for the start of
 -- a healthstone or mana gem cooldown, so a slower, coalesced rebuild is enough.
 local cooldownScheduled = false
@@ -270,16 +306,18 @@ local HELP = {
     "/larder rebuild - rebuild both macros now",
     "/larder on | off - turn automatic updates on or off",
     "/larder order stone | potion - in combat, use healthstone/mana gem first (default) or potion first",
-    "/larder bufffood on | off - allow Well Fed food found from tooltips (default off)",
+    "/larder bufffood on | off - allow any Well Fed food (default off)",
+    "/larder xpfood on | off - while levelling, prefer Well Fed food that boosts XP (default on)",
     "/larder ignore <itemID> | unignore <itemID> - never use an item, or allow it again",
     "/larder character | account - where new macros are created (default character)",
 }
 
 local function Status()
-    Print(("updates %s, combat order: %s first, buff food %s%s."):format(
+    Print(("updates %s, combat order: %s first, buff food %s, XP food while levelling %s%s."):format(
         db.enabled and "on" or "off",
         db.order == "potion" and "potion" or "healthstone/mana gem",
         db.buffFood and "on" or "off",
+        db.xpFood and "on" or "off",
         pending and ", update waiting for combat to end" or ""))
     if not lastResult then
         Print("no scan yet.")
@@ -317,6 +355,10 @@ SlashCmdList.LARDER = function(msg)
     elseif cmd == "order" and (arg == "stone" or arg == "potion") then
         db.order = arg
         Print("combat order set to " .. arg .. " first.")
+        RequestUpdate()
+    elseif cmd == "xpfood" and (arg == "on" or arg == "off") then
+        db.xpFood = arg == "on"
+        Print("XP food while levelling " .. arg .. ".")
         RequestUpdate()
     elseif cmd == "bufffood" and (arg == "on" or arg == "off") then
         db.buffFood = arg == "on"

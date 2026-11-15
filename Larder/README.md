@@ -28,7 +28,11 @@ A generated macro looks like this:
 
 ### Items Larder knows about
 
-`Data.lua` lists the classic food, water, healthstones, mana gems, and healing and mana potions, including battleground draughts and mana biscuits. If an item is not listed, Larder reads its tooltip to find out what it restores. This means new WoW Forever food and potions work too, on English clients. Food that gives Well Fed is skipped by default, so buff food is not eaten by accident. Food and water are always checked against their live tooltip, even when `Data.lua` lists them, because WoW Forever gave some classic food a buff (Rockscale Cod now gives +Fishing and +5% XP) and changed some amounts. The tooltip's amount wins. Items that put you to sleep or stun you (such as Dreamless Sleep Potion) are never used, even though they restore health and mana.
+`Data.lua` lists the classic food, water, healthstones, mana gems, and healing and mana potions, including battleground draughts and mana biscuits. If an item is not listed, Larder reads its tooltip to find out what it restores. This means new WoW Forever food and potions work too, on English clients. Food that gives Well Fed is skipped by default, so buff food is not eaten by accident. Food and water are always checked against their live tooltip, even when `Data.lua` lists them, because WoW Forever gave some classic food a buff (Rockscale Cod now gives +Fishing and +5% XP) and changed some amounts. The tooltip's amount wins. Tooltip reading only works on English clients; on other languages Larder falls back to `Data.lua` and cannot spot buff food. Items that put you to sleep or stun you (such as Dreamless Sleep Potion) are never used, even though they restore health and mana.
+
+### Levelling: XP buff food
+
+In WoW Forever some buff food also increases the experience you gain from kills. While you are below the level cap and not already Well Fed, **Larder HP** and **Larder MP** eat or drink that XP food first, even if plain food would heal more, and Larder tells you once per session. When the Well Fed buff is active they switch back to plain food so the buff food is not wasted. At the level cap, buff food is skipped again. Turn this off with `/larder xpfood off`.
 
 ## Commands
 
@@ -38,7 +42,8 @@ A generated macro looks like this:
 | `/larder rebuild` | Rebuild both macros now |
 | `/larder on` / `off` | Turn automatic updates on or off |
 | `/larder order stone` / `potion` | In combat, use the healthstone or mana gem first (default) or the potion first |
-| `/larder bufffood on` / `off` | Allow Well Fed food (default off) |
+| `/larder bufffood on` / `off` | Allow any Well Fed food (default off) |
+| `/larder xpfood on` / `off` | While levelling, prefer Well Fed food that boosts XP (default on) |
 | `/larder ignore <itemID>` / `unignore <itemID>` | Never use an item, or allow it again |
 | `/larder character` / `account` | Create new macros as character macros (default) or account macros |
 

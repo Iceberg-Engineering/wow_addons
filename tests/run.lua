@@ -44,6 +44,7 @@ local function resetWorld()
         uncached = {},      -- [itemID] = true: GetItemInfo returns nil
         mana = 1000,
         combatAttempts = 0, -- CreateMacro/EditMacro calls made in combat
+        wellFed = false,
     }
 end
 resetWorld()
@@ -94,6 +95,12 @@ C_Timer = {
 
 function UnitLevel() return W.level end
 function UnitPowerMax() return W.mana end
+function GetMaxLevelForPlayerExpansion() return 60 end
+C_UnitAuras = {
+    GetPlayerAuraBySpellName = function(name)
+        if name == "Well Fed" and W.wellFed then return { name = name } end
+    end,
+}
 MacroFrame = {
     shown = false,
     IsShown = function(self) return self.shown end,
@@ -363,6 +370,60 @@ do -- Forever changed some classic food: the live tooltip wins over Data.lua
     eq(body(hp), "#showtooltip\n/use [nocombat] item:8952", "used once tooltip confirms plain food")
 end
 
+do -- XP buff food while levelling
+    local cod = "Restores 841 health over 27 sec. Must remain seated while eating. If you spend at least 10 sec eating, you will become well fed and gain 12 Fishing Skill for 15 min. Additionally, experience gained from kills is increased by 5%."
+    W.descs[40] = cod -- Rockscale Cod (4594), set up above
+    W.instant[8953] = { 0, 5 }; W.spells[8953] = 42
+    W.descs[42] = "Restores 2148 health over 27 sec. Must remain seated while eating."
+    W.instant[900040] = { 0, 5 }; W.spells[900040] = 43; W.names[900040] = "Stamina Stew"
+    W.descs[43] = "Restores 3000 health over 30 sec. Must remain seated while eating. If you spend at least 10 sec eating you will become well fed and gain 12 Stamina for 15 min."
+    bag({ { 4594 }, { 8953 }, { 900040 } })
+    local function rest(settings)
+        local ranked = Core.Rank(Core.ScanBags(), settings)
+        local _, chosen = Core.BuildBody(hp, ranked, settings, W.now)
+        return chosen.rest, chosen.restXp
+    end
+    local id, xp = rest({ leveling = true })
+    eq(id, 4594, "levelling: XP food preferred over better plain food")
+    eq(xp, true, "flagged as XP pick")
+    eq(rest({ leveling = true, wellFed = true }), 8953, "already Well Fed: plain food")
+    eq(rest({ leveling = false }), 8953, "at cap: XP food skipped")
+    eq(rest({ leveling = true, xpFood = false }), 8953, "xpfood off")
+    eq(rest({ buffFood = true }), 900040, "bufffood on: ranked by health")
+    eq(rest({ buffFood = true, wellFed = true }), 8953, "bufffood on but Well Fed: plain first")
+
+    -- Dual item: tooltip amounts for both food and drink.
+    W.instant[19301] = { 0, 5 }; W.spells[19301] = 44
+    W.descs[44] = "Restores 4410 health and 4410 mana over 30 sec. Must remain seated while eating."
+    bag({ { 19301 } })
+    local ranked = Core.Rank(Core.ScanBags(), {})
+    eq(ranked.food and ranked.food[1].id, 19301, "biscuit counts as food")
+    eq(ranked.drink and ranked.drink[1].id, 19301, "biscuit counts as drink")
+
+    -- Well Fed drink is skipped like food.
+    W.instant[1645] = { 0, 5 }; W.spells[1645] = 45
+    W.descs[45] = "Restores 1992 mana over 30 sec. Must remain seated while drinking. If you spend at least 10 seconds drinking you will become well fed and gain 8 Spirit."
+    bag({ { 1645 }, { 1708 } })
+    eq(body(mp), "#showtooltip\n/use [nocombat] item:1708", "Well Fed drink skipped")
+
+    -- Non-English tooltip: no parse, Data.lua amount is trusted.
+    W.instant[8932] = { 0, 5 }; W.spells[8932] = 46
+    W.descs[46] = "Stellt im Verlauf von 27 Sek. 2148 Gesundheit wieder her."
+    bag({ { 8932 } })
+    ranked = Core.Rank(Core.ScanBags(), {})
+    eq(ranked.food and ranked.food[1].amount, 2148, "non-English tooltip falls back to Data.lua")
+
+    -- Known food whose tooltip never loads is used after the 30 s give-up.
+    W.instant[8957] = { 0, 5 }; W.spells[8957] = 47
+    bag({ { 8957 } })
+    local _, again = Core.Rank(Core.ScanBags(), {})
+    eq(again, true, "known food waits for tooltip")
+    W.now = W.now + 31
+    ranked, again = Core.Rank(Core.ScanBags(), {})
+    eq(again, false, "stops waiting after 30 s")
+    eq(ranked.food and ranked.food[1].id, 8957, "then trusts Data.lua")
+end
+
 ---------------------------------------------------------------------------
 -- Event / macro layer tests
 ---------------------------------------------------------------------------
@@ -508,6 +569,33 @@ do -- combat: stone cooldown timer firing mid-combat defers, applied after
     W.combat = false
     fire("PLAYER_REGEN_ENABLED"); advance(1)
     check(W.macros[GetMacroIndexByName("Larder HP")].body:find("19013"), "stone added after combat")
+end
+
+do -- levelling: XP food in the macro, tip once, Well Fed aura flips it
+    resetWorld()
+    W.level = 30
+    W.instant[4594] = { 0, 5 }; W.spells[4594] = 40
+    W.instant[8953] = { 0, 5 }; W.spells[8953] = 42
+    W.descs[40] = "Restores 841 health over 27 sec. Must remain seated while eating. If you spend at least 10 sec eating, you will become well fed and gain 12 Fishing Skill for 15 min. Additionally, experience gained from kills is increased by 5%."
+    W.descs[42] = "Restores 2148 health over 27 sec. Must remain seated while eating."
+    bag({ { 4594 }, { 8953 } })
+    reload()
+    fire("PLAYER_ENTERING_WORLD"); fire("UPDATE_MACROS"); advance(1)
+    eq(W.macros[GetMacroIndexByName("Larder HP")].body, "#showtooltip\n/use [nocombat] item:4594", "macro eats XP food")
+    local tips = 0
+    for _, line in ipairs(W.printed) do if line:find("bonus%-XP") then tips = tips + 1 end end
+    eq(tips, 1, "XP tip shown")
+    W.wellFed = true
+    fire("UNIT_AURA", "player"); advance(1)
+    eq(W.macros[GetMacroIndexByName("Larder HP")].body, "#showtooltip\n/use [nocombat] item:8953", "Well Fed: plain food")
+    local edits = W.editCount
+    fire("UNIT_AURA", "player"); fire("UNIT_AURA", "target"); advance(1)
+    eq(W.editCount, edits, "unrelated aura changes do nothing")
+    W.wellFed = false
+    fire("UNIT_AURA", "player"); advance(1)
+    tips = 0
+    for _, line in ipairs(W.printed) do if line:find("bonus%-XP") then tips = tips + 1 end end
+    eq(tips, 1, "tip only once per session")
 end
 
 eq(W.combatAttempts, 0, "never touched macros in combat (last world)")

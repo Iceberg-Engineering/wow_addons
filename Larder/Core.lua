@@ -161,10 +161,15 @@ function Core.Classify(itemID)
 
     if subclassID == SUB_FOOD_DRINK then
         local seated = hasWord(lower, "eating") or hasWord(lower, "drinking") or hasWord(lower, "seated")
-        local wellFed = lower:find("well fed")
+        local wellFed = lower:find("well fed") ~= nil
         if seated then
-            if health then result.food = health; result.buffFood = wellFed and true or nil end
-            if mana then result.drink = mana; result.buffFood = wellFed and true or nil end
+            if health then result.food = health end
+            if mana then result.drink = mana end
+            if wellFed and (health or mana) then
+                result.buffFood = true
+                -- WoW Forever buff food can also boost kill XP.
+                result.xpFood = hasWord(lower, "experience") or nil
+            end
         end
     elseif subclassID == SUB_POTION then
         if not hasWord(lower, "seated") then
@@ -250,23 +255,32 @@ end
 -- Data.lua knows the item: WoW Forever gave some classic food a Well Fed buff
 -- (Rockscale Cod gains +Fishing and +XP) and changed amounts. The tooltip's
 -- amount wins, and Well Fed food is dropped unless buff food is allowed.
+-- Keys in a categories table that are flags, not categories.
+local FLAGS = { buffFood = true, xpFood = true }
+
+-- Buff food is allowed when the player opted in, or when it boosts XP and
+-- the character is still levelling (settings.leveling, set by Larder.lua).
+local function buffAllowed(tip, settings)
+    if settings.buffFood then return true end
+    return tip.xpFood and settings.leveling and settings.xpFood ~= false or false
+end
+
 -- Returns categories (or nil), needsRetry.
 function Core.Categories(itemID, settings)
     local known = index[itemID]
+    if known and not (known.food or known.drink) then
+        return known, false -- potions, stones, gems: Data.lua is enough
+    end
     local tip = Core.Classify(itemID)
 
     if not known then
         if tip == nil then
             return nil, true
         end
-        if tip.buffFood and not settings.buffFood then
+        if tip.buffFood and not buffAllowed(tip, settings) then
             return nil, false
         end
         return tip, false
-    end
-
-    if not (known.food or known.drink) then
-        return known, false
     end
 
     local cats, retry = {}, false
@@ -279,11 +293,12 @@ function Core.Categories(itemID, settings)
         -- Tooltip not loaded yet: hold food/drink back until we know it is
         -- not buff food. Classify gives up after 30 s, returning {}.
         retry = true
-    elseif tip.buffFood and not settings.buffFood then
+    elseif tip.buffFood and not buffAllowed(tip, settings) then
         return cats, false -- Well Fed: leave food/drink out
     elseif tip.food or tip.drink then
         cats.food = known.food and (tip.food or known.food) or nil
         cats.drink = known.drink and (tip.drink or known.drink) or nil
+        cats.buffFood, cats.xpFood = tip.buffFood, tip.xpFood
     else
         -- Tooltip could not be parsed (e.g. non-English client): trust Data.lua.
         cats.food, cats.drink = known.food, known.drink
@@ -312,9 +327,12 @@ function Core.Rank(counts, settings)
             end
             if usable then
                 for category, amount in pairs(cats) do
-                    if category ~= "buffFood" then
+                    if not FLAGS[category] then
                         byCategory[category] = byCategory[category] or {}
-                        table.insert(byCategory[category], { id = itemID, amount = amount, count = count })
+                        table.insert(byCategory[category], {
+                            id = itemID, amount = amount, count = count,
+                            buff = cats.buffFood or false, xp = cats.xpFood or false,
+                        })
                     end
                 end
             end
@@ -338,6 +356,25 @@ end
 ---------------------------------------------------------------------------
 -- Macro bodies
 ---------------------------------------------------------------------------
+
+-- Chooses the out-of-combat item from a ranked list.
+-- While levelling and not yet Well Fed, XP buff food comes first even if it
+-- heals less: the buff is worth more than the extra health. Once Well Fed,
+-- plain food comes first so buff food is not wasted re-applying the buff.
+function Core.PickRest(list, settings)
+    if not list or #list == 0 then return nil end
+    if settings.leveling and settings.xpFood ~= false and not settings.wellFed then
+        for _, entry in ipairs(list) do
+            if entry.xp then return entry end
+        end
+    end
+    if settings.wellFed then
+        for _, entry in ipairs(list) do
+            if not entry.buff then return entry end
+        end
+    end
+    return list[1]
+end
 
 -- Returns body, chosen, nextRetry where chosen = { rest = id?, combat = {ids} }
 -- and nextRetry is seconds until a skipped (cooling down) item is ready, or nil.
@@ -370,9 +407,10 @@ function Core.BuildBody(spec, ranked, settings, now)
         end
     end
 
-    local rest = ranked[spec.rest] and ranked[spec.rest][1]
+    local rest = Core.PickRest(ranked[spec.rest], settings)
     if rest then
         chosen.rest = rest.id
+        chosen.restXp = rest.xp
     end
 
     local lines = { "#showtooltip" }

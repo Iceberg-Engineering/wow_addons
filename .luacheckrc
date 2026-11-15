@@ -4,7 +4,7 @@ exclude_files = { "tests/**" }
 globals = { "LarderCharDB", "SLASH_LARDER1", "SlashCmdList" }
 read_globals = {
     "C_Container", "C_Item", "C_Spell", "C_Timer", "CreateFrame", "UnitLevel", "GetTime",
-    "InCombatLockdown", "UnitPowerMax", "GetMacroIndexByName", "GetMacroBody", "GetMacroInfo",
+    "InCombatLockdown", "UnitPowerMax", "C_UnitAuras", "GetMaxLevelForPlayerExpansion", "GetMacroIndexByName", "GetMacroBody", "GetMacroInfo",
     "GetNumMacros", "CreateMacro", "EditMacro", "MacroFrame", "NUM_BAG_SLOTS",
     "NUM_TOTAL_EQUIPPED_BAG_SLOTS", "MAX_ACCOUNT_MACROS", "MAX_CHARACTER_MACROS",
 }
