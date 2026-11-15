@@ -41,6 +41,9 @@ local function resetWorld()
         editCount = 0,
         frames = {},
         printed = {},
+        uncached = {},      -- [itemID] = true: GetItemInfo returns nil
+        mana = 1000,
+        combatAttempts = 0, -- CreateMacro/EditMacro calls made in combat
     }
 end
 resetWorld()
@@ -62,6 +65,7 @@ C_Container = {
 
 C_Item = {
     GetItemInfo = function(id)
+        if W.uncached[id] then return nil end
         return "Item" .. id, nil, nil, nil, W.minLevel[id] or 1
     end,
     IsUsableItem = function(id) return not W.unusable[id], false end,
@@ -88,6 +92,12 @@ C_Timer = {
 }
 
 function UnitLevel() return W.level end
+function UnitPowerMax() return W.mana end
+MacroFrame = {
+    shown = false,
+    IsShown = function(self) return self.shown end,
+    HookScript = function(self, _, fn) self.onHide = fn end,
+}
 function GetTime() return W.now end
 function InCombatLockdown() return W.combat end
 function wipe(t) for k in pairs(t) do t[k] = nil end return t end
@@ -105,13 +115,13 @@ function GetNumMacros()
     return a, c
 end
 function CreateMacro(name, icon, body, perCharacter)
-    assert(not W.combat, "CreateMacro in combat")
+    if W.combat then W.combatAttempts = W.combatAttempts + 1; error("blocked in combat") end
     table.insert(W.macros, { name = name, icon = icon, body = body, perCharacter = perCharacter })
     W.editCount = W.editCount + 1
     return #W.macros
 end
 function EditMacro(i, name, icon, body)
-    assert(not W.combat, "EditMacro in combat")
+    if W.combat then W.combatAttempts = W.combatAttempts + 1; error("blocked in combat") end
     local m = W.macros[i]
     m.name, m.icon, m.body = name or m.name, icon or m.icon, body
     W.editCount = W.editCount + 1
@@ -177,20 +187,20 @@ end
 
 do -- best of each category, combat sequence stone -> potion
     bag({ { 4540, 5 }, { 8950, 3 }, { 13446, 2 }, { 929, 4 }, { 19013 }, { 5509 } })
-    eq(body(hp), "#showtooltip\n/castsequence [combat] reset=combat item:19013, item:13446\n/use [nocombat] item:8950",
+    eq(body(hp), "#showtooltip\n/castsequence [combat] reset=combat item:19013, item:13446, item:13446, item:13446, item:13446\n/use [nocombat] item:8950",
         "HP picks best stone, potion and food")
 end
 
 do -- potion-first order
     eq(body(hp, { order = "potion" }),
-        "#showtooltip\n/castsequence [combat] reset=combat item:13446, item:19013\n/use [nocombat] item:8950",
+        "#showtooltip\n/castsequence [combat] reset=combat item:13446, item:19013, item:13446, item:13446, item:13446\n/use [nocombat] item:8950",
         "order=potion swaps sequence")
 end
 
 do -- level requirement filters
     W.level = 40
     W.minLevel[8950] = 45; W.minLevel[13446] = 45
-    eq(body(hp), "#showtooltip\n/castsequence [combat] reset=combat item:19013, item:929\n/use [nocombat] item:4540",
+    eq(body(hp), "#showtooltip\n/castsequence [combat] reset=combat item:19013, item:929, item:929, item:929, item:929\n/use [nocombat] item:4540",
         "items above player level are skipped")
     W.level = 60; W.minLevel = {}
 end
@@ -224,28 +234,28 @@ do -- cooling-down stone is left out of the sequence and a retry is scheduled
     -- potion (last in sequence) on cooldown is kept
     W.cooldowns = { [13446] = { W.now - 30, 120 } }
     b, _, retry = Core.BuildBody(hp, Core.Rank(Core.ScanBags(), {}), {}, W.now)
-    eq(b, "#showtooltip\n/castsequence [combat] reset=combat item:19013, item:13446", "last item kept on cooldown")
+    eq(b, "#showtooltip\n/castsequence [combat] reset=combat item:19013, item:13446, item:13446, item:13446, item:13446", "last item kept on cooldown")
     eq(retry, nil, "no retry needed for last item")
     -- GCD is ignored
     W.cooldowns = { [19013] = { W.now, 1.5 } }
     b = body(hp)
-    eq(b, "#showtooltip\n/castsequence [combat] reset=combat item:19013, item:13446", "GCD does not count")
+    eq(b, "#showtooltip\n/castsequence [combat] reset=combat item:19013, item:13446, item:13446, item:13446, item:13446", "GCD does not count")
     W.cooldowns = {}
 end
 
 do -- MP macro full
     bag({ { 8008 }, { 5514 }, { 13444 }, { 8079, 10 }, { 13724, 2 } })
-    eq(body(mp), "#showtooltip\n/castsequence [combat] reset=combat item:8008, item:13444\n/use [nocombat] item:13724",
+    eq(body(mp), "#showtooltip\n/castsequence [combat] reset=combat item:8008, item:13444, item:13444, item:13444, item:13444\n/use [nocombat] item:13724",
         "MP: best gem, potion, biscuit beats crystal water")
 end
 
 do -- ignore list and unusable items
     eq(body(mp, { ignore = { [13724] = true } }),
-        "#showtooltip\n/castsequence [combat] reset=combat item:8008, item:13444\n/use [nocombat] item:8079",
+        "#showtooltip\n/castsequence [combat] reset=combat item:8008, item:13444, item:13444, item:13444, item:13444\n/use [nocombat] item:8079",
         "ignored item skipped")
     W.unusable[8008] = true
     eq(body(mp, { ignore = { [13724] = true } }),
-        "#showtooltip\n/castsequence [combat] reset=combat item:5514, item:13444\n/use [nocombat] item:8079",
+        "#showtooltip\n/castsequence [combat] reset=combat item:5514, item:13444, item:13444, item:13444, item:13444\n/use [nocombat] item:8079",
         "unusable item skipped")
     W.unusable = {}
 end
@@ -283,6 +293,56 @@ do -- fallback retries when data is not loaded yet
     eq(body(mp), "#showtooltip\n/use [combat] item:900010", "classified once data arrives")
 end
 
+do -- review fixes: unsafe potions, rejuvenation, retry cap, uncached items, lengths
+    W.instant[12190] = { 0, 1 }; W.spells[12190] = 20; W.names[12190] = "Dreamless Sleep Potion"
+    W.descs[20] = "Puts the imbiber in a dreamless sleep for 12 sec. During that time the imbiber heals 1200 health and 1200 mana."
+    W.instant[900020] = { 0, 1 }; W.spells[900020] = 21; W.names[900020] = "Sleepy Draught"
+    W.descs[21] = "You fall asleep and restore 5000 health."
+    bag({ { 12190 }, { 900020 }, { 929 } })
+    eq(body(hp), "#showtooltip\n/use [combat] item:929", "sleep potions are never used")
+
+    bag({ { 18253 }, { 13444 } })
+    eq(body(hp), "#showtooltip\n/use [combat] item:18253", "rejuvenation potion counts for health")
+    eq(body(mp), "#showtooltip\n/use [combat] item:13444", "major mana beats rejuvenation for mana")
+
+    -- Healthstone on cooldown with no potion stays (it is the only item).
+    bag({ { 19013 } })
+    W.cooldowns[19013] = { W.now, 120 }
+    local b, _, retry = Core.BuildBody(hp, Core.Rank(Core.ScanBags(), {}), {}, W.now)
+    eq(b, "#showtooltip\n/use [combat] item:19013", "lone stone kept while cooling down")
+    eq(retry, nil, "no retry for lone stone")
+    W.cooldowns = {}
+
+    -- An item whose description never loads stops asking after a few scans.
+    W.instant[900030] = { 0, 1 }; W.spells[900030] = 30; W.names[900030] = "Broken Potion"
+    bag({ { 900030 } })
+    local retries = 0
+    for _ = 1, 10 do
+        local _, again = Core.Rank(Core.ScanBags(), {})
+        if again then retries = retries + 1 end
+    end
+    check(retries > 0 and retries < 10, "retry loop is capped")
+
+    -- Known item whose data is not cached: skipped for now and retried.
+    W.uncached[13446] = true
+    bag({ { 13446 }, { 929 } })
+    local ranked, again = Core.Rank(Core.ScanBags(), {})
+    eq(again, true, "uncached known item asks for a retry")
+    eq(Core.BuildBody(hp, ranked, {}, W.now), "#showtooltip\n/use [combat] item:929", "uncached item skipped meanwhile")
+    W.uncached = {}
+
+    -- Level passed explicitly (PLAYER_LEVEL_UP) wins over UnitLevel.
+    W.level = 44; W.minLevel[13446] = 45
+    eq(body(hp, { level = 45 }), "#showtooltip\n/use [combat] item:13446", "level override")
+    W.level = 60; W.minLevel = {}
+
+    -- Worst-case body stays under the 255-character macro limit.
+    bag({ { 19013 }, { 13446 }, { 22895 } })
+    check(#body(hp) <= 255, "body within 255 characters")
+    bag({ { 8008 }, { 13444 }, { 8079 } })
+    check(#body(mp) <= 255, "MP body within 255 characters")
+end
+
 ---------------------------------------------------------------------------
 -- Event / macro layer tests
 ---------------------------------------------------------------------------
@@ -292,6 +352,9 @@ do
     bag({ { 8950, 3 }, { 13446 }, { 19013 }, { 8079, 10 } })
     fire("PLAYER_ENTERING_WORLD")
     advance(2)
+    eq(#W.macros, 0, "no macros created before macro data is loaded")
+    fire("UPDATE_MACROS")
+    advance(1)
     eq(#W.macros, 2, "two macros created on login")
     eq(W.macros[GetMacroIndexByName("Larder HP")].perCharacter, true, "macros are per character")
     eq(W.macros[GetMacroIndexByName("Larder MP")].body, "#showtooltip\n/use [nocombat] item:8079", "MP macro body")
@@ -306,10 +369,11 @@ do
     bag({ { 4540, 3 }, { 13446 }, { 19013 }, { 8079, 10 } })
     fire("BAG_UPDATE_DELAYED"); advance(1)
     eq(W.editCount, edits, "no macro edits in combat")
+    eq(W.combatAttempts, 0, "no macro API calls in combat")
     W.combat = false
     fire("PLAYER_REGEN_ENABLED"); advance(1)
     eq(W.macros[GetMacroIndexByName("Larder HP")].body,
-        "#showtooltip\n/castsequence [combat] reset=combat item:19013, item:13446\n/use [nocombat] item:4540",
+        "#showtooltip\n/castsequence [combat] reset=combat item:19013, item:13446, item:13446, item:13446, item:13446\n/use [nocombat] item:4540",
         "queued update applied after combat")
 
     -- Burst of bag events is throttled into one rebuild.
@@ -322,25 +386,39 @@ do
 
     -- Healthstone cooldown: dropped, then re-added when ready.
     W.cooldowns[19013] = { W.now, 120 }
-    fire("BAG_UPDATE_COOLDOWN"); advance(1)
+    fire("BAG_UPDATE_COOLDOWN"); advance(3)
     eq(W.macros[GetMacroIndexByName("Larder HP")].body,
         "#showtooltip\n/use [combat] item:13446\n/use [nocombat] item:4541", "stone dropped while on cooldown")
     advance(125)
     eq(W.macros[GetMacroIndexByName("Larder HP")].body,
-        "#showtooltip\n/castsequence [combat] reset=combat item:19013, item:13446\n/use [nocombat] item:4541",
+        "#showtooltip\n/castsequence [combat] reset=combat item:19013, item:13446, item:13446, item:13446, item:13446\n/use [nocombat] item:4541",
         "stone re-added when cooldown ends")
 
     -- Slash commands
     SlashCmdList.LARDER("order potion"); advance(1)
     eq(W.macros[GetMacroIndexByName("Larder HP")].body,
-        "#showtooltip\n/castsequence [combat] reset=combat item:13446, item:19013\n/use [nocombat] item:4541",
+        "#showtooltip\n/castsequence [combat] reset=combat item:13446, item:19013, item:13446, item:13446, item:13446\n/use [nocombat] item:4541",
         "/larder order potion")
     SlashCmdList.LARDER("off")
     bag({})
     fire("BAG_UPDATE_DELAYED"); advance(1)
     check(W.macros[GetMacroIndexByName("Larder HP")].body:find("4541"), "/larder off stops updates")
+    SlashCmdList.LARDER("rebuild")
+    check(W.printed[#W.printed]:find("/larder on"), "rebuild while off explains")
     SlashCmdList.LARDER("status")
     SlashCmdList.LARDER("help")
+
+    -- Macro window open: updates wait for it to close.
+    SlashCmdList.LARDER("on"); advance(1)
+    bag({ { 8950 } })
+    MacroFrame.shown = true
+    local edits = W.editCount
+    fire("BAG_UPDATE_DELAYED"); advance(1)
+    eq(W.editCount, edits, "no edits while macro window is open")
+    MacroFrame.shown = false
+    MacroFrame.onHide(); advance(1)
+    eq(W.macros[GetMacroIndexByName("Larder HP")].body, "#showtooltip\n/use [nocombat] item:8950",
+        "update applied when macro window closes")
 end
 
 do -- full character macro slots fall back to account
@@ -357,5 +435,57 @@ do -- full character macro slots fall back to account
     eq(W.macros[GetMacroIndexByName("Larder HP")].perCharacter, false, "falls back to account macro")
 end
 
+local function reload()
+    LarderCharDB = nil
+    ns = {}
+    for _, file in ipairs({ "Data.lua", "Core.lua", "Larder.lua" }) do
+        assert(loadfile("Larder/" .. file))("Larder", ns)
+    end
+    frame = W.frames[#W.frames]
+    fire("ADDON_LOADED", "Larder")
+end
+
+do -- both macro pools full: one warning, nothing created
+    resetWorld()
+    for i = 1, 18 do table.insert(W.macros, { name = "c" .. i, body = "", perCharacter = true }) end
+    for i = 1, 120 do table.insert(W.macros, { name = "a" .. i, body = "", perCharacter = false }) end
+    reload()
+    fire("PLAYER_ENTERING_WORLD"); advance(2)
+    eq(GetMacroIndexByName("Larder HP"), 0, "nothing created when full")
+    local warnings = 0
+    for _, line in ipairs(W.printed) do if line:find("slots are full") then warnings = warnings + 1 end end
+    eq(warnings, 1, "full warning shown once")
+end
+
+do -- no-mana class gets no MP macro; level-up uses the new level
+    resetWorld()
+    W.mana = 0
+    W.level = 44; W.minLevel[13446] = 45
+    bag({ { 13446 }, { 8079 } })
+    reload()
+    fire("PLAYER_ENTERING_WORLD"); advance(6)
+    eq(GetMacroIndexByName("Larder MP"), 0, "no MP macro without mana")
+    eq(W.macros[GetMacroIndexByName("Larder HP")].body,
+        '#showtooltip\n/run print("Larder: no food, healthstones or healing potions in your bags.")', "potion above level")
+    fire("PLAYER_LEVEL_UP", 45); advance(1)
+    eq(W.macros[GetMacroIndexByName("Larder HP")].body, "#showtooltip\n/use [combat] item:13446", "level-up applies new level")
+end
+
+do -- combat: stone cooldown timer firing mid-combat defers, applied after
+    resetWorld()
+    bag({ { 19013 }, { 13446 } })
+    W.cooldowns[19013] = { W.now, 10 }
+    reload()
+    fire("PLAYER_ENTERING_WORLD"); advance(6)
+    eq(W.macros[GetMacroIndexByName("Larder HP")].body, "#showtooltip\n/use [combat] item:13446", "stone left out")
+    W.combat = true
+    advance(20)
+    eq(W.macros[GetMacroIndexByName("Larder HP")].body, "#showtooltip\n/use [combat] item:13446", "no edit in combat")
+    W.combat = false
+    fire("PLAYER_REGEN_ENABLED"); advance(1)
+    check(W.macros[GetMacroIndexByName("Larder HP")].body:find("19013"), "stone added after combat")
+end
+
+eq(W.combatAttempts, 0, "never touched macros in combat (last world)")
 io.write(("%d passed, %d failed\n"):format(passes, failures))
 os.exit(failures == 0 and 0 or 1)

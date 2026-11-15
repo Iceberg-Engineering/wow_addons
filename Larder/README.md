@@ -15,20 +15,20 @@ A generated macro looks like this:
 
 ```
 #showtooltip
-/castsequence [combat] reset=combat item:19013, item:13446
+/castsequence [combat] reset=combat item:19013, item:13446, item:13446, item:13446, item:13446
 /use [nocombat] item:8950
 ```
 
 - `[combat]` and `[nocombat]` switch between the combat items and food or water automatically, so there is nothing to toggle.
-- In combat, the first press uses the healthstone (or mana gem), and the next press uses the potion. The sequence starts over when combat ends.
-- If the healthstone or mana gem is on cooldown when combat starts, Larder leaves it out so it cannot block the potion. Larder adds it back when the cooldown ends.
+- In combat, the first press uses the healthstone (or mana gem), and the next presses use the potion. The potion is repeated so a long fight can use several potions; a consumed healthstone would otherwise jam the sequence. The sequence starts over when combat ends.
+- If the healthstone or mana gem is on cooldown when Larder last rebuilt the macro, it is left out so it cannot block the potion. Larder adds it back once the cooldown ends, or after combat if the cooldown ends mid-fight.
 - Items are ranked by how much they restore. Items above your level, or that you cannot use, are skipped. Conjured items win ties, then the smaller stack, so free food gets eaten and bag slots free up.
-- WoW does not allow addons to change macros in combat. Changes wait until combat ends, and while the macro window is open.
+- WoW does not allow addons to change macros in combat, so changes wait until combat ends. They also wait while the macro window is open, so Larder and the window don't overwrite each other.
 - Bag changes are batched, so looting a stack of items triggers one update.
 
 ### Items Larder knows about
 
-`Data.lua` lists the classic food, water, healthstones, mana gems, and healing and mana potions, including battleground draughts and mana biscuits. If an item is not listed, Larder reads its tooltip to find out what it restores. This means new WoW Forever food and potions work too, on English clients. Food that gives Well Fed is skipped by default, so raid buff food is not eaten by accident.
+`Data.lua` lists the classic food, water, healthstones, mana gems, and healing and mana potions, including battleground draughts and mana biscuits. If an item is not listed, Larder reads its tooltip to find out what it restores. This means new WoW Forever food and potions work too, on English clients. Food that gives Well Fed is skipped by default, so raid buff food is not eaten by accident. Items that put you to sleep or stun you (such as Dreamless Sleep Potion) are never used, even though they restore health and mana.
 
 ## Commands
 
@@ -48,6 +48,8 @@ Settings are saved per character.
 
 - Larder owns the two macros by name. Edits you make to them by hand are overwritten on the next update.
 - If your character macro slots are full, Larder creates account macros instead. If both are full, it tells you once.
+- Characters without mana (warriors, rogues) get no **Larder MP** macro.
+- Rejuvenation potions count as both a healing and a mana potion.
 - Bandages and runes (Demonic Rune, Dark Rune) are not used.
 
 ## Compatibility

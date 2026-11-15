@@ -61,6 +61,8 @@ Data.healthstone = {
 Data.healthPotion = {
     { 118, 80 }, { 858, 160 }, { 4596, 160 }, { 929, 320 }, { 1710, 520 },
     { 3928, 800 }, { 18839, 1200 }, { 13446, 1400 },
+    -- Rejuvenation potions restore both
+    { 2456, 120 }, { 18253, 1600 },
     -- Battleground draughts (only usable in battlegrounds; filtered at runtime)
     { 17349, 640 }, { 17348, 1120 },
 }
@@ -73,7 +75,9 @@ Data.manaGem = {
 -- Mana potions (in combat, mana). Shared potion cooldown.
 Data.manaPotion = {
     { 2455, 160 }, { 3385, 320 }, { 3827, 520 }, { 6149, 800 },
-    { 13443, 1200 }, { 18841, 1800 }, { 13444, 1800 },
+    { 13443, 1200 }, { 18841, 1200 }, { 13444, 1800 },
+    -- Rejuvenation potions restore both
+    { 2456, 120 }, { 18253, 1600 },
     -- Battleground draughts
     { 17352, 640 }, { 17351, 1120 },
 }
@@ -85,6 +89,13 @@ Data.conjured = {
     [8076] = true, [22895] = true,
     [5350] = true, [2288] = true, [2136] = true, [3772] = true, [8077] = true,
     [8078] = true, [8079] = true,
+}
+
+-- Never used, even though their tooltips mention health or mana:
+-- Dreamless Sleep potions put you to sleep.
+Data.exclude = {
+    [12190] = true, -- Dreamless Sleep Potion
+    [20002] = true, -- Greater Dreamless Sleep Potion
 }
 
 return Data

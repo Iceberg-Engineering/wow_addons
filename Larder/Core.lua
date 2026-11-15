@@ -12,6 +12,8 @@ local Data = ns.Data
 
 -- Cooldowns at or below this are the global cooldown, not a real item cooldown.
 local GCD_THRESHOLD = 1.5
+-- How many extra potion steps follow the first two in a /castsequence.
+local SEQUENCE_REPEATS = 3
 
 -- Which categories feed which macro, and in what role.
 -- "rest" items are used out of combat, "combat" items in combat.
@@ -55,6 +57,14 @@ end
 local fallbackCache = {}
 Core.fallbackCache = fallbackCache
 
+-- itemID -> number of scans that found its data still missing.
+local attempts = {}
+local MAX_ATTEMPTS = 5
+
+-- Tooltip text that marks an item as unsafe to fire from a panic button even
+-- though it also restores health or mana (Dreamless Sleep puts you to sleep).
+local UNSAFE_WORDS = { "sleep", "stun", "asleep", "while you", "unable to" }
+
 local CONSUMABLE = 0
 local SUB_POTION = 1
 local SUB_FOOD_DRINK = 5
@@ -71,17 +81,35 @@ function Core.ParseAmount(text, resource)
     return n and tonumber(n) or nil
 end
 
+local function hasWord(text, word)
+    return text:find("%f[%a]" .. word .. "%f[%A]") ~= nil
+end
+
+-- Data for some items never loads (removed items, broken spells). Give up
+-- after a few scans instead of rescanning forever.
+local function notLoaded(itemID)
+    attempts[itemID] = (attempts[itemID] or 0) + 1
+    if attempts[itemID] >= MAX_ATTEMPTS then
+        fallbackCache[itemID] = {}
+        return fallbackCache[itemID]
+    end
+    return nil
+end
+
 -- Returns a categories table, or nil when the client has not loaded the data yet.
-function Core.Classify(itemID, opts)
-    opts = opts or {}
+function Core.Classify(itemID)
     local cached = fallbackCache[itemID]
-    if cached and not opts.noCache then
+    if cached then
         return cached
+    end
+    if Data.exclude[itemID] then
+        fallbackCache[itemID] = {}
+        return fallbackCache[itemID]
     end
 
     local _, _, _, _, _, classID, subclassID = C_Item.GetItemInfoInstant(itemID)
     if classID == nil then
-        return nil
+        return notLoaded(itemID)
     end
     if classID ~= CONSUMABLE then
         fallbackCache[itemID] = {}
@@ -100,7 +128,7 @@ function Core.Classify(itemID, opts)
             fallbackCache[itemID] = {}
             return fallbackCache[itemID]
         end
-        return nil
+        return notLoaded(itemID)
     end
 
     local desc = C_Spell.GetSpellDescription(spellID)
@@ -108,7 +136,7 @@ function Core.Classify(itemID, opts)
         if C_Spell.RequestLoadSpellData then
             C_Spell.RequestLoadSpellData(spellID)
         end
-        return nil
+        return notLoaded(itemID)
     end
 
     local lower = desc:lower()
@@ -116,15 +144,22 @@ function Core.Classify(itemID, opts)
     local mana = Core.ParseAmount(lower, "mana")
     local result = {}
 
+    for _, word in ipairs(UNSAFE_WORDS) do
+        if lower:find(word, 1, true) then
+            fallbackCache[itemID] = result
+            return result
+        end
+    end
+
     if subclassID == SUB_FOOD_DRINK then
-        local seated = lower:find("eat") or lower:find("drink") or lower:find("seated")
+        local seated = hasWord(lower, "eating") or hasWord(lower, "drinking") or hasWord(lower, "seated")
         local wellFed = lower:find("well fed")
         if seated then
             if health then result.food = health; result.buffFood = wellFed and true or nil end
             if mana then result.drink = mana; result.buffFood = wellFed and true or nil end
         end
     elseif subclassID == SUB_POTION then
-        if not lower:find("seated") then
+        if not hasWord(lower, "seated") then
             if health then result.healthPotion = health end
             if mana then result.manaPotion = mana end
         end
@@ -178,8 +213,16 @@ function Core.CooldownRemaining(itemID, now)
     return remaining > 0 and remaining or 0
 end
 
+-- Returns usable, notLoaded.
 local function isUsable(itemID, playerLevel)
-    local minLevel = select(5, C_Item.GetItemInfo(itemID))
+    local name, _, _, _, minLevel = C_Item.GetItemInfo(itemID)
+    if not name then
+        -- Level requirement unknown yet: skip for now, retry when data arrives.
+        if C_Item.RequestLoadItemDataByID then
+            C_Item.RequestLoadItemDataByID(itemID)
+        end
+        return false, true
+    end
     if minLevel and minLevel > playerLevel then
         return false
     end
@@ -197,7 +240,7 @@ end
 function Core.Rank(counts, settings)
     settings = settings or {}
     local ignored = settings.ignore or {}
-    local playerLevel = UnitLevel("player") or 1
+    local playerLevel = settings.level or UnitLevel("player") or 1
     local byCategory = {}
     local needsRetry = false
 
@@ -212,7 +255,13 @@ function Core.Rank(counts, settings)
                     cats = nil
                 end
             end
-            if cats and isUsable(itemID, playerLevel) then
+            local usable = false
+            if cats then
+                local notLoadedYet
+                usable, notLoadedYet = isUsable(itemID, playerLevel)
+                needsRetry = needsRetry or notLoadedYet or false
+            end
+            if usable then
                 for category, amount in pairs(cats) do
                     if category ~= "buffFood" then
                         byCategory[category] = byCategory[category] or {}
@@ -253,18 +302,22 @@ function Core.BuildBody(spec, ranked, settings, now)
         order = { spec.combat[2], spec.combat[1] }
     end
 
-    for position, category in ipairs(order) do
+    local found = {}
+    for _, category in ipairs(order) do
         local best = ranked[category] and ranked[category][1]
         if best then
-            -- A cooling-down item at the head of a /castsequence would block
-            -- the whole sequence, so leave it out and rebuild once it is ready.
-            -- The last item can stay: nothing comes after it to block.
-            local remaining = Core.CooldownRemaining(best.id, now)
-            if remaining > 0 and position < #order then
-                nextRetry = math.min(nextRetry or remaining, remaining)
-            else
-                table.insert(chosen.combat, best.id)
-            end
+            table.insert(found, best.id)
+        end
+    end
+    for position, id in ipairs(found) do
+        -- A cooling-down item at the head of a /castsequence would block the
+        -- whole sequence, so leave it out and rebuild once it is ready. The
+        -- last item stays: nothing comes after it to block.
+        local remaining = Core.CooldownRemaining(id, now)
+        if remaining > 0 and position < #found then
+            nextRetry = math.min(nextRetry or remaining, remaining)
+        else
+            table.insert(chosen.combat, id)
         end
     end
 
@@ -277,9 +330,19 @@ function Core.BuildBody(spec, ranked, settings, now)
     if #chosen.combat == 1 then
         table.insert(lines, ("/use [combat] item:%d"):format(chosen.combat[1]))
     elseif #chosen.combat > 1 then
+        -- /castsequence cannot step past an item that is used up, so once it
+        -- wraps back to a consumed healthstone it would stick there. Repeating
+        -- the potion keeps it usable for a few more cooldowns in long fights,
+        -- whichever of the two goes first.
         local items = {}
         for i, id in ipairs(chosen.combat) do
             items[i] = ("item:%d"):format(id)
+        end
+        local potion = ranked[spec.combat[2]] and ranked[spec.combat[2]][1]
+        if potion then
+            for _ = 1, SEQUENCE_REPEATS do
+                table.insert(items, ("item:%d"):format(potion.id))
+            end
         end
         table.insert(lines, "/castsequence [combat] reset=combat " .. table.concat(items, ", "))
     end
@@ -294,14 +357,17 @@ function Core.BuildBody(spec, ranked, settings, now)
 end
 
 -- Full pipeline: returns { [key] = { body=, chosen= } }, nextRetry, needsRetry.
-function Core.Compute(settings, now)
+-- Macros whose key is set in `skip` are not built.
+function Core.Compute(settings, now, skip)
     local ranked, needsRetry = Core.Rank(Core.ScanBags(), settings)
     local out, nextRetry = {}, nil
     for _, spec in ipairs(Core.MACROS) do
-        local body, chosen, retry = Core.BuildBody(spec, ranked, settings, now)
-        out[spec.key] = { body = body, chosen = chosen }
-        if retry then
-            nextRetry = math.min(nextRetry or retry, retry)
+        if not (skip and skip[spec.key]) then
+            local body, chosen, retry = Core.BuildBody(spec, ranked, settings, now)
+            out[spec.key] = { body = body, chosen = chosen }
+            if retry then
+                nextRetry = math.min(nextRetry or retry, retry)
+            end
         end
     end
     return out, nextRetry, needsRetry

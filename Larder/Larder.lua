@@ -18,10 +18,13 @@ local DEFAULTS = {
 }
 
 local db
-local ready = false
+local ready = false        -- PLAYER_ENTERING_WORLD has fired
+local macrosLoaded = false -- macro data is available (UPDATE_MACROS seen)
+local levelOverride       -- PLAYER_LEVEL_UP passes the new level before UnitLevel updates
 local pending = false     -- an update is owed once combat / the macro UI allows
 local scheduled = false
 local retryToken = 0
+local retryAt             -- GetTime() at which the pending retry timer fires
 local warnedFull = false
 local waitingForData = false -- some bag item's data was still loading at last scan
 local lastResult
@@ -83,18 +86,30 @@ end
 
 local RequestUpdate
 
+-- Keeps at most one live retry timer; re-arming for the same moment is a no-op.
 local function ScheduleRetry(seconds)
+    local at = GetTime() + seconds + 0.1
+    if retryAt and math.abs(retryAt - at) < 1 then
+        return
+    end
+    retryAt = at
     retryToken = retryToken + 1
     local token = retryToken
     C_Timer.After(seconds + 0.1, function()
         if token == retryToken then
+            retryAt = nil
             RequestUpdate()
         end
     end)
 end
 
+local function HasMana()
+    if not UnitPowerMax then return true end
+    return (UnitPowerMax("player", 0) or 0) > 0 -- 0 = Enum.PowerType.Mana
+end
+
 local function Update()
-    if not ready or not db.enabled then
+    if not ready or not macrosLoaded or not db.enabled then
         return
     end
     if InCombatLockdown() or MacroUIOpen() then
@@ -103,11 +118,17 @@ local function Update()
     end
     pending = false
 
-    local result, nextRetry, needsRetry = Core.Compute(db, GetTime())
+    db.level = levelOverride
+    -- Classes without mana (warriors, rogues) get no MP macro.
+    local skip = { mp = not HasMana() or nil }
+    local result, nextRetry, needsRetry = Core.Compute(db, GetTime(), skip)
+    db.level = nil
     lastResult = result
     waitingForData = needsRetry
     for key, name in pairs(MACRO_NAMES) do
-        WriteMacro(name, result[key].body)
+        if result[key] then
+            WriteMacro(name, result[key].body)
+        end
     end
 
     if nextRetry then
@@ -146,6 +167,14 @@ end
 
 local handlers = {}
 
+local function Generic()
+    if InCombatLockdown() then
+        pending = true
+    else
+        RequestUpdate()
+    end
+end
+
 function handlers.ADDON_LOADED(name)
     if name == addonName then
         LarderCharDB = LarderCharDB or {}
@@ -162,11 +191,35 @@ end
 
 function handlers.PLAYER_ENTERING_WORLD()
     HookMacroUI()
-    -- Macro data is not reliably available on the very first frame.
-    C_Timer.After(1, function()
-        ready = true
+    ready = true
+    -- Creating a macro before the client has loaded the existing ones would
+    -- make a duplicate, so wait for UPDATE_MACROS. If it already fired before
+    -- we registered, existing macros prove the data is there; the timer is a
+    -- last resort for characters with no macros at all.
+    local numAccount, numCharacter = GetNumMacros()
+    if (numAccount or 0) + (numCharacter or 0) > 0 then
+        macrosLoaded = true
+    end
+    if macrosLoaded then
         RequestUpdate()
-    end)
+    else
+        C_Timer.After(5, function()
+            macrosLoaded = true
+            RequestUpdate()
+        end)
+    end
+end
+
+function handlers.UPDATE_MACROS()
+    if not macrosLoaded then
+        macrosLoaded = true
+        RequestUpdate()
+    end
+end
+
+function handlers.PLAYER_LEVEL_UP(level)
+    levelOverride = tonumber(level)
+    Generic()
 end
 
 function handlers.PLAYER_REGEN_ENABLED()
@@ -174,16 +227,8 @@ function handlers.PLAYER_REGEN_ENABLED()
     RequestUpdate()
 end
 
-local function Generic()
-    if InCombatLockdown() then
-        pending = true
-    else
-        RequestUpdate()
-    end
-end
-
 for _, event in ipairs({
-    "BAG_UPDATE_DELAYED", "BAG_UPDATE_COOLDOWN", "PLAYER_LEVEL_UP", "PLAYER_ALIVE",
+    "BAG_UPDATE_DELAYED", "PLAYER_ALIVE",
     "PLAYER_UNGHOST", "ZONE_CHANGED_NEW_AREA",
 }) do
     handlers[event] = Generic
@@ -196,6 +241,22 @@ local function DataLoaded()
 end
 handlers.GET_ITEM_INFO_RECEIVED = DataLoaded
 handlers.SPELL_DATA_LOAD_RESULT = DataLoaded
+
+-- Fires on many item and spell uses. Cooldowns only matter for the start of
+-- a healthstone or mana gem cooldown, so a slower, coalesced rebuild is enough.
+local cooldownScheduled = false
+function handlers.BAG_UPDATE_COOLDOWN()
+    if InCombatLockdown() then
+        pending = true
+        return
+    end
+    if cooldownScheduled then return end
+    cooldownScheduled = true
+    C_Timer.After(2, function()
+        cooldownScheduled = false
+        Generic()
+    end)
+end
 
 frame:SetScript("OnEvent", function(_, event, ...)
     handlers[event](...)
@@ -244,6 +305,10 @@ SlashCmdList.LARDER = function(msg)
     if cmd == "status" or cmd == "" then
         Status()
     elseif cmd == "rebuild" then
+        if not db.enabled then
+            Print("automatic updates are off; turn them on with /larder on.")
+            return
+        end
         Update()
         if pending then Print("in combat or macro window open; will rebuild afterwards.") end
     elseif cmd == "on" or cmd == "off" then
@@ -256,7 +321,6 @@ SlashCmdList.LARDER = function(msg)
         RequestUpdate()
     elseif cmd == "bufffood" and (arg == "on" or arg == "off") then
         db.buffFood = arg == "on"
-        wipe(Core.fallbackCache)
         Print("buff food " .. arg .. ".")
         RequestUpdate()
     elseif (cmd == "ignore" or cmd == "unignore") and tonumber(arg) then
