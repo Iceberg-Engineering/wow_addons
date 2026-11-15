@@ -1,6 +1,6 @@
 # Larder: CurseForge listing
 
-Icon: `media/icon-400.png` (400×400). The in-game icon is `media/logo.tga`, and the SVG sources are next to it.
+Not pasted: icon `media/icon-400.png` (400×400). Paste the Summary and Description sections below.
 
 ## Summary
 
@@ -73,3 +73,7 @@ Settings are saved per character.
 - Tooltip reading only works on English clients. On other languages, Larder uses its built-in item list and can't spot buff food.
 - Bandages, runes and items that put you to sleep (such as Dreamless Sleep Potion) are never used.
 - If your character macro slots are full, Larder creates account macros instead.
+
+### Credits
+
+Made by Iceberg Engineering AB, the makers of RaidSage. Open source under the MIT licence. Fonts: Figtree, Familjen Grotesk and JetBrains Mono, under the SIL Open Font License.
