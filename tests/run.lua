@@ -890,6 +890,20 @@ do -- per-spec choice between XP buff foods
     W.level = 60
 end
 
+do -- HP macro: between XP foods, the spec's stats win over heal amount
+    resetWorld()
+    setupBuffFood()
+    W.instant[3729] = { 0, 5 }; W.spells[3729] = 63; W.names[3729] = "Soothing Turtle Bisque"
+    W.descs[63] = "Restores 552 health over 21 sec. Must remain seated while eating. If you spend at least 10 sec eating, you will become well fed and gain 5 Stamina for 15 min. Additionally, experience gained from kills is increased by 5%."
+    W.level = 30
+    bag({ { 4594, 5 }, { 3729, 5 } })
+    local settings = { leveling = true, weights = ns.Buff.Weights("PRIEST:shadow") }
+    local _, chosen = Core.BuildBody(hp, Core.Rank(Core.ScanBags(), settings), settings, W.now)
+    eq(chosen.rest, 3729, "Stamina XP food beats Rockscale Cod's Fishing for a shadow priest")
+    eq(chosen.restXp, true, "still flagged as the XP pick")
+    W.level = 60
+end
+
 do -- spec detection
     local B = ns.Buff
     W.level = 30

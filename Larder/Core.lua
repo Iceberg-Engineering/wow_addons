@@ -334,6 +334,7 @@ function Core.Rank(counts, settings)
                         table.insert(byCategory[category], {
                             id = itemID, amount = amount, count = count,
                             buff = cats.buffFood or false, xp = cats.xpFood or false,
+                            stats = cats.buffStats,
                         })
                     end
                 end
@@ -361,14 +362,26 @@ end
 
 -- Chooses the out-of-combat item from a ranked list.
 -- While levelling and not yet Well Fed, XP buff food comes first even if it
--- heals less: the buff is worth more than the extra health. Once Well Fed,
+-- heals less: the buff is worth more than the extra health. Between XP foods,
+-- the spec's stat weights decide (see Buff.lua). Once Well Fed,
 -- plain food comes first so buff food is not wasted re-applying the buff.
 function Core.PickRest(list, settings)
     if not list or #list == 0 then return nil end
     if settings.leveling and settings.xpFood ~= false and not settings.wellFed then
+        -- Among XP foods, the one whose other stats suit the spec best wins
+        -- (Stamina food over Rockscale Cod's Fishing); the list is already
+        -- sorted by amount, so ties keep the one that restores most.
+        local best, bestScore
         for _, entry in ipairs(list) do
-            if entry.xp then return entry end
+            if entry.xp then
+                local score = (ns.Buff and entry.stats and settings.weights)
+                    and ns.Buff.Score(entry.stats, settings.weights, true) or 0
+                if not best or score > bestScore + 1e-9 then
+                    best, bestScore = entry, score
+                end
+            end
         end
+        if best then return best end
     end
     if settings.wellFed then
         for _, entry in ipairs(list) do
