@@ -65,6 +65,7 @@ While you are levelling, a small **No XP buff** box appears when you are outside
 | `/larder spec auto` / `<spec>` | Spec used to rate buff food (default auto) |
 | `/larder weights` | Show the weights used for your spec |
 | `/larder weight <stat> <number>` / `default` | Change one weight for your spec (0 to 10). Stats: str, agi, sta, int, spi, ap, sp, heal, mp5, hp5 |
+| `/larder xpchoice spec` / `health` | Between XP foods, Larder HP and MP pick the best stats for your spec (default) or the one that restores most |
 | `/larder minimap on` / `off` | Show or hide the minimap button (default shown) |
 | `/larder xpreminder on` / `off` | Show the No XP buff reminder while levelling (default on) |
 

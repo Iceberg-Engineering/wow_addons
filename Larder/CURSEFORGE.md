@@ -58,6 +58,7 @@ Characters without mana (warriors, rogues) don't get Larder MP.
 | `/larder spec auto` / `<spec>` | The spec used to rate buff food |
 | `/larder weights` | Show the stat weights for your spec |
 | `/larder weight <stat> <number>` | Change one weight (0 to 10), or use `default` to reset it |
+| `/larder xpchoice spec` / `health` | Between XP foods, pick by your spec's stats (default) or by most health |
 | `/larder minimap on` / `off` | Show or hide the minimap button |
 | `/larder xpreminder on` / `off` | Show the No XP buff reminder (default on) |
 | `/larder ignore <itemID>` / `unignore <itemID>` | Never use an item, or allow it again |

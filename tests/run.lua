@@ -740,9 +740,9 @@ do -- options window
     check(f ~= nil, "config window built")
     eq(f:IsShown(), true, "config window shown")
     eq(UISpecialFrames[#UISpecialFrames], "LarderConfigFrame", "Esc closes the window")
-    eq(#f.checks, 8, "eight toggles")
+    eq(#f.checks, 9, "nine toggles")
     eq(f.checks[1]:GetChecked(), true, "updates toggle reflects db")
-    eq(f.checks[4]:GetChecked(), false, "order toggle reflects db")
+    eq(f.checks[5]:GetChecked(), false, "order toggle reflects db")
     check(f.hp:GetText():find("Larder HP") and f.hp:GetText():find("8950"), "HP pick line shows resting food")
     check(f.mp:GetText():find("8079"), "MP pick line shows water")
 
@@ -753,15 +753,15 @@ do -- options window
     end
 
     -- Potion first: db changes and the macro is rebuilt.
-    click(4)
+    click(5)
     eq(LarderCharDB.order, "potion", "order toggle sets db.order")
     advance(1)
     eq(W.macros[GetMacroIndexByName("Larder HP")].body,
         "#showtooltip\n/use [combat] item:13446\n/use [nocombat] item:8950", "rebuild after toggle")
 
-    click(3); eq(LarderCharDB.buffFood, true, "buff food toggle")
+    click(4); eq(LarderCharDB.buffFood, true, "buff food toggle")
     click(2); eq(LarderCharDB.xpFood, false, "xp food toggle")
-    click(8); eq(LarderCharDB.perCharacter, false, "per character toggle")
+    click(9); eq(LarderCharDB.perCharacter, false, "per character toggle")
 
     -- Turning updates off stops rebuilds; Rebuild now after turning on works.
     click(1); eq(LarderCharDB.enabled, false, "updates toggle")
@@ -800,7 +800,7 @@ do -- options window
     advance(1)
 
     -- Character-macro toggle explains how to move existing macros.
-    click(8)
+    click(9)
     check(W.printed[#W.printed]:find("Delete the existing Larder macros"), "per-character toggle explains")
     eq(f.TitleText:GetText(), "Larder", "title uses the template's TitleText")
     eq(f.checks[1].Text:GetText(), "Keep the macros updated automatically", "label uses the template's Text")
@@ -901,6 +901,9 @@ do -- HP macro: between XP foods, the spec's stats win over heal amount
     local _, chosen = Core.BuildBody(hp, Core.Rank(Core.ScanBags(), settings), settings, W.now)
     eq(chosen.rest, 3729, "Stamina XP food beats Rockscale Cod's Fishing for a shadow priest")
     eq(chosen.restXp, true, "still flagged as the XP pick")
+    settings.xpBySpec = false
+    _, chosen = Core.BuildBody(hp, Core.Rank(Core.ScanBags(), settings), settings, W.now)
+    eq(chosen.rest, 4594, "xpchoice health: the XP food that heals most")
     W.level = 60
 end
 
@@ -1058,13 +1061,13 @@ do -- minimap button
 
     SlashCmdList.LARDER("config")
     local f = ns.GetConfigFrame()
-    eq(f.checks[7]:GetChecked(), true, "options checkbox reflects it")
-    f.checks[7]:SetChecked(false); f.checks[7].scripts.OnClick(f.checks[7])
+    eq(f.checks[8]:GetChecked(), true, "options checkbox reflects it")
+    f.checks[8]:SetChecked(false); f.checks[8].scripts.OnClick(f.checks[8])
     eq(b:IsShown(), false, "options checkbox hides it")
-    f.checks[7]:SetChecked(true); f.checks[7].scripts.OnClick(f.checks[7])
+    f.checks[8]:SetChecked(true); f.checks[8].scripts.OnClick(f.checks[8])
     eq(b:IsShown(), true, "and shows it again")
     SlashCmdList.LARDER("minimap off")
-    eq(f.checks[7]:GetChecked(), false, "slash command updates the open window")
+    eq(f.checks[8]:GetChecked(), false, "slash command updates the open window")
     SlashCmdList.LARDER("minimap on")
     SlashCmdList.LARDER("config")
 end

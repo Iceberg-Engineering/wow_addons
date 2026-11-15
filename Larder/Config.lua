@@ -18,6 +18,11 @@ local OPTIONS = {
         set = function(v) ns.SetOption("xpFood", v) end,
     },
     {
+        label = "Between XP foods, pick by my spec's stats (not most health)",
+        get = function(db) return db.xpBySpec ~= false end,
+        set = function(v) ns.SetOption("xpBySpec", v) end,
+    },
+    {
         label = "Allow any Well Fed food (raid buff food)",
         get = function(db) return db.buffFood end,
         set = function(v) ns.SetOption("buffFood", v) end,
@@ -110,7 +115,7 @@ ns.OnUpdated = Refresh
 
 local function Build()
     local f = CreateFrame("Frame", "LarderConfigFrame", UIParent, "BasicFrameTemplateWithInset")
-    f:SetSize(WIDTH, 666)
+    f:SetSize(WIDTH, 692)
     f:SetPoint("CENTER")
     f:SetFrameStrata("DIALOG")
     f:SetClampedToScreen(true)

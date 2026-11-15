@@ -374,7 +374,7 @@ function Core.PickRest(list, settings)
         local best, bestScore
         for _, entry in ipairs(list) do
             if entry.xp then
-                local score = (ns.Buff and entry.stats and settings.weights)
+                local score = (settings.xpBySpec ~= false and ns.Buff and entry.stats and settings.weights)
                     and ns.Buff.Score(entry.stats, settings.weights, true) or 0
                 if not best or score > bestScore + 1e-9 then
                     best, bestScore = entry, score
