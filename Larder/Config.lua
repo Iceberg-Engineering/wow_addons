@@ -100,6 +100,7 @@ local function Refresh()
         panel.checks[i]:SetChecked(opt.get(db) and true or false)
     end
     local _, spec, auto = ns.ActiveSpec()
+    panel.size:SetText(("%d%%"):format((db.reminderScale or 1) * 100 + 0.5))
     panel.spec:SetText(ns.Buff.SpecLabel(spec) .. (auto and " (auto)" or ""))
     local weights = ns.CurrentWeights()
     for stat, box in pairs(panel.weights) do
@@ -115,7 +116,7 @@ ns.OnUpdated = Refresh
 
 local function Build()
     local f = CreateFrame("Frame", "LarderConfigFrame", UIParent, "BasicFrameTemplateWithInset")
-    f:SetSize(WIDTH, 692)
+    f:SetSize(WIDTH, 718)
     f:SetPoint("CENTER")
     f:SetFrameStrata("DIALOG")
     f:SetClampedToScreen(true)
@@ -163,6 +164,27 @@ local function Build()
         f.checks[i] = cb
         y = y - 26
     end
+
+    -- No XP buff reminder size.
+    local sizeLabel = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    sizeLabel:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + 4, y - 6)
+    sizeLabel:SetText("Reminder size")
+    local function SizeButton(text, delta, x)
+        local b = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+        b:SetSize(24, 20)
+        b:SetPoint("TOPLEFT", f, "TOPLEFT", x, y - 2)
+        b:SetText(text)
+        b:SetScript("OnClick", function()
+            ns.SetReminderScale((ns.GetDB().reminderScale or 1) + delta)
+            Refresh()
+        end)
+        return b
+    end
+    f.sizeDown = SizeButton("-", -0.1, PAD + 110)
+    f.size = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    f.size:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + 140, y - 6)
+    f.sizeUp = SizeButton("+", 0.1, PAD + 182)
+    y = y - 26
 
     -- Buff food stat weights for the active spec.
     local wHeader = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")

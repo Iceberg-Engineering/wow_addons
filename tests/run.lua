@@ -180,7 +180,7 @@ for _, m in ipairs({
     "EnableMouse", "RegisterForDrag", "StartMoving", "StopMovingOrSizing", "SetWidth", "SetHeight",
     "SetJustifyH", "SetJustifyV", "SetTextColor", "SetFontObject", "SetHitRectInsets", "SetEnabled",
     "SetAutoFocus", "SetMaxLetters", "ClearFocus", "SetTexture", "SetFrameLevel", "RegisterForClicks",
-    "SetHighlightTexture", "SetTexCoord",
+    "SetHighlightTexture", "SetTexCoord", "EnableMouseWheel",
 }) do WIDGET_NOOPS[m] = function() end end
 local function Widget(kind)
     local w = { kind = kind, scripts = {}, shown = true, checked = false }
@@ -207,6 +207,10 @@ local function Widget(kind)
     w.CreateTexture = function() return Widget("Texture") end
     w.HasFocus = function() return false end
     w.GetPoint = function() return "TOP", UIParent, "TOP", 0, -120 end
+    w.scale = 1
+    w.SetScale = function(self, v) self.scale = v end
+    w.GetScale = function(self) return self.scale end
+    w.GetCenter = function(self) return 500 / self.scale, 700 / self.scale end
     w.SetTexture = function(self, t) self.texture = t end
     w.SetPoint = function(self, ...) self.point = { ... } end
     return setmetatable(w, { __index = function(_, k)
@@ -1050,6 +1054,29 @@ do -- missing-XP-buff reminder
     eq(r:IsShown(), false, "turned off with /larder xpreminder off")
     SlashCmdList.LARDER("xpreminder on")
     eq(r:IsShown(), true, "and back on")
+    -- Size: slash command, mouse wheel, limits, position kept.
+    SlashCmdList.LARDER("xpreminder size 150")
+    eq(r.scale, 1.5, "size 150%")
+    eq(LarderCharDB.reminderScale, 1.5, "size saved")
+    r.scripts.OnMouseWheel(r, 1)
+    eq(r.scale, 1.6, "mouse wheel up grows it")
+    SlashCmdList.LARDER("xpreminder size 900")
+    eq(r.scale, 3, "capped at 300%")
+    SlashCmdList.LARDER("xpreminder size 100")
+    eq(LarderCharDB.reminderScale, nil, "100% clears the setting")
+    r.scripts.OnDragStop(r)
+    ns.SetReminderScale(2)
+    eq(r.point[4] * r.scale, 500, "centre stays put when resized (x)")
+    eq(r.point[5] * r.scale, 700, "centre stays put when resized (y)")
+    SlashCmdList.LARDER("xpreminder size big")
+    check(W.printed[#W.printed]:find("usage"), "bad size explains usage")
+    SlashCmdList.LARDER("config")
+    local cf = ns.GetConfigFrame()
+    eq(cf.size:GetText(), "200%", "options window shows the size")
+    cf.sizeDown.scripts.OnClick(cf.sizeDown)
+    eq(r.scale, 1.9, "minus button shrinks it")
+    eq(cf.size:GetText(), "190%", "label follows")
+    SlashCmdList.LARDER("config")
     W.level = 60; ns.RefreshReminder()
     eq(r:IsShown(), false, "hidden at the level cap")
 end

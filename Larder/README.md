@@ -46,7 +46,7 @@ In WoW Forever some buff food also increases the experience you gain from kills.
 
 ### No XP buff reminder
 
-While you are levelling, a small **No XP buff** box appears when you are outside a city or inn and don't have a Well Fed buff that gives bonus XP. It shows the food Larder Buff would eat. Drag it to move it. Turn it off in the options window or with `/larder xpreminder off`. The box only reminds you; press your Larder Buff button to eat.
+While you are levelling, a small **No XP buff** box appears when you are outside a city or inn and don't have a Well Fed buff that gives bonus XP. It shows the food Larder Buff would eat. Drag it to move it, and scroll the mouse wheel over it (or use the **-**/**+** buttons in the options window, or `/larder xpreminder size 150`) to change its size from 50% to 300%. Turn it off in the options window or with `/larder xpreminder off`. The box only reminds you; press your Larder Buff button to eat.
 
 ## Commands
 
@@ -67,6 +67,7 @@ While you are levelling, a small **No XP buff** box appears when you are outside
 | `/larder weight <stat> <number>` / `default` | Change one weight for your spec (0 to 10). Stats: str, agi, sta, int, spi, ap, sp, heal, mp5, hp5 |
 | `/larder xpchoice spec` / `health` | Between XP foods, Larder HP and MP pick the best stats for your spec (default) or the one that restores most |
 | `/larder minimap on` / `off` | Show or hide the minimap button (default shown) |
+| `/larder xpreminder size <50-300>` | Size of the No XP buff reminder in percent |
 | `/larder xpreminder on` / `off` | Show the No XP buff reminder while levelling (default on) |
 
 Settings are saved per character.

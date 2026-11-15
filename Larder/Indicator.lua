@@ -76,6 +76,35 @@ function ns.ReminderReason()
     return nil
 end
 
+local MIN_SCALE, MAX_SCALE = 0.5, 3
+
+local function ClampScale(scale)
+    scale = tonumber(scale) or 1
+    return math.max(MIN_SCALE, math.min(MAX_SCALE, math.floor(scale * 10 + 0.5) / 10))
+end
+
+-- Saves the box position in screen terms (centre, unscaled), so it stays
+-- put when the size changes.
+local function SavePosition(f)
+    local x, y = f:GetCenter()
+    if not x then return end
+    local s = f:GetScale()
+    ns.GetDB().reminderPos = { "CENTER", "BOTTOMLEFT", x * s, y * s }
+end
+
+local function ApplyPosition(f)
+    local pos = ns.GetDB().reminderPos
+    local s = f:GetScale()
+    f:ClearAllPoints()
+    if pos and pos[1] == "CENTER" and pos[2] == "BOTTOMLEFT" then
+        f:SetPoint("CENTER", UIParent, "BOTTOMLEFT", pos[3] / s, pos[4] / s)
+    elseif pos then
+        f:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4]) -- older saves
+    else
+        f:SetPoint("TOP", UIParent, "TOP", 0, -120 / s)
+    end
+end
+
 local function Build()
     local f = CreateFrame("Frame", "LarderXPReminder", UIParent)
     f:SetSize(150, 36)
@@ -87,8 +116,7 @@ local function Build()
     f:SetScript("OnDragStart", f.StartMoving)
     f:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
-        local point, _, relPoint, x, y = self:GetPoint()
-        ns.GetDB().reminderPos = { point, relPoint, x, y }
+        SavePosition(self)
     end)
     f:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
@@ -110,13 +138,14 @@ local function Build()
     text:SetText("No XP buff")
     f.text = text
 
-    local pos = ns.GetDB().reminderPos
-    f:ClearAllPoints()
-    if pos then
-        f:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
-    else
-        f:SetPoint("TOP", UIParent, "TOP", 0, -120)
-    end
+    -- Mouse wheel over the box changes its size.
+    f:EnableMouseWheel(true)
+    f:SetScript("OnMouseWheel", function(_, delta)
+        ns.SetReminderScale((ns.GetDB().reminderScale or 1) + delta * 0.1)
+    end)
+
+    f:SetScale(ClampScale(ns.GetDB().reminderScale))
+    ApplyPosition(f)
     f:Hide()
     return f
 end
@@ -145,6 +174,19 @@ function ns.RefreshReminder()
     local iconID = best and C_Item.GetItemIconByID and C_Item.GetItemIconByID(best.id)
     box.icon:SetTexture(iconID or ICON_DEFAULT)
     box:Show()
+end
+
+-- Size of the reminder, 0.5 to 3 (1 = normal). Keeps its position.
+function ns.SetReminderScale(scale)
+    scale = ClampScale(scale)
+    ns.GetDB().reminderScale = scale ~= 1 and scale or nil
+    if box then
+        if ns.GetDB().reminderPos then SavePosition(box) end
+        box:SetScale(scale)
+        ApplyPosition(box)
+    end
+    if ns.OnUpdated then ns.OnUpdated() end
+    return scale
 end
 
 ns.GetReminderFrame = function() return box end
