@@ -150,10 +150,12 @@ function Core.Classify(itemID)
     local mana = Core.ParseAmount(lower, "mana")
     local result = {}
 
-    for _, word in ipairs(UNSAFE_WORDS) do
-        if lower:find(word, 1, true) then
-            fallbackCache[itemID] = result
-            return result
+    if subclassID ~= SUB_FOOD_DRINK then
+        for _, word in ipairs(UNSAFE_WORDS) do
+            if lower:find(word, 1, true) then
+                fallbackCache[itemID] = result
+                return result
+            end
         end
     end
 
@@ -244,6 +246,51 @@ local function isUsable(itemID, playerLevel)
     return true
 end
 
+-- Food and drink are always checked against the live tooltip, even when
+-- Data.lua knows the item: WoW Forever gave some classic food a Well Fed buff
+-- (Rockscale Cod gains +Fishing and +XP) and changed amounts. The tooltip's
+-- amount wins, and Well Fed food is dropped unless buff food is allowed.
+-- Returns categories (or nil), needsRetry.
+function Core.Categories(itemID, settings)
+    local known = index[itemID]
+    local tip = Core.Classify(itemID)
+
+    if not known then
+        if tip == nil then
+            return nil, true
+        end
+        if tip.buffFood and not settings.buffFood then
+            return nil, false
+        end
+        return tip, false
+    end
+
+    if not (known.food or known.drink) then
+        return known, false
+    end
+
+    local cats, retry = {}, false
+    for category, amount in pairs(known) do
+        if category ~= "food" and category ~= "drink" then
+            cats[category] = amount
+        end
+    end
+    if tip == nil then
+        -- Tooltip not loaded yet: hold food/drink back until we know it is
+        -- not buff food. Classify gives up after 30 s, returning {}.
+        retry = true
+    elseif tip.buffFood and not settings.buffFood then
+        return cats, false -- Well Fed: leave food/drink out
+    elseif tip.food or tip.drink then
+        cats.food = known.food and (tip.food or known.food) or nil
+        cats.drink = known.drink and (tip.drink or known.drink) or nil
+    else
+        -- Tooltip could not be parsed (e.g. non-English client): trust Data.lua.
+        cats.food, cats.drink = known.food, known.drink
+    end
+    return cats, retry
+end
+
 -- Builds { [category] = { {id=, amount=, count=}, ... } } sorted best first.
 -- Returns candidates, needsRetry (true if some item data was not loaded yet).
 function Core.Rank(counts, settings)
@@ -255,15 +302,8 @@ function Core.Rank(counts, settings)
 
     for itemID, count in pairs(counts) do
         if not ignored[itemID] then
-            local cats = index[itemID]
-            if not cats then
-                cats = Core.Classify(itemID)
-                if cats == nil then
-                    needsRetry = true
-                elseif cats.buffFood and not settings.buffFood then
-                    cats = nil
-                end
-            end
+            local cats, retry = Core.Categories(itemID, settings)
+            needsRetry = needsRetry or retry
             local usable = false
             if cats then
                 local notLoadedYet

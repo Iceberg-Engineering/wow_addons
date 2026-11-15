@@ -70,11 +70,12 @@ C_Item = {
     end,
     IsUsableItem = function(id) return not W.unusable[id], false end,
     GetItemInfoInstant = function(id)
-        local i = W.instant[id]
-        if not i then return nil end
+        -- Items in bags always have instant info in the real client; default
+        -- to "consumable, other" so known items fall through to Data.lua.
+        local i = W.instant[id] or { 0, 8 }
         return id, nil, nil, nil, nil, i[1], i[2]
     end,
-    GetItemNameByID = function(id) return W.names[id] end,
+    GetItemNameByID = function(id) return W.names[id] or ("Item" .. id) end,
     GetItemSpell = function(id)
         local s = W.spells[id]
         if s then return "Spell", s end
@@ -341,6 +342,25 @@ do -- review fixes: unsafe potions, rejuvenation, retry cap, uncached items, len
     check(#body(hp) <= 255, "body within 255 characters")
     bag({ { 8008 }, { 13444 }, { 8079 } })
     check(#body(mp) <= 255, "MP body within 255 characters")
+end
+
+do -- Forever changed some classic food: the live tooltip wins over Data.lua
+    W.instant[4594] = { 0, 5 }; W.spells[4594] = 40; W.names[4594] = "Rockscale Cod"
+    W.descs[40] = "Restores 841 health over 27 sec. Must remain seated while eating. If you spend at least 10 sec eating, you will become well fed and gain 12 Fishing Skill for 15 min. Additionally, experience gained from kills is increased by 5%."
+    bag({ { 4594, 6 }, { 4542, 5 } })
+    eq(body(hp), "#showtooltip\n/use [nocombat] item:4542", "known food that is Well Fed in Forever is skipped")
+    local ranked = Core.Rank(Core.ScanBags(), { buffFood = true })
+    eq(ranked.food[1].id, 4594, "allowed with buff food on")
+    eq(ranked.food[1].amount, 841, "tooltip amount overrides table")
+
+    -- Known food whose tooltip has not loaded yet is held back and retried.
+    W.instant[8952] = { 0, 5 }; W.spells[8952] = 41
+    bag({ { 8952 }, { 4542 } })
+    local _, again = Core.Rank(Core.ScanBags(), {})
+    eq(again, true, "known food waits for its tooltip")
+    eq(body(hp), "#showtooltip\n/use [nocombat] item:4542", "unverified food not used yet")
+    W.descs[41] = "Restores 2148 health over 30 sec. Must remain seated while eating."
+    eq(body(hp), "#showtooltip\n/use [nocombat] item:8952", "used once tooltip confirms plain food")
 end
 
 ---------------------------------------------------------------------------

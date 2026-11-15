@@ -28,7 +28,7 @@ A generated macro looks like this:
 
 ### Items Larder knows about
 
-`Data.lua` lists the classic food, water, healthstones, mana gems, and healing and mana potions, including battleground draughts and mana biscuits. If an item is not listed, Larder reads its tooltip to find out what it restores. This means new WoW Forever food and potions work too, on English clients. Food that gives Well Fed is skipped by default, so raid buff food is not eaten by accident. Items that put you to sleep or stun you (such as Dreamless Sleep Potion) are never used, even though they restore health and mana.
+`Data.lua` lists the classic food, water, healthstones, mana gems, and healing and mana potions, including battleground draughts and mana biscuits. If an item is not listed, Larder reads its tooltip to find out what it restores. This means new WoW Forever food and potions work too, on English clients. Food that gives Well Fed is skipped by default, so buff food is not eaten by accident. Food and water are always checked against their live tooltip, even when `Data.lua` lists them, because WoW Forever gave some classic food a buff (Rockscale Cod now gives +Fishing and +5% XP) and changed some amounts. The tooltip's amount wins. Items that put you to sleep or stun you (such as Dreamless Sleep Potion) are never used, even though they restore health and mana.
 
 ## Commands
 
