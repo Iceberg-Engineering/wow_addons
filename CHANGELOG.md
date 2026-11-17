@@ -2,7 +2,7 @@
 
 All notable changes to the addons in this repository. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## Larder 0.1.1 (2026-11-17)
 
 - The No XP buff reminder now stays hidden while you're on a flight path.
 
