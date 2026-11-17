@@ -2,7 +2,7 @@
 
 All notable changes to the addons in this repository. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## Larder 0.1.1 (2026-11-17)
 
 - Huddle: list yourself, or your group as its leader, right from Huddle. Press **List yourself** in the title bar, pick dungeons, a mood and your roles, add a note, and you're listed. The same page updates or removes your listing. `/huddle list` opens it too.
 - Huddle: opens whenever you open the Looking For Group panel, on any tab (except the Who list from `/who`), not only the browse tab. Don't want that? Pick **Options > Leave it alone** in Huddle's title bar, or type `/huddle mode off`.
