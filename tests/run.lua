@@ -117,6 +117,11 @@ end
 C_UnitAuras = {
     GetAuraDataByIndex = function(unit, i, filter)
         assert(unit == "player" and filter == "HELPFUL")
+        W.auraReads = (W.auraReads or 0) + 1
+        -- Like the modern client: secret auras can't be read by addon code.
+        if W.combat or W.secretAuras then
+            error("GetAuraDataByIndex(): Auras cannot be accessed when secret while tainted by 'Larder'")
+        end
         return playerBuffs()[i]
     end,
     GetPlayerAuraBySpellID = function(id)
@@ -727,6 +732,25 @@ do -- levelling: XP food in the macro, tip once, Well Fed aura flips it
     W.wellFed = false
     fire("UNIT_AURA", "player"); advance(1)
 
+    -- Secret auras: never read in combat, and a refused read changes nothing.
+    W.auraReads = 0; W.combat = true; W.wellFed = true
+    fire("UNIT_AURA", "player"); advance(1)
+    eq(W.auraReads, 0, "auras are not read in combat")
+    W.combat = false; W.secretAuras = true
+    fire("PLAYER_REGEN_ENABLED"); advance(1)
+    fire("UNIT_AURA", "player"); advance(1)
+    eq(W.macros[GetMacroIndexByName("Larder HP")].body, "#showtooltip\n/use [nocombat] item:4594", "secret auras: last known state kept")
+    W.secretAuras = false
+    fire("UNIT_AURA", "player"); advance(1)
+    eq(W.macros[GetMacroIndexByName("Larder HP")].body, "#showtooltip\n/use [nocombat] item:8953", "readable again: Well Fed seen")
+    _G.issecretvalue = function(v) return v == "Power Word: Fortitude" end
+    W.wellFed = false
+    fire("UNIT_AURA", "player"); advance(1)
+    eq(W.macros[GetMacroIndexByName("Larder HP")].body, "#showtooltip\n/use [nocombat] item:8953", "secret values: last known state kept")
+    _G.issecretvalue = nil
+    fire("UNIT_AURA", "player"); advance(1)
+    eq(W.macros[GetMacroIndexByName("Larder HP")].body, "#showtooltip\n/use [nocombat] item:4594", "and updated once readable")
+
     -- /larder xpfood off|on
     SlashCmdList.LARDER("xpfood off"); advance(1)
     eq(W.macros[GetMacroIndexByName("Larder HP")].body, "#showtooltip\n/use [nocombat] item:8953", "xpfood off")
@@ -1072,6 +1096,14 @@ do -- missing-XP-buff reminder
     W.combat = true; W.wellFed = true; ns.RefreshReminder()
     eq(r:IsShown(), true, "kept as it is in combat")
     W.combat = false; W.wellFed = false
+    W.secretAuras = true; ns.RefreshReminder()
+    eq(r:IsShown(), false, "secret auras: reminder hidden, no error")
+    local said2 = false
+    SlashCmdList.LARDER("status")
+    for _, line in ipairs(W.printed) do if line:find("can't be read right now", 1, true) then said2 = true end end
+    check(said2, "status explains unreadable buffs")
+    W.secretAuras = false; ns.RefreshReminder()
+    eq(r:IsShown(), true, "back once readable")
     SlashCmdList.LARDER("xpreminder off")
     eq(r:IsShown(), false, "turned off with /larder xpreminder off")
     SlashCmdList.LARDER("xpreminder on")

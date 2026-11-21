@@ -133,12 +133,12 @@ local function IsLeveling(level)
 end
 
 -- English aura name; on other locales this is false and Larder simply
--- keeps preferring XP food while levelling.
+-- keeps preferring XP food while levelling. When buffs can't be read right
+-- now (combat, secret auras), the last known answer stands.
 local function HasWellFed()
-    if Core.FindPlayerAura then
-        return Core.FindPlayerAura("Well Fed") ~= nil
-    end
-    return false
+    local aura = Core.FindPlayerAura and Core.FindPlayerAura("Well Fed")
+    if aura == nil then return wellFed end
+    return aura ~= false
 end
 
 -- Returns "CLASS:spec", the spec key, whether it was auto-detected.
@@ -386,6 +386,11 @@ handlers.SPELL_DATA_LOAD_RESULT = DataLoaded
 -- Only the Well Fed buff matters, so ignore every other aura change.
 function handlers.UNIT_AURA(unit)
     if unit ~= "player" then return end
+    -- Auras are secret in combat; check again when combat ends.
+    if InCombatLockdown() then
+        MarkPending()
+        return
+    end
     if HasWellFed() ~= wellFed then
         Generic()
     end

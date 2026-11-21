@@ -2,6 +2,10 @@
 
 All notable changes to the addons in this repository. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Larder 0.1.2 (2026-11-21)
+
+- Fixed a Lua error ("Auras cannot be accessed when secret while tainted by 'Larder'") that could appear when your buffs changed in combat or in restricted content. Larder now never reads your buffs in combat and checks again when combat ends. While buffs can't be read, it keeps what it knew before and the No XP buff reminder stays hidden.
+
 ## Larder 0.1.1 (2026-11-17)
 
 - Huddle: list yourself, or your group as its leader, right from Huddle. Press **List yourself** in the title bar, pick dungeons, a mood and your roles, add a note, and you're listed. The same page updates or removes your listing. `/huddle list` opens it too.

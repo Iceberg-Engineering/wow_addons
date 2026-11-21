@@ -254,47 +254,76 @@ local function isUsable(itemID, playerLevel)
 end
 
 -- Keys in a categories table that are flags, not categories.
--- The player's buffs as a list of { name =, spellId = } (up to 40).
-function Core.PlayerBuffs()
-    local list, A = {}, C_UnitAuras
+-- Reading auras. On the modern client (WoW Forever runs on it), auras are
+-- "secret" in combat and in some restricted content: reading them from an
+-- addon then raises "Auras cannot be accessed when secret while tainted",
+-- and the values that do come back can't be compared. So Larder never reads
+-- auras in combat, checks the client's own secrecy test when it has one,
+-- and wraps every read in pcall. Callers get nil when the buffs are unknown
+-- and keep whatever they believed before.
+
+local function isSecret(v)
+    return issecretvalue ~= nil and issecretvalue(v) and true or false
+end
+
+-- True when Larder may try to read the player's auras right now.
+function Core.AurasReadable()
+    if InCombatLockdown and InCombatLockdown() then return false end
+    local S = C_Secrets
+    if S and S.ShouldAurasBeSecret then
+        local ok, secret = pcall(S.ShouldAurasBeSecret)
+        if not ok or secret then return false end
+    end
+    return true
+end
+
+-- One aura by index as { name =, spellId = }, or nil at the end of the list.
+-- Errors (secret auras) are left to the caller's pcall.
+local function auraAt(i)
+    local A = C_UnitAuras
+    if A and A.GetAuraDataByIndex then
+        local aura = A.GetAuraDataByIndex("player", i, "HELPFUL")
+        if not aura then return nil end
+        if isSecret(aura.name) or isSecret(aura.spellId) then error("secret aura") end
+        return { name = aura.name, spellId = aura.spellId }
+    elseif UnitBuff then
+        local n, _, _, _, _, _, _, _, _, id = UnitBuff("player", i)
+        if not n then return nil end
+        if isSecret(n) or isSecret(id) then error("secret aura") end
+        return { name = n, spellId = id }
+    end
+    return nil
+end
+
+local function readBuffs()
+    local list = {}
     for i = 1, 40 do
-        local aura
-        if A and A.GetAuraDataByIndex then
-            aura = A.GetAuraDataByIndex("player", i, "HELPFUL")
-        elseif UnitBuff then
-            local n, _, _, _, _, _, _, _, _, id = UnitBuff("player", i)
-            aura = n and { name = n, spellId = id }
-        end
+        local aura = auraAt(i)
         if not aura then break end
         list[#list + 1] = aura
     end
     return list
 end
 
--- Finds a buff on the player by (English) name and returns
--- { name =, spellId = } or nil. WoW Forever's client lacks
--- C_UnitAuras.GetPlayerAuraBySpellName, so try what each client has.
+-- The player's buffs as a list of { name =, spellId = } (up to 40), or nil
+-- when they can't be read right now (combat, secret auras).
+function Core.PlayerBuffs()
+    if not Core.AurasReadable() then return nil end
+    local ok, list = pcall(readBuffs)
+    if not ok then return nil end
+    return list
+end
+
+-- Finds a buff on the player by (English) name. Returns the aura
+-- ({ name =, spellId = }) or false when it is not there, or nil when the
+-- buffs can't be read right now.
 function Core.FindPlayerAura(name)
-    local A = C_UnitAuras
-    if A and A.GetPlayerAuraBySpellName then
-        return A.GetPlayerAuraBySpellName(name)
-    end
-    if A and A.GetAuraDataBySpellName then
-        local ok, aura = pcall(A.GetAuraDataBySpellName, "player", name, "HELPFUL")
-        if ok and aura then return aura end
-    end
-    for i = 1, 40 do
-        local aura
-        if A and A.GetAuraDataByIndex then
-            aura = A.GetAuraDataByIndex("player", i, "HELPFUL")
-        elseif UnitBuff then
-            local n, _, _, _, _, _, _, _, _, id = UnitBuff("player", i)
-            aura = n and { name = n, spellId = id }
-        end
-        if not aura then return nil end
+    local buffs = Core.PlayerBuffs()
+    if not buffs then return nil end
+    for _, aura in ipairs(buffs) do
         if aura.name == name then return aura end
     end
-    return nil
+    return false
 end
 
 local FLAGS = { buffFood = true, xpFood = true, buffStats = true }
