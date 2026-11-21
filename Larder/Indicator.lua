@@ -13,14 +13,18 @@ local WELL_RESTED_ID = 429959
 -- Well Fed buff's own text may list only the stat, so any Well Fed buff
 -- counts; so does any other food buff whose text mentions experience.
 -- Returns the aura and a short reason for /larder status.
+-- Returns nil, "unknown" when the buffs can't be read right now.
 function ns.FindXpBuff()
-    for _, aura in ipairs(ns.Core.PlayerBuffs()) do
+    local buffs = ns.Core.PlayerBuffs()
+    if not buffs then return nil, "unknown" end
+    for _, aura in ipairs(buffs) do
         local name = type(aura.name) == "string" and aura.name or ""
         if name:find("Well Fed", 1, true) then
             return aura, "Well Fed"
         end
         if aura.spellId ~= WELL_RESTED_ID and name ~= "Well-Rested" and aura.spellId then
-            local desc = C_Spell.GetSpellDescription(aura.spellId)
+            local ok, desc = pcall(C_Spell.GetSpellDescription, aura.spellId)
+            if not ok then desc = nil end
             if type(desc) == "string" and desc:lower():find("experience gained", 1, true) then
                 return aura, name
             end
@@ -33,6 +37,9 @@ function ns.HasXpBuff()
     return ns.FindXpBuff() ~= nil
 end
 
+-- Last known Well-Rested state, kept while buffs can't be read.
+local wellRested = false
+
 -- WoW Forever's sleeping bag gives "Well-Rested", which also turns on the
 -- resting state anywhere. While it is up, resting alone no longer means a
 -- city or inn, so fall back to the capital cities by map or zone name.
@@ -44,10 +51,15 @@ local CAPITAL_NAMES = {
 }
 
 local function HasWellRested()
-    if C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID and C_UnitAuras.GetPlayerAuraBySpellID(WELL_RESTED) then
-        return true
+    if not ns.Core.AurasReadable() then return wellRested end
+    local A = C_UnitAuras
+    if A and A.GetPlayerAuraBySpellID then
+        local ok, aura = pcall(A.GetPlayerAuraBySpellID, WELL_RESTED)
+        if ok and aura then wellRested = true; return true end
     end
-    return ns.Core.FindPlayerAura("Well-Rested") ~= nil
+    local aura = ns.Core.FindPlayerAura("Well-Rested")
+    if aura ~= nil then wellRested = aura ~= false end
+    return wellRested
 end
 
 local function InTown()
@@ -61,8 +73,8 @@ end
 ns.InTown = InTown
 
 local function ShouldShow()
-    -- Keep the box as it is in combat: newer clients hide aura details then.
-    if InCombatLockdown() and box then return box:IsShown() end
+    -- Keep the box as it is in combat: auras are secret then.
+    if InCombatLockdown() then return box ~= nil and box:IsShown() end
     return ns.ReminderReason() == nil
 end
 
@@ -79,6 +91,7 @@ function ns.ReminderReason()
     if UnitIsDeadOrGhost("player") then return "dead" end
     if UnitOnTaxi and UnitOnTaxi("player") then return "on a flight path" end
     local aura, why = ns.FindXpBuff()
+    if why == "unknown" then return "buffs can't be read right now (combat or restricted content)" end
     if aura then
         return ("you have %s (spell %s)"):format(why, tostring(aura.spellId))
     end
