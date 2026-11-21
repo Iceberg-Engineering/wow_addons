@@ -4,7 +4,7 @@ Larder keeps three macros pointed at the best consumables in your bags, so one b
 
 | Macro | Out of combat | In combat |
 | --- | --- | --- |
-| **Larder HP** | Best food, or a bandage if you have none | Best healthstone, then best healing potion; a bandage if you have neither |
+| **Larder HP** | Best food, or a bandage if you have none | Best healthstone, then best healing potion; a bandage if you have neither. Shift-click bandages you instead |
 | **Larder MP** | Best water | Best mana gem, then best mana potion |
 | **Larder Buff** | Best buff food for your spec | Nothing (you can't eat in combat) |
 

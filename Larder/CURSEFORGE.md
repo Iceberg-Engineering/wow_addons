@@ -16,7 +16,7 @@ Made for **WoW Forever** (not Classic Era). Reading buff food from tooltips need
 
 | Macro | Out of combat | In combat |
 | --- | --- | --- |
-| **Larder HP** | Your best food, or a bandage if you have none | Your best healthstone, then your best healing potion, or a bandage if you have neither |
+| **Larder HP** | Your best food, or a bandage if you have none | Your best healthstone, then your best healing potion, or a bandage if you have neither. Shift-click to bandage yourself instead |
 | **Larder MP** | Your best water | Your best mana gem, then your best mana potion |
 | **Larder Buff** | The best buff food for your spec | Nothing (you can't eat in combat) |
 

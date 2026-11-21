@@ -532,12 +532,18 @@ function Core.BuildBody(spec, ranked, settings, now)
     end
 
     -- Last resort: a bandage when there is nothing else for that state.
-    if spec.fallback and settings.bandage ~= false and (#chosen.combat == 0 or not chosen.rest) then
+    -- With a stone or potion in combat, shift-click uses the bandage instead
+    -- (for when they are on cooldown).
+    if spec.fallback and settings.bandage ~= false then
         local skill = settings.firstAid
         for _, entry in ipairs(ranked[spec.fallback] or {}) do
             if skill == nil or skill >= (bandageSkill[entry.id] or 1) then
                 chosen.bandage = entry.id
-                if #chosen.combat == 0 then chosen.combat = { entry.id } end
+                if #chosen.combat == 0 then
+                    chosen.combat = { entry.id }
+                else
+                    chosen.shiftBandage = entry.id
+                end
                 if not chosen.rest then chosen.rest = entry.id end
                 break
             end
@@ -547,8 +553,13 @@ function Core.BuildBody(spec, ranked, settings, now)
     local lines = { "#showtooltip" }
     -- A bandage heals your target when it is friendly; the HP button is for you.
     local function on(id) return id == chosen.bandage and ",@player" or "" end
+    local noShift = ""
+    if chosen.shiftBandage then
+        table.insert(lines, ("/use [combat,mod:shift,@player] item:%d"):format(chosen.shiftBandage))
+        noShift = ",nomod:shift"
+    end
     if #chosen.combat == 1 then
-        table.insert(lines, ("/use [combat%s] item:%d"):format(on(chosen.combat[1]), chosen.combat[1]))
+        table.insert(lines, ("/use [combat%s%s] item:%d"):format(noShift, on(chosen.combat[1]), chosen.combat[1]))
     elseif #chosen.combat > 1 then
         -- /castsequence cannot step past an item that is used up, so once it
         -- wraps back to a consumed healthstone it would stick there. Repeating
@@ -564,7 +575,7 @@ function Core.BuildBody(spec, ranked, settings, now)
                 table.insert(items, ("item:%d"):format(potion.id))
             end
         end
-        table.insert(lines, "/castsequence [combat] reset=combat " .. table.concat(items, ", "))
+        table.insert(lines, ("/castsequence [combat%s] reset=combat "):format(noShift) .. table.concat(items, ", "))
     end
     if chosen.rest then
         table.insert(lines, ("/use [nocombat%s] item:%d"):format(on(chosen.rest), chosen.rest))

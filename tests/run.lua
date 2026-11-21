@@ -991,8 +991,15 @@ do -- bandages: Larder HP's last resort
     eq(body, "#showtooltip\n/use [combat,@player] item:6450\n/use [nocombat] item:8953", "no stone or potion: best bandage in combat")
     bag({ { 5512 }, { 118, 2 }, { 1251, 10 } })
     body = build({ firstAid = 150 })
-    eq(body, "#showtooltip\n/castsequence [combat] reset=combat item:5512, item:118, item:118, item:118, item:118\n/use [nocombat,@player] item:1251",
-        "stone and potion in combat; bandage only out of combat when there's no food")
+    eq(body, "#showtooltip\n/use [combat,mod:shift,@player] item:1251\n/castsequence [combat,nomod:shift] reset=combat item:5512, item:118, item:118, item:118, item:118\n/use [nocombat,@player] item:1251",
+        "stone and potion in combat, shift-click bandages; bandage out of combat when there's no food")
+    bag({ { 118, 2 }, { 1251, 10 } })
+    body, chosen = build({ firstAid = 150 })
+    eq(body, "#showtooltip\n/use [combat,mod:shift,@player] item:1251\n/use [combat,nomod:shift] item:118\n/use [nocombat,@player] item:1251",
+        "potion only: shift-click bandages")
+    eq(chosen.shiftBandage, 1251, "status knows the shift-click bandage")
+    body = build({ firstAid = 150, bandage = false })
+    eq(body, "#showtooltip\n/use [combat] item:118", "bandage off: no shift line")
     bag({ { 1251, 10 }, { 6450, 3 } })
     body, chosen = build({ firstAid = 50 })
     eq(chosen.bandage, 1251, "Silk Bandage needs First Aid 100: Linen instead")
