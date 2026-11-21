@@ -76,7 +76,8 @@ local function resetWorld()
         timers = {},
         spellNames = { [20271] = "Judgement", [21084] = "Seal of Righteousness", [20154] = "Seal of Righteousness", [99002] = "Seal of Vengeance",
             [999] = "Blessing of Might", [20166] = "Seal of Wisdom",
-            [465] = "Devotion Aura", [7294] = "Retribution Aura", [99003] = "Crusader Aura" },
+            [465] = "Devotion Aura", [7294] = "Retribution Aura", [99003] = "Crusader Aura",
+            [19506] = "Trueshot Aura", [24907] = "Moonkin Aura" },
         secretIds = {},
         knows = { [21084] = true }, -- IsPlayerSpell
         creature = "Beast",
@@ -548,6 +549,7 @@ do
     runTimers()
     eq(ns.Core.HasAura(), true, "our own Devotion Aura counts")
     eq(ns.Core.HasSeal(W.now), true, "and the seal after it is still found")
+    W.knows[99003] = true
     W.buffs = { { name = "Crusader Aura", spellId = 99003, sourceUnit = "player" } }
     fire("UNIT_AURA", "player")
     runTimers()
@@ -558,6 +560,64 @@ do
     runTimers()
     tick(0.2)
     eq(ns.GetAlertFrame().text:GetText(), "No Aura!", "before the pull: No Aura")
+end
+
+-- Other classes' "... Aura" buffs never count; a hidden same-kind Aura does.
+do
+    resetWorld()
+    W.knows = { [21084] = true, [465] = true }
+    W.buffs = { { name = "Trueshot Aura", spellId = 19506 }, { name = "Moonkin Aura", spellId = 24907, sourceUnit = "player" } }
+    load()
+    eq(ns.Core.HasAura(), false, "Trueshot and Moonkin Aura don't count")
+    eq(ns.GetDB().learned.auras[19506], nil, "and are not learned")
+    W.combat = true
+    cast(19506) -- even if somehow reported as our cast
+    eq(ns.Core.HasAura(), false, "a Trueshot Aura cast doesn't count either")
+    cast(465)
+    W.combat = false
+    -- A stronger Devotion Aura from someone else hides ours.
+    W.buffs = { devotion("party2") }
+    fire("PLAYER_REGEN_ENABLED")
+    runTimers()
+    eq(ns.Core.HasAura(), true, "our Devotion hidden behind another paladin's still counts")
+    W.buffs = { { name = "Retribution Aura", spellId = 7294, sourceUnit = "party2" } }
+    fire("UNIT_AURA", "player")
+    runTimers()
+    eq(ns.Core.HasAura(), false, "but a different Aura from someone else doesn't")
+    W.buffs = { { name = "Devotion Aura", spellId = 465 } } -- no source fields
+    fire("UNIT_AURA", "player")
+    runTimers()
+    eq(ns.Core.HasAura(), true, "no source fields: counts as ours")
+end
+
+-- Getting worse while alerting barks again (respecting the minimum gap).
+do
+    resetWorld()
+    W.knows = { [21084] = true, [465] = true }
+    load()
+    W.combat = true
+    cast(21084)
+    tick(0.2)
+    eq(ns.GetAlertFrame().text:GetText(), "No Aura!", "alerting for the Aura")
+    eq(#W.sounds, 1, "one bark")
+    tick(4)
+    cast(20271)
+    tick(0.2)
+    eq(ns.GetAlertFrame().text:GetText(), "No Seal or Aura!", "now both")
+    eq(#W.sounds, 2, "barks again when the seal goes too")
+    cast(21084)
+    tick(0.2)
+    eq(#W.sounds, 2, "getting better doesn't bark")
+end
+
+-- Retail-style: Auras known but no Seals: quiet.
+do
+    resetWorld()
+    W.knows = { [465] = true }
+    load()
+    W.combat = true
+    tick(0.2)
+    eq(ns.IsAlerting(), false, "no Seals known: no Aura warning either")
 end
 
 -- No Aura spells known: only the seal is checked.

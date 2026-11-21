@@ -91,8 +91,9 @@ function ns.Evaluate(now)
     if not db.enabled then return false, "turned off (/sealbark on)" end
     if knowsSeal == nil then knowsSeal = Core.KnowsSeal() end
     if knowsAura == nil then knowsAura = Core.KnowsAura() end
+    -- No Seals means retail (or a fresh character): stay quiet, Auras too.
+    if not knowsSeal then return false, "no Seal spells known on this character" end
     local wantAura = db.auraReminder and knowsAura
-    if not knowsSeal and not wantAura then return false, "no Seal spells known on this character" end
     if check(UnitIsDeadOrGhost, "player") then return false, "dead" end
     if check(UnitOnTaxi, "player") then return false, "on a flight path" end
     local combat = inCombat()
@@ -100,18 +101,16 @@ function ns.Evaluate(now)
         if not (db.beforePull and enemyTargeted()) then return false, "not fighting" end
         if check(IsMounted) then return false, "mounted" end
     end
-    local noSeal = knowsSeal and Core.HasSeal(now) == false
+    local noSeal = Core.HasSeal(now) == false
     local noAura = wantAura and Core.HasAura() == false
     if not noSeal and not noAura then
         local parts = {}
-        if knowsSeal then
-            local has = Core.HasSeal(now)
-            parts[#parts + 1] = has == nil and "seal unknown until you cast a Seal or leave combat"
-                or ("sealed (" .. tostring(Core.seal and Core.seal.name or "a Seal") .. ")")
-        end
+        local has = Core.HasSeal(now)
+        parts[#parts + 1] = has == nil and "seal unknown until you cast a Seal or leave combat"
+            or ("sealed (" .. tostring(Core.seal and Core.seal.name or "a Seal") .. ")")
         if wantAura then
-            local has = Core.HasAura()
-            parts[#parts + 1] = has == nil and "aura unknown until you cast one or leave combat"
+            local hasAura = Core.HasAura()
+            parts[#parts + 1] = hasAura == nil and "aura unknown until you cast one or leave combat"
                 or (tostring(Core.aura and Core.aura.name or "an Aura") .. " on")
         end
         return false, table.concat(parts, ", ")
@@ -145,14 +144,17 @@ end
 
 -- The alert loop: decide 5 times a second; bark when the warning starts
 -- and again every repeatSeconds while it lasts in combat.
-local alerting, lastBark, lastReason = false, -math.huge, nil
+local alerting, lastBark, lastReason, lastCount = false, -math.huge, nil, 0
 
 function ns.Tick(now)
     local show, reason, missing = ns.Evaluate(now)
     lastReason = reason
     if show then
         if ns.ShowAlert then ns.ShowAlert(missing) end -- also updates the words
-        if not alerting then
+        local count = (missing.seal and 1 or 0) + (missing.aura and 1 or 0)
+        local worse = alerting and count > lastCount
+        lastCount = count
+        if not alerting or worse then
             alerting = true
             if now - lastBark >= MIN_GAP then
                 lastBark = now
