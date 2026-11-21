@@ -741,8 +741,15 @@ do -- levelling: XP food in the macro, tip once, Well Fed aura flips it
     fire("UNIT_AURA", "player"); advance(1)
     eq(W.macros[GetMacroIndexByName("Larder HP")].body, "#showtooltip\n/use [nocombat] item:4594", "secret auras: last known state kept")
     W.secretAuras = false
+    advance(11)
+    eq(W.macros[GetMacroIndexByName("Larder HP")].body, "#showtooltip\n/use [nocombat] item:8953", "readable again: rechecked without an aura event")
+    C_Secrets = { ShouldAurasBeSecret = function() return true end }
+    W.wellFed = false; W.auraReads = 0
     fire("UNIT_AURA", "player"); advance(1)
-    eq(W.macros[GetMacroIndexByName("Larder HP")].body, "#showtooltip\n/use [nocombat] item:8953", "readable again: Well Fed seen")
+    eq(W.auraReads, 0, "C_Secrets says secret: no reads")
+    eq(W.macros[GetMacroIndexByName("Larder HP")].body, "#showtooltip\n/use [nocombat] item:8953", "C_Secrets: last known state kept")
+    C_Secrets = nil
+    W.wellFed = true
     _G.issecretvalue = function(v) return v == "Power Word: Fortitude" end
     W.wellFed = false
     fire("UNIT_AURA", "player"); advance(1)
