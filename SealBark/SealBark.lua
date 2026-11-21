@@ -17,7 +17,7 @@ local DEFAULTS = {
     customSound = "",         -- file path for "custom"
     channel = "Master",
     repeatSeconds = 8,        -- bark again while unsealed in combat; 0 = once
-    locked = false,
+    locked = true,            -- click-through; unlock to drag it
     scale = 1,
 }
 
@@ -31,6 +31,7 @@ ns.SOUNDS = {
 local MIN_GAP = 3 -- never bark more often than this, in seconds
 
 local db
+local knowsSeal -- cached Core.KnowsSeal(), cleared when spells change
 
 function ns.GetDB() return db end
 
@@ -64,9 +65,15 @@ local function inCombat()
     return check(InCombatLockdown) or check(UnitAffectingCombat, "player")
 end
 
+local function isCritter()
+    if not UnitCreatureType then return false end
+    local ok, kind = pcall(UnitCreatureType, "target")
+    return ok and not Core.IsSecret(kind) and kind == "Critter"
+end
+
 local function enemyTargeted()
     return check(UnitExists, "target") and check(UnitCanAttack, "player", "target")
-        and not check(UnitIsDeadOrGhost, "target")
+        and not check(UnitIsDeadOrGhost, "target") and not isCritter()
 end
 
 -- Whether to warn right now, and why (for /sealbark status).
@@ -74,6 +81,8 @@ function ns.Evaluate(now)
     if not db then return false, "not loaded yet" end
     if not isPaladin() then return false, "not a paladin" end
     if not db.enabled then return false, "turned off (/sealbark on)" end
+    if knowsSeal == nil then knowsSeal = Core.KnowsSeal() end
+    if not knowsSeal then return false, "no Seal spells known on this character" end
     if check(UnitIsDeadOrGhost, "player") then return false, "dead" end
     if check(UnitOnTaxi, "player") then return false, "on a flight path" end
     local combat = inCombat()
@@ -159,6 +168,7 @@ local function start()
     if not isPaladin() then return end -- stays loaded but idle on other classes
     for _, event in ipairs({
         "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED", "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST",
+        "SPELLS_CHANGED",
     }) do
         pcall(events.RegisterEvent, events, event)
     end
@@ -192,6 +202,8 @@ events:SetScript("OnEvent", function(_, event, ...)
         end)
     elseif event == "PLAYER_DEAD" then
         Core.OnDeath()
+    elseif event == "SPELLS_CHANGED" then
+        knowsSeal = nil
     else
         rescanSoon() -- login, leaving combat, coming back to life
     end

@@ -9,11 +9,15 @@ For paladins. SealBark shows a **No Seal!** alert and plays the bark of a seal w
 - **After Judgement.** Judgement uses up your Seal (the classic rule), so SealBark warns you to seal again. If your server's Judgement keeps the Seal, use `/sealbark judgement off`.
 - Seals run out after their duration (30 seconds in classic, or what SealBark last saw on your buff bar).
 
-It stays quiet when you are dead, on a flight path, or not a paladin.
+It stays quiet when you are dead, on a flight path, targeting a critter, not a paladin, or a paladin with no Seal spells (such as on retail).
+
+The alert is locked by default, so clicks go through it in a fight. Use `/sealbark unlock` (or the switch in the options) to drag it, then lock it again.
 
 ## How it knows (and why it never reads your buffs in combat)
 
 The modern client makes auras *secret* in combat, and reading them then gets an addon blocked ("tainted"). SealBark only reads your buffs out of combat. In combat it follows your own casts instead: a Seal cast starts a seal, Judgement ends it, and the seal ends when its time runs out. When you leave combat it checks your buffs again to put things right.
+
+The one gap: a Seal that disappears in combat *without* a cast (you right-click it off, an enemy dispels it) still counts as up until its time runs out, because SealBark can't look at your buffs until the fight ends.
 
 If you log in or reload in the middle of a fight, SealBark doesn't know yet whether you have a Seal, so it stays quiet until you cast one or leave combat.
 
@@ -45,7 +49,7 @@ Sounds play on the Master channel, so you hear them even with game sounds turned
 | `/sealbark pull on` / `off` | Also warn when you target an enemy out of combat (default on) |
 | `/sealbark judgement on` / `off` | Judgement uses up the Seal (default on) |
 | `/sealbark repeat <seconds>` | Bark again in combat every N seconds while unsealed, 0 = once (default 8, at least 3) |
-| `/sealbark lock` / `unlock` | Lock the alert (clicks go through it) or let it be dragged |
+| `/sealbark lock` / `unlock` | Lock the alert (clicks go through it, default) or let it be dragged |
 | `/sealbark size <50-300>` | Alert size in percent |
 | `/sealbark reset` | Move the alert back to the top of the screen |
 

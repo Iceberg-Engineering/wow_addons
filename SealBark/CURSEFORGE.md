@@ -20,12 +20,12 @@ Made for **WoW Forever** (not Classic Era).
 - **Safe in combat.** WoW makes buffs secret in combat, and addons that read them get blocked. SealBark only reads your buffs out of combat and follows your own casts in combat, so it never trips the "addon blocked" error.
 - **Your sound, your way.** The seal bark, the raid warning, an alarm, silence, or your own sound file.
 - **Move it, lock it, size it.** Drag the alert anywhere, lock it so clicks go through, and make it 50% to 300% size.
-- **Quiet when it should be.** Not on other classes, not when you're dead, mounted out of combat or on a flight path.
+- **Quiet when it should be.** Not on other classes, not when you're dead, mounted out of combat, on a flight path, or targeting a critter.
 
 ### Getting started
 
 1. Install SealBark and log in on your paladin.
-2. Type `/sealbark test` to see the alert and hear the bark. Drag the alert where you want it.
+2. Type `/sealbark test` to see the alert and hear the bark. To move it, type `/sealbark unlock`, drag it, then `/sealbark lock` so clicks go through it.
 3. Type `/sealbark` for the options, or `/sealbark help` for the commands.
 
 ### Commands
@@ -48,6 +48,7 @@ Made for **WoW Forever** (not Classic Era).
 ### Good to know
 
 - If you log in or reload mid-fight, SealBark stays quiet until you cast a Seal or leave combat, since it can't read your buffs in combat.
+- A Seal that's dispelled or clicked off mid-fight still counts until its time runs out, because buffs can't be read in combat.
 - Seals are recognised by their classic spell IDs and, on English clients, by name.
 
 ### Credits
