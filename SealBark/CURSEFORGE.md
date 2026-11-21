@@ -4,7 +4,7 @@ Not pasted: icon `media/icon-400.png` (400×400). Paste the Summary and Descript
 
 ## Summary
 
-Paladins: a "No Seal!" alert and a seal's bark when you fight without a Seal.
+Paladins: a "No Seal!" alert and a seal's bark when you fight without a Seal or an Aura.
 
 ## Description
 
@@ -16,6 +16,7 @@ Made for **WoW Forever** (not Classic Era).
 
 - **Barks in combat.** No Seal in combat? The alert shows and the seal barks, then barks again every 8 seconds until you seal up.
 - **Before the pull.** Target an enemy out of combat without a Seal and you get one bark, so you can seal up before you charge in.
+- **No Aura either.** Forgot Devotion Aura after dying? It warns "No Aura!" too, and "No Seal or Aura!" when both are missing.
 - **After Judgement.** Judgement uses up your Seal, so SealBark tells you to seal again.
 - **Safe in combat.** WoW makes buffs secret in combat, and addons that read them get blocked. SealBark only reads your buffs out of combat and follows your own casts in combat, so it never trips the "addon blocked" error.
 - **Your sound, your way.** The seal bark, the raid warning, an alarm, silence, or your own sound file.
@@ -38,6 +39,7 @@ Made for **WoW Forever** (not Classic Era).
 | `/sealbark on` / `off` | Turn SealBark on or off |
 | `/sealbark pull on` / `off` | Warn when you target an enemy out of combat (default on) |
 | `/sealbark judgement on` / `off` | Judgement uses up the Seal (default on) |
+| `/sealbark aura on` / `off` | Warn when none of your Auras is on (default on) |
 | `/sealbark sound bark` / `raid` / `alarm` / `none` | Pick the sound |
 | `/sealbark sound file <path>` | Use your own sound file |
 | `/sealbark repeat <seconds>` | Bark again in combat every N seconds (0 = once) |
@@ -48,7 +50,7 @@ Made for **WoW Forever** (not Classic Era).
 ### Good to know
 
 - If you log in or reload mid-fight, SealBark stays quiet until you cast a Seal or leave combat, since it can't read your buffs in combat.
-- A Seal that's dispelled or clicked off mid-fight still counts until its time runs out, because buffs can't be read in combat.
+- A Seal or Aura that's dispelled or clicked off mid-fight still counts until its time runs out, because buffs can't be read in combat.
 - Seals are recognised by their classic spell IDs and, on English clients, by name.
 
 ### Credits

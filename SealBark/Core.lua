@@ -9,6 +9,9 @@
 --     duration. This is what keeps the state right in combat, where auras
 --     are secret and must not be read.
 --
+-- Paladin Auras (Devotion, Retribution, ...) are tracked the same way in
+-- Core.aura: nil (unknown), false (none) or { spellId =, name = }.
+--
 -- State: Core.seal is nil (unknown), false (no seal) or
 -- { spellId =, name =, expires = (GetTime() value, or nil for no limit) }.
 
@@ -33,13 +36,27 @@ Core.SEAL_IDS = {
 }
 Core.JUDGEMENT_IDS = { [20271] = true }
 
+-- Classic paladin Auras, every rank. They last until changed, so in combat
+-- a cast is all we need. Others are recognised by name ("... Aura").
+Core.AURA_IDS = {
+    [465] = true, [10290] = true, [643] = true, [10291] = true, [1032] = true, -- Devotion
+    [10292] = true, [10293] = true,
+    [7294] = true, [10298] = true, [10299] = true, [10300] = true, [10301] = true, -- Retribution
+    [19746] = true, -- Concentration
+    [19876] = true, [19895] = true, [19896] = true, -- Shadow Resistance
+    [19888] = true, [19897] = true, [19898] = true, -- Frost Resistance
+    [19891] = true, [19899] = true, [19900] = true, -- Fire Resistance
+    [20218] = true, -- Sanctity
+}
+
 -- Saved data (set by SealBark.lua): learned seal IDs and durations.
 local function learned()
     local db = ns.GetDB and ns.GetDB()
-    if not db then return { seals = {}, durations = {} } end
+    if not db then return { seals = {}, durations = {}, auras = {} } end
     db.learned = db.learned or {}
     db.learned.seals = db.learned.seals or {}
     db.learned.durations = db.learned.durations or {}
+    db.learned.auras = db.learned.auras or {}
     return db.learned
 end
 
@@ -80,21 +97,45 @@ function Core.IsJudgement(id, name)
     return name == "Judgement" or name == "Judgment"
 end
 
+function Core.IsAuraName(name)
+    return plain(name, "string") ~= nil and name:find(" Aura$") ~= nil
+end
+
+function Core.IsPaladinAura(id, name)
+    id = plain(id, "number")
+    if id and (Core.AURA_IDS[id] or learned().auras[id]) then return true end
+    return Core.IsAuraName(name or (id and Core.SpellName(id)))
+end
+
+local function knownSpell(id)
+    local ok, yes = pcall(IsPlayerSpell, id)
+    return ok and not isSecret(yes) and yes == true
+end
+
+-- Whether this character has any paladin Aura. Unknown API: assume yes.
+function Core.KnowsAura()
+    if Core.seenAura then return true end
+    if not IsPlayerSpell then return true end
+    for id in pairs(Core.AURA_IDS) do
+        if knownSpell(id) then return true end
+    end
+    for id in pairs(learned().auras) do
+        if knownSpell(id) then return true end
+    end
+    return false
+end
+
 -- Whether this character has any Seal to cast. Retail paladins have no
 -- Seals, so the addon stays quiet there. A seal ID learned earlier, or any
 -- seal seen this session, also counts. Unknown API: assume yes.
 function Core.KnowsSeal()
     if Core.seenSeal then return true end
     if not IsPlayerSpell then return true end
-    local function known(id)
-        local ok, yes = pcall(IsPlayerSpell, id)
-        return ok and not isSecret(yes) and yes == true
-    end
     for id in pairs(Core.SEAL_IDS) do
-        if known(id) then return true end
+        if knownSpell(id) then return true end
     end
     for id in pairs(learned().seals) do
-        if known(id) then return true end
+        if knownSpell(id) then return true end
     end
     return false
 end
@@ -122,36 +163,59 @@ local function auraAt(i)
     return aura
 end
 
-local function findSeal()
+-- Our own buff? Another paladin's Devotion Aura on us doesn't count.
+-- Missing fields (older clients) count as ours.
+local function fromPlayer(aura)
+    local src = aura.sourceUnit
+    if src ~= nil and not isSecret(src) then return src == "player" end
+    local mine = aura.isFromPlayerOrPlayerPet
+    if mine ~= nil and not isSecret(mine) then return mine == true end
+    return true
+end
+
+local function findBuffs()
+    local seal, paladinAura = false, false
     for i = 1, 40 do
         local aura = auraAt(i)
         if not aura then break end
-        if Core.IsSeal(aura.spellId, aura.name) then
+        if not seal and Core.IsSeal(aura.spellId, aura.name) then
             local exp = plain(aura.expirationTime, "number")
-            return {
+            seal = {
                 spellId = aura.spellId,
                 name = aura.name,
                 expires = exp and exp > 0 and exp or nil,
                 duration = plain(aura.duration, "number"),
             }
+        elseif not paladinAura and Core.IsPaladinAura(aura.spellId, aura.name) and fromPlayer(aura) then
+            paladinAura = { spellId = aura.spellId, name = aura.name }
         end
     end
-    return false
+    return seal, paladinAura
 end
 
--- The seal on the player from their buffs: a seal table, false (none) or
--- nil when the buffs can't be read right now.
+-- The seal and the paladin Aura on the player from their buffs: a table
+-- or false (none) each, or nil, nil when the buffs can't be read now.
+function Core.Scan()
+    if not Core.AurasReadable() then return nil, nil end
+    local ok, seal, paladinAura = pcall(findBuffs)
+    if not ok then return nil, nil end
+    return seal, paladinAura
+end
+
 function Core.ScanSeal()
-    if not Core.AurasReadable() then return nil end
-    local ok, result = pcall(findSeal)
-    if not ok then return nil end
-    return result
+    return (Core.Scan())
 end
 
 -- Refreshes the state from the buffs when allowed. Returns true if it did.
 function Core.Rescan()
-    local seal = Core.ScanSeal()
+    local seal, paladinAura = Core.Scan()
     if seal == nil then return false end
+    if paladinAura then
+        Core.seenAura = true
+        local id = plain(paladinAura.spellId, "number")
+        if id and not Core.AURA_IDS[id] then learned().auras[id] = true end
+    end
+    Core.aura = paladinAura
     if seal then
         Core.seenSeal = true
         local L = learned()
@@ -177,6 +241,9 @@ function Core.OnCast(spellId, now, judgementUsesSeal)
     if Core.IsSeal(spellId) then
         Core.seenSeal = true
         Core.seal = { spellId = spellId, name = Core.SpellName(spellId), expires = now + Core.Duration(spellId) }
+    elseif Core.IsPaladinAura(spellId) then
+        Core.seenAura = true
+        Core.aura = { spellId = spellId, name = Core.SpellName(spellId) }
     elseif judgementUsesSeal and Core.IsJudgement(spellId) then
         Core.seal = false
     end
@@ -184,6 +251,13 @@ end
 
 function Core.OnDeath()
     Core.seal = false
+    Core.aura = false
+end
+
+-- true (an Aura is on), false (none) or nil (unknown).
+function Core.HasAura()
+    if Core.aura == nil then return nil end
+    return Core.aura and true or false
 end
 
 -- true (sealed), false (no seal) or nil (unknown). A seal past its expiry

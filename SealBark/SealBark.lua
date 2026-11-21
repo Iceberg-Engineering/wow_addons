@@ -1,4 +1,5 @@
--- SealBark: barks like a seal when a paladin fights without a Seal.
+-- SealBark: barks like a seal when a paladin fights without a Seal (or
+-- without an Aura).
 -- Settings, events, the alert decision and the sound. The alert box is in
 -- Alert.lua, the options window in Config.lua, seal tracking in Core.lua.
 
@@ -13,6 +14,7 @@ local DEFAULTS = {
     enabled = true,
     beforePull = true,        -- also warn out of combat when targeting a living enemy
     judgementUsesSeal = true, -- classic rule: Judgement releases the seal
+    auraReminder = true,      -- also warn when no paladin Aura is on
     sound = "bark",           -- key in ns.SOUNDS, or "custom"
     customSound = "",         -- file path for "custom"
     channel = "Master",
@@ -31,7 +33,7 @@ ns.SOUNDS = {
 local MIN_GAP = 3 -- never bark more often than this, in seconds
 
 local db
-local knowsSeal -- cached Core.KnowsSeal(), cleared when spells change
+local knowsSeal, knowsAura -- cached Core.KnowsSeal/KnowsAura, cleared when spells change
 
 function ns.GetDB() return db end
 
@@ -81,13 +83,16 @@ local function enemyTargeted()
         and not check(UnitIsDeadOrGhost, "target") and not isCritter()
 end
 
--- Whether to warn right now, and why (for /sealbark status).
+-- Whether to warn right now, why (for /sealbark status), and what is
+-- missing: { seal = bool, aura = bool }.
 function ns.Evaluate(now)
     if not db then return false, "not loaded yet" end
     if not isPaladin() then return false, "not a paladin" end
     if not db.enabled then return false, "turned off (/sealbark on)" end
     if knowsSeal == nil then knowsSeal = Core.KnowsSeal() end
-    if not knowsSeal then return false, "no Seal spells known on this character" end
+    if knowsAura == nil then knowsAura = Core.KnowsAura() end
+    local wantAura = db.auraReminder and knowsAura
+    if not knowsSeal and not wantAura then return false, "no Seal spells known on this character" end
     if check(UnitIsDeadOrGhost, "player") then return false, "dead" end
     if check(UnitOnTaxi, "player") then return false, "on a flight path" end
     local combat = inCombat()
@@ -95,13 +100,25 @@ function ns.Evaluate(now)
         if not (db.beforePull and enemyTargeted()) then return false, "not fighting" end
         if check(IsMounted) then return false, "mounted" end
     end
-    local has = Core.HasSeal(now)
-    if has == nil then return false, "seal state unknown until you cast a Seal or leave combat" end
-    if has then
-        local name = Core.seal and Core.seal.name or "a Seal"
-        return false, "sealed (" .. tostring(name) .. ")"
+    local noSeal = knowsSeal and Core.HasSeal(now) == false
+    local noAura = wantAura and Core.HasAura() == false
+    if not noSeal and not noAura then
+        local parts = {}
+        if knowsSeal then
+            local has = Core.HasSeal(now)
+            parts[#parts + 1] = has == nil and "seal unknown until you cast a Seal or leave combat"
+                or ("sealed (" .. tostring(Core.seal and Core.seal.name or "a Seal") .. ")")
+        end
+        if wantAura then
+            local has = Core.HasAura()
+            parts[#parts + 1] = has == nil and "aura unknown until you cast one or leave combat"
+                or (tostring(Core.aura and Core.aura.name or "an Aura") .. " on")
+        end
+        return false, table.concat(parts, ", ")
     end
-    return true, combat and "in combat without a Seal" or "targeting an enemy without a Seal"
+    local what = noSeal and noAura and "a Seal or an Aura" or noSeal and "a Seal" or "an Aura"
+    return true, (combat and "in combat without " or "targeting an enemy without ") .. what,
+        { seal = noSeal, aura = noAura }
 end
 
 function ns.SoundByKey(key)
@@ -131,12 +148,12 @@ end
 local alerting, lastBark, lastReason = false, -math.huge, nil
 
 function ns.Tick(now)
-    local show, reason = ns.Evaluate(now)
+    local show, reason, missing = ns.Evaluate(now)
     lastReason = reason
     if show then
+        if ns.ShowAlert then ns.ShowAlert(missing) end -- also updates the words
         if not alerting then
             alerting = true
-            if ns.ShowAlert then ns.ShowAlert() end
             if now - lastBark >= MIN_GAP then
                 lastBark = now
                 ns.PlayBark()
@@ -208,7 +225,7 @@ events:SetScript("OnEvent", function(_, event, ...)
     elseif event == "PLAYER_DEAD" then
         Core.OnDeath()
     elseif event == "SPELLS_CHANGED" then
-        knowsSeal = nil
+        knowsSeal, knowsAura = nil, nil
     else
         rescanSoon() -- login, leaving combat, coming back to life
     end
@@ -232,6 +249,7 @@ local HELP = {
     "/sealbark on | off - turn the alert on or off",
     "/sealbark pull on | off - also warn when you target an enemy out of combat",
     "/sealbark judgement on | off - Judgement uses up the seal (classic rule)",
+    "/sealbark aura on | off - also warn when no paladin Aura is on",
     "/sealbark sound bark | raid | alarm | none - pick the sound",
     "/sealbark sound file <path> - use your own sound file",
     "/sealbark repeat <seconds> - bark again while unsealed in combat (0 = once)",
@@ -257,8 +275,11 @@ SlashCmdList.SEALBARK = function(msg)
     elseif cmd == "status" then
         local has = Core.HasSeal(GetTime())
         local seal = has and Core.seal and Core.seal.name or nil
-        ns.Print(("seal: %s. Alert: %s (%s)."):format(
+        local hasAura = Core.HasAura()
+        local auraName = hasAura and Core.aura and Core.aura.name or nil
+        ns.Print(("seal: %s. Aura: %s. Alert: %s (%s)."):format(
             has == nil and "unknown" or has and tostring(seal or "up") or "none",
+            hasAura == nil and "unknown" or hasAura and tostring(auraName or "on") or "none",
             alerting and "showing" or "hidden", select(2, ns.Evaluate(GetTime()))))
         if not isPaladin() then ns.Print("this character is not a paladin, so SealBark stays quiet.") end
     elseif cmd == "on" or cmd == "off" then
@@ -270,6 +291,9 @@ SlashCmdList.SEALBARK = function(msg)
     elseif cmd == "judgement" and onOff(word) ~= nil then
         ns.SetOption("judgementUsesSeal", onOff(word))
         ns.Print("Judgement uses up the seal: " .. word .. ".")
+    elseif cmd == "aura" and onOff(word) ~= nil then
+        ns.SetOption("auraReminder", onOff(word))
+        ns.Print("Aura reminder " .. word .. ".")
     elseif cmd == "sound" then
         local fileArg = rest:match("^[Ff][Ii][Ll][Ee]%s+(.+)$")
         if fileArg then

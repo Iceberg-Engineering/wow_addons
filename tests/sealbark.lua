@@ -75,7 +75,8 @@ local function resetWorld()
         sounds = {},
         timers = {},
         spellNames = { [20271] = "Judgement", [21084] = "Seal of Righteousness", [20154] = "Seal of Righteousness", [99002] = "Seal of Vengeance",
-            [999] = "Blessing of Might", [20166] = "Seal of Wisdom" },
+            [999] = "Blessing of Might", [20166] = "Seal of Wisdom",
+            [465] = "Devotion Aura", [7294] = "Retribution Aura", [99003] = "Crusader Aura" },
         secretIds = {},
         knows = { [21084] = true }, -- IsPlayerSpell
         creature = "Beast",
@@ -175,6 +176,8 @@ local function load()
     SealBarkDB = nil
     ns.Core.seal = nil
     ns.Core.seenSeal = nil
+    ns.Core.seenAura = nil
+    ns.Core.aura = nil
     fire("ADDON_LOADED", "SealBark")
     fire("SPELLS_CHANGED")
     runTimers()
@@ -487,6 +490,83 @@ do
     W.combat = true
     runTimers()
     eq(W.auraReadsInCombat, 0, "queued scan skipped once combat starts")
+end
+
+-- Aura reminder.
+local function devotion(source)
+    return { name = "Devotion Aura", spellId = 465, expirationTime = 0, duration = 0, sourceUnit = source or "player" }
+end
+
+do
+    resetWorld()
+    W.knows = { [21084] = true, [465] = true }
+    load()
+    eq(ns.Core.HasAura(), false, "scan at login: no Aura")
+    W.combat = true
+    cast(21084)
+    tick(0.2)
+    eq(ns.IsAlerting(), true, "sealed but no Aura: alert")
+    eq(ns.GetAlertFrame().text:GetText(), "No Aura!", "alert says No Aura")
+    eq(#W.sounds, 1, "barks for the missing Aura")
+    cast(465)
+    tick(0.2)
+    eq(ns.IsAlerting(), false, "casting Devotion Aura in combat clears it")
+    cast(20271)
+    tick(0.2)
+    eq(ns.GetAlertFrame().text:GetText(), "No Seal!", "Aura on, seal used: No Seal")
+    W.dead = true
+    fire("PLAYER_DEAD")
+    W.dead, W.combat = false, false
+    fire("PLAYER_ALIVE")
+    runTimers()
+    eq(ns.Core.HasAura(), false, "Aura gone after death")
+    W.combat = true
+    tick(0.2)
+    eq(ns.GetAlertFrame().text:GetText(), "No Seal or Aura!", "both missing")
+    check(ns.LastReason():find("a Seal or an Aura", 1, true) ~= nil, "reason names both")
+    SlashCmdList.SEALBARK("status")
+    check(printed[#printed]:find("Aura: none", 1, true) ~= nil, "status shows the Aura")
+    SlashCmdList.SEALBARK("aura off")
+    eq(ns.GetDB().auraReminder, false, "aura off")
+    tick(0.2)
+    eq(ns.GetAlertFrame().text:GetText(), "No Seal!", "Aura reminder off: only the seal")
+    cast(21084)
+    tick(0.2)
+    eq(ns.IsAlerting(), false, "Aura reminder off: sealed is enough")
+    eq(W.auraReadsInCombat, 0, "never reads auras in combat")
+end
+
+-- The scan: our own Aura counts, another paladin's doesn't; new ones are learned.
+do
+    resetWorld()
+    W.knows = { [21084] = true, [465] = true }
+    W.buffs = { sealAura(21084), devotion("party1") }
+    load()
+    eq(ns.Core.HasAura(), false, "another paladin's Devotion Aura doesn't count")
+    W.buffs = { devotion("player"), sealAura(21084) }
+    fire("UNIT_AURA", "player")
+    runTimers()
+    eq(ns.Core.HasAura(), true, "our own Devotion Aura counts")
+    eq(ns.Core.HasSeal(W.now), true, "and the seal after it is still found")
+    W.buffs = { { name = "Crusader Aura", spellId = 99003, sourceUnit = "player" } }
+    fire("UNIT_AURA", "player")
+    runTimers()
+    eq(ns.GetDB().learned.auras[99003], true, "unknown Aura ID learned by name")
+    W.target = { enemy = true }
+    W.buffs = { sealAura(21084) }
+    fire("UNIT_AURA", "player")
+    runTimers()
+    tick(0.2)
+    eq(ns.GetAlertFrame().text:GetText(), "No Aura!", "before the pull: No Aura")
+end
+
+-- No Aura spells known: only the seal is checked.
+do
+    resetWorld(); load()
+    W.combat = true
+    cast(21084)
+    tick(0.2)
+    eq(ns.IsAlerting(), false, "no Aura known: no Aura warning")
 end
 
 -- Repeat 0: a single bark per warning.

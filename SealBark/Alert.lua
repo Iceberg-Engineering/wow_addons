@@ -1,10 +1,11 @@
 -- SealBark alert: a small box with a pulsing orange edge that says
--- "No Seal!" while you fight without one. Display only. Drag it while
+-- "No Seal!" (or "No Aura!") while you fight without one. Display only. Drag it while
 -- unlocked; when locked it lets clicks through.
 
 local _, ns = ...
 
 local ICON = "Interface\\Icons\\Ability_ThunderBolt" -- Seal of Righteousness
+local AURA_ICON = "Interface\\Icons\\Spell_Holy_DevotionAura"
 local MIN_SCALE, MAX_SCALE = 0.5, 3
 local box, testTimer
 
@@ -39,7 +40,7 @@ end
 local function build()
     local UI = ns.UI
     local f = CreateFrame("Frame", "SealBarkAlert", UIParent)
-    f:SetSize(200, 44)
+    f:SetSize(220, 44)
     f:SetFrameStrata("HIGH")
     f:SetClampedToScreen(true)
     f:SetMovable(true)
@@ -51,10 +52,15 @@ local function build()
     end)
     f:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-        GameTooltip:SetText("SealBark: no Seal")
-        GameTooltip:AddLine(ns.GetDB().judgementUsesSeal
-            and "Cast a Seal. Judgement uses it up, so seal again after you judge."
-            or "Cast a Seal.", 1, 1, 1, true)
+        GameTooltip:SetText("SealBark: " .. (self.text:GetText() or "No Seal!"))
+        if self.kind ~= "aura" then
+            GameTooltip:AddLine(ns.GetDB().judgementUsesSeal
+                and "Cast a Seal. Judgement uses it up, so seal again after you judge."
+                or "Cast a Seal.", 1, 1, 1, true)
+        end
+        if self.kind ~= "seal" then
+            GameTooltip:AddLine("Turn on one of your Auras (Devotion, Retribution, ...).", 1, 1, 1, true)
+        end
         GameTooltip:AddLine("Drag to move. /sealbark lock makes it click-through again.", 0.7, 0.7, 0.7, true)
         GameTooltip:Show()
     end)
@@ -82,6 +88,7 @@ local function build()
     icon:SetPoint("LEFT", f, "LEFT", 10, 0)
     icon:SetTexture(ICON)
     icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    f.icon = icon
 
     f.text = UI.text(f, "bodyBold", 14, UI.INK)
     f.text:SetPoint("TOPLEFT", icon, "TOPRIGHT", 9, 0)
@@ -97,16 +104,28 @@ local function build()
     return f
 end
 
-local function show()
+local WORDS = {
+    seal = { "No Seal!", "Seal up before you swing" },
+    aura = { "No Aura!", "Turn on Devotion or another Aura" },
+    both = { "No Seal or Aura!", "Pick an Aura and seal up" },
+}
+
+local function setWords(kind)
+    local w = WORDS[kind] or WORDS.seal
+    box.kind = kind
+    box.text:SetText(""); box.text:SetText(w[1])
+    box.sub:SetText(""); box.sub:SetText(w[2])
+    box.icon:SetTexture(kind == "aura" and AURA_ICON or ICON)
+end
+
+local function show(kind)
     box = box or build()
+    if box.kind ~= kind then setWords(kind) end
     if box:IsShown() then return end
     box:Show()
     box.pulse:Play()
     -- Set the words again in case the font was still loading.
-    C_Timer.After(0.3, function()
-        box.text:SetText(""); box.text:SetText("No Seal!")
-        box.sub:SetText(""); box.sub:SetText("Seal up before you swing")
-    end)
+    C_Timer.After(0.3, function() setWords(box.kind) end)
 end
 
 local function hide()
@@ -116,9 +135,11 @@ local function hide()
     end
 end
 
-function ns.ShowAlert()
+-- missing: { seal = bool, aura = bool } from ns.Evaluate.
+function ns.ShowAlert(missing)
     if testTimer then testTimer:Cancel(); testTimer = nil end
-    show()
+    missing = missing or { seal = true }
+    show(missing.seal and missing.aura and "both" or missing.aura and "aura" or "seal")
 end
 
 function ns.HideAlert()
@@ -128,7 +149,7 @@ end
 -- Shows the alert for a few seconds (and leaves it alone if a real alert
 -- takes over).
 function ns.TestAlert()
-    show()
+    show("seal")
     if testTimer then testTimer:Cancel() end
     testTimer = C_Timer.NewTimer(5, function()
         testTimer = nil
