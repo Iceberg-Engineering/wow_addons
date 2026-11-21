@@ -23,7 +23,7 @@ Core.MACROS = {
         rest = "food",
         combat = { "healthstone", "healthPotion" }, -- order when "stone first"
         fallback = "bandage", -- used only when nothing else is in the bags
-        emptyHint = "no food, healthstones or healing potions in your bags",
+        emptyHint = "no food, healthstones, healing potions or bandages in your bags",
     },
     {
         key = "mp",
@@ -56,29 +56,27 @@ Core.bandageSkill = bandageSkill
 
 local FIRST_AID_LINE = 129
 
--- The player's First Aid skill, 0 when they don't have it, or nil when the
--- client has no way to tell (then bandages are trusted to IsUsableItem).
+-- The player's First Aid skill, or nil when the client doesn't say (not
+-- listed, another language, a collapsed skill header): then bandages are
+-- left to IsUsableItem rather than switched off.
 function Core.FirstAidSkill()
-    local known = false
     if GetProfessions and GetProfessionInfo then
-        known = true
         local ok, a, b, c, d, e, f = pcall(GetProfessions)
         if ok then
             for _, profIndex in pairs({ a, b, c, d, e, f }) do
                 local okInfo, name, _, rank, _, _, _, line = pcall(GetProfessionInfo, profIndex)
-                if okInfo and (line == FIRST_AID_LINE or name == "First Aid") then return rank or 0 end
+                if okInfo and (line == FIRST_AID_LINE or name == "First Aid") and rank then return rank end
             end
         end
     end
     if GetNumSkillLines and GetSkillLineInfo then
-        known = true
         local ok, count = pcall(GetNumSkillLines)
-        for i = 1, ok and count or 0 do
-            local name, isHeader, _, rank = GetSkillLineInfo(i)
-            if not isHeader and name == "First Aid" then return rank or 0 end
+        for i = 1, ok and tonumber(count) or 0 do
+            local okLine, name, isHeader, _, rank = pcall(GetSkillLineInfo, i)
+            if okLine and not isHeader and name == "First Aid" and rank then return rank end
         end
     end
-    return known and 0 or nil
+    return nil
 end
 
 ---------------------------------------------------------------------------
@@ -547,8 +545,10 @@ function Core.BuildBody(spec, ranked, settings, now)
     end
 
     local lines = { "#showtooltip" }
+    -- A bandage heals your target when it is friendly; the HP button is for you.
+    local function on(id) return id == chosen.bandage and ",@player" or "" end
     if #chosen.combat == 1 then
-        table.insert(lines, ("/use [combat] item:%d"):format(chosen.combat[1]))
+        table.insert(lines, ("/use [combat%s] item:%d"):format(on(chosen.combat[1]), chosen.combat[1]))
     elseif #chosen.combat > 1 then
         -- /castsequence cannot step past an item that is used up, so once it
         -- wraps back to a consumed healthstone it would stick there. Repeating
@@ -567,7 +567,7 @@ function Core.BuildBody(spec, ranked, settings, now)
         table.insert(lines, "/castsequence [combat] reset=combat " .. table.concat(items, ", "))
     end
     if chosen.rest then
-        table.insert(lines, ("/use [nocombat] item:%d"):format(chosen.rest))
+        table.insert(lines, ("/use [nocombat%s] item:%d"):format(on(chosen.rest), chosen.rest))
     end
     if #lines == 1 then
         table.insert(lines, ("/run print(\"Larder: %s.\")"):format(spec.emptyHint))

@@ -341,7 +341,7 @@ end
 
 do -- empty bags
     bag({})
-    eq(body(hp), '#showtooltip\n/run print("Larder: no food, healthstones or healing potions in your bags.")',
+    eq(body(hp), '#showtooltip\n/run print("Larder: no food, healthstones, healing potions or bandages in your bags.")',
         "empty HP macro explains itself")
 end
 
@@ -667,7 +667,7 @@ do -- no-mana class gets no MP macro; level-up uses the new level
     fire("PLAYER_ENTERING_WORLD"); advance(6)
     eq(GetMacroIndexByName("Larder MP"), 0, "no MP macro without mana")
     eq(W.macros[GetMacroIndexByName("Larder HP")].body,
-        '#showtooltip\n/run print("Larder: no food, healthstones or healing potions in your bags.")', "potion above level")
+        '#showtooltip\n/run print("Larder: no food, healthstones, healing potions or bandages in your bags.")', "potion above level")
     local before = #W.printed
     SlashCmdList.LARDER("status")
     local found = false
@@ -988,17 +988,19 @@ do -- bandages: Larder HP's last resort
     bag({ { 8953, 5 }, { 1251, 10 }, { 6450, 3 } })
     local body, chosen = build({ firstAid = 150 })
     eq(chosen.rest, 8953, "food still wins out of combat")
-    eq(body, "#showtooltip\n/use [combat] item:6450\n/use [nocombat] item:8953", "no stone or potion: best bandage in combat")
+    eq(body, "#showtooltip\n/use [combat,@player] item:6450\n/use [nocombat] item:8953", "no stone or potion: best bandage in combat")
     bag({ { 5512 }, { 118, 2 }, { 1251, 10 } })
     body = build({ firstAid = 150 })
-    eq(body, "#showtooltip\n/castsequence [combat] reset=combat item:5512, item:118, item:118, item:118, item:118\n/use [nocombat] item:1251",
+    eq(body, "#showtooltip\n/castsequence [combat] reset=combat item:5512, item:118, item:118, item:118, item:118\n/use [nocombat,@player] item:1251",
         "stone and potion in combat; bandage only out of combat when there's no food")
     bag({ { 1251, 10 }, { 6450, 3 } })
     body, chosen = build({ firstAid = 50 })
     eq(chosen.bandage, 1251, "Silk Bandage needs First Aid 100: Linen instead")
-    eq(body, "#showtooltip\n/use [combat] item:1251\n/use [nocombat] item:1251", "bandage both ways when it's all you have")
-    body = build({ firstAid = 0 })
-    eq(body:find("item:1251", 1, true), nil, "no First Aid: no bandage")
+    eq(body, "#showtooltip\n/use [combat,@player] item:1251\n/use [nocombat,@player] item:1251", "bandage both ways when it's all you have")
+    W.unusable[1251] = true; W.unusable[6450] = true
+    body = build({})
+    eq(body:find("item:", 1, true), nil, "no First Aid (client says unusable): no bandage")
+    W.unusable[1251] = nil; W.unusable[6450] = nil
     body = build({ firstAid = 150, bandage = false })
     eq(body:find("item:", 1, true), nil, "/larder bandage off")
     _, chosen = build({})
@@ -1012,7 +1014,7 @@ do -- bandages: Larder HP's last resort
     end
     eq(Core.FirstAidSkill(), 120, "classic skill lines")
     GetSkillLineInfo = function() return "Cooking", false, nil, 50 end
-    eq(Core.FirstAidSkill(), 0, "no First Aid learned")
+    eq(Core.FirstAidSkill(), nil, "First Aid not listed: unknown, IsUsableItem decides")
     GetNumSkillLines, GetSkillLineInfo = nil, nil
     GetProfessions = function() return nil, nil, nil, nil, nil, 7 end
     GetProfessionInfo = function(i) if i == 7 then return "First Aid", 0, 225, 300, 0, 0, 129 end end
