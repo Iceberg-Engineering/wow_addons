@@ -10,6 +10,7 @@ To install one, download its zip from the repository's [Releases](../../releases
 | --- | --- |
 | [Larder](Larder/README.md) | Three self-updating macros: your best food, healthstone or healing potion; your best water, mana gem or mana potion; and the right buff food for your spec. |
 | [Huddle](Huddle/README.md) | A better Looking For Group list: filter by level, role, dungeon, mood and class, and sort by any column. |
+| [SealBark](SealBark/README.md) | Paladins: an alert, and a seal's bark, when you fight without a Seal. |
 | [Chinwag](Chinwag/README.md) | A chat window whose tabs, channels, colours and positions are the same on every character of your account. |
 
 **Coming soon:** Fettle (working name), a complete, lightweight UI replacement made of load-on-demand parts. A part you switch off is never loaded and costs nothing. Its first release, 0.1.0 (Beta), comes after an in-game test pass. Chinwag, Huddle and Larder are built into it, and their separate downloads are built from the same code.
@@ -29,7 +30,7 @@ To install one, download its zip from the repository's [Releases](../../releases
 
 Every frame Fettle replaces can be Fettle's, the game's, or hidden (both where two can show). See the [design](docs/fettle/DESIGN.md) and the [roadmap](docs/fettle/ROADMAP.md) for what comes next.
 
-Each addon keeps its own changelog next to its code: [Fettle](Fettle/CHANGELOG.md), [Larder](Larder/CHANGELOG.md), [Huddle](Huddle/CHANGELOG.md), [Chinwag](Chinwag/CHANGELOG.md).
+Each addon keeps its own changelog next to its code: [Fettle](Fettle/CHANGELOG.md), [Larder](Larder/CHANGELOG.md), [Huddle](Huddle/CHANGELOG.md), [Chinwag](Chinwag/CHANGELOG.md), [SealBark](SealBark/CHANGELOG.md).
 
 ## Development
 

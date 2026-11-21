@@ -1,0 +1,426 @@
+-- SealBark tests with a mocked WoW API. Run from the repo root:
+--   lua5.1 tests/sealbark.lua
+
+local failures, passes = 0, 0
+
+local function check(cond, msg)
+    if cond then
+        passes = passes + 1
+    else
+        failures = failures + 1
+        io.write("FAIL: " .. msg .. "\n" .. debug.traceback("", 2) .. "\n")
+    end
+end
+
+local function eq(a, b, msg)
+    check(a == b, ("%s (expected %s, got %s)"):format(msg, tostring(b), tostring(a)))
+end
+
+---------------------------------------------------------------------------
+-- Mock world
+---------------------------------------------------------------------------
+
+local W
+
+local function mockObject()
+    local o = { shown = false, text = "", scale = 1, scripts = {}, events = {} }
+    local methods = {
+        Show = function(self) self.shown = true; if self.scripts.OnShow then self.scripts.OnShow(self) end end,
+        Hide = function(self) self.shown = false end,
+        IsShown = function(self) return self.shown end,
+        SetText = function(self, t) self.text = t end,
+        GetText = function(self) return self.text end,
+        GetStringWidth = function() return 50 end,
+        GetWidth = function() return 80 end,
+        GetCenter = function() return 500, 600 end,
+        GetScale = function(self) return self.scale end,
+        SetScale = function(self, s) self.scale = s end,
+        GetFont = function() return "font" end,
+        HasFocus = function() return false end,
+        SetScript = function(self, name, fn) self.scripts[name] = fn end,
+        GetScript = function(self, name) return self.scripts[name] end,
+        RegisterEvent = function(self, e) self.events[e] = true end,
+        UnregisterEvent = function(self, e) self.events[e] = nil end,
+        RegisterUnitEvent = function(self, e) self.events[e] = true end,
+        EnableMouse = function(self, on) self.mouse = on end,
+        Play = function(self) self.playing = true end,
+        Stop = function(self) self.playing = false end,
+    }
+    return setmetatable(o, {
+        __index = function(_, k)
+            if methods[k] then return methods[k] end
+            -- Anything else: a no-op that returns a new mock (CreateTexture etc.).
+            return function() return mockObject() end
+        end,
+    })
+end
+
+local frames = {}
+
+local function resetWorld()
+    -- Time keeps moving between tests, like the real clock, so the
+    -- addon's "last bark" times from one test never block the next.
+    local now = (W and W.now or 1000) + 100
+    W = {
+        class = "PALADIN",
+        combat = false,
+        now = now,
+        dead = false,
+        taxi = false,
+        mounted = false,
+        target = nil,       -- { enemy = true, dead = false }
+        buffs = {},         -- list of aura tables
+        secretAuras = false,
+        auraReadsInCombat = 0,
+        sounds = {},
+        timers = {},
+        spellNames = { [20271] = "Judgement", [21084] = "Seal of Righteousness", [20154] = "Seal of Righteousness",
+            [999] = "Blessing of Might", [20166] = "Seal of Wisdom" },
+        secretIds = {},
+    }
+end
+resetWorld()
+
+CreateFrame = function()
+    local f = mockObject()
+    frames[#frames + 1] = f
+    return f
+end
+UIParent = mockObject()
+UISpecialFrames = {}
+GameTooltip = mockObject()
+STANDARD_TEXT_FONT = "font"
+SOUNDKIT = { RAID_WARNING = 8959, ALARM_CLOCK_WARNING_3 = 12889 }
+
+function GetTime() return W.now end
+function InCombatLockdown() return W.combat end
+function UnitAffectingCombat() return W.combat end
+function UnitClass() return W.class:lower(), W.class end
+function UnitIsDeadOrGhost(unit)
+    if unit == "player" then return W.dead end
+    return W.target and W.target.dead or false
+end
+function UnitOnTaxi() return W.taxi end
+function IsMounted() return W.mounted end
+function UnitExists(unit) return unit == "target" and W.target ~= nil end
+function UnitCanAttack() return W.target and W.target.enemy or false end
+function PlaySoundFile(file, channel) W.sounds[#W.sounds + 1] = { file = file, channel = channel } end
+function PlaySound(id, channel) W.sounds[#W.sounds + 1] = { id = id, channel = channel } end
+function issecretvalue(v) return type(v) == "table" and v.secret == true end
+
+local SECRET = { secret = true }
+
+C_Timer = {
+    After = function(_, fn) W.timers[#W.timers + 1] = fn end,
+    NewTimer = function(_, fn)
+        local t = { fn = fn, cancelled = false }
+        t.Cancel = function(self) self.cancelled = true end
+        W.timers[#W.timers + 1] = function() if not t.cancelled then fn() end end
+        return t
+    end,
+}
+local function runTimers()
+    local list = W.timers
+    W.timers = {}
+    for _, fn in ipairs(list) do fn() end
+end
+
+C_Spell = {
+    GetSpellName = function(id)
+        if W.secretIds[id] then return SECRET end
+        return W.spellNames[id]
+    end,
+}
+C_Secrets = { ShouldAurasBeSecret = function() return W.secretAuras end }
+C_UnitAuras = {
+    GetAuraDataByIndex = function(_, i)
+        if W.combat then
+            W.auraReadsInCombat = W.auraReadsInCombat + 1
+            error("attempt to read a secret aura (tainted by SealBark)")
+        end
+        return W.buffs[i]
+    end,
+}
+C_AddOns = { GetAddOnMetadata = function() return "0.1.0" end }
+SlashCmdList = {}
+local printed = {}
+print = function(msg) printed[#printed + 1] = msg end -- luacheck: ignore
+
+---------------------------------------------------------------------------
+-- Load the addon
+---------------------------------------------------------------------------
+
+local ns = {}
+for _, file in ipairs({ "UI.lua", "Core.lua", "SealBark.lua", "Alert.lua", "Config.lua" }) do
+    local chunk = assert(loadfile("SealBark/" .. file))
+    chunk("SealBark", ns)
+end
+
+local eventFrame -- the frame that listens for ADDON_LOADED
+for _, f in ipairs(frames) do
+    if f.events.ADDON_LOADED then eventFrame = f end
+end
+assert(eventFrame, "SealBark registers ADDON_LOADED")
+
+local function fire(event, ...)
+    eventFrame.scripts.OnEvent(eventFrame, event, ...)
+end
+
+local function load()
+    SealBarkDB = nil
+    ns.Core.seal = nil
+    fire("ADDON_LOADED", "SealBark")
+    runTimers()
+    -- Settle the alert from the previous test (nothing to warn about yet).
+    local combat, target = W.combat, W.target
+    W.combat, W.target = false, nil
+    ns.Tick(W.now)
+    W.combat, W.target = combat, target
+end
+
+local function cast(id)
+    fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-guid", id)
+end
+
+local function tick(dt)
+    W.now = W.now + (dt or 0)
+    ns.Tick(W.now)
+end
+
+local function sealAura(id, remaining)
+    return { name = W.spellNames[id], spellId = id, expirationTime = W.now + (remaining or 30), duration = 30 }
+end
+
+---------------------------------------------------------------------------
+-- Tests
+---------------------------------------------------------------------------
+
+-- Core: names and IDs
+do
+    eq(ns.Core.IsSeal(21084), true, "rank 1 Seal of Righteousness is a seal")
+    eq(ns.Core.IsSeal(20154), true, "unknown ID named Seal of ... is a seal")
+    eq(ns.Core.IsSeal(999), false, "Blessing of Might is not a seal")
+    eq(ns.Core.IsJudgement(20271), true, "Judgement by ID")
+    eq(ns.Core.IsSeal(SECRET), false, "secret spell ID is not treated as a seal")
+end
+
+-- Login out of combat with no seal, then fighting: alert and bark.
+do
+    resetWorld(); load()
+    eq(ns.Core.seal, false, "scan at login finds no seal")
+    tick()
+    eq(ns.IsAlerting(), false, "no alert while idle")
+    W.combat = true
+    tick(0.2)
+    eq(ns.IsAlerting(), true, "alert in combat without a seal")
+    eq(#W.sounds, 1, "barks once when the alert starts")
+    eq(W.sounds[1].file, "Interface\\AddOns\\SealBark\\media\\bark.ogg", "default sound is the seal bark")
+    eq(W.sounds[1].channel, "Master", "plays on the Master channel")
+    eq(ns.GetAlertFrame():IsShown(), true, "alert box shown")
+    tick(2)
+    eq(#W.sounds, 1, "no repeat before repeatSeconds")
+    tick(7)
+    eq(#W.sounds, 2, "barks again after repeatSeconds in combat")
+    cast(21084)
+    tick(0.2)
+    eq(ns.IsAlerting(), false, "casting a seal in combat clears the alert")
+    eq(ns.GetAlertFrame():IsShown(), false, "alert box hidden")
+    eq(W.auraReadsInCombat, 0, "never reads auras in combat")
+end
+
+-- Judgement uses the seal up; seals run out after their duration.
+do
+    resetWorld(); load()
+    W.combat = true
+    cast(21084)
+    tick(0.2)
+    eq(ns.IsAlerting(), false, "sealed")
+    cast(20271)
+    tick(0.2)
+    eq(ns.IsAlerting(), true, "Judgement used the seal: alert")
+    cast(21084)
+    tick(0.2)
+    eq(ns.IsAlerting(), false, "resealed")
+    tick(29)
+    eq(ns.IsAlerting(), false, "still sealed at 29 s")
+    tick(1.5)
+    eq(ns.IsAlerting(), true, "seal ran out after 30 s")
+
+    ns.GetDB().judgementUsesSeal = false
+    cast(21084); tick(0.2)
+    cast(20271); tick(0.2)
+    eq(ns.IsAlerting(), false, "with the option off, Judgement keeps the seal")
+    eq(W.auraReadsInCombat, 0, "never reads auras in combat")
+end
+
+-- Out of combat the aura scan is the truth, and its duration is learned.
+do
+    resetWorld()
+    W.buffs = { { name = "Blessing of Might", spellId = 999 }, sealAura(20166, 12) }
+    load()
+    eq(ns.Core.HasSeal(W.now), true, "scan found Seal of Wisdom")
+    eq(ns.GetDB().learned.durations[20166], 30, "duration learned from the aura")
+    W.combat = true
+    tick(11)
+    eq(ns.IsAlerting(), false, "sealed for the rest of its 12 s")
+    tick(2)
+    eq(ns.IsAlerting(), true, "scanned seal runs out on time")
+    -- Leaving combat rescans.
+    W.combat = false
+    W.buffs = { sealAura(20166) }
+    fire("PLAYER_REGEN_ENABLED")
+    runTimers()
+    eq(ns.Core.HasSeal(W.now), true, "rescan after combat")
+    -- A seal the addon does not know by ID is learned by name.
+    W.buffs = { { name = "Seal of Righteousness", spellId = 20154, expirationTime = W.now + 30, duration = 30 } }
+    fire("UNIT_AURA", "player")
+    runTimers()
+    eq(ns.GetDB().learned.seals[20154], true, "new seal ID learned")
+end
+
+-- UNIT_AURA in combat must not read auras.
+do
+    resetWorld(); load()
+    W.combat = true
+    fire("UNIT_AURA", "player")
+    runTimers()
+    eq(W.auraReadsInCombat, 0, "UNIT_AURA in combat does not scan")
+end
+
+-- Secret auras out of combat: the scan gives up, the cast tracking stays.
+do
+    resetWorld()
+    W.secretAuras = true
+    load()
+    eq(ns.Core.seal, nil, "unknown when auras are secret at login")
+    W.combat = true
+    tick(0.2)
+    eq(ns.IsAlerting(), false, "no alert while the state is unknown")
+    cast(21084)
+    tick(0.2)
+    eq(ns.IsAlerting(), false, "sealed after a cast")
+    cast(20271)
+    tick(0.2)
+    eq(ns.IsAlerting(), true, "alert after Judgement even with secret auras")
+end
+
+-- A secret spell ID from the cast event is ignored.
+do
+    resetWorld(); load()
+    W.combat = true
+    cast(SECRET)
+    tick(0.2)
+    eq(ns.IsAlerting(), true, "secret cast changes nothing")
+end
+
+-- Before the pull: targeting an enemy out of combat.
+do
+    resetWorld(); load()
+    W.target = { enemy = true }
+    tick(0.2)
+    eq(ns.IsAlerting(), true, "warns when targeting an enemy unsealed")
+    eq(#W.sounds, 1, "barks for the pull")
+    tick(20)
+    eq(#W.sounds, 1, "does not repeat out of combat")
+    W.target = nil
+    tick(0.2)
+    eq(ns.IsAlerting(), false, "untargeting clears it")
+    W.target = { enemy = true }
+    tick(1)
+    eq(ns.IsAlerting(), true, "warns again")
+    eq(#W.sounds, 2, "and barks again for the new pull")
+    W.target = nil
+    tick(0.2)
+    W.target = { enemy = true }
+    tick(0.5)
+    eq(ns.IsAlerting(), true, "tab-targeting warns again")
+    eq(#W.sounds, 2, "but no bark within the minimum gap")
+    W.target = { enemy = false }
+    tick(0.2)
+    eq(ns.IsAlerting(), false, "friendly target: no warning")
+    W.target = { enemy = true, dead = true }
+    tick(0.2)
+    eq(ns.IsAlerting(), false, "dead enemy: no warning")
+    W.target = { enemy = true }
+    W.mounted = true
+    tick(0.2)
+    eq(ns.IsAlerting(), false, "mounted out of combat: no warning")
+    W.mounted = false
+    ns.GetDB().beforePull = false
+    tick(0.2)
+    eq(ns.IsAlerting(), false, "option off: no warning before the pull")
+end
+
+-- Death clears the seal; dead players get no alert.
+do
+    resetWorld(); load()
+    W.combat = true
+    cast(21084)
+    W.dead = true
+    fire("PLAYER_DEAD")
+    tick(0.2)
+    eq(ns.IsAlerting(), false, "no alert while dead")
+    eq(ns.Core.seal, false, "seal gone on death")
+end
+
+-- Not a paladin: idle.
+do
+    resetWorld()
+    W.class = "PRIEST"
+    load()
+    W.combat = true
+    tick(0.2)
+    eq(ns.IsAlerting(), false, "no alert for other classes")
+    eq(#W.sounds, 0, "silent for other classes")
+end
+
+-- Sound choices and slash commands.
+do
+    resetWorld(); load()
+    local slash = SlashCmdList.SEALBARK
+    slash("sound raid")
+    eq(ns.GetDB().sound, "raid", "sound raid")
+    eq(W.sounds[#W.sounds].id, 8959, "raid warning plays its sound kit")
+    slash("sound none")
+    local n = #W.sounds
+    ns.PlayBark()
+    eq(#W.sounds, n, "none is silent")
+    slash("sound file Interface\\AddOns\\MySounds\\Bark.ogg")
+    eq(ns.GetDB().sound, "custom", "custom sound")
+    eq(W.sounds[#W.sounds].file, "Interface\\AddOns\\MySounds\\Bark.ogg", "custom path keeps its case")
+    slash("repeat 0")
+    eq(ns.GetDB().repeatSeconds, 0, "repeat 0")
+    slash("repeat 999")
+    eq(ns.GetDB().repeatSeconds, 60, "repeat capped at 60")
+    slash("off")
+    eq(ns.GetDB().enabled, false, "off")
+    W.combat = true
+    tick(0.2)
+    eq(ns.IsAlerting(), false, "off means no alert")
+    slash("on")
+    slash("lock")
+    eq(ns.GetDB().locked, true, "lock")
+    slash("size 150")
+    eq(ns.GetDB().scale, 1.5, "size 150")
+    slash("size 1000")
+    eq(ns.GetDB().scale, 3, "size capped at 300%")
+    slash("status")
+    check(printed[#printed]:find("seal:", 1, true) ~= nil, "status prints the seal state")
+    slash("test")
+    eq(ns.GetAlertFrame():IsShown(), true, "test shows the alert")
+    slash("")
+    check(_G.SealBarkOptions == nil, "options window is a local mock")
+end
+
+-- Repeat 0: a single bark per warning.
+do
+    resetWorld(); load()
+    ns.GetDB().repeatSeconds = 0
+    W.combat = true
+    tick(0.2)
+    tick(30)
+    eq(#W.sounds, 1, "repeat 0 barks once")
+end
+
+io.write(("%d passed, %d failed\n"):format(passes, failures))
+if failures > 0 then os.exit(1) end
