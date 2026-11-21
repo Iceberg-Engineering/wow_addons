@@ -50,7 +50,7 @@ Made for **WoW Forever** (not Classic Era).
 ### Good to know
 
 - If you log in or reload mid-fight, SealBark stays quiet until you cast a Seal or leave combat, since it can't read your buffs in combat.
-- A Seal or Aura that's dispelled or clicked off mid-fight still counts until its time runs out, because buffs can't be read in combat.
+- A Seal or Aura that's dispelled or clicked off mid-fight still counts (a Seal until its time runs out, an Aura until the fight ends), because buffs can't be read in combat.
 - Seals are recognised by their classic spell IDs and, on English clients, by name.
 
 ### Credits

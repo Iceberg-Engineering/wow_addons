@@ -101,15 +101,19 @@ function Core.IsAuraName(name)
     return plain(name, "string") ~= nil and name:find(" Aura$") ~= nil
 end
 
-function Core.IsPaladinAura(id, name)
-    id = plain(id, "number")
-    if id and (Core.AURA_IDS[id] or learned().auras[id]) then return true end
-    return Core.IsAuraName(name or (id and Core.SpellName(id)))
-end
-
 local function knownSpell(id)
     local ok, yes = pcall(IsPlayerSpell, id)
     return ok and not isSecret(yes) and yes == true
+end
+
+-- A paladin Aura by ID, or by name ("... Aura") when it is also one of our
+-- own spells, so a hunter's Trueshot Aura or a druid's Moonkin Aura on us
+-- never counts.
+function Core.IsPaladinAura(id, name)
+    id = plain(id, "number")
+    if id and (Core.AURA_IDS[id] or learned().auras[id]) then return true end
+    if not id or (IsPlayerSpell and not knownSpell(id)) then return false end
+    return Core.IsAuraName(name or Core.SpellName(id))
 end
 
 -- Whether this character has any paladin Aura. Unknown API: assume yes.
@@ -174,7 +178,7 @@ local function fromPlayer(aura)
 end
 
 local function findBuffs()
-    local seal, paladinAura = false, false
+    local seal, paladinAura, others = false, false, {}
     for i = 1, 40 do
         local aura = auraAt(i)
         if not aura then break end
@@ -186,20 +190,24 @@ local function findBuffs()
                 expires = exp and exp > 0 and exp or nil,
                 duration = plain(aura.duration, "number"),
             }
-        elseif not paladinAura and Core.IsPaladinAura(aura.spellId, aura.name) and fromPlayer(aura) then
-            paladinAura = { spellId = aura.spellId, name = aura.name }
+        elseif Core.IsPaladinAura(aura.spellId, aura.name) then
+            if fromPlayer(aura) then
+                paladinAura = paladinAura or { spellId = aura.spellId, name = aura.name }
+            elseif plain(aura.name, "string") then
+                others[aura.name] = true
+            end
         end
     end
-    return seal, paladinAura
+    return seal, paladinAura, others
 end
 
 -- The seal and the paladin Aura on the player from their buffs: a table
 -- or false (none) each, or nil, nil when the buffs can't be read now.
 function Core.Scan()
     if not Core.AurasReadable() then return nil, nil end
-    local ok, seal, paladinAura = pcall(findBuffs)
+    local ok, seal, paladinAura, others = pcall(findBuffs)
     if not ok then return nil, nil end
-    return seal, paladinAura
+    return seal, paladinAura, others
 end
 
 function Core.ScanSeal()
@@ -208,8 +216,13 @@ end
 
 -- Refreshes the state from the buffs when allowed. Returns true if it did.
 function Core.Rescan()
-    local seal, paladinAura = Core.Scan()
+    local seal, paladinAura, others = Core.Scan()
     if seal == nil then return false end
+    -- Two paladins' Auras of the same kind don't stack, so ours may be
+    -- hidden behind a stronger one. Keep the Aura we cast if one of that
+    -- name is up.
+    local cur = Core.aura
+    if not paladinAura and cur and cur.name and others[cur.name] then paladinAura = cur end
     if paladinAura then
         Core.seenAura = true
         local id = plain(paladinAura.spellId, "number")
