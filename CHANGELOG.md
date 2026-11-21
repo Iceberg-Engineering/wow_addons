@@ -2,6 +2,10 @@
 
 All notable changes to the addons in this repository. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Larder 0.2.0 (2026-11-21)
+
+- Larder HP now falls back to a bandage when there's nothing else: in combat when you have no healthstone or healing potion, and out of combat when you have no food. It picks the best bandage your First Aid skill allows. Turn it off with `/larder bandage off`.
+
 ## Larder 0.1.2 (2026-11-21)
 
 - Fixed a Lua error ("Auras cannot be accessed when secret while tainted by 'Larder'") that could appear when your buffs changed in combat or in restricted content. Larder now never reads your buffs in combat and checks again when combat ends. While buffs can't be read, it keeps what it knew before and the No XP buff reminder stays hidden.

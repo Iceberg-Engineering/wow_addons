@@ -4,7 +4,7 @@ Larder keeps three macros pointed at the best consumables in your bags, so one b
 
 | Macro | Out of combat | In combat |
 | --- | --- | --- |
-| **Larder HP** | Best food | Best healthstone, then best healing potion |
+| **Larder HP** | Best food, or a bandage if you have none | Best healthstone, then best healing potion; a bandage if you have neither |
 | **Larder MP** | Best water | Best mana gem, then best mana potion |
 | **Larder Buff** | Best buff food for your spec | Nothing (you can't eat in combat) |
 
@@ -59,6 +59,7 @@ While you are levelling, a small **No XP buff** box appears when you are outside
 | `/larder order stone` / `potion` | In combat, use the healthstone or mana gem first (default) or the potion first |
 | `/larder bufffood on` / `off` | Allow any Well Fed food (default off) |
 | `/larder xpfood on` / `off` | While levelling, prefer Well Fed food that boosts XP (default on) |
+| `/larder bandage on` / `off` | Use a bandage in Larder HP when nothing else is left (default on) |
 | `/larder ignore <itemID>` / `unignore <itemID>` | Never use an item, or allow it again |
 | `/larder character` / `account` | Create new macros as character macros (default) or account macros |
 | `/larder buffmacro on` / `off` | Keep the Larder Buff macro updated (default on) |
@@ -92,7 +93,7 @@ The Larder button on the minimap opens the options window with a left-click and 
 - If your character macro slots are full, Larder creates account macros instead. If both are full, it tells you once.
 - Characters without mana (warriors, rogues) get no **Larder MP** macro.
 - Rejuvenation potions count as both a healing and a mana potion.
-- Bandages and runes (Demonic Rune, Dark Rune) are not used.
+- Bandages are only a last resort in Larder HP, and only ones your First Aid skill allows. Runes (Demonic Rune, Dark Rune) are not used.
 
 ## Compatibility
 

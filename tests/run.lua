@@ -978,6 +978,49 @@ do -- HP macro: between XP foods, the spec's stats win over heal amount
     W.level = 60
 end
 
+do -- bandages: Larder HP's last resort
+    resetWorld()
+    local function build(settings)
+        return Core.BuildBody(hp, Core.Rank(Core.ScanBags(), settings), settings, W.now)
+    end
+    W.instant[8953] = { 0, 5 }; W.spells[8953] = 42
+    W.descs[42] = "Restores 2148 health over 27 sec. Must remain seated while eating."
+    bag({ { 8953, 5 }, { 1251, 10 }, { 6450, 3 } })
+    local body, chosen = build({ firstAid = 150 })
+    eq(chosen.rest, 8953, "food still wins out of combat")
+    eq(body, "#showtooltip\n/use [combat] item:6450\n/use [nocombat] item:8953", "no stone or potion: best bandage in combat")
+    bag({ { 5512 }, { 118, 2 }, { 1251, 10 } })
+    body = build({ firstAid = 150 })
+    eq(body, "#showtooltip\n/castsequence [combat] reset=combat item:5512, item:118, item:118, item:118, item:118\n/use [nocombat] item:1251",
+        "stone and potion in combat; bandage only out of combat when there's no food")
+    bag({ { 1251, 10 }, { 6450, 3 } })
+    body, chosen = build({ firstAid = 50 })
+    eq(chosen.bandage, 1251, "Silk Bandage needs First Aid 100: Linen instead")
+    eq(body, "#showtooltip\n/use [combat] item:1251\n/use [nocombat] item:1251", "bandage both ways when it's all you have")
+    body = build({ firstAid = 0 })
+    eq(body:find("item:1251", 1, true), nil, "no First Aid: no bandage")
+    body = build({ firstAid = 150, bandage = false })
+    eq(body:find("item:", 1, true), nil, "/larder bandage off")
+    _, chosen = build({})
+    eq(chosen.bandage, 6450, "skill unknown to the client: trust IsUsableItem")
+
+    -- First Aid skill from the client.
+    GetNumSkillLines = function() return 2 end
+    GetSkillLineInfo = function(i)
+        if i == 1 then return "Secondary Skills", true end
+        return "First Aid", false, nil, 120
+    end
+    eq(Core.FirstAidSkill(), 120, "classic skill lines")
+    GetSkillLineInfo = function() return "Cooking", false, nil, 50 end
+    eq(Core.FirstAidSkill(), 0, "no First Aid learned")
+    GetNumSkillLines, GetSkillLineInfo = nil, nil
+    GetProfessions = function() return nil, nil, nil, nil, nil, 7 end
+    GetProfessionInfo = function(i) if i == 7 then return "First Aid", 0, 225, 300, 0, 0, 129 end end
+    eq(Core.FirstAidSkill(), 225, "profession API")
+    GetProfessions, GetProfessionInfo = nil, nil
+    eq(Core.FirstAidSkill(), nil, "no API: unknown")
+end
+
 do -- spec detection
     local B = ns.Buff
     W.level = 30

@@ -22,6 +22,7 @@ Core.MACROS = {
         key = "hp",
         rest = "food",
         combat = { "healthstone", "healthPotion" }, -- order when "stone first"
+        fallback = "bandage", -- used only when nothing else is in the bags
         emptyHint = "no food, healthstones or healing potions in your bags",
     },
     {
@@ -44,8 +45,40 @@ local function addToIndex(category, list)
     end
 end
 
-for _, category in ipairs({ "food", "drink", "healthstone", "healthPotion", "manaGem", "manaPotion" }) do
+for _, category in ipairs({ "food", "drink", "healthstone", "healthPotion", "manaGem", "manaPotion", "bandage" }) do
     addToIndex(category, Data[category])
+end
+
+-- itemID -> First Aid skill a bandage needs.
+local bandageSkill = {}
+for _, entry in ipairs(Data.bandage) do bandageSkill[entry[1]] = entry[3] end
+Core.bandageSkill = bandageSkill
+
+local FIRST_AID_LINE = 129
+
+-- The player's First Aid skill, 0 when they don't have it, or nil when the
+-- client has no way to tell (then bandages are trusted to IsUsableItem).
+function Core.FirstAidSkill()
+    local known = false
+    if GetProfessions and GetProfessionInfo then
+        known = true
+        local ok, a, b, c, d, e, f = pcall(GetProfessions)
+        if ok then
+            for _, profIndex in pairs({ a, b, c, d, e, f }) do
+                local okInfo, name, _, rank, _, _, _, line = pcall(GetProfessionInfo, profIndex)
+                if okInfo and (line == FIRST_AID_LINE or name == "First Aid") then return rank or 0 end
+            end
+        end
+    end
+    if GetNumSkillLines and GetSkillLineInfo then
+        known = true
+        local ok, count = pcall(GetNumSkillLines)
+        for i = 1, ok and count or 0 do
+            local name, isHeader, _, rank = GetSkillLineInfo(i)
+            if not isHeader and name == "First Aid" then return rank or 0 end
+        end
+    end
+    return known and 0 or nil
 end
 
 ---------------------------------------------------------------------------
@@ -253,7 +286,6 @@ local function isUsable(itemID, playerLevel)
     return true
 end
 
--- Keys in a categories table that are flags, not categories.
 -- Reading auras. On the modern client (WoW Forever runs on it), auras are
 -- "secret" in combat and in some restricted content: reading them from an
 -- addon then raises "Auras cannot be accessed when secret while tainted",
@@ -326,6 +358,7 @@ function Core.FindPlayerAura(name)
     return false
 end
 
+-- Keys in a categories table that are flags, not categories.
 local FLAGS = { buffFood = true, xpFood = true, buffStats = true }
 
 -- Buff food is allowed when the player opted in, or when it boosts XP and
@@ -498,6 +531,19 @@ function Core.BuildBody(spec, ranked, settings, now)
     if rest then
         chosen.rest = rest.id
         chosen.restXp = rest.xp
+    end
+
+    -- Last resort: a bandage when there is nothing else for that state.
+    if spec.fallback and settings.bandage ~= false and (#chosen.combat == 0 or not chosen.rest) then
+        local skill = settings.firstAid
+        for _, entry in ipairs(ranked[spec.fallback] or {}) do
+            if skill == nil or skill >= (bandageSkill[entry.id] or 1) then
+                chosen.bandage = entry.id
+                if #chosen.combat == 0 then chosen.combat = { entry.id } end
+                if not chosen.rest then chosen.rest = entry.id end
+                break
+            end
+        end
     end
 
     local lines = { "#showtooltip" }
