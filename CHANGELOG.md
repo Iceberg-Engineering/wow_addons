@@ -4,7 +4,7 @@ All notable changes to the addons in this repository. Versions follow [Semantic 
 
 ## Larder 0.2.0 (2026-11-21)
 
-- Larder HP now falls back to a bandage when there's nothing else: in combat when you have no healthstone or healing potion, and out of combat when you have no food. It picks the best bandage your First Aid skill allows. Turn it off with `/larder bandage off`.
+- Larder HP now falls back to a bandage when there's nothing else: in combat when you have no healthstone or healing potion, and out of combat when you have no food. Hold Shift while clicking it in combat to bandage yourself instead, for when your healthstone and potion are on cooldown. It picks the best bandage your First Aid skill allows. Turn it off with `/larder bandage off`.
 
 ## Larder 0.1.2 (2026-11-21)
 

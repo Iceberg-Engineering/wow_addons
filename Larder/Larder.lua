@@ -510,8 +510,9 @@ local function Status()
         else
             local combat = {}
             for i, id in ipairs(chosen.combat) do combat[i] = ItemLabel(id) end
-            Print(("%s: resting %s; combat %s"):format(name, ItemLabel(chosen.rest),
-                #combat > 0 and table.concat(combat, " then ") or "none"))
+            Print(("%s: resting %s; combat %s%s"):format(name, ItemLabel(chosen.rest),
+                #combat > 0 and table.concat(combat, " then ") or "none",
+                chosen.shiftBandage and ("; shift-click in combat " .. ItemLabel(chosen.shiftBandage)) or ""))
         end
     end
     ReminderStatus()
