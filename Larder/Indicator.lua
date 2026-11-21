@@ -23,18 +23,16 @@ function ns.FindXpBuff()
             return aura, "Well Fed"
         end
         if aura.spellId ~= WELL_RESTED_ID and name ~= "Well-Rested" and aura.spellId then
-            local ok, desc = pcall(C_Spell.GetSpellDescription, aura.spellId)
-            if not ok then desc = nil end
-            if type(desc) == "string" and desc:lower():find("experience gained", 1, true) then
+            local ok, found = pcall(function()
+                local desc = C_Spell.GetSpellDescription(aura.spellId)
+                return type(desc) == "string" and desc:lower():find("experience gained", 1, true) ~= nil
+            end)
+            if ok and found then
                 return aura, name
             end
         end
     end
     return nil
-end
-
-function ns.HasXpBuff()
-    return ns.FindXpBuff() ~= nil
 end
 
 -- Last known Well-Rested state, kept while buffs can't be read.

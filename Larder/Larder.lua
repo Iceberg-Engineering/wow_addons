@@ -135,9 +135,28 @@ end
 -- English aura name; on other locales this is false and Larder simply
 -- keeps preferring XP food while levelling. When buffs can't be read right
 -- now (combat, secret auras), the last known answer stands.
-local function HasWellFed()
+local recheckQueued = false
+local HasWellFed
+function HasWellFed()
     local aura = Core.FindPlayerAura and Core.FindPlayerAura("Well Fed")
-    if aura == nil then return wellFed end
+    if aura == nil then
+        -- Unreadable outside combat (restricted content): look again later,
+        -- since no aura event may come once the restriction lifts.
+        if not recheckQueued and not InCombatLockdown() then
+            recheckQueued = true
+            C_Timer.After(10, function()
+                recheckQueued = false
+                if InCombatLockdown() then return end -- combat end rechecks anyway
+                local now = Core.FindPlayerAura("Well Fed")
+                if now == nil then
+                    HasWellFed() -- still unreadable: queue another look
+                elseif (now ~= false) ~= wellFed then
+                    RequestUpdate()
+                end
+            end)
+        end
+        return wellFed
+    end
     return aura ~= false
 end
 
