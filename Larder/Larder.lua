@@ -15,6 +15,7 @@ local DEFAULTS = {
     order = "stone",       -- "stone": healthstone/mana gem before potion; "potion": the reverse
     buffFood = false,      -- allow any "Well Fed" food
     xpFood = true,         -- while levelling, prefer Well Fed food that boosts XP
+    bandage = true,        -- Larder HP falls back to a bandage when nothing else is left
     perCharacter = true,   -- create character-specific macros (falls back to account)
     ignore = {},           -- [itemID] = true
     buffMacro = true,      -- keep a "Larder Buff" macro on the best buff food for the spec
@@ -216,6 +217,7 @@ local function Update()
         level = levelOverride,
         leveling = IsLeveling(level),
         wellFed = wellFed,
+        firstAid = Core.FirstAidSkill(),
         weights = ns.Buff and ns.Buff.Weights(specKey, db.weights) or {},
     }, { __index = db })
     -- Classes without mana (warriors, rogues) get no MP macro.
@@ -389,7 +391,7 @@ end
 for _, event in ipairs({
     "BAG_UPDATE_DELAYED", "PLAYER_ALIVE",
     "PLAYER_UNGHOST", "ZONE_CHANGED_NEW_AREA", "ENABLE_XP_GAIN", "DISABLE_XP_GAIN",
-    "PLAYER_TALENT_UPDATE", "CHARACTER_POINTS_CHANGED", "ACTIVE_TALENT_GROUP_CHANGED",
+    "PLAYER_TALENT_UPDATE", "SKILL_LINES_CHANGED", "CHARACTER_POINTS_CHANGED", "ACTIVE_TALENT_GROUP_CHANGED",
 }) do
     handlers[event] = Generic
 end
@@ -456,6 +458,7 @@ local HELP = {
     "/larder order stone | potion - in combat, use healthstone/mana gem first (default) or potion first",
     "/larder bufffood on | off - allow any Well Fed food (default off)",
     "/larder xpfood on | off - while levelling, prefer Well Fed food that boosts XP (default on)",
+    "/larder bandage on | off - Larder HP uses a bandage when no food, healthstone or potion is left (default on)",
     "/larder ignore <itemID> | unignore <itemID> - never use an item, or allow it again",
     "/larder character | account - where new macros are created (default character)",
     "/larder buffmacro on | off - keep a Larder Buff macro on the best buff food for your spec (default on)",
@@ -538,6 +541,10 @@ SlashCmdList.LARDER = function(msg)
     elseif cmd == "xpfood" and (arg == "on" or arg == "off") then
         db.xpFood = arg == "on"
         Print("XP food while levelling " .. arg .. ".")
+        RequestUpdate()
+    elseif cmd == "bandage" and (arg == "on" or arg == "off") then
+        db.bandage = arg == "on"
+        Print("bandage as last resort " .. arg .. ".")
         RequestUpdate()
     elseif cmd == "bufffood" and (arg == "on" or arg == "off") then
         db.buffFood = arg == "on"

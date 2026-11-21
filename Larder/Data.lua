@@ -82,6 +82,14 @@ Data.manaPotion = {
     { 17352, 640 }, { 17351, 1120 },
 }
 
+-- Bandages (Larder HP's last resort, in and out of combat): { itemID,
+-- health, First Aid skill needed }.
+Data.bandage = {
+    { 1251, 66, 1 }, { 2581, 114, 20 }, { 3530, 161, 50 }, { 3531, 301, 75 },
+    { 6450, 400, 100 }, { 6451, 640, 125 }, { 8544, 800, 150 }, { 8545, 1104, 175 },
+    { 14529, 1360, 200 }, { 14530, 2000, 225 },
+}
+
 -- Conjured items win ties against bought items of equal value: they are free
 -- and vanish on logout anyway.
 Data.conjured = {

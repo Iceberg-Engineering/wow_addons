@@ -16,7 +16,7 @@ Made for **WoW Forever** (not Classic Era). Reading buff food from tooltips need
 
 | Macro | Out of combat | In combat |
 | --- | --- | --- |
-| **Larder HP** | Your best food | Your best healthstone, then your best healing potion |
+| **Larder HP** | Your best food, or a bandage if you have none | Your best healthstone, then your best healing potion, or a bandage if you have neither |
 | **Larder MP** | Your best water | Your best mana gem, then your best mana potion |
 | **Larder Buff** | The best buff food for your spec | Nothing (you can't eat in combat) |
 
@@ -53,6 +53,7 @@ Characters without mana (warriors, rogues) don't get Larder MP.
 | `/larder on` / `off` | Turn automatic updates on or off |
 | `/larder order stone` / `potion` | In combat, use the healthstone or mana gem first (default) or the potion first |
 | `/larder xpfood on` / `off` | While levelling, eat bonus-XP food first (default on) |
+| `/larder bandage on` / `off` | Use a bandage in Larder HP when nothing else is left (default on) |
 | `/larder bufffood on` / `off` | Let Larder HP and MP use any buff food (default off) |
 | `/larder buffmacro on` / `off` | Keep the Larder Buff macro updated (default on) |
 | `/larder spec auto` / `<spec>` | The spec used to rate buff food |
@@ -71,7 +72,7 @@ Settings are saved per character.
 
 - Larder owns its three macros by name. Changes you make to them by hand are overwritten on the next update.
 - Tooltip reading only works on English clients. On other languages, Larder uses its built-in item list and can't spot buff food.
-- Bandages, runes and items that put you to sleep (such as Dreamless Sleep Potion) are never used.
+- Bandages are only a last resort, and only ones your First Aid skill allows. Runes and items that put you to sleep (such as Dreamless Sleep Potion) are never used.
 - If your character macro slots are full, Larder creates account macros instead.
 
 ### Credits
