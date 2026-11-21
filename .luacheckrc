@@ -111,6 +111,6 @@ files["SealBark/**"] = {
         "CreateFrame", "UIParent", "UISpecialFrames", "GameTooltip", "STANDARD_TEXT_FONT", "C_Timer", "C_AddOns",
         "C_Spell", "C_UnitAuras", "C_Secrets", "issecretvalue", "GetTime", "InCombatLockdown", "UnitClass",
         "UnitAffectingCombat", "UnitExists", "UnitCanAttack", "UnitIsDeadOrGhost", "UnitOnTaxi", "IsMounted",
-        "PlaySound", "PlaySoundFile", "SOUNDKIT", "IsPlayerSpell", "UnitCreatureType",
+        "PlaySound", "PlaySoundFile", "SOUNDKIT", "IsPlayerSpell", "UnitCreatureType", "UnitClassification",
     },
 }

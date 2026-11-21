@@ -106,6 +106,7 @@ function UnitOnTaxi() return W.taxi end
 function IsMounted() return W.mounted end
 function IsPlayerSpell(id) return W.knows[id] == true end
 function UnitCreatureType() return W.creature end
+function UnitClassification() return W.classification or "normal" end
 function UnitExists(unit) return unit == "target" and W.target ~= nil end
 function UnitCanAttack() return W.target and W.target.enemy or false end
 function PlaySoundFile(file, channel) W.sounds[#W.sounds + 1] = { file = file, channel = channel } end
@@ -443,7 +444,11 @@ do
     W.creature = "Critter"
     tick(0.2)
     eq(ns.IsAlerting(), false, "critter target: no warning")
-    W.creature = "Humanoid"
+    W.creature = "Kleintier" -- a German client
+    W.classification = "minus"
+    tick(0.2)
+    eq(ns.IsAlerting(), false, "minus mob on any language: no warning")
+    W.creature, W.classification = "Humanoid", nil
     tick(0.2)
     eq(ns.IsAlerting(), true, "humanoid target: warning")
 end

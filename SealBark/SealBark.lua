@@ -65,7 +65,12 @@ local function inCombat()
     return check(InCombatLockdown) or check(UnitAffectingCombat, "player")
 end
 
+-- Critters: "minus" mobs (any language) or creature type Critter (English).
 local function isCritter()
+    if UnitClassification then
+        local ok, c = pcall(UnitClassification, "target")
+        if ok and not Core.IsSecret(c) and c == "minus" then return true end
+    end
     if not UnitCreatureType then return false end
     local ok, kind = pcall(UnitCreatureType, "target")
     return ok and not Core.IsSecret(kind) and kind == "Critter"
