@@ -52,8 +52,10 @@ local function build()
     f:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
         GameTooltip:SetText("SealBark: no Seal")
-        GameTooltip:AddLine("Cast a Seal. Judgement uses it up, so seal again after you judge.", 1, 1, 1, true)
-        GameTooltip:AddLine("Drag to move. /sealbark lock makes it click-through.", 0.7, 0.7, 0.7, true)
+        GameTooltip:AddLine(ns.GetDB().judgementUsesSeal
+            and "Cast a Seal. Judgement uses it up, so seal again after you judge."
+            or "Cast a Seal.", 1, 1, 1, true)
+        GameTooltip:AddLine("Drag to move. /sealbark lock makes it click-through again.", 0.7, 0.7, 0.7, true)
         GameTooltip:Show()
     end)
     f:SetScript("OnLeave", function() GameTooltip:Hide() end)

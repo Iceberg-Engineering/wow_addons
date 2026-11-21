@@ -22,7 +22,7 @@ Core.DEFAULT_DURATION = 30 -- classic seals last 30 seconds
 -- Classic Seal spell IDs, every rank. Other seals are recognised by name
 -- ("Seal of ...", English clients) and remembered once seen.
 Core.SEAL_IDS = {
-    [21084] = true, [20287] = true, [20288] = true, [20289] = true, -- Righteousness
+    [20154] = true, [21084] = true, [20287] = true, [20288] = true, [20289] = true, -- Righteousness
     [20290] = true, [20291] = true, [20292] = true, [20293] = true,
     [21082] = true, [20162] = true, [20305] = true, [20306] = true, -- the Crusader
     [20307] = true, [20308] = true,
@@ -80,6 +80,31 @@ function Core.IsJudgement(id, name)
     return name == "Judgement" or name == "Judgment"
 end
 
+-- Whether this character has any Seal to cast. Retail paladins have no
+-- Seals, so the addon stays quiet there. Unknown API: assume yes.
+local SEAL_NAMES = { "Seal of Righteousness", "Seal of the Crusader", "Seal of Command", "Seal of Wisdom" }
+function Core.KnowsSeal()
+    if Core.seenSeal then return true end
+    if not IsPlayerSpell then return true end
+    local function known(id)
+        local ok, yes = pcall(IsPlayerSpell, id)
+        return ok and yes == true
+    end
+    for id in pairs(Core.SEAL_IDS) do
+        if known(id) then return true end
+    end
+    for id in pairs(learned().seals) do
+        if known(id) then return true end
+    end
+    if C_Spell and C_Spell.GetSpellInfo then
+        for _, name in ipairs(SEAL_NAMES) do
+            local ok, info = pcall(C_Spell.GetSpellInfo, name)
+            if ok and type(info) == "table" and not isSecret(info) then return true end
+        end
+    end
+    return false
+end
+
 -- Whether buffs may be read now: never in combat, never when the client
 -- says auras are secret (reading them then taints the addon).
 function Core.AurasReadable()
@@ -134,6 +159,7 @@ function Core.Rescan()
     local seal = Core.ScanSeal()
     if seal == nil then return false end
     if seal then
+        Core.seenSeal = true
         local L = learned()
         if plain(seal.spellId, "number") then
             if not Core.SEAL_IDS[seal.spellId] then L.seals[seal.spellId] = true end
@@ -155,6 +181,7 @@ function Core.OnCast(spellId, now, judgementUsesSeal)
     spellId = plain(spellId, "number")
     if not spellId then return end
     if Core.IsSeal(spellId) then
+        Core.seenSeal = true
         Core.seal = { spellId = spellId, name = Core.SpellName(spellId), expires = now + Core.Duration(spellId) }
     elseif judgementUsesSeal and Core.IsJudgement(spellId) then
         Core.seal = false

@@ -74,9 +74,11 @@ local function resetWorld()
         auraReadsInCombat = 0,
         sounds = {},
         timers = {},
-        spellNames = { [20271] = "Judgement", [21084] = "Seal of Righteousness", [20154] = "Seal of Righteousness",
+        spellNames = { [20271] = "Judgement", [21084] = "Seal of Righteousness", [20154] = "Seal of Righteousness", [99002] = "Seal of Vengeance",
             [999] = "Blessing of Might", [20166] = "Seal of Wisdom" },
         secretIds = {},
+        knows = { [21084] = true }, -- IsPlayerSpell
+        creature = "Beast",
     }
 end
 resetWorld()
@@ -102,6 +104,8 @@ function UnitIsDeadOrGhost(unit)
 end
 function UnitOnTaxi() return W.taxi end
 function IsMounted() return W.mounted end
+function IsPlayerSpell(id) return W.knows[id] == true end
+function UnitCreatureType() return W.creature end
 function UnitExists(unit) return unit == "target" and W.target ~= nil end
 function UnitCanAttack() return W.target and W.target.enemy or false end
 function PlaySoundFile(file, channel) W.sounds[#W.sounds + 1] = { file = file, channel = channel } end
@@ -169,7 +173,9 @@ end
 local function load()
     SealBarkDB = nil
     ns.Core.seal = nil
+    ns.Core.seenSeal = nil
     fire("ADDON_LOADED", "SealBark")
+    fire("SPELLS_CHANGED")
     runTimers()
     -- Settle the alert from the previous test (nothing to warn about yet).
     local combat, target = W.combat, W.target
@@ -198,7 +204,7 @@ end
 -- Core: names and IDs
 do
     eq(ns.Core.IsSeal(21084), true, "rank 1 Seal of Righteousness is a seal")
-    eq(ns.Core.IsSeal(20154), true, "unknown ID named Seal of ... is a seal")
+    eq(ns.Core.IsSeal(99002), true, "unknown ID named Seal of ... is a seal")
     eq(ns.Core.IsSeal(999), false, "Blessing of Might is not a seal")
     eq(ns.Core.IsJudgement(20271), true, "Judgement by ID")
     eq(ns.Core.IsSeal(SECRET), false, "secret spell ID is not treated as a seal")
@@ -272,10 +278,10 @@ do
     runTimers()
     eq(ns.Core.HasSeal(W.now), true, "rescan after combat")
     -- A seal the addon does not know by ID is learned by name.
-    W.buffs = { { name = "Seal of Righteousness", spellId = 20154, expirationTime = W.now + 30, duration = 30 } }
+    W.buffs = { { name = "Seal of Righteousness", spellId = 99001, expirationTime = W.now + 30, duration = 30 } }
     fire("UNIT_AURA", "player")
     runTimers()
-    eq(ns.GetDB().learned.seals[20154], true, "new seal ID learned")
+    eq(ns.GetDB().learned.seals[99001], true, "new seal ID learned")
 end
 
 -- UNIT_AURA in combat must not read auras.
@@ -398,6 +404,9 @@ do
     tick(0.2)
     eq(ns.IsAlerting(), false, "off means no alert")
     slash("on")
+    eq(ns.GetDB().locked, true, "locked (click-through) by default")
+    slash("unlock")
+    eq(ns.GetDB().locked, false, "unlock")
     slash("lock")
     eq(ns.GetDB().locked, true, "lock")
     slash("size 150")
@@ -410,6 +419,69 @@ do
     eq(ns.GetAlertFrame():IsShown(), true, "test shows the alert")
     slash("")
     check(_G.SealBarkOptions == nil, "options window is a local mock")
+end
+
+-- Retail-style paladin with no Seals: quiet.
+do
+    resetWorld()
+    W.knows = {}
+    load()
+    W.combat = true
+    tick(0.2)
+    eq(ns.IsAlerting(), false, "no Seal spells known: no alert")
+    eq(#W.sounds, 0, "no Seal spells known: no bark")
+    W.knows = { [20154] = true } -- learns rank 1
+    fire("SPELLS_CHANGED")
+    tick(0.2)
+    eq(ns.IsAlerting(), true, "alerts once a Seal is learned")
+end
+
+-- Critters don't count as a pull.
+do
+    resetWorld(); load()
+    W.target = { enemy = true }
+    W.creature = "Critter"
+    tick(0.2)
+    eq(ns.IsAlerting(), false, "critter target: no warning")
+    W.creature = "Humanoid"
+    tick(0.2)
+    eq(ns.IsAlerting(), true, "humanoid target: warning")
+end
+
+-- Reload in combat: unknown until the first Seal cast.
+do
+    resetWorld()
+    W.combat = true
+    load()
+    eq(ns.Core.seal, nil, "unknown after a reload in combat")
+    tick(0.2)
+    eq(ns.IsAlerting(), false, "quiet while unknown")
+    cast(21084); tick(0.2)
+    cast(20271); tick(0.2)
+    eq(ns.IsAlerting(), true, "works after the first seal and Judgement")
+    eq(W.auraReadsInCombat, 0, "never reads auras in combat")
+end
+
+-- A learned duration is used for seals cast in combat.
+do
+    resetWorld()
+    W.buffs = { { name = "Seal of Wisdom", spellId = 20166, expirationTime = W.now + 60, duration = 60 } }
+    load()
+    W.combat = true
+    cast(20166)
+    tick(45)
+    eq(ns.IsAlerting(), false, "learned 60 s duration keeps the seal at 45 s")
+    tick(16)
+    eq(ns.IsAlerting(), true, "and ends it after 60 s")
+end
+
+-- UNIT_AURA queued out of combat but run after combat starts: no read.
+do
+    resetWorld(); load()
+    fire("UNIT_AURA", "player")
+    W.combat = true
+    runTimers()
+    eq(W.auraReadsInCombat, 0, "queued scan skipped once combat starts")
 end
 
 -- Repeat 0: a single bark per warning.
