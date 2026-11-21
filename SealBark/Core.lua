@@ -81,26 +81,20 @@ function Core.IsJudgement(id, name)
 end
 
 -- Whether this character has any Seal to cast. Retail paladins have no
--- Seals, so the addon stays quiet there. Unknown API: assume yes.
-local SEAL_NAMES = { "Seal of Righteousness", "Seal of the Crusader", "Seal of Command", "Seal of Wisdom" }
+-- Seals, so the addon stays quiet there. A seal ID learned earlier, or any
+-- seal seen this session, also counts. Unknown API: assume yes.
 function Core.KnowsSeal()
     if Core.seenSeal then return true end
     if not IsPlayerSpell then return true end
     local function known(id)
         local ok, yes = pcall(IsPlayerSpell, id)
-        return ok and yes == true
+        return ok and not isSecret(yes) and yes == true
     end
     for id in pairs(Core.SEAL_IDS) do
         if known(id) then return true end
     end
     for id in pairs(learned().seals) do
         if known(id) then return true end
-    end
-    if C_Spell and C_Spell.GetSpellInfo then
-        for _, name in ipairs(SEAL_NAMES) do
-            local ok, info = pcall(C_Spell.GetSpellInfo, name)
-            if ok and type(info) == "table" and not isSecret(info) then return true end
-        end
     end
     return false
 end
