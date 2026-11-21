@@ -22,7 +22,7 @@ Core.MACROS = {
         key = "hp",
         rest = "food",
         combat = { "healthstone", "healthPotion" }, -- order when "stone first"
-        fallback = "bandage", -- used only when nothing else is in the bags
+        fallback = "bandage", -- when nothing else is left, and on shift-click in combat
         emptyHint = "no food, healthstones, healing potions or bandages in your bags",
     },
     {
