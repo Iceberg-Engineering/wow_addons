@@ -10,7 +10,7 @@ To install one, download its zip from the repository's [Releases](../../releases
 | --- | --- |
 | [Larder](Larder/README.md) | Three self-updating macros: your best food, healthstone or healing potion; your best water, mana gem or mana potion; and the right buff food for your spec. |
 | [Huddle](Huddle/README.md) | A better Looking For Group list: filter by level, role, dungeon, mood and class, and sort by any column. |
-| [SealBark](SealBark/README.md) | Paladins: an alert, and a seal's bark, when you fight without a Seal. |
+| [SealBark](SealBark/README.md) | Paladins: an alert, and a seal's bark, when you fight without a Seal or an Aura. |
 | [Chinwag](Chinwag/README.md) | A chat window whose tabs, channels, colours and positions are the same on every character of your account. |
 
 **Coming soon:** Fettle (working name), a complete, lightweight UI replacement made of load-on-demand parts. A part you switch off is never loaded and costs nothing. Its first release, 0.1.0 (Beta), comes after an in-game test pass. Chinwag, Huddle and Larder are built into it, and their separate downloads are built from the same code.

@@ -1,7 +1,7 @@
 ## Interface: 16001, 120105
 ## Title: SealBark
 ## IconTexture: Interface\AddOns\SealBark\media\logo
-## Notes: Paladins: shows an alert and barks like a seal when you fight without a Seal.
+## Notes: Paladins: shows an alert and barks like a seal when you fight without a Seal or an Aura.
 ## Author: lisberg
 ## Version: 0.1.0
 ## SavedVariables: SealBarkDB

@@ -3,7 +3,7 @@
 
 local _, ns = ...
 
-local WIDTH, HEIGHT, PAD = 380, 400, 14
+local WIDTH, HEIGHT, PAD = 380, 424, 14
 local UI = ns.UI
 local panel
 
@@ -11,6 +11,7 @@ local OPTIONS = {
     { key = "enabled", label = "Warn when I fight without a Seal" },
     { key = "beforePull", label = "Also warn when I target an enemy out of combat" },
     { key = "judgementUsesSeal", label = "Judgement uses up my Seal (classic rule)" },
+    { key = "auraReminder", label = "Also warn when none of my Auras is on" },
     { key = "locked", label = "Lock the alert in place (click-through)" },
 }
 
