@@ -54,3 +54,9 @@ The panel in WoW Forever is the game's "vanilla style" group finder (`Blizzard_G
 - **Secret values:** during boss fights and rated content the game hides search results from addons. Rallypoint doesn't read them then (it says so in the list), and skips any field that comes back hidden.
 - **Invites and whispers** use the same calls as the game's buttons (`C_PartyInfo.InviteUnit`, `ChatFrameUtil.SendTell`), from your click. **Ask to join** is Rallypoint's own addition (the game's panel can't do it) and uses `C_PartyInfo.RequestInviteFromUnit`.
 - Rallypoint never touches the game's panel in combat and doesn't replace any of its code. It hooks the browse tab's show and hide.
+
+## License
+
+MIT, by Iceberg Engineering AB (see [LICENSE](LICENSE)). The bundled fonts keep their own SIL Open Font License.
+
+If Rallypoint finds you a group and we meet some day, you can buy us a beer.
