@@ -510,9 +510,37 @@ local function maxActivities()
 end
 Core.MaxActivities = maxActivities
 
+-- Your own party or raid (not an instance group from a queue).
+function Core.InHomeGroup()
+    return IsInGroup(LE_PARTY_CATEGORY_HOME) and true or false
+end
+
 -- Solo players list themselves; in a group only the leader lists it.
 function Core.CanEditListing()
-    return not IsInGroup() or UnitIsGroupLeader("player") and true or false
+    return not Core.InHomeGroup() or UnitIsGroupLeader("player", LE_PARTY_CATEGORY_HOME) and true or false
+end
+
+-- Categories you can list in. Categories where the game picks the activities
+-- itself and wants a note (autoChooseActivity) are left to the game's panel.
+function Core.CanListInCategory(id)
+    if not id or not Core.HasCategory(id) then return false end
+    local info = C_LFGList.GetLfgCategoryInfo(id)
+    return not (info and info.autoChooseActivity)
+end
+
+function Core.ListingCategories()
+    local out = {}
+    for _, c in ipairs(Core.Categories()) do
+        if Core.CanListInCategory(c.id) then out[#out + 1] = c end
+    end
+    return out
+end
+
+function Core.DefaultListingCategory()
+    local def = Core.DefaultCategory()
+    if Core.CanListInCategory(def) then return def end
+    local cats = Core.ListingCategories()
+    return cats[1] and cats[1].id or nil
 end
 
 function Core.HasListing()
@@ -552,8 +580,8 @@ function Core.PickedList(picks)
 end
 
 local function groupSize()
-    if not IsInGroup() then return 1 end
-    return GetNumGroupMembers and GetNumGroupMembers() or 1
+    if not Core.InHomeGroup() then return 1 end
+    return GetNumGroupMembers and GetNumGroupMembers(LE_PARTY_CATEGORY_HOME) or 1
 end
 
 -- Can this draft be listed? draft = { picks = {id = true}, mood =, roles =
@@ -569,7 +597,7 @@ function Core.CheckListing(draft)
     if #ids == 0 then return false, "Pick at least one dungeon." end
     if #ids > maxActivities() then return false, ("Pick at most %d dungeons."):format(maxActivities()) end
     if not draft.mood then return false, "Pick a mood." end
-    if IsInGroup() then
+    if Core.InHomeGroup() then
         local size = groupSize()
         for _, id in ipairs(ids) do
             local info = Core.ActivityInfo(id)
@@ -593,7 +621,7 @@ end
 function Core.PostListing(draft)
     local ok, why = Core.CheckListing(draft)
     if not ok then return false, why end
-    if not IsInGroup() and C_LFGListRoles and C_LFGListRoles.SetRoles then
+    if not Core.InHomeGroup() and C_LFGListRoles and C_LFGListRoles.SetRoles then
         local r = draft.roles
         C_LFGListRoles.SetRoles({ tank = r.tank and true or false, healer = r.healer and true or false,
             dps = r.dps and true or false })

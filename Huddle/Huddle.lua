@@ -170,6 +170,10 @@ function ns.HookBlizzard()
     LFGBrowseFrame:HookScript("OnShow", function() ns.OnBlizzardBrowseShown() end)
     LFGBrowseFrame:HookScript("OnHide", function() ns.OnBlizzardBrowseHidden() end)
     LFGParentFrame:HookScript("OnHide", function() ns.showBlizzard = false end)
+    -- The game's own listing tab wants its note box back from Huddle.
+    if LFGListingFrame then
+        LFGListingFrame:HookScript("OnShow", function() ns.Listing.OnGameListingShown() end)
+    end
     -- A way back into Huddle from the game's panel.
     local b = ns.UI.button(LFGBrowseFrame, "Huddle", function()
         ns.showBlizzard = false

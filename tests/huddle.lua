@@ -46,8 +46,11 @@ local function mockObject()
         SetText = function(self, t) self.text = t end,
         GetText = function(self) return self.text end,
         GetStringWidth = function() return 40 end,
-        GetWidth = function(self) return self.width or 80 end,
+        GetWidth = function(self) return rawget(self, "width") or 80 end,
         SetWidth = function(self, w) self.width = w end,
+        GetHeight = function(self) return rawget(self, "height") or 20 end,
+        SetHeight = function(self, h) self.height = h end,
+        GetNumPoints = function(self) return rawget(self, "point") and 1 or 0 end,
         GetFont = function() return "font" end,
         HasFocus = function() return false end,
         SetScript = function(self, name, fn) self.scripts[name] = fn end,
@@ -581,6 +584,7 @@ do
     LFGParentFrame = mockObject()
     LFGBrowseFrame = mockObject()
     LFGBrowseFrame.SendMessageButton = mockObject()
+    LFGListingFrame = mockObject()
     local shownTab
     function LFGVanilla_ShowFrame(tab)
         shownTab = tab
@@ -716,7 +720,9 @@ do
     local commentHome = mockObject()
     LFGListingComment.GetParent = function() return commentHome end
     LFGListingComment.SetParent = function(self, p) self.parentFrame = p end
-    LFGListingComment.GetNumPoints = function() return 1 end
+    LFGListingComment:SetPoint("BOTTOM", commentHome, "BOTTOM", 0, 19)
+    LFGListingComment:SetHeight(47)
+    LFGListingFrame.IsVisible = function(self) return self.shown end
 
     local B, L = ns.Browser, ns.Listing
     local db = ns.GetDB()
@@ -842,6 +848,80 @@ do
     page.post.scripts.OnClick(page.post)
     check(W.printed[#W.printed]:find("game's panel"), "blocked call points to the game's panel")
     eq(L.IsOpen(), true, "page stays open")
+
+    -- The game's own listing tab opening takes the note box back.
+    L.Open()
+    eq(LFGListingComment.parentFrame, page.noteHolder, "box borrowed")
+    eq(LFGListingComment:GetHeight(), 48, "box keeps its width, fits the holder's height")
+    local onShow = LFGListingFrame.hooks.OnShow and LFGListingFrame.hooks.OnShow[1]
+    check(onShow ~= nil, "the game's listing tab is hooked")
+    LFGListingFrame:Show()
+    eq(L.IsOpen(), false, "the game's listing tab closes Huddle's page")
+    eq(LFGListingComment.parentFrame, commentHome, "box handed back to the game")
+    eq(LFGListingComment.point[1], "BOTTOM", "box anchors restored")
+    eq(LFGListingComment:GetHeight(), 47, "box height restored")
+    -- While the game's tab shows it, Huddle doesn't borrow it.
+    L.Open()
+    eq(LFGListingComment.parentFrame, commentHome, "not borrowed while the game shows it")
+    check(page.noteMissing:GetText():find("listing tab"), "says where the box is")
+    L.Close()
+    LFGListingFrame:Hide()
+    -- In combat it isn't borrowed either.
+    W.combat = true
+    L.Open()
+    eq(LFGListingComment.parentFrame, commentHome, "not borrowed in combat")
+    L.Close()
+    W.combat = false
+
+    -- Changing category clears the dungeon picks.
+    L.Open()
+    draft.picks = { [10] = true }
+    local raidsPicked
+    local oldMenu = MenuUtil
+    MenuUtil = { CreateContextMenu = function(owner, build)
+        local root = {}
+        function root.CreateTitle() end
+        function root.CreateRadio(_, label, _, set) if label == "Raids" then raidsPicked = set end end
+        build(nil, root)
+    end }
+    page.category.scripts.OnClick(page.category)
+    check(raidsPicked ~= nil, "Raids offered")
+    raidsPicked()
+    eq(draft.categoryID, 114, "category changed")
+    eq(next(draft.picks), nil, "picks cleared")
+    MenuUtil = oldMenu
+    draft.categoryID, draft.picks = 2, { [10] = true }
+
+    -- Categories where the game wants a note and picks the activities itself
+    -- are left to the game's panel.
+    local catInfo = C_LFGList.GetLfgCategoryInfo
+    C_LFGList.GetLfgCategoryInfo = function(id) local i = catInfo(id); if id == 114 then i.autoChooseActivity = true end; return i end
+    eq(#Core.ListingCategories(), 1, "auto-choose category not offered")
+    eq(Core.CanListInCategory(114), false, "can't list in it")
+    C_LFGList.GetLfgCategoryInfo = catInfo
+
+    -- A leader's change (not ours) leaves the page open; a stale give-up timer
+    -- doesn't end a newer post.
+    W.timers = {}
+    C_LFGList.CreateListing = function(data) W.created[#W.created + 1] = data; return true end
+    draft.mood, draft.roles = 2, { dps = true }
+    ns.Refresh()
+    page.post.scripts.OnClick(page.post)
+    local first = W.timers
+    W.timers = {}
+    W.entry = { activityIDs = { 10 }, generalPlaystyle = 2, newPlayerFriendly = false, voiceMode = 0 }
+    events.scripts.OnEvent(events, "LFG_LIST_ACTIVE_ENTRY_UPDATE", true)
+    L.Open()
+    page.post.scripts.OnClick(page.post)
+    for _, fn in ipairs(first) do fn() end
+    eq(page.post.enabled, false, "old timer doesn't re-enable the button mid-post")
+    events.scripts.OnEvent(events, "LFG_LIST_ACTIVE_ENTRY_UPDATE", false)
+    L.Open()
+    events.scripts.OnEvent(events, "LFG_LIST_ACTIVE_ENTRY_UPDATE", false)
+    eq(L.IsOpen(), true, "someone else's update leaves the page open")
+    W.entry = nil
+    events.scripts.OnEvent(events, "LFG_LIST_ACTIVE_ENTRY_UPDATE", false)
+    W.timers = {}
 
     -- Closing the window hands the note box back and resets the page.
     B.Hide()

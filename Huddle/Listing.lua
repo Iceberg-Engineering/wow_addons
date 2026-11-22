@@ -26,13 +26,14 @@ local acts = {}     -- the dungeons offered for the picked category
 local offset = 0
 local open = false
 local posting = false -- a post or removal from this page is on its way
+local postGen = 0     -- which post the give-up timer belongs to
 
--- What you're about to list. Kept while the window is open, so closing the
--- page doesn't lose your picks.
+-- What you're about to list. Kept until you log out (or your listing ends),
+-- so closing the page or the window doesn't lose your picks.
 local draft = { categoryID = nil, picks = {}, mood = nil, roles = {}, newPlayer = false }
 local loaded = false -- draft filled from your listing or your search
 
-local note = { box = nil, parent = nil, points = nil }
+local note = { box = nil, parent = nil, points = nil, width = nil, height = nil }
 
 local function db() return ns.GetDB() end
 local function kit() return ns.Browser.kit end
@@ -73,7 +74,8 @@ local function loadDraft()
     if loaded then return end
     loaded = true
     local d = db()
-    draft.categoryID = d.categoryID or Core.DefaultCategory()
+    draft.categoryID = d.categoryID
+    if not Core.CanListInCategory(draft.categoryID) then draft.categoryID = Core.DefaultListingCategory() end
     draft.picks = copySet(d.filters.activities)
     Core.PrunePicks(draft.picks, draft.categoryID)
     draft.mood = d.listMood
@@ -92,24 +94,30 @@ local function noteBox()
     return LFGListingComment
 end
 
+-- True while the game's own listing tab is on screen; the box is its then.
+local function gameListingShown()
+    return LFGListingFrame ~= nil and LFGListingFrame.IsVisible ~= nil and LFGListingFrame:IsVisible() and true or false
+end
+
+-- Borrowed only out of combat (we leave the game's panel alone then) and
+-- never while the game's own listing tab shows it. The box keeps its own
+-- size: its text area is sized once when the game builds it.
 local function attachNote()
     if note.box then return true end
+    if InCombatLockdown() or gameListingShown() then return false end
     local box = noteBox()
     if not box or not box.SetParent then return false end
     note.parent = box:GetParent()
     note.points = {}
     for i = 1, (box.GetNumPoints and box:GetNumPoints() or 0) do note.points[i] = { box:GetPoint(i) } end
+    note.width, note.height = box:GetWidth(), box:GetHeight()
     note.box = box
     box:SetParent(page.noteHolder)
     box:ClearAllPoints()
-    box:SetPoint("TOPLEFT", 8, -8)
-    box:SetPoint("BOTTOMRIGHT", -26, 6)
+    box:SetPoint("TOPLEFT", 8, -7)
+    box:SetHeight(NOTE_H - 14)
+    page.noteHolder:SetWidth(math.min(page.noteArea:GetWidth(), (note.width or 394) + 34))
     box:Show()
-    local edit = box.EditBox
-    if edit and edit.SetEnabled and C_LFGList.IsPlayerAuthenticatedForLFG and draft.categoryID then
-        local ok, auth = pcall(C_LFGList.IsPlayerAuthenticatedForLFG, draft.categoryID)
-        if ok and auth ~= nil and not Core.IsSecret(auth) then edit:SetEnabled(auth and true or false) end
-    end
     if Core.HasListing() and C_LFGList.CopyActiveEntryInfoToCreationFields then
         C_LFGList.CopyActiveEntryInfoToCreationFields()
     end
@@ -124,7 +132,8 @@ local function detachNote()
     box:SetParent(note.parent)
     box:ClearAllPoints()
     for _, p in ipairs(note.points or {}) do box:SetPoint(unpack(p)) end
-    note.box, note.parent, note.points = nil, nil, nil
+    if note.height then box:SetHeight(note.height) end
+    note.box, note.parent, note.points, note.width, note.height = nil, nil, nil, nil, nil
 end
 
 ---------------------------------------------------------------------------
@@ -171,15 +180,15 @@ end
 function Listing.ButtonLabel()
     if open then return "Back to list" end
     if Core.HasListing() then return "Your listing" end
-    return IsInGroup() and "List your group" or "List yourself"
+    return Core.InHomeGroup() and "List your group" or "List yourself"
 end
 
 function Listing.Render()
     if not (page and open and page:IsShown()) then return end
     local k = kit()
-    local cats = Core.Categories()
-    if #cats > 0 and (not draft.categoryID or not Core.HasCategory(draft.categoryID)) then
-        draft.categoryID = Core.DefaultCategory()
+    if #Core.ListingCategories() > 0 and not Core.CanListInCategory(draft.categoryID) then
+        draft.categoryID = Core.DefaultListingCategory()
+        draft.picks = {}
     end
     acts = Core.Activities(draft.categoryID)
     page.category:setText(draft.categoryID and k.categoryName(draft.categoryID) or "Category")
@@ -196,11 +205,14 @@ function Listing.Render()
     page.pickCount:SetTextColor(color(picked > Core.MaxActivities() and UI.BAD or UI.MUTED))
 
     for _, c in ipairs(page.chips) do c.refresh() end
-    local solo = not IsInGroup()
+    local solo = not Core.InHomeGroup()
     for _, c in ipairs(page.roleChips) do c:SetShown(solo) end
     page.groupRoles:SetShown(not solo)
     page.newPlayer.refresh()
     page.noteMissing:SetShown(note.box == nil)
+    page.noteMissing:SetText(InCombatLockdown() and "The note box comes back after combat."
+        or gameListingShown() and "The note box is in the game's own listing tab right now."
+        or "The note box comes from the game's panel, which isn't loaded right now.")
 
     local active = Core.ActiveListing()
     local ok, why = Core.CheckListing(draft)
@@ -224,6 +236,19 @@ end
 -- Actions
 ---------------------------------------------------------------------------
 
+-- Wait for the game's answer; if it never comes, let the buttons work again.
+local function waitForGame()
+    posting = true
+    postGen = postGen + 1
+    local gen = postGen
+    C_Timer.After(6, function()
+        if posting and gen == postGen then
+            posting = false
+            refresh()
+        end
+    end)
+end
+
 local function post()
     local ok, why = Core.PostListing(draft)
     if not ok then
@@ -232,27 +257,12 @@ local function post()
         return
     end
     db().listMood = draft.mood
-    posting = true
-    -- If the game never answers, let the button work again.
-    C_Timer.After(6, function()
-        if posting then
-            posting = false
-            refresh()
-        end
-    end)
+    waitForGame()
     refresh()
 end
 
 local function remove()
-    if Core.RemoveListing() then
-        posting = true
-        C_Timer.After(6, function()
-            if posting then
-                posting = false
-                refresh()
-            end
-        end)
-    end
+    if Core.RemoveListing() then waitForGame() end
     refresh()
 end
 
@@ -275,7 +285,7 @@ end
 
 local function categoryMenu(owner)
     kit().menu(owner, function(root)
-        local cats = Core.Categories()
+        local cats = Core.ListingCategories()
         if #cats == 0 then
             root:CreateTitle("Nothing to list for right now")
             return
@@ -466,9 +476,9 @@ local function build()
     noteHint:SetPoint("LEFT", noteTitle, "RIGHT", 8, 0)
     noteHint:SetText("optional, what you're after")
     local holder = CreateFrame("Frame", nil, area)
+    page.noteArea = area
     holder:SetPoint("BOTTOMLEFT", 0, 4)
-    holder:SetPoint("BOTTOMRIGHT", 0, 4)
-    holder:SetHeight(NOTE_H)
+    holder:SetSize(428, NOTE_H)
     UI.fill(holder, "BACKGROUND", UI.SURFACE):SetAllPoints()
     UI.border(holder, UI.LINE2)
     page.noteHolder = holder
@@ -524,6 +534,11 @@ end
 -- The Huddle window closed: put the note box back, and start on the list
 -- next time.
 function Listing.OnWindowHidden()
+    if open then Listing.Close() end
+end
+
+-- The game's own listing tab opened: it needs its note box back.
+function Listing.OnGameListingShown()
     if open then Listing.Close() end
 end
 
