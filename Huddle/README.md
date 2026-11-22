@@ -2,7 +2,7 @@
 
 A better **Looking For Group** list for WoW Forever. Huddle shows the same people and groups as the game's Looking For Group panel, in a bigger window with filters and sortable columns.
 
-![Huddle showing everyone looking for a dungeon, newest first, with the filters on the left](../docs/huddle/huddle-list.png)
+![Huddle showing the dungeon list, newest first, with the filters on the left](../docs/huddle/huddle-list.png)
 
 ## What it does
 
