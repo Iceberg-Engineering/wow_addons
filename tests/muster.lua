@@ -651,6 +651,20 @@ do
     eq(B.IsShown(), true, "and doesn't close with the panel")
     B.Hide(); LFGParentFrame:Hide()
 
+    -- Before the game sends its lists, saved picks and category survive.
+    local getCats = C_LFGList.GetAvailableCategories
+    C_LFGList.GetAvailableCategories = function() return {} end
+    Core.ClearCache()
+    db.categoryID = 2
+    db.filters.activities = { [12] = true }
+    B.Show()
+    eq(db.categoryID, 2, "category kept while the lists are empty")
+    eq(db.filters.activities[12], true, "dungeon pick kept while the lists are empty")
+    B.Hide()
+    C_LFGList.GetAvailableCategories = getCats
+    Core.ClearCache()
+    db.filters.activities = {}
+
     -- A saved category that's gone falls back to Dungeons.
     db.categoryID = 999
     B.Show()

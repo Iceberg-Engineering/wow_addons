@@ -88,6 +88,8 @@ local searchToken = 0
 
 local function validCategory()
     local d = db()
+    -- Right after login the game hasn't sent its lists yet; change nothing then.
+    if #Core.Categories() == 0 then return d.categoryID end
     if not d.categoryID or not Core.HasCategory(d.categoryID) then d.categoryID = Core.DefaultCategory() end
     return d.categoryID
 end

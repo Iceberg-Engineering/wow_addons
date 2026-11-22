@@ -170,6 +170,8 @@ end
 -- Drops picked activities that aren't offered in the category any more (out
 -- of level range, or another category), so they can't hide every row.
 function Core.PrunePicks(picked, categoryID)
+    -- An empty list means the game hasn't sent it yet; keep the picks.
+    if #Core.Activities(categoryID) == 0 then return end
     local keep = {}
     for _, id in ipairs(Core.Activities(categoryID)) do keep[id] = true end
     for id in pairs(picked) do
