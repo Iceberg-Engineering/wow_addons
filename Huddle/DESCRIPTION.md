@@ -16,6 +16,8 @@ Made for **WoW Forever** (not Classic Era).
 
 ![Huddle narrowed to one dungeon: two matches, 65 hidden by the filters](https://media.forgecdn.net/attachments/2258/998/huddle-one-dungeon-png.png)
 
+![Huddle's listing page: pick dungeons, a mood and your roles, add a note, and list yourself](IMAGE_LISTING_URL)
+
 ### Getting started
 
 1. Install Huddle and open the Looking For Group panel (or type `/huddle`).
