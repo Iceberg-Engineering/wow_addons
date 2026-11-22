@@ -50,6 +50,7 @@ local function mockObject()
         SetWidth = function(self, w) self.width = w end,
         GetHeight = function(self) return rawget(self, "height") or 20 end,
         SetHeight = function(self, h) self.height = h end,
+        GetFrameLevel = function() return 1 end,
         GetNumPoints = function(self) return rawget(self, "point") and 1 or 0 end,
         GetFont = function() return "font" end,
         HasFocus = function() return false end,
