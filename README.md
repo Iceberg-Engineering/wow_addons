@@ -9,6 +9,8 @@ A collection of World of Warcraft addons. Each addon lives in its own top-level 
 | [Larder](Larder/README.md) | Two self-updating macros for your best food/healthstone/healing potion and water/mana gem/mana potion. |
 | [Huddle](Huddle/README.md) | A better Looking For Group list: filter by level, role, dungeon, mood and class, and sort by any column. |
 
+Each addon keeps its own changelog next to its code: [Larder](Larder/CHANGELOG.md), [Huddle](Huddle/CHANGELOG.md).
+
 ## Development
 
 Lint and unit tests run headless against a mocked WoW API:
