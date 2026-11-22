@@ -20,7 +20,7 @@ end
 -- How Huddle meets the game's Looking For Group panel (any tab):
 --   replace: opening the panel opens Huddle instead (default)
 --   beside:  Huddle opens next to the panel
---   off:     only /huddle, the key binding, or the Huddle flag on the game's panel
+--   off:     only /huddle, the key binding, or the Huddle flag on the game's browse tab
 ns.MODES = { "replace", "beside", "off" }
 
 local function defaultFilters()
@@ -183,11 +183,15 @@ function ns.HookBlizzard()
         LFGListingFrame:HookScript("OnHide", function() ns.RequestRefresh() end)
     end
     -- A way back into Huddle from the game's panel: Huddle's flag, next to
-    -- the panel's gear, on every tab.
-    local b = CreateFrame("Button", nil, LFGParentFrame)
+    -- the browse tab's gear (the other tabs have controls up there).
+    local b = CreateFrame("Button", nil, LFGBrowseFrame)
     b:SetSize(22, 22)
-    b:SetPoint("TOPRIGHT", LFGParentFrame, "TOPRIGHT", -38, -31)
-    b:SetFrameLevel(LFGParentFrame:GetFrameLevel() + 10)
+    local gear = LFGBrowseFrame.OptionsButton
+    if gear then
+        b:SetPoint("RIGHT", gear, "LEFT", -4, 0)
+    else
+        b:SetPoint("TOPRIGHT", LFGBrowseFrame, "TOPRIGHT", -38, -31)
+    end
     local icon = b:CreateTexture(nil, "ARTWORK")
     icon:SetTexture(ns.UI.LOGO)
     icon:SetAllPoints()
@@ -234,7 +238,7 @@ BINDING_NAME_HUDDLE_TOGGLE = "Open or close Huddle"
 local MODE_TEXT = {
     replace = "Huddle opens in place of the game's Looking For Group panel.",
     beside = "Huddle opens next to the game's Looking For Group panel.",
-    off = "Huddle opens only with /huddle, its key binding or the Huddle flag on the game's panel.",
+    off = "Huddle opens only with /huddle, its key binding or the Huddle flag on the game's browse tab.",
 }
 ns.MODE_TEXT = MODE_TEXT
 
