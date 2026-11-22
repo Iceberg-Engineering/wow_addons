@@ -869,12 +869,26 @@ do
     eq(LFGListingComment.parentFrame, commentHome, "box handed back to the game")
     eq(LFGListingComment.point[1], "BOTTOM", "box anchors restored")
     eq(LFGListingComment:GetHeight(), 47, "box height restored")
-    -- While the game's tab shows it, Huddle doesn't borrow it.
+    -- Opening Huddle's page while the game's listing tab shows closes the
+    -- game's panel and takes the box.
+    LFGParentFrame:Show()
+    runTimers()
+    LFGParentFrame.shown = true -- the game's panel open behind Huddle
+    L.Open()
+    eq(LFGParentFrame:IsShown(), false, "the game's panel closes")
+    LFGListingFrame:Hide()
+    ns.Refresh()
+    eq(LFGListingComment.parentFrame, page.noteHolder, "and the box comes to Huddle")
+    L.Close()
+    -- In combat the game's tab keeps it.
+    W.combat = true
+    LFGListingFrame:Show()
     L.Open()
     eq(LFGListingComment.parentFrame, commentHome, "not borrowed while the game shows it")
-    check(page.noteMissing:GetText():find("listing tab"), "says where the box is")
+    check(page.noteMissing:GetText():find("combat"), "says it comes back after combat")
     L.Close()
     LFGListingFrame:Hide()
+    W.combat = false
     -- In combat it isn't borrowed either.
     W.combat = true
     L.Open()
