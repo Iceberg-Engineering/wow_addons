@@ -77,7 +77,9 @@ end
 
 local frames = {}
 
+local Core -- set once the addon is loaded
 local function resetWorld()
+    if Core then Core.ClearCache() end
     W = {
         results = {},       -- [id] = { info = {...}, players = { ... }, counts = {...} }
         order = {},         -- result ids in the order the game returns them
@@ -220,7 +222,7 @@ for _, file in ipairs({ "UI.lua", "Core.lua", "Muster.lua", "Browser.lua" }) do
     local chunk = assert(loadfile("Muster/" .. file))
     chunk("Muster", ns)
 end
-local Core = ns.Core
+Core = ns.Core
 local events = ns.events
 events.scripts.OnEvent(events, "ADDON_LOADED", "Muster")
 
@@ -381,10 +383,29 @@ do
 
     -- LFGUtil's level-filtered list wins when the game's panel is loaded.
     LFGUtil_GetFilteredActivities = function() return { 12 } end
+    Core.ClearCache()
     eq(table.concat(Core.Activities(2), ","), "12", "uses the game's level filter")
     LFGUtil_GetFilteredActivities = function() error("boom") end
+    Core.ClearCache()
     eq(#Core.Activities(2), 3, "falls back if it errors")
     LFGUtil_GetFilteredActivities = nil
+    Core.ClearCache()
+
+    -- Without the game's panel loaded, Muster applies the level rule itself.
+    ACTIVITIES[12].minLevelSuggestion = 40
+    eq(table.concat(Core.Activities(2), ","), "11,10", "too-high dungeon hidden at level 30")
+    W.cvars.disableSuggestedLevelActivityFilter = "1"
+    Core.ClearCache()
+    eq(#Core.Activities(2), 3, "every level when the setting says so")
+    W.cvars.disableSuggestedLevelActivityFilter = nil
+    Core.ClearCache()
+
+    -- A picked dungeon that drops out of the list is forgotten.
+    local picks = { [12] = true, [10] = true }
+    Core.PrunePicks(picks, 2)
+    check(picks[10] and not picks[12], "unavailable pick pruned")
+    ACTIVITIES[12].minLevelSuggestion = nil
+    Core.ClearCache()
 
     addPlayer(1, { name = "Solo" })
     addGroup(2, { members = { { "Lead", 40, "WARRIOR", "TANK" }, { "Zap", 38, "MAGE", "DAMAGER" } },
@@ -422,7 +443,25 @@ end
 ---------------------------------------------------------------------------
 
 do
+    -- Broken saved values are repaired.
+    MusterDB = { mode = "weird", sortKey = "nope", categoryID = "x", point = { "CENTER" },
+        filters = { minLevel = "abc", show = 7, text = 5, roles = "tank" } }
+    local saved = MusterDB
+    ns.GetDB = nil
+    -- reload Muster.lua's settings by rerunning the file
+    assert(loadfile("Muster/Muster.lua"))("Muster", ns)
     local db = ns.GetDB()
+    eq(db, saved, "keeps the saved table")
+    eq(db.mode, "replace", "bad mode repaired")
+    eq(db.sortKey, "age", "bad sort key repaired")
+    eq(db.categoryID, nil, "bad category dropped")
+    eq(db.point, nil, "bad position dropped")
+    eq(db.filters.minLevel, nil, "bad level dropped")
+    eq(db.filters.show, "all", "bad show repaired")
+    eq(db.filters.text, "", "bad text repaired")
+    eq(type(db.filters.roles), "table", "bad roles repaired")
+    events = ns.events
+    events.scripts.OnEvent(events, "ADDON_LOADED", "Muster")
     eq(db.mode, "replace", "replaces the panel by default")
     eq(db.sortKey, "age", "sorted by listing age by default")
     eq(db.filters.hideDelisted, true, "delisted hidden by default")
@@ -604,6 +643,19 @@ do
     LFGBrowseFrame:Hide()
     eq(B.IsShown(), false, "beside: closes with the browse tab")
     LFGParentFrame:Hide()
+    -- An already-open window stays where it is.
+    B.Show()
+    LFGParentFrame:Show(); LFGBrowseFrame:Show()
+    eq(B.IsDocked(), false, "beside: an open window isn't moved")
+    LFGBrowseFrame:Hide()
+    eq(B.IsShown(), true, "and doesn't close with the panel")
+    B.Hide(); LFGParentFrame:Hide()
+
+    -- A saved category that's gone falls back to Dungeons.
+    db.categoryID = 999
+    B.Show()
+    eq(db.categoryID, 2, "stale category replaced")
+    B.Hide()
 
     -- off
     db.mode = "off"

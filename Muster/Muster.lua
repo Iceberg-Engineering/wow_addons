@@ -60,11 +60,22 @@ function ns.GetDB()
         end
         if not valid then db.mode = DEFAULTS.mode end
         if not Core.SORT_KEYS[db.sortKey] then db.sortKey = DEFAULTS.sortKey end
+        if db.categoryID ~= nil and type(db.categoryID) ~= "number" then db.categoryID = nil end
+        local p = db.point
+        if p ~= nil and not (type(p) == "table" and type(p[1]) == "string" and type(p[2]) == "string"
+            and type(p[3]) == "number" and type(p[4]) == "number") then
+            db.point = nil
+        end
         local f = type(db.filters) == "table" and db.filters or {}
         local fresh = defaultFilters()
         for k, v in pairs(fresh) do
             if f[k] == nil or (type(v) == "table" and type(f[k]) ~= "table") then f[k] = v end
         end
+        for _, k in ipairs({ "minLevel", "maxLevel" }) do
+            if f[k] ~= nil and type(f[k]) ~= "number" then f[k] = nil end
+        end
+        if type(f.text) ~= "string" then f.text = "" end
+        if f.show ~= "all" and f.show ~= "players" and f.show ~= "groups" then f.show = "all" end
         db.filters = f
     end
     return db
@@ -254,11 +265,14 @@ events:RegisterEvent("LFG_LIST_SEARCH_FAILED")
 events:RegisterEvent("LFG_LIST_AVAILABILITY_UPDATE")
 events:RegisterEvent("LFG_LIST_ACTIVE_ENTRY_UPDATE")
 events:RegisterEvent("GROUP_ROSTER_UPDATE")
+events:RegisterEvent("PLAYER_LEVEL_UP")
+events:RegisterEvent("CVAR_UPDATE")
 events:SetScript("OnEvent", function(_, event, arg1)
     if event == "ADDON_LOADED" then
         if arg1 == addonName then
             ns.GetDB()
         elseif arg1 == "Blizzard_GroupFinder_VanillaStyle" then
+            Core.ClearCache() -- its level-filtered activity list is there now
             ns.HookBlizzard()
         end
     elseif event == "PLAYER_LOGIN" then
@@ -267,6 +281,12 @@ events:SetScript("OnEvent", function(_, event, arg1)
         ns.searching = false
         ns.searchFailed = false
         ns.RequestRefresh()
+    elseif event == "LFG_LIST_AVAILABILITY_UPDATE" or event == "PLAYER_LEVEL_UP"
+        or (event == "CVAR_UPDATE" and arg1 == "disableSuggestedLevelActivityFilter") then
+        Core.ClearCache()
+        ns.RequestRefresh()
+    elseif event == "CVAR_UPDATE" then
+        return
     elseif event == "LFG_LIST_SEARCH_FAILED" then
         ns.searching = false
         ns.searchFailed = true
