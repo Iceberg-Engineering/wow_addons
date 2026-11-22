@@ -8,6 +8,9 @@ local color = UI.color
 
 local WIDTH, HEIGHT, PAD = 890, 548, 14
 local SIDEBAR = 226
+-- Filter chips sit in a fixed grid so long labels can't push past the sidebar.
+local CHIP3 = math.floor((SIDEBAR - 2 * PAD - 8) / 3)
+local CHIP2 = math.floor((SIDEBAR - 2 * PAD - 4) / 2)
 local HEADER_Y = -46      -- line under the title
 local TOOLBAR_Y = -58
 local LIST_TOP = -96
@@ -632,8 +635,9 @@ local function build()
             offset = 0
             ns.Refresh()
         end)
+        c:SetWidth(CHIP3)
         c:SetPoint("TOPLEFT", x, y)
-        x = x + c:GetWidth() + 4
+        x = x + CHIP3 + 4
         f.chips[#f.chips + 1] = c
     end
 
@@ -669,6 +673,8 @@ local function build()
     end)
     near:SetHeight(20)
     near:SetPoint("LEFT", f.maxLevel, "RIGHT", 8, 0)
+    near:SetPoint("RIGHT", side, "RIGHT", -PAD, 0)
+    near.setLabel = function(self, words) self.label:SetText(words) end -- keep the width after a refont
 
     y = y - 36
     heading(side, "Roles", y)
@@ -680,8 +686,9 @@ local function build()
             offset = 0
             ns.Refresh()
         end)
+        c:SetWidth(CHIP3)
         c:SetPoint("TOPLEFT", x, y)
-        x = x + c:GetWidth() + 4
+        x = x + CHIP3 + 4
         f.chips[#f.chips + 1] = c
     end
 
@@ -699,8 +706,9 @@ local function build()
             x = PAD
             y = y - 24
         end
+        c:SetWidth(CHIP2)
         c:SetPoint("TOPLEFT", x, y)
-        x = x + c:GetWidth() + 4
+        x = x + CHIP2 + 4
         f.chips[#f.chips + 1] = c
     end
 
