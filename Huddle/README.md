@@ -22,6 +22,8 @@ A better **Looking For Group** list for WoW Forever. Huddle shows the same peopl
 
 ![Huddle narrowed to one dungeon: two matches, 65 hidden by the filters](../docs/huddle/huddle-one-dungeon.png)
 
+![Huddle's listing page: pick dungeons, a mood and your roles, add a note, and list yourself](../docs/huddle/huddle-listing.png)
+
 ## How it meets the game's panel
 
 By default, opening the game's Looking For Group panel (on any tab except the Who list from `/who`) opens Huddle instead. To turn that off, pick **Options > Leave it alone** in Huddle's title bar, or type `/huddle mode off`:
