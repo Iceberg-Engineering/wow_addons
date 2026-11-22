@@ -39,4 +39,4 @@ Made for **WoW Forever** (not Classic Era).
 
 ### Credits
 
-Made by Iceberg Engineering AB, the makers of RaidSage. Open source under the MIT licence. Fonts: Figtree, Familjen Grotesk and JetBrains Mono, under the SIL Open Font License.
+Made by Iceberg Engineering AB, the makers of RaidSage. Open source under the MIT licence. If Rallypoint finds you a group and we meet some day, you can buy us a beer. Fonts: Figtree, Familjen Grotesk and JetBrains Mono, under the SIL Open Font License.
