@@ -1,13 +1,13 @@
 ## Interface: 16001, 120105
-## Title: Rallypoint
-## IconTexture: Interface\AddOns\Rallypoint\media\logo
+## Title: Huddle
+## IconTexture: Interface\AddOns\Huddle\media\logo
 ## Notes: A better Looking For Group list: filter by level, role, dungeon, mood and class, and sort by any column.
 ## Author: lisberg
 ## Version: 0.1.0
-## SavedVariables: RallypointDB
+## SavedVariables: HuddleDB
 ## Category: Social
 
 UI.lua
 Core.lua
-Rallypoint.lua
+Huddle.lua
 Browser.lua

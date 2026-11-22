@@ -7,7 +7,7 @@ A collection of World of Warcraft addons. Each addon lives in its own top-level 
 | Addon | What it does |
 | --- | --- |
 | [Larder](Larder/README.md) | Two self-updating macros for your best food/healthstone/healing potion and water/mana gem/mana potion. |
-| [Rallypoint](Rallypoint/README.md) | A better Looking For Group list: filter by level, role, dungeon, mood and class, and sort by any column. |
+| [Huddle](Huddle/README.md) | A better Looking For Group list: filter by level, role, dungeon, mood and class, and sort by any column. |
 
 ## Development
 
@@ -16,7 +16,7 @@ Lint and unit tests run headless against a mocked WoW API:
 ```sh
 luacheck .
 lua5.1 tests/run.lua
-lua5.1 tests/rallypoint.lua
+lua5.1 tests/huddle.lua
 ```
 
 ## License

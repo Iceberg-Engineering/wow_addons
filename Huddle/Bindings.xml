@@ -1,0 +1,5 @@
+<Bindings>
+	<Binding name="HUDDLE_TOGGLE" header="HUDDLE" category="ADDONS">
+		Huddle_Toggle()
+	</Binding>
+</Bindings>
