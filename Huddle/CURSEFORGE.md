@@ -12,7 +12,7 @@ A better Looking For Group list: filter by level, role, dungeon, mood and class,
 
 Made for **WoW Forever** (not Classic Era).
 
-![Huddle showing everyone looking for a dungeon, newest first, with the filters on the left](IMAGE_LIST_URL)
+![Huddle showing the dungeon list, newest first, with the filters on the left](IMAGE_LIST_URL)
 
 ### What it does
 
