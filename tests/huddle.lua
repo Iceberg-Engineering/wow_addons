@@ -902,7 +902,7 @@ do
 
     -- A leader's change (not ours) leaves the page open; a stale give-up timer
     -- doesn't end a newer post.
-    W.timers = {}
+    runTimers()
     C_LFGList.CreateListing = function(data) W.created[#W.created + 1] = data; return true end
     draft.mood, draft.roles = 2, { dps = true }
     ns.Refresh()
@@ -921,7 +921,31 @@ do
     eq(L.IsOpen(), true, "someone else's update leaves the page open")
     W.entry = nil
     events.scripts.OnEvent(events, "LFG_LIST_ACTIVE_ENTRY_UPDATE", false)
-    W.timers = {}
+    runTimers()
+
+    -- The box comes back after combat without reopening.
+    L.Close()
+    W.combat = true
+    L.Open()
+    eq(LFGListingComment.parentFrame, commentHome, "combat: not borrowed")
+    W.combat = false
+    events.scripts.OnEvent(events, "PLAYER_REGEN_ENABLED")
+    runTimers()
+    eq(LFGListingComment.parentFrame, page.noteHolder, "borrowed once combat ends")
+    L.Close()
+
+    -- Listed from the game's panel in a category Huddle leaves to it.
+    C_LFGList.GetLfgCategoryInfo = function(id) local i = catInfo(id); if id == 114 then i.autoChooseActivity = true end; return i end
+    W.entry = { activityIDs = { 20 }, generalPlaystyle = 2, newPlayerFriendly = false, voiceMode = 0 }
+    L.Open()
+    eq(page.post.enabled, false, "can't update a listing in a category Huddle leaves to the game")
+    check(page.status:GetText():find("game's panel"), "points to the game's panel")
+    eq(draft.picks[20], true, "its picks aren't wiped")
+    W.entry = nil
+    C_LFGList.GetLfgCategoryInfo = catInfo
+    events.scripts.OnEvent(events, "LFG_LIST_ACTIVE_ENTRY_UPDATE", false)
+    L.Close()
+    draft.categoryID, draft.picks = 2, { [10] = true }
 
     -- Closing the window hands the note box back and resets the page.
     B.Hide()

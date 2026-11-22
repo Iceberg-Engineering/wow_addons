@@ -186,7 +186,11 @@ end
 function Listing.Render()
     if not (page and open and page:IsShown()) then return end
     local k = kit()
-    if #Core.ListingCategories() > 0 and not Core.CanListInCategory(draft.categoryID) then
+    local active = Core.ActiveListing()
+    local firstInfo = active and active.activities[1] and Core.ActivityInfo(active.activities[1])
+    -- Listed from the game's panel in a category Huddle leaves to it.
+    local foreign = firstInfo ~= nil and not Core.CanListInCategory(firstInfo.categoryID)
+    if not foreign and #Core.ListingCategories() > 0 and not Core.CanListInCategory(draft.categoryID) then
         draft.categoryID = Core.DefaultListingCategory()
         draft.picks = {}
     end
@@ -209,13 +213,14 @@ function Listing.Render()
     for _, c in ipairs(page.roleChips) do c:SetShown(solo) end
     page.groupRoles:SetShown(not solo)
     page.newPlayer.refresh()
+    if note.box == nil then attachNote() end -- after combat, or once the game's tab closes
     page.noteMissing:SetShown(note.box == nil)
     page.noteMissing:SetText(InCombatLockdown() and "The note box comes back after combat."
         or gameListingShown() and "The note box is in the game's own listing tab right now."
         or "The note box comes from the game's panel, which isn't loaded right now.")
 
-    local active = Core.ActiveListing()
     local ok, why = Core.CheckListing(draft)
+    if foreign then ok, why = false, "Change this listing in the game's panel (Options)." end
     local words, hex = statusText(active)
     if not ok and why then words, hex = why, UI.WARN end
     if posting then words, hex = "Sending...", UI.MUTED end
