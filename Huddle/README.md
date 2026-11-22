@@ -24,15 +24,15 @@ A better **Looking For Group** list for WoW Forever. Huddle shows the same peopl
 
 ## How it meets the game's panel
 
-By default, opening the browse tab of the game's Looking For Group panel opens Huddle instead. Change it with **Options** in Huddle's title bar, or `/huddle mode`:
+By default, opening the game's Looking For Group panel (on any tab) opens Huddle instead. To turn that off, pick **Options > Leave it alone** in Huddle's title bar, or type `/huddle mode off`:
 
 | Mode | What happens |
 | --- | --- |
-| `replace` (default) | Huddle opens in place of the browse tab. |
+| `replace` (default) | Huddle opens in place of the game's panel. |
 | `beside` | Huddle opens next to the game's panel, and closes with it. |
 | `off` | The game's panel is left alone. Open Huddle with `/huddle`, its key binding, or the **Huddle** button on the game's panel. |
 
-**Options > Open the game's panel** shows the game's browse tab. After that, the game's panel stays as it is (browse tab included) until you close it; the next time you open it, Huddle takes over again.
+**Options > Open the game's panel** shows the game's own panel. After that, it stays as it is until you close it; the next time you open it, Huddle takes over again.
 
 In `beside` mode, a Huddle window you already had open on its own stays where it is.
 
@@ -60,7 +60,7 @@ The panel in WoW Forever is the game's "vanilla style" group finder (`Blizzard_G
 - **Secret values:** during boss fights and rated content the game hides search results from addons. Huddle doesn't read them then (it says so in the list), and skips any field that comes back hidden.
 - **Invites and whispers** use the same calls as the game's buttons (`C_PartyInfo.InviteUnit`, `ChatFrameUtil.SendTell`), from your click. **Ask to join** is Huddle's own addition (the game's panel can't do it) and uses `C_PartyInfo.RequestInviteFromUnit`.
 - **Listing** uses the game's own calls (`C_LFGList.CreateListing`, `UpdateListing`, `RemoveListing`, and `C_LFGListRoles.SetRoles` for your roles), only from your click. The note box is the game's own: the game reads your note straight from it and won't take one from an addon, so Huddle borrows that box while its listing page is open (out of combat, and not while the game's own listing tab is showing) and hands it back after. Categories where the game picks the activities itself and requires a note are left to the game's panel.
-- Huddle never touches the game's panel in combat and doesn't replace any of its code. It hooks the browse tab's show and hide.
+- Huddle never touches the game's panel in combat and doesn't replace any of its code. It hooks the panel's show and hide.
 
 ## License
 

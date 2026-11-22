@@ -8,7 +8,7 @@ A better Looking For Group list: filter by level, role, dungeon, mood and class,
 
 ## Description
 
-**Huddle** replaces the browse tab of the Looking For Group panel with a bigger list you can filter and sort. Find a healer in your level range for The Drowned City in two clicks.
+**Huddle** replaces the Looking For Group panel with a bigger list you can filter and sort. Find a healer in your level range for The Drowned City in two clicks.
 
 Made for **WoW Forever** (not Classic Era).
 
@@ -21,14 +21,14 @@ Made for **WoW Forever** (not Classic Era).
 - **Act fast.** Send Message and Group Invite like the game's panel, Ask to join for groups, double-click to whisper, right-click for a menu, hover for every dungeon, the note and who's in the group.
 - **Remembers** your filters, sort and window position.
 - **List yourself or your group** without leaving Huddle: dungeons, mood, roles, "new player friendly" and a note. Update or remove your listing the same way.
-- **Your call how it fits in.** Replace the game's browse tab (default), open next to it, or only open with `/huddle` and a key binding.
+- **Your call how it fits in.** Replace the game's panel (default), open next to it, or only open with `/huddle` and a key binding (Options > Leave it alone).
 - **Plays by the rules.** Searches only on your click, never reads hidden (secret) results during boss fights, and leaves the game's panel alone in combat.
 
 ![Huddle narrowed to one dungeon: two matches, 65 hidden by the filters](IMAGE_DUNGEON_URL)
 
 ### Getting started
 
-1. Install Huddle and open the Looking For Group panel's browse tab (or type `/huddle`).
+1. Install Huddle and open the Looking For Group panel (or type `/huddle`).
 2. Pick a category and dungeons at the top and press **Search**.
 3. Narrow it down with the filters on the left. Select someone and press **Group Invite** or **Send Message**.
 
@@ -37,7 +37,7 @@ Made for **WoW Forever** (not Classic Era).
 | Command | What it does |
 | --- | --- |
 | `/huddle` | Open or close Huddle |
-| `/huddle mode replace` / `beside` / `off` | Replace the game's browse tab, open next to it, or leave it alone |
+| `/huddle mode replace` / `beside` / `off` | Replace the game's panel, open next to it, or leave it alone |
 | `/huddle list` | List yourself (or your group) |
 | `/huddle blizzard` | Open the game's own panel |
 | `/huddle clear` | Clear all filters |

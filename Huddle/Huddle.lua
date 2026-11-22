@@ -17,9 +17,9 @@ end
 -- Saved settings (account-wide)
 ---------------------------------------------------------------------------
 
--- How Huddle meets the game's panel:
---   replace: opening the panel's browse tab opens Huddle instead (default)
---   beside:  Huddle opens next to the panel's browse tab
+-- How Huddle meets the game's Looking For Group panel (any tab):
+--   replace: opening the panel opens Huddle instead (default)
+--   beside:  Huddle opens next to the panel
 --   off:     only /huddle, the key binding, or the button on the panel
 ns.MODES = { "replace", "beside", "off" }
 
@@ -135,8 +135,8 @@ function ns.OpenBlizzardPanel(tab)
     LFGVanilla_ShowFrame(tab or 2)
 end
 
--- The game's browse tab just opened.
-function ns.OnBlizzardBrowseShown()
+-- The game's Looking For Group panel just opened (any tab).
+function ns.OnBlizzardPanelShown()
     local d = ns.GetDB()
     if ns.showBlizzard or d.mode == "off" then return end
     if d.mode == "beside" then
@@ -149,7 +149,7 @@ function ns.OnBlizzardBrowseShown()
     local wasOpen = ns.Browser.IsShown() and not ns.Browser.IsDocked()
     C_Timer.After(0, function()
         if InCombatLockdown() or ns.showBlizzard then return end
-        if not (LFGBrowseFrame:IsShown() and LFGParentFrame:IsShown()) then return end
+        if not LFGParentFrame:IsShown() then return end
         HideUIPanel(LFGParentFrame)
         if wasOpen then
             -- The panel's key or button pressed while Huddle was open: close it.
@@ -160,16 +160,16 @@ function ns.OnBlizzardBrowseShown()
     end)
 end
 
-function ns.OnBlizzardBrowseHidden()
+function ns.OnBlizzardPanelHidden()
+    ns.showBlizzard = false
     if ns.Browser and ns.Browser.IsDocked() then ns.Browser.Hide() end
 end
 
 function ns.HookBlizzard()
     if hooked or not blizzardReady() then return false end
     hooked = true
-    LFGBrowseFrame:HookScript("OnShow", function() ns.OnBlizzardBrowseShown() end)
-    LFGBrowseFrame:HookScript("OnHide", function() ns.OnBlizzardBrowseHidden() end)
-    LFGParentFrame:HookScript("OnHide", function() ns.showBlizzard = false end)
+    LFGParentFrame:HookScript("OnShow", function() ns.OnBlizzardPanelShown() end)
+    LFGParentFrame:HookScript("OnHide", function() ns.OnBlizzardPanelHidden() end)
     -- The game's own listing tab wants its note box back from Huddle.
     if LFGListingFrame then
         LFGListingFrame:HookScript("OnShow", function() ns.Listing.OnGameListingShown() end)
@@ -212,8 +212,8 @@ BINDING_NAME_HUDDLE_TOGGLE = "Open or close Huddle"
 ---------------------------------------------------------------------------
 
 local MODE_TEXT = {
-    replace = "Huddle opens in place of the game's Looking For Group browse tab.",
-    beside = "Huddle opens next to the game's Looking For Group browse tab.",
+    replace = "Huddle opens in place of the game's Looking For Group panel.",
+    beside = "Huddle opens next to the game's Looking For Group panel.",
     off = "Huddle opens only with /huddle, its key binding or its button on the game's panel.",
 }
 ns.MODE_TEXT = MODE_TEXT

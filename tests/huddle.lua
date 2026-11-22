@@ -609,6 +609,14 @@ do
     eq(LFGParentFrame:IsShown(), false, "toggle: panel closed")
     eq(B.IsShown(), false, "toggle: Huddle closed")
 
+    -- Any tab: the panel opening on its listing tab opens Huddle too.
+    LFGBrowseFrame:Hide()
+    LFGParentFrame:Show()
+    runTimers()
+    eq(LFGParentFrame:IsShown(), false, "listing tab: the game's panel closes")
+    eq(B.IsShown(), true, "listing tab: Huddle opens")
+    B.Hide()
+
     -- In combat the game's panel is left alone.
     LFGBrowseFrame:Hide()
     W.combat = true
@@ -645,15 +653,16 @@ do
     eq(LFGParentFrame:IsShown(), true, "beside: panel stays")
     eq(B.IsDocked(), true, "beside: Huddle docked next to it")
     LFGBrowseFrame:Hide()
-    eq(B.IsShown(), false, "beside: closes with the browse tab")
+    eq(B.IsShown(), true, "beside: stays while switching tabs")
     LFGParentFrame:Hide()
+    eq(B.IsShown(), false, "beside: closes with the panel")
     -- An already-open window stays where it is.
     B.Show()
     LFGParentFrame:Show(); LFGBrowseFrame:Show()
     eq(B.IsDocked(), false, "beside: an open window isn't moved")
-    LFGBrowseFrame:Hide()
+    LFGParentFrame:Hide()
     eq(B.IsShown(), true, "and doesn't close with the panel")
-    B.Hide(); LFGParentFrame:Hide()
+    B.Hide(); LFGBrowseFrame:Hide()
 
     -- Before the game sends its lists, saved picks and category survive.
     local getCats = C_LFGList.GetAvailableCategories
@@ -684,9 +693,9 @@ do
     LFGParentFrame:Hide(); LFGBrowseFrame:Hide()
 
     -- Hooked only once.
-    local hooks = #LFGBrowseFrame.hooks.OnShow
+    local hooks = #LFGParentFrame.hooks.OnShow
     events.scripts.OnEvent(events, "PLAYER_LOGIN")
-    eq(#LFGBrowseFrame.hooks.OnShow, hooks, "hooks the panel only once")
+    eq(#LFGParentFrame.hooks.OnShow, hooks, "hooks the panel only once")
 end
 
 ---------------------------------------------------------------------------
