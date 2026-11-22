@@ -616,7 +616,7 @@ do
     runTimers()
     eq(LFGParentFrame:IsShown(), false, "listing tab: the game's panel closes")
     eq(B.IsShown(), true, "listing tab: Huddle opens")
-    eq(ns.Listing.IsOpen(), true, "on its listing page")
+    eq(ns.Listing.IsOpen(), false, "on its list")
     B.Hide()
 
     -- The Who tab (/who results) is left alone.
@@ -898,6 +898,24 @@ do
     ns.Refresh()
     eq(LFGListingComment.parentFrame, page.noteHolder, "and the box comes to Huddle")
     L.Close()
+    -- Beside mode: the docked window closes with the game's panel, and
+    -- comes back undocked on the listing page.
+    db.mode = "beside"
+    B.Hide()
+    LFGParentFrame:Hide()
+    LFGParentFrame:Show()
+    runTimers()
+    eq(B.IsDocked(), true, "docked beside the game's panel")
+    LFGListingFrame:Show()
+    LFGListingFrame.IsVisible = function(self) return self.shown and LFGParentFrame.shown end
+    L.Open()
+    eq(B.IsShown(), true, "Huddle still open")
+    eq(B.IsDocked(), false, "no longer docked")
+    eq(LFGListingComment.parentFrame, page.noteHolder, "box borrowed")
+    L.Close()
+    LFGListingFrame:Hide()
+    LFGListingFrame.IsVisible = function(self) return self.shown end
+    db.mode = "replace"
     -- In combat the game's tab keeps it.
     W.combat = true
     LFGListingFrame:Show()
