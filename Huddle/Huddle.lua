@@ -20,7 +20,7 @@ end
 -- How Huddle meets the game's Looking For Group panel (any tab):
 --   replace: opening the panel opens Huddle instead (default)
 --   beside:  Huddle opens next to the panel
---   off:     only /huddle, the key binding, or the button on the panel's browse tab
+--   off:     only /huddle, the key binding, or the Huddle flag on the game's panel
 ns.MODES = { "replace", "beside", "off" }
 
 local function defaultFilters()
@@ -182,19 +182,32 @@ function ns.HookBlizzard()
         LFGListingFrame:HookScript("OnShow", function() ns.Listing.OnGameListingShown() end)
         LFGListingFrame:HookScript("OnHide", function() ns.RequestRefresh() end)
     end
-    -- A way back into Huddle from the game's panel.
-    local b = ns.UI.button(LFGBrowseFrame, "Huddle", function()
+    -- A way back into Huddle from the game's panel: Huddle's flag, next to
+    -- the panel's gear, on every tab.
+    local b = CreateFrame("Button", nil, LFGParentFrame)
+    b:SetSize(22, 22)
+    b:SetPoint("TOPRIGHT", LFGParentFrame, "TOPRIGHT", -38, -31)
+    b:SetFrameLevel(LFGParentFrame:GetFrameLevel() + 10)
+    local icon = b:CreateTexture(nil, "ARTWORK")
+    icon:SetTexture(ns.UI.LOGO)
+    icon:SetAllPoints()
+    icon:SetAlpha(0.8)
+    b:SetScript("OnEnter", function(self)
+        icon:SetAlpha(1)
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        GameTooltip:AddLine("Huddle")
+        GameTooltip:AddLine("Open the Looking For Group list with filters and sorting.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function()
+        icon:SetAlpha(0.8)
+        GameTooltip:Hide()
+    end)
+    b:SetScript("OnClick", function()
         ns.showBlizzard = false
         if not InCombatLockdown() then HideUIPanel(LFGParentFrame) end
         ns.Browser.Show()
     end)
-    b:SetHeight(22)
-    local send = LFGBrowseFrame.SendMessageButton
-    if send then
-        b:SetPoint("LEFT", send, "RIGHT", 8, 0)
-    else
-        b:SetPoint("BOTTOM", LFGBrowseFrame, "BOTTOM", 0, 8)
-    end
     ns.blizzardButton = b
     return true
 end
@@ -221,7 +234,7 @@ BINDING_NAME_HUDDLE_TOGGLE = "Open or close Huddle"
 local MODE_TEXT = {
     replace = "Huddle opens in place of the game's Looking For Group panel.",
     beside = "Huddle opens next to the game's Looking For Group panel.",
-    off = "Huddle opens only with /huddle, its key binding or its button on the game's browse tab.",
+    off = "Huddle opens only with /huddle, its key binding or the Huddle flag on the game's panel.",
 }
 ns.MODE_TEXT = MODE_TEXT
 
