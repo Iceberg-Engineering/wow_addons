@@ -516,6 +516,9 @@ function Listing.Open()
     if not ns.Browser.IsShown() then ns.Browser.Show() end
     local f = ns.Browser.GetFrame()
     if not page then build() end
+    -- The game's own listing tab holds the note box while it shows; close
+    -- the game's panel so the box can come here (never in combat).
+    if gameListingShown() and not InCombatLockdown() and LFGParentFrame then HideUIPanel(LFGParentFrame) end
     loadDraft()
     open = true
     offset = 0
