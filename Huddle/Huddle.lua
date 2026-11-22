@@ -61,6 +61,8 @@ function ns.GetDB()
         if not valid then db.mode = DEFAULTS.mode end
         if not Core.SORT_KEYS[db.sortKey] then db.sortKey = DEFAULTS.sortKey end
         if db.categoryID ~= nil and type(db.categoryID) ~= "number" then db.categoryID = nil end
+        local m = db.listMood
+        if m ~= nil and not (type(m) == "number" and m >= 1 and m <= 4 and m % 1 == 0) then db.listMood = nil end
         local p = db.point
         if p ~= nil and not (type(p) == "table" and type(p[1]) == "string" and type(p[2]) == "string"
             and type(p[3]) == "number" and type(p[4]) == "number") then
@@ -219,6 +221,7 @@ end
 local HELP = {
     "/huddle - open or close the window",
     "/huddle mode replace | beside | off - how Huddle meets the game's Looking For Group panel",
+    "/huddle list - list yourself (or your group)",
     "/huddle blizzard - open the game's own panel",
     "/huddle clear - clear all filters",
     "/huddle reset - move the window back to the middle of the screen",
@@ -237,6 +240,9 @@ SlashCmdList.HUDDLE = function(msg)
         else
             ns.Print(MODE_TEXT[ns.GetDB().mode] .. " Change it with /huddle mode replace, beside or off.")
         end
+    elseif cmd == "list" then
+        ns.Browser.Show()
+        if not ns.Listing.IsOpen() then ns.Listing.Open() end
     elseif cmd == "blizzard" or cmd == "blizz" then
         ns.OpenBlizzardPanel(2)
     elseif cmd == "clear" then
@@ -287,6 +293,9 @@ events:SetScript("OnEvent", function(_, event, arg1)
         ns.RequestRefresh()
     elseif event == "CVAR_UPDATE" then
         return
+    elseif event == "LFG_LIST_ACTIVE_ENTRY_UPDATE" then
+        ns.Listing.OnEntryUpdate()
+        ns.RequestRefresh()
     elseif event == "LFG_LIST_SEARCH_FAILED" then
         ns.searching = false
         ns.searchFailed = true

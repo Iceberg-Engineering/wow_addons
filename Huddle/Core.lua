@@ -494,6 +494,131 @@ function Core.Whisper(row)
     return true
 end
 
+---------------------------------------------------------------------------
+-- Your own listing (list yourself or your group)
+--
+-- Same calls as the game's "List yourself" tab: C_LFGList.CreateListing,
+-- UpdateListing and RemoveListing, and C_LFGListRoles.SetRoles for a solo
+-- player's roles. They want a hardware event, so they are only called from a
+-- click. The note isn't ours to set: the game reads it from its own note box
+-- (see Listing.lua), never from addon code.
+---------------------------------------------------------------------------
+
+local function maxActivities()
+    local c = Constants and Constants.LFGConstsExposed
+    return c and c.GROUP_FINDER_MAX_ACTIVITY_CAPACITY or 16
+end
+Core.MaxActivities = maxActivities
+
+-- Solo players list themselves; in a group only the leader lists it.
+function Core.CanEditListing()
+    return not IsInGroup() or UnitIsGroupLeader("player") and true or false
+end
+
+function Core.HasListing()
+    return C_LFGList.HasActiveEntryInfo ~= nil and C_LFGList.HasActiveEntryInfo() and true or false
+end
+
+local function plain(v)
+    if isSecret(v) then return nil end
+    return v
+end
+
+-- Your current listing: { activities = {id, ...}, mood =, newPlayer =,
+-- voiceMode =, duration = }, { locked = true } while the game hides it, or nil.
+function Core.ActiveListing()
+    if not Core.HasListing() then return nil end
+    if Core.Locked() then return { locked = true, activities = {} } end
+    local ok, e = pcall(C_LFGList.GetActiveEntryInfo)
+    if not ok or type(e) ~= "table" then return nil end
+    local out = { activities = {} }
+    for _, id in ipairs(e.activityIDs or {}) do out.activities[#out.activities + 1] = id end
+    out.mood = plain(e.generalPlaystyle)
+    if out.mood == 0 then out.mood = nil end
+    out.newPlayer = plain(e.newPlayerFriendly) and true or false
+    out.voiceMode = plain(e.voiceMode)
+    out.duration = plain(e.duration)
+    return out
+end
+
+-- Picked activities as a sorted list.
+function Core.PickedList(picks)
+    local out = {}
+    for id, on in pairs(picks or {}) do
+        if on then out[#out + 1] = id end
+    end
+    table.sort(out)
+    return out
+end
+
+local function groupSize()
+    if not IsInGroup() then return 1 end
+    return GetNumGroupMembers and GetNumGroupMembers() or 1
+end
+
+-- Can this draft be listed? draft = { picks = {id = true}, mood =, roles =
+-- {tank=, healer=, dps=}, newPlayer = }. Returns true, or false and why.
+function Core.CheckListing(draft)
+    if Core.Locked() then return false, "You can't change your listing during boss fights or rated content." end
+    local listed = Core.HasListing()
+    if not Core.CanEditListing() then
+        return false, listed and "Only your group's leader can change the listing."
+            or "Only your group's leader can list the group."
+    end
+    local ids = Core.PickedList(draft.picks)
+    if #ids == 0 then return false, "Pick at least one dungeon." end
+    if #ids > maxActivities() then return false, ("Pick at most %d dungeons."):format(maxActivities()) end
+    if not draft.mood then return false, "Pick a mood." end
+    if IsInGroup() then
+        local size = groupSize()
+        for _, id in ipairs(ids) do
+            local info = Core.ActivityInfo(id)
+            local max = info and info.maxNumPlayers or 0
+            if max > 0 and max <= size then
+                return false, ("Your group is already full for %s."):format(Core.ActivityName(id))
+            end
+        end
+    else
+        local r = draft.roles or {}
+        if not (r.tank or r.healer or r.dps) then return false, "Pick at least one role." end
+    end
+    return true
+end
+
+local function voiceNone()
+    return Enum and Enum.LFGEntryVoiceMode and Enum.LFGEntryVoiceMode.None or 0
+end
+
+-- Creates your listing, or updates the one you have. Call only from a click.
+function Core.PostListing(draft)
+    local ok, why = Core.CheckListing(draft)
+    if not ok then return false, why end
+    if not IsInGroup() and C_LFGListRoles and C_LFGListRoles.SetRoles then
+        local r = draft.roles
+        C_LFGListRoles.SetRoles({ tank = r.tank and true or false, healer = r.healer and true or false,
+            dps = r.dps and true or false })
+    end
+    if SetCVar then SetCVar("lfgNewPlayerFriendly", draft.newPlayer and "1" or "0") end
+    local active = Core.ActiveListing()
+    local data = {
+        activityIDs = Core.PickedList(draft.picks),
+        newPlayerFriendly = draft.newPlayer and true or false,
+        generalPlaystyle = draft.mood,
+        voiceMode = active and active.voiceMode or voiceNone(),
+    }
+    local call = active and C_LFGList.UpdateListing or C_LFGList.CreateListing
+    local done, res = pcall(call, data)
+    if not done then return false, "The game didn't let Huddle list you. Use the game's panel instead (Options)." end
+    if res == false then return false, "The game didn't accept the listing. Try again in a moment." end
+    return true
+end
+
+function Core.RemoveListing()
+    if not Core.HasListing() or not Core.CanEditListing() then return false end
+    C_LFGList.RemoveListing()
+    return true
+end
+
 -- "3m", "1h 05m"
 function Core.FormatAge(seconds)
     if not seconds then return "" end

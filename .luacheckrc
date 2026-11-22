@@ -18,5 +18,6 @@ files["Huddle/**"] = {
         "UnitIsGroupAssistant", "UnitLevel", "InviteUnit", "ChatFrameUtil", "ChatFrame_SendTell", "MenuUtil",
         "RAID_CLASS_COLORS", "LOCALIZED_CLASS_NAMES_MALE", "LFGUtil_GetFilteredActivities", "LFGBrowseFrame",
         "LFGParentFrame", "LFGVanilla_ShowFrame", "HideUIPanel", "GetCVarBool", "SetCVar", "issecretvalue",
+        "C_LFGListRoles", "Constants", "Enum", "GetNumGroupMembers", "LFGListingComment", "PlaySound", "SOUNDKIT",
     },
 }

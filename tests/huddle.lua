@@ -62,7 +62,7 @@ local function mockObject()
         IsEnabled = function(self) return self.enabled end,
         SetAlpha = function(self, a) self.alpha = a end,
         SetPoint = function(self, ...) self.point = { ... } end,
-        GetPoint = function(self) return unpack(self.point or { "CENTER", nil, "CENTER", 0, 0 }) end,
+        GetPoint = function(self) return unpack(rawget(self, "point") or { "CENTER", nil, "CENTER", 0, 0 }) end,
         SetAtlas = function(self, a) self.atlas = a end,
         SetMinMaxValues = function(self, lo, hi) self.min, self.max = lo, hi end,
         SetValue = function(self, v) self.value = v end,
@@ -218,7 +218,7 @@ end
 ---------------------------------------------------------------------------
 
 local ns = {}
-for _, file in ipairs({ "UI.lua", "Core.lua", "Huddle.lua", "Browser.lua" }) do
+for _, file in ipairs({ "UI.lua", "Core.lua", "Huddle.lua", "Browser.lua", "Listing.lua" }) do
     local chunk = assert(loadfile("Huddle/" .. file))
     chunk("Huddle", ns)
 end
@@ -683,6 +683,189 @@ do
     local hooks = #LFGBrowseFrame.hooks.OnShow
     events.scripts.OnEvent(events, "PLAYER_LOGIN")
     eq(#LFGBrowseFrame.hooks.OnShow, hooks, "hooks the panel only once")
+end
+
+---------------------------------------------------------------------------
+-- Listing yourself
+---------------------------------------------------------------------------
+
+do
+    resetWorld()
+    W.entry = nil
+    W.created, W.updated, W.removed, W.roles = {}, {}, 0, nil
+    W.groupSize = 1
+    C_LFGList.HasActiveEntryInfo = function() return W.entry ~= nil end
+    C_LFGList.GetActiveEntryInfo = function() return W.entry end
+    C_LFGList.CreateListing = function(data)
+        W.created[#W.created + 1] = data
+        return true
+    end
+    C_LFGList.UpdateListing = function(data)
+        W.updated[#W.updated + 1] = data
+        return true
+    end
+    C_LFGList.RemoveListing = function() W.removed = W.removed + 1 end
+    C_LFGList.CopyActiveEntryInfoToCreationFields = function() W.copied = true end
+    C_LFGListRoles = {
+        GetRoles = function() return W.roles or { tank = false, healer = true, dps = false } end,
+        SetRoles = function(r) W.roles = r; return true end,
+    }
+    function GetNumGroupMembers() return W.groupSize end
+    LFGListingComment = mockObject()
+    LFGListingComment.EditBox = mockObject()
+    local commentHome = mockObject()
+    LFGListingComment.GetParent = function() return commentHome end
+    LFGListingComment.SetParent = function(self, p) self.parentFrame = p end
+    LFGListingComment.GetNumPoints = function() return 1 end
+
+    local B, L = ns.Browser, ns.Listing
+    local db = ns.GetDB()
+    db.mode = "replace"
+    db.categoryID = 2
+    db.filters.activities = { [12] = true }
+    db.listMood = nil
+    B.Show()
+    local f = B.GetFrame()
+    eq(f.listButton.label:GetText(), "List yourself", "header button says List yourself")
+
+    -- Open the page: the list hides, the draft starts from your search.
+    f.listButton.scripts.OnClick(f.listButton)
+    local page = L.GetPage()
+    eq(L.IsOpen(), true, "List yourself opens the listing page")
+    eq(f.browse:IsShown(), false, "the list page hides")
+    eq(page:IsShown(), true, "the listing page shows")
+    eq(f.listButton.label:GetText(), "Back to list", "header button says Back to list")
+    local draft = L.GetDraft()
+    eq(draft.picks[12], true, "dungeons picked for the search are picked to list")
+    eq(draft.roles.healer, true, "roles start from the game's saved roles")
+    eq(LFGListingComment.parentFrame, page.noteHolder, "the game's note box moves into the page")
+    eq(page.post.enabled, false, "can't list without a mood")
+    check(page.status:GetText():find("mood"), "says a mood is missing")
+
+    -- Pick a mood and a second dungeon, then list.
+    local relaxed
+    for _, c in ipairs(page.chips) do if c.label:GetText() == "Relaxed" then relaxed = c end end
+    relaxed.scripts.OnClick(relaxed)
+    eq(draft.mood, 2, "mood chip picks the mood")
+    local deadmines
+    for _, r in ipairs(L.GetRows()) do if r.id == 10 then deadmines = r end end
+    check(deadmines ~= nil, "a row for Deadmines")
+    deadmines.scripts.OnClick(deadmines)
+    eq(draft.picks[10], true, "clicking a dungeon picks it")
+    eq(page.post.enabled, true, "ready to list")
+    page.post.scripts.OnClick(page.post)
+    eq(#W.created, 1, "creates the listing")
+    local data = W.created[1]
+    eq(#data.activityIDs, 2, "with both dungeons")
+    eq(data.activityIDs[1], 10, "sorted ids")
+    eq(data.generalPlaystyle, 2, "with the mood")
+    eq(data.newPlayerFriendly, false, "not new player friendly")
+    eq(W.roles.healer, true, "roles saved before listing")
+    eq(db.listMood, 2, "mood remembered")
+    eq(page.post.enabled, false, "button waits for the game")
+
+    -- The game confirms: back to the list.
+    W.entry = { activityIDs = { 10, 12 }, generalPlaystyle = 2, newPlayerFriendly = false, voiceMode = 0, duration = 1800 }
+    events.scripts.OnEvent(events, "LFG_LIST_ACTIVE_ENTRY_UPDATE", true)
+    eq(L.IsOpen(), false, "listed: back to the list")
+    eq(f.browse:IsShown(), true, "list page shows again")
+    eq(LFGListingComment.parentFrame, commentHome, "note box handed back")
+    eq(f.listButton.label:GetText(), "Your listing", "header button says Your listing")
+
+    -- Reopen: the draft comes from your listing; update it.
+    L.Open()
+    eq(W.copied, true, "your note is loaded into the box")
+    eq(page.post.label:GetText(), "Update listing", "button says Update listing")
+    eq(page.remove:IsShown(), true, "Remove listing shows")
+    for _, r in ipairs(L.GetRows()) do if r.id == 12 then r.scripts.OnClick(r) end end
+    eq(draft.picks[12], nil, "unpick a dungeon")
+    page.newPlayer.scripts.OnClick(page.newPlayer)
+    page.post.scripts.OnClick(page.post)
+    eq(#W.updated, 1, "updates the listing")
+    eq(#W.updated[1].activityIDs, 1, "with one dungeon")
+    eq(W.updated[1].newPlayerFriendly, true, "now new player friendly")
+    eq(W.cvars.lfgNewPlayerFriendly, "1", "remembered like the game does")
+    events.scripts.OnEvent(events, "LFG_LIST_ACTIVE_ENTRY_UPDATE", false)
+
+    -- Remove it.
+    L.Open()
+    page.remove.scripts.OnClick(page.remove)
+    eq(W.removed, 1, "removes the listing")
+    W.entry = nil
+    events.scripts.OnEvent(events, "LFG_LIST_ACTIVE_ENTRY_UPDATE", false)
+    eq(L.IsOpen(), true, "page stays open after removing")
+    eq(page.remove:IsShown(), false, "Remove listing hides")
+
+    -- Solo players need a role.
+    draft.roles = {}
+    ns.Refresh()
+    eq(page.post.enabled, false, "no role, can't list")
+    check(page.status:GetText():find("role"), "says a role is missing")
+    draft.roles = { dps = true }
+
+    -- Too many dungeons.
+    Constants = { LFGConstsExposed = { GROUP_FINDER_MAX_ACTIVITY_CAPACITY = 1 } }
+    draft.picks = { [10] = true, [11] = true }
+    ns.Refresh()
+    eq(page.post.enabled, false, "over the limit, can't list")
+    check(page.status:GetText():find("at most 1"), "says the limit")
+    Constants = nil
+
+    -- In a group: only the leader lists, and not for a full group.
+    draft.picks = { [10] = true }
+    W.inGroup, W.leader = true, false
+    ns.Refresh()
+    eq(page.post.enabled, false, "not the leader, can't list")
+    check(page.status:GetText():find("leader"), "says only the leader can")
+    eq(page.roleChips[1]:IsShown(), false, "no role chips in a group")
+    eq(f.listButton.label:GetText(), "Back to list", "header button while open")
+    W.leader = true
+    W.groupSize = 5
+    ns.Refresh()
+    eq(page.post.enabled, false, "group full for a 5-player dungeon")
+    check(page.status:GetText():find("full"), "says the group is full")
+    W.groupSize = 3
+    ns.Refresh()
+    eq(page.post.enabled, true, "leader of three can list")
+    eq(page.post.label:GetText(), "List your group", "button says List your group")
+    W.inGroup, W.leader, W.groupSize = false, false, 1
+
+    -- Lockdown: nothing changes.
+    W.locked = true
+    ns.Refresh()
+    eq(page.post.enabled, false, "can't list during lockdown")
+    W.locked = false
+
+    -- A refused call says so instead of erroring.
+    C_LFGList.CreateListing = function() error("blocked") end
+    ns.Refresh()
+    page.post.scripts.OnClick(page.post)
+    check(W.printed[#W.printed]:find("game's panel"), "blocked call points to the game's panel")
+    eq(L.IsOpen(), true, "page stays open")
+
+    -- Closing the window hands the note box back and resets the page.
+    B.Hide()
+    eq(L.IsOpen(), false, "closing the window closes the page")
+    eq(LFGListingComment.parentFrame, commentHome, "note box handed back on close")
+    B.Show()
+    eq(f.browse:IsShown(), true, "reopens on the list")
+    B.Hide()
+
+    -- /huddle list
+    SlashCmdList.HUDDLE("list")
+    eq(B.IsShown(), true, "/huddle list opens Huddle")
+    eq(L.IsOpen(), true, "on the listing page")
+    B.Hide()
+
+    -- No note box (the game's panel can't load): the page still works.
+    LFGListingComment = nil
+    L.Open()
+    eq(page.noteMissing:IsShown(), true, "says the note box is missing")
+    L.Close()
+    B.Hide()
+
+    -- A broken saved mood is dropped when the settings load.
+    eq(type(db.listMood), "number", "mood saved as a number")
 end
 
 io.write(("%d passed, %d failed\n"):format(passes, failures))
