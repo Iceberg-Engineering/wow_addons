@@ -54,4 +54,4 @@ The build is reproducible: the same commit always gives the same zip bytes, and 
 
 ## License
 
-MIT. See [LICENSE](LICENSE). The bundled fonts (`Fettle/media/fonts`, copied into each standalone zip as `media/fonts`) keep their own SIL Open Font License, included next to them.
+MIT. See [LICENSE](LICENSE). The bundled fonts (`Fettle/media/fonts`, copied into each standalone zip as `media/fonts`) keep their own SIL Open Font License, included next to them. SealBark's bark sound is synthesised by `tools/make_seal_bark.py`, so it is ours and MIT too.
