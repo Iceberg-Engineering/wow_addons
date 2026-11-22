@@ -4,8 +4,11 @@ All notable changes to the addons in this repository. Versions follow [Semantic 
 
 ## Unreleased
 
-- Huddle: the AddOns list shows the flag icon again, the same one as on CurseForge.
 - The No XP buff reminder now stays hidden while you're on a flight path.
+
+## Huddle 0.1.1 (2026-11-22)
+
+- The AddOns list shows the flag icon again, the same one as on CurseForge.
 
 ## Huddle 0.1.0 (2026-11-22)
 
