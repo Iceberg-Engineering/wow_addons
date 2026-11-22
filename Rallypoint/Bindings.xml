@@ -1,0 +1,5 @@
+<Bindings>
+	<Binding name="RALLYPOINT_TOGGLE" header="RALLYPOINT" category="ADDONS">
+		Rallypoint_Toggle()
+	</Binding>
+</Bindings>

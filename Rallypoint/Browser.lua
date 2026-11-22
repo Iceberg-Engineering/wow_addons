@@ -1,4 +1,4 @@
--- Muster window: the list of people and groups looking for group, with
+-- Rallypoint window: the list of people and groups looking for group, with
 -- filters on the left and sortable columns. Built on first open.
 
 local _, ns = ...
@@ -6,8 +6,8 @@ local _, ns = ...
 local UI, Core = ns.UI, ns.Core
 local color = UI.color
 
-local WIDTH, HEIGHT, PAD = 860, 548, 14
-local SIDEBAR = 196
+local WIDTH, HEIGHT, PAD = 890, 548, 14
+local SIDEBAR = 226
 local HEADER_Y = -46      -- line under the title
 local TOOLBAR_Y = -58
 local LIST_TOP = -96
@@ -186,8 +186,8 @@ local function optionsMenu(owner)
     menu(owner, function(root)
         root:CreateTitle("When the game's Looking For Group panel opens")
         local labels = {
-            replace = "Open Muster instead",
-            beside = "Open Muster next to it",
+            replace = "Open Rallypoint instead",
+            beside = "Open Rallypoint next to it",
             off = "Leave it alone",
         }
         for _, mode in ipairs(ns.MODES) do
@@ -561,7 +561,7 @@ local function levelValue(box)
 end
 
 local function build()
-    local f = UI.window("MusterFrame", WIDTH, HEIGHT)
+    local f = UI.window("RallypointFrame", WIDTH, HEIGHT)
     frame = f
     f.chips = {}
 
@@ -572,7 +572,7 @@ local function build()
     logo:SetPoint("TOPLEFT", 12, -9)
     local word = UI.text(f, "head", 15, UI.INK)
     word:SetPoint("TOPLEFT", 48, -8)
-    word:SetText("Muster")
+    word:SetText("Rallypoint")
     local ver = UI.text(f, "mono", 10, UI.DIM)
     ver:SetPoint("LEFT", word, "RIGHT", 6, 0)
     ver:SetText("v" .. ns.VERSION)

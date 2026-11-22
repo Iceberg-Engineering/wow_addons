@@ -1,4 +1,4 @@
--- Muster core: reads the Looking For Group search results that the game
+-- Rallypoint core: reads the Looking For Group search results that the game
 -- already has (C_LFGList), turns each into a plain row, and filters and sorts
 -- the rows. No frames here, so it can be tested on its own.
 --
@@ -10,7 +10,7 @@
 --   click (the Search button or a pick in the Category / Dungeon menus).
 -- * Invites and whispers use the same calls as the game's own panel
 --   (C_PartyInfo.InviteUnit, ChatFrameUtil.SendTell). "Ask to join" for a
---   group is Muster's own, via C_PartyInfo.RequestInviteFromUnit.
+--   group is Rallypoint's own, via C_PartyInfo.RequestInviteFromUnit.
 
 local _, ns = ...
 

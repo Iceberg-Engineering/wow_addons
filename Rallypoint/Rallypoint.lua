@@ -1,4 +1,4 @@
--- Muster: saved settings, events, the /muster command, the key binding and
+-- Rallypoint: saved settings, events, the /rallypoint command, the key binding and
 -- the hook on the game's Looking For Group panel.
 
 local addonName, ns = ...
@@ -7,7 +7,7 @@ ns.VERSION = (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetada
     or (GetAddOnMetadata and GetAddOnMetadata(addonName, "Version")) or "dev"
 
 local Core = ns.Core
-local PREFIX = "|cffff8000Muster|r: "
+local PREFIX = "|cffff8000Rallypoint|r: "
 
 function ns.Print(msg)
     print(PREFIX .. msg)
@@ -17,10 +17,10 @@ end
 -- Saved settings (account-wide)
 ---------------------------------------------------------------------------
 
--- How Muster meets the game's panel:
---   replace: opening the panel's browse tab opens Muster instead (default)
---   beside:  Muster opens next to the panel's browse tab
---   off:     only /muster, the key binding, or the button on the panel
+-- How Rallypoint meets the game's panel:
+--   replace: opening the panel's browse tab opens Rallypoint instead (default)
+--   beside:  Rallypoint opens next to the panel's browse tab
+--   off:     only /rallypoint, the key binding, or the button on the panel
 ns.MODES = { "replace", "beside", "off" }
 
 local function defaultFilters()
@@ -49,8 +49,8 @@ local db
 
 function ns.GetDB()
     if not db then
-        MusterDB = type(MusterDB) == "table" and MusterDB or {}
-        db = MusterDB
+        RallypointDB = type(RallypointDB) == "table" and RallypointDB or {}
+        db = RallypointDB
         for k, v in pairs(DEFAULTS) do
             if db[k] == nil then db[k] = v end
         end
@@ -117,7 +117,7 @@ local function blizzardReady()
     return LFGBrowseFrame ~= nil and LFGParentFrame ~= nil
 end
 
--- Opens the game's own panel on the browse tab, leaving Muster out of it
+-- Opens the game's own panel on the browse tab, leaving Rallypoint out of it
 -- until the panel closes again.
 function ns.OpenBlizzardPanel(tab)
     if not blizzardReady() or not LFGVanilla_ShowFrame then
@@ -142,7 +142,7 @@ function ns.OnBlizzardBrowseShown()
         return
     end
     -- replace: hide the game's panel once it has finished opening, and show
-    -- Muster instead. Never in combat (panels are touchy then).
+    -- Rallypoint instead. Never in combat (panels are touchy then).
     if InCombatLockdown() then return end
     local wasOpen = ns.Browser.IsShown() and not ns.Browser.IsDocked()
     C_Timer.After(0, function()
@@ -150,7 +150,7 @@ function ns.OnBlizzardBrowseShown()
         if not (LFGBrowseFrame:IsShown() and LFGParentFrame:IsShown()) then return end
         HideUIPanel(LFGParentFrame)
         if wasOpen then
-            -- The panel's key or button pressed while Muster was open: close it.
+            -- The panel's key or button pressed while Rallypoint was open: close it.
             ns.Browser.Hide()
         else
             ns.Browser.Show()
@@ -168,8 +168,8 @@ function ns.HookBlizzard()
     LFGBrowseFrame:HookScript("OnShow", function() ns.OnBlizzardBrowseShown() end)
     LFGBrowseFrame:HookScript("OnHide", function() ns.OnBlizzardBrowseHidden() end)
     LFGParentFrame:HookScript("OnHide", function() ns.showBlizzard = false end)
-    -- A way back into Muster from the game's panel.
-    local b = ns.UI.button(LFGBrowseFrame, "Muster", function()
+    -- A way back into Rallypoint from the game's panel.
+    local b = ns.UI.button(LFGBrowseFrame, "Rallypoint", function()
         ns.showBlizzard = false
         if not InCombatLockdown() then HideUIPanel(LFGParentFrame) end
         ns.Browser.Show()
@@ -189,7 +189,7 @@ end
 -- Opening and closing
 ---------------------------------------------------------------------------
 
-function Muster_Toggle()
+function Rallypoint_Toggle()
     if ns.Browser.IsShown() then
         ns.Browser.Hide()
     else
@@ -197,17 +197,17 @@ function Muster_Toggle()
     end
 end
 
-BINDING_HEADER_MUSTER = "Muster"
-BINDING_NAME_MUSTER_TOGGLE = "Open or close Muster"
+BINDING_HEADER_RALLYPOINT = "Rallypoint"
+BINDING_NAME_RALLYPOINT_TOGGLE = "Open or close Rallypoint"
 
 ---------------------------------------------------------------------------
--- /muster
+-- /rallypoint
 ---------------------------------------------------------------------------
 
 local MODE_TEXT = {
-    replace = "Muster opens in place of the game's Looking For Group browse tab.",
-    beside = "Muster opens next to the game's Looking For Group browse tab.",
-    off = "Muster opens only with /muster, its key binding or its button on the game's panel.",
+    replace = "Rallypoint opens in place of the game's Looking For Group browse tab.",
+    beside = "Rallypoint opens next to the game's Looking For Group browse tab.",
+    off = "Rallypoint opens only with /rallypoint, its key binding or its button on the game's panel.",
 }
 ns.MODE_TEXT = MODE_TEXT
 
@@ -217,25 +217,26 @@ function ns.SetMode(mode)
 end
 
 local HELP = {
-    "/muster - open or close the window",
-    "/muster mode replace | beside | off - how Muster meets the game's Looking For Group panel",
-    "/muster blizzard - open the game's own panel",
-    "/muster clear - clear all filters",
-    "/muster reset - move the window back to the middle of the screen",
+    "/rallypoint (or /rally) - open or close the window",
+    "/rallypoint mode replace | beside | off - how Rallypoint meets the game's Looking For Group panel",
+    "/rallypoint blizzard - open the game's own panel",
+    "/rallypoint clear - clear all filters",
+    "/rallypoint reset - move the window back to the middle of the screen",
 }
 
-SLASH_MUSTER1 = "/muster"
-SlashCmdList.MUSTER = function(msg)
+SLASH_RALLYPOINT1 = "/rallypoint"
+SLASH_RALLYPOINT2 = "/rally"
+SlashCmdList.RALLYPOINT = function(msg)
     local cmd, arg = (msg or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
     if cmd == "" or cmd == "show" or cmd == "toggle" then
-        Muster_Toggle()
+        Rallypoint_Toggle()
     elseif cmd == "help" then
         for _, line in ipairs(HELP) do ns.Print(line) end
     elseif cmd == "mode" then
         if MODE_TEXT[arg] then
             ns.SetMode(arg)
         else
-            ns.Print(MODE_TEXT[ns.GetDB().mode] .. " Change it with /muster mode replace, beside or off.")
+            ns.Print(MODE_TEXT[ns.GetDB().mode] .. " Change it with /rallypoint mode replace, beside or off.")
         end
     elseif cmd == "blizzard" or cmd == "blizz" then
         ns.OpenBlizzardPanel(2)
@@ -247,7 +248,7 @@ SlashCmdList.MUSTER = function(msg)
         ns.Browser.ResetPosition()
         ns.Print("Window moved back to the middle of the screen.")
     else
-        ns.Print("Unknown command. Try /muster help.")
+        ns.Print("Unknown command. Try /rallypoint help.")
     end
 end
 
