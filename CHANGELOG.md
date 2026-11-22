@@ -5,6 +5,7 @@ All notable changes to the addons in this repository. Versions follow [Semantic 
 ## Unreleased
 
 - Huddle: list yourself, or your group as its leader, right from Huddle. Press **List yourself** in the title bar, pick dungeons, a mood and your roles, add a note, and you're listed. The same page updates or removes your listing. `/huddle list` opens it too.
+- Huddle: opens whenever you open the Looking For Group panel, on any tab, not only the browse tab. Don't want that? Pick **Options > Leave it alone** in Huddle's title bar, or type `/huddle mode off`.
 - The No XP buff reminder now stays hidden while you're on a flight path.
 
 ## Huddle 0.1.1 (2026-11-22)
