@@ -323,9 +323,14 @@ local function makeRow(parent, i)
     b.box = UI.fill(frameBox, "BACKGROUND", UI.SURFACE)
     b.box:SetAllPoints()
     UI.border(frameBox, UI.LINE2)
-    b.tick = UI.text(frameBox, "bodyBold", 11, UI.ON_ACCENT, "CENTER")
+    -- The game's check mark, tinted dark on the orange box (our fonts have no
+    -- check mark glyph).
+    b.tick = frameBox:CreateTexture(nil, "ARTWORK")
+    b.tick:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
+    b.tick:SetSize(18, 18)
     b.tick:SetPoint("CENTER", 0, 0)
-    b.tick:SetText("\226\156\147") -- check mark
+    b.tick:SetDesaturated(true)
+    b.tick:SetVertexColor(color(UI.ON_ACCENT))
     b.name = UI.text(b, "body", 12.5, UI.INK)
     b.name:SetPoint("LEFT", 32, 0)
     b.levels = UI.text(b, "mono", 11, UI.MUTED, "RIGHT")
