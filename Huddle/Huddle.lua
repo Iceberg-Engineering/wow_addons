@@ -135,11 +135,13 @@ function ns.OpenBlizzardPanel(tab)
     LFGVanilla_ShowFrame(tab or 2)
 end
 
-local WHO_TAB, LISTING_TAB = 3, 1
+local WHO_TAB = 3
 
 -- The game's Looking For Group panel just opened (any tab). Its tab is set
 -- just after it shows, so we look a frame later. The Who tab (/who results)
--- is left alone; the listing tab opens Huddle's listing page.
+-- is left alone. Every other tab opens Huddle's list: the panel reopens on
+-- whichever tab it was last on, so the tab says little about what you want,
+-- and your listing is one click away (the title bar's listing button).
 function ns.OnBlizzardPanelShown()
     local d = ns.GetDB()
     if ns.showBlizzard or d.mode == "off" then return end
@@ -161,7 +163,6 @@ function ns.OnBlizzardPanelShown()
             ns.Browser.Hide()
         else
             ns.Browser.Show()
-            if tab == LISTING_TAB then ns.Listing.Open() end
         end
     end)
 end
