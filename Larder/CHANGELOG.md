@@ -1,33 +1,20 @@
-# Changelog
+# Larder changelog
 
-All notable changes to the addons in this repository. Versions follow [Semantic Versioning](https://semver.org/).
+All notable changes to Larder. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Larder 0.2.0 (2026-11-21)
+## 0.2.0 (2026-11-21)
 
 - Larder HP now falls back to a bandage when there's nothing else: in combat when you have no healthstone or healing potion, and out of combat when you have no food. Hold Shift while clicking it in combat to bandage yourself instead, for when your healthstone and potion are on cooldown. It picks the best bandage your First Aid skill allows. Turn it off with `/larder bandage off`.
 
-## Larder 0.1.2 (2026-11-21)
+## 0.1.2 (2026-11-21)
 
 - Fixed a Lua error ("Auras cannot be accessed when secret while tainted by 'Larder'") that could appear when your buffs changed in combat or in restricted content. Larder now never reads your buffs in combat and checks again when combat ends. While buffs can't be read, it keeps what it knew before and the No XP buff reminder stays hidden.
 
-## Larder 0.1.1 (2026-11-17)
+## 0.1.1 (2026-11-17)
 
 - The No XP buff reminder now stays hidden while you're on a flight path.
 
-## Huddle 0.2.0 (2026-11-23)
-
-- Huddle: list yourself, or your group as its leader, right from Huddle. Press **List yourself** in the title bar, pick dungeons, a mood and your roles, add a note, and you're listed. The same page updates or removes your listing. `/huddle list` opens it too.
-- Huddle: opens whenever you open the Looking For Group panel, on any tab (except the Who list from `/who`), not only the browse tab. Don't want that? Pick **Options > Leave it alone** in Huddle's title bar, or type `/huddle mode off`.
-
-## Huddle 0.1.1 (2026-11-22)
-
-- The AddOns list shows the flag icon again, the same one as on CurseForge.
-
-## Huddle 0.1.0 (2026-11-22)
-
-- New addon **Huddle**: a better Looking For Group list. It opens in place of the browse tab of the game's Looking For Group panel (or next to it, or only with `/huddle`; pick in Options). Filter by level range, role, mood, class, dungeon, players or groups, and search names, notes and dungeons. Click any column to sort. Send Message, Group Invite and Ask to join (for groups) work from the selected row; double-click whispers. Your filters, sort and window position are saved.
-
-## Larder 0.1.0 (2026-11-15)
+## 0.1.0 (2026-11-15)
 
 - New addon **Larder**: keeps three macros, **Larder HP**, **Larder MP** and **Larder Buff**, up to date with the best consumables in your bags. Out of combat they eat your best food or drink your best water; in combat they switch to your best healthstone or mana gem, then your best potion. The macros update when your bags change and wait until combat ends to do so.
 - While you are levelling, Larder eats food that gives bonus XP (a WoW Forever Well Fed buff) first, and switches back to plain food once you are Well Fed. Other buff food is never eaten unless you allow it.

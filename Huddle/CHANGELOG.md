@@ -1,0 +1,16 @@
+# Huddle changelog
+
+All notable changes to Huddle. Versions follow [Semantic Versioning](https://semver.org/).
+
+## 0.2.0 (2026-11-23)
+
+- List yourself, or your group as its leader, right from Huddle. Press **List yourself** in the title bar, pick dungeons, a mood and your roles, add a note, and you're listed. The same page updates or removes your listing. `/huddle list` opens it too.
+- Opens whenever you open the Looking For Group panel, on any tab (except the Who list from `/who`), not only the browse tab. Don't want that? Pick **Options > Leave it alone** in Huddle's title bar, or type `/huddle mode off`.
+
+## 0.1.1 (2026-11-22)
+
+- The AddOns list shows the flag icon again, the same one as on CurseForge.
+
+## 0.1.0 (2026-11-22)
+
+- New addon **Huddle**: a better Looking For Group list. It opens in place of the browse tab of the game's Looking For Group panel (or next to it, or only with `/huddle`; pick in Options). Filter by level range, role, mood, class, dungeon, players or groups, and search names, notes and dungeons. Click any column to sort. Send Message, Group Invite and Ask to join (for groups) work from the selected row; double-click whispers. Your filters, sort and window position are saved.
