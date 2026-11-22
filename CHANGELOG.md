@@ -4,6 +4,7 @@ All notable changes to the addons in this repository. Versions follow [Semantic 
 
 ## Unreleased
 
+- New addon **Muster**: a better Looking For Group list. It opens in place of the browse tab of the game's Looking For Group panel (or next to it, or only with `/muster`; pick in Options). Filter by level range, role, mood, class, dungeon, players or groups, and search names, notes and dungeons. Click any column to sort. Send Message, Group Invite and Ask to join (for groups) work from the selected row; double-click whispers. Your filters, sort and window position are saved.
 - The No XP buff reminder now stays hidden while you're on a flight path.
 
 ## Larder 0.1.0 (2026-11-15)

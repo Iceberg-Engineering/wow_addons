@@ -10,3 +10,13 @@ read_globals = {
     "UIParent", "UISpecialFrames", "UnitClass", "GetSpecialization", "GetSpecializationInfo",
     "GetTalentTabInfo", "GetNumTalentTabs", "IsResting", "UnitIsDeadOrGhost", "UnitOnTaxi", "GameTooltip", "Minimap", "GetCursorPosition", "C_Map", "UnitBuff", "STANDARD_TEXT_FONT", "C_AddOns", "GetAddOnMetadata", "GetAddOnInfo", "GetRealZoneText",
 }
+files["Muster/**"] = {
+    globals = { "MusterDB", "SLASH_MUSTER1", "SlashCmdList", "Muster_Toggle", "BINDING_HEADER_MUSTER", "BINDING_NAME_MUSTER_TOGGLE" },
+    read_globals = {
+        "C_LFGList", "C_ChatInfo", "C_PartyInfo", "C_Timer", "C_AddOns", "GetAddOnMetadata", "CreateFrame", "UIParent",
+        "UISpecialFrames", "GameTooltip", "STANDARD_TEXT_FONT", "InCombatLockdown", "IsInGroup", "UnitIsGroupLeader",
+        "UnitIsGroupAssistant", "UnitLevel", "InviteUnit", "ChatFrameUtil", "ChatFrame_SendTell", "MenuUtil",
+        "RAID_CLASS_COLORS", "LOCALIZED_CLASS_NAMES_MALE", "LFGUtil_GetFilteredActivities", "LFGBrowseFrame",
+        "LFGParentFrame", "LFGVanilla_ShowFrame", "HideUIPanel", "GetCVarBool", "SetCVar", "issecretvalue",
+    },
+}

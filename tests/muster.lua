@@ -1,0 +1,623 @@
+-- Muster tests with a mocked WoW API. Run from the repo root:
+--   lua5.1 tests/muster.lua
+
+local failures, passes = 0, 0
+
+local function check(cond, msg)
+    if cond then
+        passes = passes + 1
+    else
+        failures = failures + 1
+        io.write("FAIL: " .. msg .. "\n" .. debug.traceback("", 2) .. "\n")
+    end
+end
+
+local function eq(a, b, msg)
+    check(a == b, ("%s (expected %s, got %s)"):format(msg, tostring(b), tostring(a)))
+end
+
+---------------------------------------------------------------------------
+-- Mock world
+---------------------------------------------------------------------------
+
+local W
+
+local function mockObject()
+    local o = { shown = false, text = "", scripts = {}, hooks = {}, events = {}, enabled = true, alpha = 1 }
+    local methods = {
+        Show = function(self)
+            local was = self.shown
+            self.shown = true
+            if not was then
+                if self.scripts.OnShow then self.scripts.OnShow(self) end
+                for _, h in ipairs(self.hooks.OnShow or {}) do h(self) end
+            end
+        end,
+        Hide = function(self)
+            local was = self.shown
+            self.shown = false
+            if was then
+                if self.scripts.OnHide then self.scripts.OnHide(self) end
+                for _, h in ipairs(self.hooks.OnHide or {}) do h(self) end
+            end
+        end,
+        SetShown = function(self, on) if on then self:Show() else self:Hide() end end,
+        IsShown = function(self) return self.shown end,
+        SetText = function(self, t) self.text = t end,
+        GetText = function(self) return self.text end,
+        GetStringWidth = function() return 40 end,
+        GetWidth = function(self) return self.width or 80 end,
+        SetWidth = function(self, w) self.width = w end,
+        GetFont = function() return "font" end,
+        HasFocus = function() return false end,
+        SetScript = function(self, name, fn) self.scripts[name] = fn end,
+        GetScript = function(self, name) return self.scripts[name] end,
+        HookScript = function(self, name, fn)
+            self.hooks[name] = self.hooks[name] or {}
+            table.insert(self.hooks[name], fn)
+        end,
+        RegisterEvent = function(self, e) self.events[e] = true end,
+        UnregisterEvent = function(self, e) self.events[e] = nil end,
+        SetEnabled = function(self, on) self.enabled = on end,
+        IsEnabled = function(self) return self.enabled end,
+        SetAlpha = function(self, a) self.alpha = a end,
+        SetPoint = function(self, ...) self.point = { ... } end,
+        GetPoint = function(self) return unpack(self.point or { "CENTER", nil, "CENTER", 0, 0 }) end,
+        SetAtlas = function(self, a) self.atlas = a end,
+        SetMinMaxValues = function(self, lo, hi) self.min, self.max = lo, hi end,
+        SetValue = function(self, v) self.value = v end,
+    }
+    return setmetatable(o, {
+        __index = function(_, k)
+            if methods[k] then return methods[k] end
+            return function() return mockObject() end
+        end,
+    })
+end
+
+local frames = {}
+
+local function resetWorld()
+    W = {
+        results = {},       -- [id] = { info = {...}, players = { ... }, counts = {...} }
+        order = {},         -- result ids in the order the game returns them
+        locked = false,
+        inGroup = false,
+        leader = false,
+        combat = false,
+        searches = {},
+        invites = {},
+        requests = {},
+        tells = {},
+        printed = {},
+        timers = {},
+        hidPanels = 0,
+        level = 30,
+        cvars = {},
+    }
+end
+resetWorld()
+
+CreateFrame = function()
+    local f = mockObject()
+    frames[#frames + 1] = f
+    return f
+end
+UIParent = mockObject()
+UISpecialFrames = {}
+GameTooltip = mockObject()
+STANDARD_TEXT_FONT = "font"
+SlashCmdList = {}
+RAID_CLASS_COLORS = { PRIEST = { r = 1, g = 1, b = 1 }, WARRIOR = { r = 0.78, g = 0.61, b = 0.43 }, MAGE = { r = 0.25, g = 0.78, b = 0.92 } }
+LOCALIZED_CLASS_NAMES_MALE = { PRIEST = "Priest", WARRIOR = "Warrior", MAGE = "Mage", HUNTER = "Hunter" }
+GROUP_FINDER_GENERAL_PLAYSTYLE2 = "Relaxed"
+
+function print(msg) W.printed[#W.printed + 1] = msg end
+function issecretvalue(v) return type(v) == "table" and v.secret == true end
+local SECRET = { secret = true }
+function InCombatLockdown() return W.combat end
+function IsInGroup() return W.inGroup end
+function UnitIsGroupLeader() return W.leader end
+function UnitIsGroupAssistant() return false end
+function UnitLevel() return W.level end
+function GetCVarBool(name) return W.cvars[name] == "1" end
+function SetCVar(name, v) W.cvars[name] = tostring(v) end
+function HideUIPanel(f) W.hidPanels = W.hidPanels + 1; f:Hide() end
+
+C_Timer = { After = function(_, fn) W.timers[#W.timers + 1] = fn end }
+local function runTimers()
+    local t = W.timers
+    W.timers = {}
+    for _, fn in ipairs(t) do fn() end
+end
+
+C_ChatInfo = { InChatMessagingLockdown = function() return W.locked end }
+C_PartyInfo = {
+    InviteUnit = function(name) W.invites[#W.invites + 1] = name end,
+    RequestInviteFromUnit = function(name) W.requests[#W.requests + 1] = name end,
+}
+ChatFrameUtil = { SendTell = function(name) W.tells[#W.tells + 1] = name end }
+
+local ACTIVITIES = {
+    [10] = { fullName = "The Deadmines", shortName = "Deadmines", categoryID = 2, orderIndex = 2, maxNumPlayers = 5 },
+    [11] = { fullName = "The Drowned City", shortName = "", categoryID = 2, orderIndex = 1, maxNumPlayers = 5 },
+    [12] = { fullName = "Wailing Caverns", shortName = "WC", categoryID = 2, orderIndex = 3, maxNumPlayers = 5 },
+    [20] = { fullName = "Molten Core", shortName = "MC", categoryID = 114, orderIndex = 1, maxNumPlayers = 40 },
+}
+
+C_LFGList = {
+    GetAvailableCategories = function() return { 114, 2 } end,
+    GetLfgCategoryInfo = function(id) return { name = id == 2 and "Dungeons" or "Raids" } end,
+    GetAvailableActivities = function(cat)
+        local out = {}
+        for id, a in pairs(ACTIVITIES) do
+            if a.categoryID == cat then out[#out + 1] = id end
+        end
+        table.sort(out)
+        return out
+    end,
+    GetActivityInfoTable = function(id) return ACTIVITIES[id] end,
+    Search = function(cat, filter, pref, lang, cross, adv, ids)
+        W.searches[#W.searches + 1] = { cat = cat, ids = ids }
+    end,
+    GetFilteredSearchResults = function()
+        return #W.order, W.order
+    end,
+    GetSearchResultInfo = function(id) return W.results[id] and W.results[id].info end,
+    GetSearchResultPlayerInfo = function(id, i) return W.results[id] and W.results[id].players[i] end,
+    GetSearchResultLeaderInfo = function(id)
+        local r = W.results[id]
+        if not r then return nil end
+        for _, p in ipairs(r.players) do
+            if p.isLeader then return p end
+        end
+    end,
+    GetSearchResultMemberCounts = function(id) return W.results[id] and W.results[id].counts end,
+}
+
+-- A solo player listing.
+local function addPlayer(id, o)
+    W.results[id] = {
+        info = {
+            searchResultID = id, leaderName = o.name, numMembers = 1, activityIDs = o.activities or { 11 },
+            generalPlaystyle = o.mood or 2, comment = o.comment or "", age = o.age or 60,
+            isDelisted = o.delisted or false, hasSelf = o.self or false, newPlayerFriendly = false,
+        },
+        players = { {
+            name = o.name, level = o.level or 36, classFilename = o.class or "WARRIOR", isLeader = true,
+            lfgRoles = { tank = o.tank or false, healer = o.healer or false, dps = o.dps ~= false },
+            assignedRole = "DAMAGER",
+        } },
+        counts = { TANK = 0, HEALER = 0, DAMAGER = 1, NOROLE = 0, TANK_REMAINING = 1, HEALER_REMAINING = 1, DAMAGER_REMAINING = 2 },
+    }
+    W.order[#W.order + 1] = id
+end
+
+-- A group listing; members = { {name, level, class, role}, ... }, the first leads.
+local function addGroup(id, o)
+    local players = {}
+    for i, m in ipairs(o.members) do
+        players[i] = { name = m[1], level = m[2], classFilename = m[3], assignedRole = m[4], isLeader = i == 1,
+            lfgRoles = { tank = false, healer = false, dps = true } }
+    end
+    W.results[id] = {
+        info = {
+            searchResultID = id, leaderName = o.members[1][1], numMembers = #o.members, activityIDs = o.activities or { 10 },
+            generalPlaystyle = o.mood, comment = o.comment or "", age = o.age or 120, isDelisted = false, hasSelf = false,
+        },
+        players = players,
+        counts = o.counts,
+    }
+    W.order[#W.order + 1] = id
+end
+
+---------------------------------------------------------------------------
+-- Load the addon
+---------------------------------------------------------------------------
+
+local ns = {}
+for _, file in ipairs({ "UI.lua", "Core.lua", "Muster.lua", "Browser.lua" }) do
+    local chunk = assert(loadfile("Muster/" .. file))
+    chunk("Muster", ns)
+end
+local Core = ns.Core
+local events = ns.events
+events.scripts.OnEvent(events, "ADDON_LOADED", "Muster")
+
+local function baseFilters()
+    return ns.DefaultFilters()
+end
+
+---------------------------------------------------------------------------
+-- Reading results
+---------------------------------------------------------------------------
+
+do
+    resetWorld()
+    addPlayer(1, { name = "Kelword", level = 36, class = "PRIEST", healer = true, dps = true, mood = 2, comment = "need DC" })
+    local r = Core.ReadResult(1)
+    eq(r.name, "Kelword", "solo name")
+    eq(r.level, 36, "solo level")
+    eq(r.class, "PRIEST", "solo class")
+    eq(r.solo, true, "solo flag")
+    eq(r.roles.healer, true, "solo healer role")
+    eq(r.roles.tank, false, "solo no tank role")
+    eq(r.activity, "The Drowned City", "falls back to the full name when there's no short name")
+    eq(Core.MoodName(r.mood), "Relaxed", "mood from the game's string")
+    eq(Core.MoodName(4), "Carry Offered", "mood fallback text")
+    eq(Core.MoodName(0), nil, "no mood")
+    eq(r.max, 5, "dungeon size")
+
+    addGroup(2, { members = { { "Lead", 40, "WARRIOR", "TANK" }, { "Zap", 38, "MAGE", "DAMAGER" } }, mood = 3,
+        counts = { TANK = 1, HEALER = 0, DAMAGER = 1, NOROLE = 0, TANK_REMAINING = 0, HEALER_REMAINING = 1, DAMAGER_REMAINING = 2 } })
+    local g = Core.ReadResult(2)
+    eq(g.solo, false, "group flag")
+    eq(g.size, 2, "group size")
+    eq(g.level, 40, "group level is the leader's")
+    eq(g.roles.tank, false, "group has its tank")
+    eq(g.roles.healer, true, "group needs a healer")
+    check(g.classes.MAGE and g.classes.WARRIOR, "group classes from every member")
+    eq(#Core.Members(2, 2), 2, "members for the tooltip")
+
+    -- Secrets and lockdown.
+    W.results[1].info.leaderName = SECRET
+    eq(Core.ReadResult(1), nil, "secret leader name: row skipped")
+    W.results[1].info.leaderName = "Kelword"
+    W.results[1].players[1].level = SECRET
+    local s = Core.ReadResult(1)
+    eq(s.level, nil, "secret level is left out")
+    W.locked = true
+    local rows, why = Core.Collect()
+    eq(rows, nil, "nothing read during chat lockdown")
+    eq(why, "locked", "and says why")
+    eq(#Core.Members(2, 2), 0, "no members read during lockdown")
+    W.locked = SECRET
+    eq(Core.Locked(), true, "a secret lockdown answer counts as locked")
+    W.locked = false
+    eq(Core.ReadResult(99), nil, "unknown result")
+    eq(#Core.Collect(), 2, "collects every readable result")
+end
+
+---------------------------------------------------------------------------
+-- Filters
+---------------------------------------------------------------------------
+
+do
+    resetWorld()
+    addPlayer(1, { name = "Tanky", level = 30, class = "WARRIOR", tank = true, dps = false, mood = 1 })
+    addPlayer(2, { name = "Healy", level = 40, class = "PRIEST", healer = true, dps = false, mood = 2, comment = "LF Deadmines" })
+    addPlayer(3, { name = "Gone", level = 35, delisted = true })
+    addPlayer(4, { name = "Me", level = 10, self = true, mood = 4 })
+    addGroup(5, { members = { { "Lead", 33, "MAGE", "DAMAGER" } , { "B", 33, "MAGE", "DAMAGER" } }, activities = { 12 }, mood = 2,
+        counts = { TANK_REMAINING = 1, HEALER_REMAINING = 0, DAMAGER_REMAINING = 1 } })
+    local rows = Core.Collect()
+    local function names(f)
+        local out = {}
+        for _, r in ipairs(Core.Sort(Core.Filter(rows, f), "name", false)) do out[#out + 1] = r.name end
+        return table.concat(out, ",")
+    end
+    local f = baseFilters()
+    eq(names(f), "Me,Healy,Lead,Tanky", "default hides delisted, shows own listing first")
+    f.hideDelisted = false
+    eq(names(f), "Me,Healy,Lead,Tanky,Gone", "delisted shown last when not hidden")
+    f = baseFilters()
+    f.show = "players"
+    eq(names(f), "Me,Healy,Tanky", "players only")
+    f.show = "groups"
+    eq(names(f), "Me,Lead", "groups only")
+    f = baseFilters()
+    f.minLevel, f.maxLevel = 31, 39
+    eq(names(f), "Me,Lead", "level range (own listing always shows)")
+    f = baseFilters()
+    f.roles = { tank = true }
+    eq(names(f), "Me,Lead,Tanky", "tank: players who tank and groups needing one")
+    f.roles = { healer = true, tank = true }
+    eq(names(f), "Me,Healy,Lead,Tanky", "roles are any-of")
+    f = baseFilters()
+    f.moods = { [2] = true }
+    eq(names(f), "Me,Healy,Lead", "mood")
+    f = baseFilters()
+    f.classes = { MAGE = true }
+    eq(names(f), "Me,Lead", "class matches any group member")
+    f = baseFilters()
+    f.activities = { [12] = true }
+    eq(names(f), "Me,Lead", "dungeon")
+    f = baseFilters()
+    f.text = "  deadmines "
+    eq(names(f), "Me,Healy", "text matches the note")
+    f.text = "wailing"
+    eq(names(f), "Me,Lead", "text matches the full dungeon name")
+    f.text = "TANK"
+    eq(names(f), "Me,Tanky", "text matches names, any case")
+end
+
+---------------------------------------------------------------------------
+-- Sorting
+---------------------------------------------------------------------------
+
+do
+    resetWorld()
+    addPlayer(1, { name = "bob", level = 30, age = 300, mood = 3, class = "WARRIOR" })
+    addPlayer(2, { name = "Al", level = 40, age = 30, healer = true, dps = false, class = "PRIEST", mood = 0 })
+    addPlayer(3, { name = "Cy", level = 35, age = 100, tank = true, mood = 1, class = "MAGE" })
+    W.results[1].players[1].level = SECRET -- unknown level sorts last
+    local rows = Core.Collect()
+    local function order(key, desc)
+        local out = {}
+        for _, r in ipairs(Core.Sort(rows, key, desc)) do out[#out + 1] = r.name end
+        return table.concat(out, ",")
+    end
+    eq(order("level", false), "Cy,Al,bob", "level up, unknown last")
+    eq(order("level", true), "Al,Cy,bob", "level down, unknown still last")
+    eq(order("name", false), "Al,bob,Cy", "name ignores case")
+    eq(order("name", true), "Cy,bob,Al", "name descending")
+    eq(order("age", false), "Al,Cy,bob", "newest first")
+    eq(order("role", false), "Cy,Al,bob", "tanks, then healers, then damage")
+    eq(order("mood", false), "Cy,bob,Al", "mood, none last")
+    eq(order("class", false), "Cy,Al,bob", "class name")
+    eq(order("nonsense", false), "Al,Cy,bob", "unknown key sorts by age")
+end
+
+---------------------------------------------------------------------------
+-- Searching and actions
+---------------------------------------------------------------------------
+
+do
+    resetWorld()
+    eq(Core.DefaultCategory(), 2, "Dungeons is the default category")
+    local acts = Core.Activities(2)
+    eq(table.concat(acts, ","), "11,10,12", "activities in the game's order")
+    check(Core.Search(2, {}), "search runs")
+    eq(table.concat(W.searches[1].ids, ","), "11,10,12", "no pick searches every dungeon")
+    Core.Search(2, { [12] = true, [20] = true })
+    eq(table.concat(W.searches[2].ids, ","), "12", "only picked dungeons of this category")
+    local ok, why = Core.Search(nil, {})
+    eq(ok, false, "no category, no search")
+    check(why ~= nil, "and says why")
+    W.locked = true
+    eq(Core.Search(2, {}), false, "no search during lockdown")
+    eq(#W.searches, 2, "lockdown sent nothing")
+    W.locked = false
+
+    -- LFGUtil's level-filtered list wins when the game's panel is loaded.
+    LFGUtil_GetFilteredActivities = function() return { 12 } end
+    eq(table.concat(Core.Activities(2), ","), "12", "uses the game's level filter")
+    LFGUtil_GetFilteredActivities = function() error("boom") end
+    eq(#Core.Activities(2), 3, "falls back if it errors")
+    LFGUtil_GetFilteredActivities = nil
+
+    addPlayer(1, { name = "Solo" })
+    addGroup(2, { members = { { "Lead", 40, "WARRIOR", "TANK" }, { "Zap", 38, "MAGE", "DAMAGER" } },
+        counts = { TANK_REMAINING = 0, HEALER_REMAINING = 1, DAMAGER_REMAINING = 2 } })
+    addPlayer(3, { name = "Me", self = true })
+    local solo, group, me = Core.ReadResult(1), Core.ReadResult(2), Core.ReadResult(3)
+    eq(Core.CanInvite(solo), true, "can invite a solo player")
+    eq(Core.CanInvite(group), false, "can't invite a group")
+    eq(Core.CanInvite(me), false, "can't invite yourself")
+    eq(Core.CanInvite(nil), false, "nothing selected")
+    W.inGroup = true
+    eq(Core.CanInvite(solo), false, "can't invite unless leading")
+    W.leader = true
+    eq(Core.CanInvite(solo), true, "leader can invite")
+    eq(Core.CanAskToJoin(group), false, "no asking to join while in a group")
+    W.inGroup, W.leader = false, false
+    eq(Core.CanAskToJoin(group), true, "ask a group to join")
+    eq(Core.CanAskToJoin(solo), false, "not a solo player")
+    Core.Invite(solo)
+    eq(W.invites[1], "Solo", "invite sent")
+    Core.AskToJoin(group)
+    eq(W.requests[1], "Lead", "request sent to the leader")
+    Core.Whisper(group)
+    eq(W.tells[1], "Lead", "whisper opens a tell to the leader")
+    eq(Core.Whisper(me), false, "no whisper to yourself")
+
+    eq(Core.FormatAge(20), "<1m", "age seconds")
+    eq(Core.FormatAge(600), "10m", "age minutes")
+    eq(Core.FormatAge(3900), "1h 05m", "age hours")
+    eq(Core.FormatAge(nil), "", "no age")
+end
+
+---------------------------------------------------------------------------
+-- Settings and /muster
+---------------------------------------------------------------------------
+
+do
+    local db = ns.GetDB()
+    eq(db.mode, "replace", "replaces the panel by default")
+    eq(db.sortKey, "age", "sorted by listing age by default")
+    eq(db.filters.hideDelisted, true, "delisted hidden by default")
+    SlashCmdList.MUSTER("mode beside")
+    eq(db.mode, "beside", "/muster mode beside")
+    SlashCmdList.MUSTER("mode bogus")
+    eq(db.mode, "beside", "unknown mode ignored")
+    SlashCmdList.MUSTER("mode replace")
+    db.filters.roles.tank = true
+    SlashCmdList.MUSTER("clear")
+    eq(ns.GetDB().filters.roles.tank, nil, "/muster clear resets filters")
+    local n = #W.printed
+    SlashCmdList.MUSTER("help")
+    check(#W.printed > n + 3, "/muster help lists commands")
+    SlashCmdList.MUSTER("whatever")
+    check(W.printed[#W.printed]:find("Unknown"), "unknown command")
+end
+
+---------------------------------------------------------------------------
+-- The window
+---------------------------------------------------------------------------
+
+do
+    resetWorld()
+    addPlayer(1, { name = "Tanky", level = 30, class = "WARRIOR", tank = true, dps = false })
+    addPlayer(2, { name = "Healy", level = 40, class = "PRIEST", healer = true, dps = false })
+    addGroup(3, { members = { { "Lead", 33, "MAGE", "DAMAGER" }, { "B", 33, "MAGE", "DAMAGER" } },
+        counts = { TANK_REMAINING = 1, HEALER_REMAINING = 0, DAMAGER_REMAINING = 1 } })
+    SlashCmdList.MUSTER("")
+    local B = ns.Browser
+    eq(B.IsShown(), true, "/muster opens the window")
+    local f = B.GetFrame()
+    eq(#B.GetShown(), 3, "all three listed")
+    eq(f.count:GetText(), "3 shown", "count text")
+    eq(f.invite.enabled, false, "invite disabled with nothing selected")
+    eq(f.whisper.enabled, false, "whisper disabled with nothing selected")
+
+    -- Sort by clicking the Level header twice.
+    local levelHeader
+    for _, h in ipairs(f.headers) do if h.key == "level" then levelHeader = h end end
+    levelHeader.scripts.OnClick(levelHeader)
+    eq(B.GetShown()[1].name, "Healy", "level header sorts highest first")
+    levelHeader.scripts.OnClick(levelHeader)
+    eq(B.GetShown()[1].name, "Tanky", "click again: lowest first")
+    eq(ns.GetDB().sortKey, "level", "sort saved")
+
+    -- Pick a row and invite.
+    local row1 = nil
+    -- rows are children created in order; find the one showing Tanky
+    for _, fr in ipairs(frames) do
+        if rawget(fr, "row") and fr.row.name == "Tanky" then row1 = fr end
+    end
+    check(row1 ~= nil, "a row shows Tanky")
+    row1.scripts.OnClick(row1, "LeftButton")
+    eq(f.invite.enabled, true, "invite enabled for a solo player")
+    f.invite.scripts.OnClick(f.invite)
+    eq(W.invites[1], "Tanky", "Group Invite invites the selected player")
+    f.whisper.scripts.OnClick(f.whisper)
+    eq(W.tells[1], "Tanky", "Send Message whispers them")
+    row1.scripts.OnDoubleClick(row1)
+    eq(W.tells[2], "Tanky", "double-click whispers")
+
+    -- Groups: the invite button asks to join.
+    local grow
+    for _, fr in ipairs(frames) do
+        if rawget(fr, "row") and fr.row.name == "Lead" then grow = fr end
+    end
+    grow.scripts.OnClick(grow, "LeftButton")
+    eq(f.invite.label:GetText(), "Ask to join", "button says Ask to join for a group")
+    f.invite.scripts.OnClick(f.invite)
+    eq(W.requests[1], "Lead", "asks the group's leader")
+
+    -- Role chip filters.
+    local tankChip
+    for _, c in ipairs(f.chips) do if c.label:GetText() == "Tank" then tankChip = c end end
+    tankChip.scripts.OnClick(tankChip)
+    eq(#B.GetShown(), 2, "tank chip: Tanky and the group that needs a tank")
+    eq(ns.GetDB().filters.roles.tank, true, "role filter saved")
+    tankChip.scripts.OnClick(tankChip)
+    eq(#B.GetShown(), 3, "tank chip off again")
+
+    -- Level boxes.
+    f.minLevel.text = "35"
+    f.minLevel.scripts.OnTextChanged(f.minLevel, true)
+    eq(#B.GetShown(), 1, "min level 35 leaves Healy")
+    check(f.count:GetText():find("2 hidden by filters"), "count says how many are hidden")
+    f.minLevel.text = ""
+    f.minLevel.scripts.OnTextChanged(f.minLevel, true)
+    eq(#B.GetShown(), 3, "cleared")
+
+    -- Search button.
+    f.searchButton.scripts.OnClick(f.searchButton)
+    eq(#W.searches, 1, "Search button searches")
+    eq(W.searches[1].cat, 2, "in Dungeons")
+    eq(f.searchButton.enabled, false, "disabled while searching")
+    events.scripts.OnEvent(events, "LFG_LIST_SEARCH_RESULTS_RECEIVED")
+    runTimers()
+    eq(f.searchButton.enabled, true, "enabled once results arrive")
+
+    -- Lockdown empties the list and says why.
+    W.locked = true
+    B.Render()
+    eq(#B.GetShown(), 0, "nothing shown during lockdown")
+    check(f.empty:GetText():find("boss fights"), "says why")
+    W.locked = false
+    B.Render()
+    B.Hide()
+    eq(B.IsShown(), false, "closes")
+end
+
+---------------------------------------------------------------------------
+-- Meeting the game's panel
+---------------------------------------------------------------------------
+
+do
+    resetWorld()
+    LFGParentFrame = mockObject()
+    LFGBrowseFrame = mockObject()
+    LFGBrowseFrame.SendMessageButton = mockObject()
+    local shownTab
+    function LFGVanilla_ShowFrame(tab)
+        shownTab = tab
+        LFGParentFrame:Show()
+        if tab == 2 then LFGBrowseFrame:Show() end
+    end
+    events.scripts.OnEvent(events, "ADDON_LOADED", "Blizzard_GroupFinder_VanillaStyle")
+    check(ns.blizzardButton ~= nil, "a Muster button on the game's panel")
+    local B = ns.Browser
+    local db = ns.GetDB()
+
+    -- replace
+    db.mode = "replace"
+    LFGParentFrame:Show(); LFGBrowseFrame:Show()
+    runTimers()
+    eq(LFGParentFrame:IsShown(), false, "replace: the game's panel closes")
+    eq(B.IsShown(), true, "replace: Muster opens")
+    -- Opening the panel again while Muster is open closes both (a toggle).
+    LFGBrowseFrame:Hide()
+    LFGParentFrame:Show(); LFGBrowseFrame:Show()
+    runTimers()
+    eq(LFGParentFrame:IsShown(), false, "toggle: panel closed")
+    eq(B.IsShown(), false, "toggle: Muster closed")
+
+    -- In combat the game's panel is left alone.
+    LFGBrowseFrame:Hide()
+    W.combat = true
+    LFGParentFrame:Show(); LFGBrowseFrame:Show()
+    runTimers()
+    eq(LFGParentFrame:IsShown(), true, "combat: panel stays")
+    eq(B.IsShown(), false, "combat: Muster not opened")
+    W.combat = false
+    LFGParentFrame:Hide(); LFGBrowseFrame:Hide()
+
+    -- "Open the game's panel" keeps Muster out of the way until it closes.
+    B.Show()
+    ns.OpenBlizzardPanel(2)
+    runTimers()
+    eq(shownTab, 2, "browse tab opened")
+    eq(LFGParentFrame:IsShown(), true, "game's panel stays open")
+    eq(B.IsShown(), false, "Muster hides")
+    LFGParentFrame:Hide()
+    eq(ns.showBlizzard, false, "closing the panel ends that")
+    LFGBrowseFrame:Hide()
+
+    -- The Muster button on the game's panel.
+    ns.OpenBlizzardPanel(2)
+    ns.blizzardButton.scripts.OnClick(ns.blizzardButton)
+    eq(B.IsShown(), true, "the panel's Muster button opens Muster")
+    eq(LFGParentFrame:IsShown(), false, "and closes the panel")
+    B.Hide()
+    LFGBrowseFrame:Hide()
+
+    -- beside
+    db.mode = "beside"
+    LFGParentFrame:Show(); LFGBrowseFrame:Show()
+    runTimers()
+    eq(LFGParentFrame:IsShown(), true, "beside: panel stays")
+    eq(B.IsDocked(), true, "beside: Muster docked next to it")
+    LFGBrowseFrame:Hide()
+    eq(B.IsShown(), false, "beside: closes with the browse tab")
+    LFGParentFrame:Hide()
+
+    -- off
+    db.mode = "off"
+    LFGParentFrame:Show(); LFGBrowseFrame:Show()
+    runTimers()
+    eq(LFGParentFrame:IsShown(), true, "off: panel stays")
+    eq(B.IsShown(), false, "off: Muster stays closed")
+    LFGParentFrame:Hide(); LFGBrowseFrame:Hide()
+
+    -- Hooked only once.
+    local hooks = #LFGBrowseFrame.hooks.OnShow
+    events.scripts.OnEvent(events, "PLAYER_LOGIN")
+    eq(#LFGBrowseFrame.hooks.OnShow, hooks, "hooks the panel only once")
+end
+
+io.write(("%d passed, %d failed\n"):format(passes, failures))
+os.exit(failures == 0 and 0 or 1)

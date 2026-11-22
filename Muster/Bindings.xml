@@ -1,0 +1,5 @@
+<Bindings>
+	<Binding name="MUSTER_TOGGLE" header="MUSTER" category="ADDONS">
+		Muster_Toggle()
+	</Binding>
+</Bindings>
