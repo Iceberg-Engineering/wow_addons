@@ -2,7 +2,7 @@
 
 Made for **WoW Forever** (not Classic Era).
 
-![Huddle showing the dungeon list, newest first, with the filters on the left](IMAGE_LIST_URL)
+![Huddle showing the dungeon list, newest first, with the filters on the left](https://media.forgecdn.net/attachments/2258/999/huddle-list-png.png)
 
 ### What it does
 
@@ -14,7 +14,7 @@ Made for **WoW Forever** (not Classic Era).
 - **Your call how it fits in.** Replace the game's panel (default), open next to it, or only open with `/huddle` and a key binding (Options > Leave it alone).
 - **Plays by the rules.** Searches only on your click, never reads hidden (secret) results during boss fights, and leaves the game's panel alone in combat.
 
-![Huddle narrowed to one dungeon: two matches, 65 hidden by the filters](IMAGE_DUNGEON_URL)
+![Huddle narrowed to one dungeon: two matches, 65 hidden by the filters](https://media.forgecdn.net/attachments/2258/998/huddle-one-dungeon-png.png)
 
 ### Getting started
 

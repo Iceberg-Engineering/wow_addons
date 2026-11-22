@@ -114,8 +114,8 @@ local function attachNote()
     note.box = box
     box:SetParent(page.noteHolder)
     box:ClearAllPoints()
-    box:SetPoint("TOPLEFT", 8, -7)
-    box:SetHeight(NOTE_H - 14)
+    box:SetPoint("TOPLEFT", 6, -6)
+    box:SetHeight(NOTE_H - 12)
     page.noteHolder:SetWidth(math.min(page.noteArea:GetWidth(), (note.width or 394) + 34))
     box:Show()
     if Core.HasListing() and C_LFGList.CopyActiveEntryInfoToCreationFields then
@@ -205,7 +205,7 @@ function Listing.Render()
     page.empty:SetShown(#acts == 0)
 
     local picked = #Core.PickedList(draft.picks)
-    page.pickCount:SetText(("%d of %d picked"):format(picked, Core.MaxActivities()))
+    page.pickCount:SetText(("%d picked, up to %d"):format(picked, Core.MaxActivities()))
     page.pickCount:SetTextColor(color(picked > Core.MaxActivities() and UI.BAD or UI.MUTED))
 
     for _, c in ipairs(page.chips) do c.refresh() end
@@ -215,6 +215,7 @@ function Listing.Render()
     page.newPlayer.refresh()
     if note.box == nil then attachNote() end -- after combat, or once the game's tab closes
     page.noteMissing:SetShown(note.box == nil)
+    for _, t in ipairs(page.noteHolder.frame) do t:SetShown(note.box == nil) end
     page.noteMissing:SetText(InCombatLockdown() and "The note box comes back after combat."
         or gameListingShown() and "The note box is in the game's own listing tab right now."
         or "The note box comes from the game's panel, which isn't loaded right now.")
@@ -489,8 +490,10 @@ local function build()
     page.noteArea = area
     holder:SetPoint("BOTTOMLEFT", 0, 4)
     holder:SetSize(428, NOTE_H)
-    UI.fill(holder, "BACKGROUND", UI.SURFACE):SetAllPoints()
-    UI.border(holder, UI.LINE2)
+    -- Our frame shows only while the game's box (which has its own) is away.
+    holder.frame = { UI.fill(holder, "BACKGROUND", UI.SURFACE) }
+    holder.frame[1]:SetAllPoints()
+    for _, edge in ipairs(UI.border(holder, UI.LINE2)) do holder.frame[#holder.frame + 1] = edge end
     page.noteHolder = holder
     page.noteMissing = UI.text(holder, "body", 11.5, UI.MUTED, "CENTER")
     page.noteMissing:SetPoint("CENTER")

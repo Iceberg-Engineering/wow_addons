@@ -880,7 +880,7 @@ do
     -- The game's own listing tab opening takes the note box back.
     L.Open()
     eq(LFGListingComment.parentFrame, page.noteHolder, "box borrowed")
-    eq(LFGListingComment:GetHeight(), 48, "box keeps its width, fits the holder's height")
+    eq(LFGListingComment:GetHeight(), 50, "box keeps its width, fits the holder's height")
     local onShow = LFGListingFrame.hooks.OnShow and LFGListingFrame.hooks.OnShow[1]
     check(onShow ~= nil, "the game's listing tab is hooked")
     LFGListingFrame:Show()
