@@ -1,0 +1,277 @@
+-- Muster: saved settings, events, the /muster command, the key binding and
+-- the hook on the game's Looking For Group panel.
+
+local addonName, ns = ...
+
+ns.VERSION = (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addonName, "Version"))
+    or (GetAddOnMetadata and GetAddOnMetadata(addonName, "Version")) or "dev"
+
+local Core = ns.Core
+local PREFIX = "|cffff8000Muster|r: "
+
+function ns.Print(msg)
+    print(PREFIX .. msg)
+end
+
+---------------------------------------------------------------------------
+-- Saved settings (account-wide)
+---------------------------------------------------------------------------
+
+-- How Muster meets the game's panel:
+--   replace: opening the panel's browse tab opens Muster instead (default)
+--   beside:  Muster opens next to the panel's browse tab
+--   off:     only /muster, the key binding, or the button on the panel
+ns.MODES = { "replace", "beside", "off" }
+
+local function defaultFilters()
+    return {
+        show = "all",
+        minLevel = nil,
+        maxLevel = nil,
+        roles = {},
+        moods = {},
+        classes = {},
+        activities = {},
+        text = "",
+        hideDelisted = true,
+    }
+end
+ns.DefaultFilters = defaultFilters
+
+local DEFAULTS = {
+    mode = "replace",
+    sortKey = "age",
+    sortDesc = false,
+    categoryID = nil,
+}
+
+local db
+
+function ns.GetDB()
+    if not db then
+        MusterDB = type(MusterDB) == "table" and MusterDB or {}
+        db = MusterDB
+        for k, v in pairs(DEFAULTS) do
+            if db[k] == nil then db[k] = v end
+        end
+        local valid = false
+        for _, m in ipairs(ns.MODES) do
+            if db.mode == m then valid = true end
+        end
+        if not valid then db.mode = DEFAULTS.mode end
+        if not Core.SORT_KEYS[db.sortKey] then db.sortKey = DEFAULTS.sortKey end
+        local f = type(db.filters) == "table" and db.filters or {}
+        local fresh = defaultFilters()
+        for k, v in pairs(fresh) do
+            if f[k] == nil or (type(v) == "table" and type(f[k]) ~= "table") then f[k] = v end
+        end
+        db.filters = f
+    end
+    return db
+end
+
+function ns.ResetFilters()
+    local d = ns.GetDB()
+    d.filters = defaultFilters()
+    ns.Refresh()
+end
+
+---------------------------------------------------------------------------
+-- Refreshing the list (results change a lot while searching; batch them)
+---------------------------------------------------------------------------
+
+local pending = false
+
+function ns.Refresh()
+    if ns.Browser and ns.Browser.IsShown() then ns.Browser.Render() end
+end
+
+function ns.RequestRefresh()
+    if pending then return end
+    pending = true
+    C_Timer.After(0.1, function()
+        pending = false
+        ns.Refresh()
+    end)
+end
+
+---------------------------------------------------------------------------
+-- The game's Looking For Group panel (Blizzard_GroupFinder_VanillaStyle)
+---------------------------------------------------------------------------
+
+local hooked = false
+ns.showBlizzard = false -- true while the player asked for the game's own panel
+
+local function blizzardReady()
+    return LFGBrowseFrame ~= nil and LFGParentFrame ~= nil
+end
+
+-- Opens the game's own panel on the browse tab, leaving Muster out of it
+-- until the panel closes again.
+function ns.OpenBlizzardPanel(tab)
+    if not blizzardReady() or not LFGVanilla_ShowFrame then
+        ns.Print("The game's Looking For Group panel isn't loaded.")
+        return
+    end
+    if InCombatLockdown() then
+        ns.Print("Can't open the game's panel in combat.")
+        return
+    end
+    ns.showBlizzard = true
+    if ns.Browser then ns.Browser.Hide() end
+    LFGVanilla_ShowFrame(tab or 2)
+end
+
+-- The game's browse tab just opened.
+function ns.OnBlizzardBrowseShown()
+    local d = ns.GetDB()
+    if ns.showBlizzard or d.mode == "off" then return end
+    if d.mode == "beside" then
+        ns.Browser.Show("beside")
+        return
+    end
+    -- replace: hide the game's panel once it has finished opening, and show
+    -- Muster instead. Never in combat (panels are touchy then).
+    if InCombatLockdown() then return end
+    local wasOpen = ns.Browser.IsShown() and not ns.Browser.IsDocked()
+    C_Timer.After(0, function()
+        if InCombatLockdown() or ns.showBlizzard then return end
+        if not (LFGBrowseFrame:IsShown() and LFGParentFrame:IsShown()) then return end
+        HideUIPanel(LFGParentFrame)
+        if wasOpen then
+            -- The panel's key or button pressed while Muster was open: close it.
+            ns.Browser.Hide()
+        else
+            ns.Browser.Show()
+        end
+    end)
+end
+
+function ns.OnBlizzardBrowseHidden()
+    if ns.Browser and ns.Browser.IsDocked() then ns.Browser.Hide() end
+end
+
+function ns.HookBlizzard()
+    if hooked or not blizzardReady() then return false end
+    hooked = true
+    LFGBrowseFrame:HookScript("OnShow", function() ns.OnBlizzardBrowseShown() end)
+    LFGBrowseFrame:HookScript("OnHide", function() ns.OnBlizzardBrowseHidden() end)
+    LFGParentFrame:HookScript("OnHide", function() ns.showBlizzard = false end)
+    -- A way back into Muster from the game's panel.
+    local b = ns.UI.button(LFGBrowseFrame, "Muster", function()
+        ns.showBlizzard = false
+        if not InCombatLockdown() then HideUIPanel(LFGParentFrame) end
+        ns.Browser.Show()
+    end)
+    b:SetHeight(22)
+    local send = LFGBrowseFrame.SendMessageButton
+    if send then
+        b:SetPoint("LEFT", send, "RIGHT", 8, 0)
+    else
+        b:SetPoint("BOTTOM", LFGBrowseFrame, "BOTTOM", 0, 8)
+    end
+    ns.blizzardButton = b
+    return true
+end
+
+---------------------------------------------------------------------------
+-- Opening and closing
+---------------------------------------------------------------------------
+
+function Muster_Toggle()
+    if ns.Browser.IsShown() then
+        ns.Browser.Hide()
+    else
+        ns.Browser.Show()
+    end
+end
+
+BINDING_HEADER_MUSTER = "Muster"
+BINDING_NAME_MUSTER_TOGGLE = "Open or close Muster"
+
+---------------------------------------------------------------------------
+-- /muster
+---------------------------------------------------------------------------
+
+local MODE_TEXT = {
+    replace = "Muster opens in place of the game's Looking For Group browse tab.",
+    beside = "Muster opens next to the game's Looking For Group browse tab.",
+    off = "Muster opens only with /muster, its key binding or its button on the game's panel.",
+}
+ns.MODE_TEXT = MODE_TEXT
+
+function ns.SetMode(mode)
+    ns.GetDB().mode = mode
+    ns.Print(MODE_TEXT[mode])
+end
+
+local HELP = {
+    "/muster - open or close the window",
+    "/muster mode replace | beside | off - how Muster meets the game's Looking For Group panel",
+    "/muster blizzard - open the game's own panel",
+    "/muster clear - clear all filters",
+    "/muster reset - move the window back to the middle of the screen",
+}
+
+SLASH_MUSTER1 = "/muster"
+SlashCmdList.MUSTER = function(msg)
+    local cmd, arg = (msg or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
+    if cmd == "" or cmd == "show" or cmd == "toggle" then
+        Muster_Toggle()
+    elseif cmd == "help" then
+        for _, line in ipairs(HELP) do ns.Print(line) end
+    elseif cmd == "mode" then
+        if MODE_TEXT[arg] then
+            ns.SetMode(arg)
+        else
+            ns.Print(MODE_TEXT[ns.GetDB().mode] .. " Change it with /muster mode replace, beside or off.")
+        end
+    elseif cmd == "blizzard" or cmd == "blizz" then
+        ns.OpenBlizzardPanel(2)
+    elseif cmd == "clear" then
+        ns.ResetFilters()
+        ns.Print("Filters cleared.")
+    elseif cmd == "reset" then
+        ns.GetDB().point = nil
+        ns.Browser.ResetPosition()
+        ns.Print("Window moved back to the middle of the screen.")
+    else
+        ns.Print("Unknown command. Try /muster help.")
+    end
+end
+
+---------------------------------------------------------------------------
+-- Events
+---------------------------------------------------------------------------
+
+local events = CreateFrame("Frame")
+ns.events = events
+events:RegisterEvent("ADDON_LOADED")
+events:RegisterEvent("PLAYER_LOGIN")
+events:RegisterEvent("LFG_LIST_SEARCH_RESULTS_RECEIVED")
+events:RegisterEvent("LFG_LIST_SEARCH_RESULT_UPDATED")
+events:RegisterEvent("LFG_LIST_SEARCH_FAILED")
+events:RegisterEvent("LFG_LIST_AVAILABILITY_UPDATE")
+events:RegisterEvent("LFG_LIST_ACTIVE_ENTRY_UPDATE")
+events:RegisterEvent("GROUP_ROSTER_UPDATE")
+events:SetScript("OnEvent", function(_, event, arg1)
+    if event == "ADDON_LOADED" then
+        if arg1 == addonName then
+            ns.GetDB()
+        elseif arg1 == "Blizzard_GroupFinder_VanillaStyle" then
+            ns.HookBlizzard()
+        end
+    elseif event == "PLAYER_LOGIN" then
+        ns.HookBlizzard()
+    elseif event == "LFG_LIST_SEARCH_RESULTS_RECEIVED" then
+        ns.searching = false
+        ns.searchFailed = false
+        ns.RequestRefresh()
+    elseif event == "LFG_LIST_SEARCH_FAILED" then
+        ns.searching = false
+        ns.searchFailed = true
+        ns.RequestRefresh()
+    else
+        ns.RequestRefresh()
+    end
+end)
