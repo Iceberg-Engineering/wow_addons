@@ -1,4 +1,4 @@
--- Rallypoint UI kit (same as Larder and SealBark): the RaidSage look (as in the RaidSage Bridge addon).
+-- Huddle UI kit (same as Larder and SealBark): the RaidSage look (as in the RaidSage Bridge addon).
 -- Flat dark panels with 1px texture borders, an orange accent, Figtree for
 -- text, Familjen Grotesk for the wordmark, JetBrains Mono for numbers.
 -- Fonts are under the SIL Open Font License (media/fonts/OFL-*.txt).
@@ -8,7 +8,7 @@ local _, ns = ...
 local UI = {}
 ns.UI = UI
 
-local MEDIA = "Interface\\AddOns\\Rallypoint\\media\\"
+local MEDIA = "Interface\\AddOns\\Huddle\\media\\"
 UI.LOGO = MEDIA .. "logo"
 UI.DOT = MEDIA .. "dot"
 UI.FONTS = {
@@ -249,7 +249,7 @@ function UI.WarmFonts()
         local fs = f:CreateFontString(nil, "OVERLAY")
         UI.setFont(fs, key, 12)
         fs:SetPoint("TOPLEFT")
-        fs:SetText("Rallypoint 0123")
+        fs:SetText("Huddle 0123")
     end
 end
 

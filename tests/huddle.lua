@@ -1,5 +1,5 @@
--- Rallypoint tests with a mocked WoW API. Run from the repo root:
---   lua5.1 tests/rallypoint.lua
+-- Huddle tests with a mocked WoW API. Run from the repo root:
+--   lua5.1 tests/huddle.lua
 
 local failures, passes = 0, 0
 
@@ -218,13 +218,13 @@ end
 ---------------------------------------------------------------------------
 
 local ns = {}
-for _, file in ipairs({ "UI.lua", "Core.lua", "Rallypoint.lua", "Browser.lua" }) do
-    local chunk = assert(loadfile("Rallypoint/" .. file))
-    chunk("Rallypoint", ns)
+for _, file in ipairs({ "UI.lua", "Core.lua", "Huddle.lua", "Browser.lua" }) do
+    local chunk = assert(loadfile("Huddle/" .. file))
+    chunk("Huddle", ns)
 end
 Core = ns.Core
 local events = ns.events
-events.scripts.OnEvent(events, "ADDON_LOADED", "Rallypoint")
+events.scripts.OnEvent(events, "ADDON_LOADED", "Huddle")
 
 local function baseFilters()
     return ns.DefaultFilters()
@@ -391,7 +391,7 @@ do
     LFGUtil_GetFilteredActivities = nil
     Core.ClearCache()
 
-    -- Without the game's panel loaded, Rallypoint applies the level rule itself.
+    -- Without the game's panel loaded, Huddle applies the level rule itself.
     ACTIVITIES[12].minLevelSuggestion = 40
     eq(table.concat(Core.Activities(2), ","), "11,10", "too-high dungeon hidden at level 30")
     W.cvars.disableSuggestedLevelActivityFilter = "1"
@@ -439,17 +439,17 @@ do
 end
 
 ---------------------------------------------------------------------------
--- Settings and /rallypoint
+-- Settings and /huddle
 ---------------------------------------------------------------------------
 
 do
     -- Broken saved values are repaired.
-    RallypointDB = { mode = "weird", sortKey = "nope", categoryID = "x", point = { "CENTER" },
+    HuddleDB = { mode = "weird", sortKey = "nope", categoryID = "x", point = { "CENTER" },
         filters = { minLevel = "abc", show = 7, text = 5, roles = "tank" } }
-    local saved = RallypointDB
+    local saved = HuddleDB
     ns.GetDB = nil
-    -- reload Rallypoint.lua's settings by rerunning the file
-    assert(loadfile("Rallypoint/Rallypoint.lua"))("Rallypoint", ns)
+    -- reload Huddle.lua's settings by rerunning the file
+    assert(loadfile("Huddle/Huddle.lua"))("Huddle", ns)
     local db = ns.GetDB()
     eq(db, saved, "keeps the saved table")
     eq(db.mode, "replace", "bad mode repaired")
@@ -461,22 +461,22 @@ do
     eq(db.filters.text, "", "bad text repaired")
     eq(type(db.filters.roles), "table", "bad roles repaired")
     events = ns.events
-    events.scripts.OnEvent(events, "ADDON_LOADED", "Rallypoint")
+    events.scripts.OnEvent(events, "ADDON_LOADED", "Huddle")
     eq(db.mode, "replace", "replaces the panel by default")
     eq(db.sortKey, "age", "sorted by listing age by default")
     eq(db.filters.hideDelisted, true, "delisted hidden by default")
-    SlashCmdList.RALLYPOINT("mode beside")
-    eq(db.mode, "beside", "/rallypoint mode beside")
-    SlashCmdList.RALLYPOINT("mode bogus")
+    SlashCmdList.HUDDLE("mode beside")
+    eq(db.mode, "beside", "/huddle mode beside")
+    SlashCmdList.HUDDLE("mode bogus")
     eq(db.mode, "beside", "unknown mode ignored")
-    SlashCmdList.RALLYPOINT("mode replace")
+    SlashCmdList.HUDDLE("mode replace")
     db.filters.roles.tank = true
-    SlashCmdList.RALLYPOINT("clear")
-    eq(ns.GetDB().filters.roles.tank, nil, "/rallypoint clear resets filters")
+    SlashCmdList.HUDDLE("clear")
+    eq(ns.GetDB().filters.roles.tank, nil, "/huddle clear resets filters")
     local n = #W.printed
-    SlashCmdList.RALLYPOINT("help")
-    check(#W.printed > n + 3, "/rallypoint help lists commands")
-    SlashCmdList.RALLYPOINT("whatever")
+    SlashCmdList.HUDDLE("help")
+    check(#W.printed > n + 3, "/huddle help lists commands")
+    SlashCmdList.HUDDLE("whatever")
     check(W.printed[#W.printed]:find("Unknown"), "unknown command")
 end
 
@@ -490,9 +490,9 @@ do
     addPlayer(2, { name = "Healy", level = 40, class = "PRIEST", healer = true, dps = false })
     addGroup(3, { members = { { "Lead", 33, "MAGE", "DAMAGER" }, { "B", 33, "MAGE", "DAMAGER" } },
         counts = { TANK_REMAINING = 1, HEALER_REMAINING = 0, DAMAGER_REMAINING = 1 } })
-    SlashCmdList.RALLYPOINT("")
+    SlashCmdList.HUDDLE("")
     local B = ns.Browser
-    eq(B.IsShown(), true, "/rallypoint opens the window")
+    eq(B.IsShown(), true, "/huddle opens the window")
     local f = B.GetFrame()
     eq(#B.GetShown(), 3, "all three listed")
     eq(f.count:GetText(), "3 shown", "count text")
@@ -588,7 +588,7 @@ do
         if tab == 2 then LFGBrowseFrame:Show() end
     end
     events.scripts.OnEvent(events, "ADDON_LOADED", "Blizzard_GroupFinder_VanillaStyle")
-    check(ns.blizzardButton ~= nil, "a Rallypoint button on the game's panel")
+    check(ns.blizzardButton ~= nil, "a Huddle button on the game's panel")
     local B = ns.Browser
     local db = ns.GetDB()
 
@@ -597,13 +597,13 @@ do
     LFGParentFrame:Show(); LFGBrowseFrame:Show()
     runTimers()
     eq(LFGParentFrame:IsShown(), false, "replace: the game's panel closes")
-    eq(B.IsShown(), true, "replace: Rallypoint opens")
-    -- Opening the panel again while Rallypoint is open closes both (a toggle).
+    eq(B.IsShown(), true, "replace: Huddle opens")
+    -- Opening the panel again while Huddle is open closes both (a toggle).
     LFGBrowseFrame:Hide()
     LFGParentFrame:Show(); LFGBrowseFrame:Show()
     runTimers()
     eq(LFGParentFrame:IsShown(), false, "toggle: panel closed")
-    eq(B.IsShown(), false, "toggle: Rallypoint closed")
+    eq(B.IsShown(), false, "toggle: Huddle closed")
 
     -- In combat the game's panel is left alone.
     LFGBrowseFrame:Hide()
@@ -611,25 +611,25 @@ do
     LFGParentFrame:Show(); LFGBrowseFrame:Show()
     runTimers()
     eq(LFGParentFrame:IsShown(), true, "combat: panel stays")
-    eq(B.IsShown(), false, "combat: Rallypoint not opened")
+    eq(B.IsShown(), false, "combat: Huddle not opened")
     W.combat = false
     LFGParentFrame:Hide(); LFGBrowseFrame:Hide()
 
-    -- "Open the game's panel" keeps Rallypoint out of the way until it closes.
+    -- "Open the game's panel" keeps Huddle out of the way until it closes.
     B.Show()
     ns.OpenBlizzardPanel(2)
     runTimers()
     eq(shownTab, 2, "browse tab opened")
     eq(LFGParentFrame:IsShown(), true, "game's panel stays open")
-    eq(B.IsShown(), false, "Rallypoint hides")
+    eq(B.IsShown(), false, "Huddle hides")
     LFGParentFrame:Hide()
     eq(ns.showBlizzard, false, "closing the panel ends that")
     LFGBrowseFrame:Hide()
 
-    -- The Rallypoint button on the game's panel.
+    -- The Huddle button on the game's panel.
     ns.OpenBlizzardPanel(2)
     ns.blizzardButton.scripts.OnClick(ns.blizzardButton)
-    eq(B.IsShown(), true, "the panel's Rallypoint button opens Rallypoint")
+    eq(B.IsShown(), true, "the panel's Huddle button opens Huddle")
     eq(LFGParentFrame:IsShown(), false, "and closes the panel")
     B.Hide()
     LFGBrowseFrame:Hide()
@@ -639,7 +639,7 @@ do
     LFGParentFrame:Show(); LFGBrowseFrame:Show()
     runTimers()
     eq(LFGParentFrame:IsShown(), true, "beside: panel stays")
-    eq(B.IsDocked(), true, "beside: Rallypoint docked next to it")
+    eq(B.IsDocked(), true, "beside: Huddle docked next to it")
     LFGBrowseFrame:Hide()
     eq(B.IsShown(), false, "beside: closes with the browse tab")
     LFGParentFrame:Hide()
@@ -676,7 +676,7 @@ do
     LFGParentFrame:Show(); LFGBrowseFrame:Show()
     runTimers()
     eq(LFGParentFrame:IsShown(), true, "off: panel stays")
-    eq(B.IsShown(), false, "off: Rallypoint stays closed")
+    eq(B.IsShown(), false, "off: Huddle stays closed")
     LFGParentFrame:Hide(); LFGBrowseFrame:Hide()
 
     -- Hooked only once.
