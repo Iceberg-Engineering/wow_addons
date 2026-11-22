@@ -1,6 +1,6 @@
 # Huddle: CurseForge listing
 
-Not pasted: icon `media/icon-400.png` (400×400). Paste the Summary and Description sections below. Suggested categories: Chat & Communication (primary), Miscellaneous. Release type: Beta.
+Not pasted: icon `media/icon-400.png` (400×400). Paste the Summary and Description sections below. First upload the screenshots in `docs/huddle/` under the project's Images tab, then replace IMAGE_LIST_URL and IMAGE_DUNGEON_URL with their image links (or insert them with the editor's image button). Suggested categories: Chat & Communication (primary), Miscellaneous. Release type: Beta.
 
 ## Summary
 
@@ -12,6 +12,8 @@ A better Looking For Group list: filter by level, role, dungeon, mood and class,
 
 Made for **WoW Forever** (not Classic Era).
 
+![Huddle showing everyone looking for a dungeon, newest first, with the filters on the left](IMAGE_LIST_URL)
+
 ### What it does
 
 - **Filter** by level range (or "Near me"), role, mood (Learning, Relaxed, Competitive, Carry Offered), class, dungeon, players or groups, and free text over names, notes and dungeons.
@@ -20,6 +22,8 @@ Made for **WoW Forever** (not Classic Era).
 - **Remembers** your filters, sort and window position.
 - **Your call how it fits in.** Replace the game's browse tab (default), open next to it, or only open with `/huddle` and a key binding.
 - **Plays by the rules.** Searches only on your click, never reads hidden (secret) results during boss fights, and leaves the game's panel alone in combat.
+
+![Huddle narrowed to one dungeon: five matches, 62 hidden by the filters](IMAGE_DUNGEON_URL)
 
 ### Getting started
 

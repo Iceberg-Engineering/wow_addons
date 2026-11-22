@@ -2,6 +2,8 @@
 
 A better **Looking For Group** list for WoW Forever. Huddle shows the same people and groups as the game's Looking For Group panel, in a bigger window with filters and sortable columns.
 
+![Huddle showing everyone looking for a dungeon, newest first, with the filters on the left](../docs/huddle/huddle-list.png)
+
 ## What it does
 
 - **Filters** on the left:
@@ -16,6 +18,8 @@ A better **Looking For Group** list for WoW Forever. Huddle shows the same peopl
 - **Sorting:** click a column (Name, Lvl, Class, Roles, Dungeon, Mood, Size, Listed). Click it again to flip the order. Your own listing stays at the top and unlisted ones at the bottom.
 - **Send Message** and **Group Invite** work like the game's buttons. For a group, the invite button becomes **Ask to join**. Double-click a row to whisper, right-click for a menu, hover for the details (all dungeons, note, members).
 - Filters, sorting and the window position are saved.
+
+![Huddle narrowed to one dungeon: five matches, 62 hidden by the filters](../docs/huddle/huddle-one-dungeon.png)
 
 ## How it meets the game's panel
 
