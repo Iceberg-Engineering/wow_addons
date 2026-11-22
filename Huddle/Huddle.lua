@@ -173,6 +173,7 @@ function ns.HookBlizzard()
     -- The game's own listing tab wants its note box back from Huddle.
     if LFGListingFrame then
         LFGListingFrame:HookScript("OnShow", function() ns.Listing.OnGameListingShown() end)
+        LFGListingFrame:HookScript("OnHide", function() ns.RequestRefresh() end)
     end
     -- A way back into Huddle from the game's panel.
     local b = ns.UI.button(LFGBrowseFrame, "Huddle", function()
@@ -277,6 +278,7 @@ events:RegisterEvent("LFG_LIST_ACTIVE_ENTRY_UPDATE")
 events:RegisterEvent("GROUP_ROSTER_UPDATE")
 events:RegisterEvent("PLAYER_LEVEL_UP")
 events:RegisterEvent("CVAR_UPDATE")
+events:RegisterEvent("PLAYER_REGEN_ENABLED") -- the listing page can borrow the note box again
 events:SetScript("OnEvent", function(_, event, arg1)
     if event == "ADDON_LOADED" then
         if arg1 == addonName then
