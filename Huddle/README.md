@@ -18,6 +18,7 @@ A better **Looking For Group** list for WoW Forever. Huddle shows the same peopl
 - **Sorting:** click a column (Name, Lvl, Class, Roles, Dungeon, Mood, Size, Listed). Click it again to flip the order. Your own listing stays at the top and unlisted ones at the bottom.
 - **Send Message** and **Group Invite** work like the game's buttons. For a group, the invite button becomes **Ask to join**. Double-click a row to whisper, right-click for a menu, hover for the details (all dungeons, note, members).
 - Filters, sorting and the window position are saved.
+- **List yourself** (or **List your group** as its leader) from the title bar, without leaving Huddle. Pick the dungeons, a mood, your roles and "new player friendly", write a note, and press the button. Your search's dungeons are picked to start with. Once you're listed the button says **Your listing**, where you can update or remove it.
 
 ![Huddle narrowed to one dungeon: two matches, 65 hidden by the filters](../docs/huddle/huddle-one-dungeon.png)
 
@@ -31,7 +32,7 @@ By default, opening the browse tab of the game's Looking For Group panel opens H
 | `beside` | Huddle opens next to the game's panel, and closes with it. |
 | `off` | The game's panel is left alone. Open Huddle with `/huddle`, its key binding, or the **Huddle** button on the game's panel. |
 
-**List yourself** (title bar) opens the game's own listing tab, since listing works best there. **Options > Open the game's panel** shows the game's browse tab. After either, the game's panel stays as it is (browse tab included) until you close it; the next time you open it, Huddle takes over again.
+**Options > Open the game's panel** shows the game's browse tab. After that, the game's panel stays as it is (browse tab included) until you close it; the next time you open it, Huddle takes over again.
 
 In `beside` mode, a Huddle window you already had open on its own stays where it is.
 
@@ -43,6 +44,7 @@ In combat Huddle never closes the game's panel for you.
 | --- | --- |
 | `/huddle` | Open or close the window |
 | `/huddle mode replace` / `beside` / `off` | How Huddle meets the game's panel |
+| `/huddle list` | List yourself (or your group) |
 | `/huddle blizzard` | Open the game's own panel |
 | `/huddle clear` | Clear all filters |
 | `/huddle reset` | Move the window back to the middle of the screen |
@@ -57,6 +59,7 @@ The panel in WoW Forever is the game's "vanilla style" group finder (`Blizzard_G
 - **Searching** (`C_LFGList.Search`) needs a mouse click or key press, so Huddle only searches when you press **Search** or pick a category in its menu. Results the game's panel fetched show up in Huddle too.
 - **Secret values:** during boss fights and rated content the game hides search results from addons. Huddle doesn't read them then (it says so in the list), and skips any field that comes back hidden.
 - **Invites and whispers** use the same calls as the game's buttons (`C_PartyInfo.InviteUnit`, `ChatFrameUtil.SendTell`), from your click. **Ask to join** is Huddle's own addition (the game's panel can't do it) and uses `C_PartyInfo.RequestInviteFromUnit`.
+- **Listing** uses the game's own calls (`C_LFGList.CreateListing`, `UpdateListing`, `RemoveListing`, and `C_LFGListRoles.SetRoles` for your roles), only from your click. The note box is the game's own: the game reads your note straight from it and won't take one from an addon, so Huddle borrows that box while its listing page is open and hands it back after.
 - Huddle never touches the game's panel in combat and doesn't replace any of its code. It hooks the browse tab's show and hide.
 
 ## License

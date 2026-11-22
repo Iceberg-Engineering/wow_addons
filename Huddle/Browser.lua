@@ -492,6 +492,7 @@ local function updateControls()
         h.arrow:SetShown(active)
         if d.sortDesc then h.arrow:SetTexCoord(0, 1, 0, 1) else h.arrow:SetTexCoord(0, 1, 1, 0) end
     end
+    frame.listButton:setLabel(ns.Listing.ButtonLabel())
 end
 
 function Browser.Render()
@@ -524,6 +525,7 @@ function Browser.Render()
         frame.count:SetText(words)
     end
     updateControls()
+    ns.Listing.Render()
 end
 
 ---------------------------------------------------------------------------
@@ -563,6 +565,13 @@ local function levelValue(box)
     return n
 end
 
+-- Shared with the listing page (Listing.lua).
+Browser.kit = {
+    WIDTH = WIDTH, HEIGHT = HEIGHT, PAD = PAD, SIDEBAR = SIDEBAR, CHIP2 = CHIP2, CHIP3 = CHIP3,
+    TOOLBAR_Y = TOOLBAR_Y, FOOTER = FOOTER, ROW_H = ROW_H, SCROLLBAR = SCROLLBAR, ROLE_NAMES = ROLE_NAMES,
+    menu = menu, menuButton = menuButton, heading = heading, setEnabled = setEnabled, categoryName = categoryName,
+}
+
 local function build()
     local f = UI.window("HuddleFrame", WIDTH, HEIGHT)
     frame = f
@@ -586,21 +595,29 @@ local function build()
     close:SetPoint("TOPRIGHT", -8, -9)
     local gear = UI.button(f, "Options", function(self) optionsMenu(self) end)
     gear:SetPoint("RIGHT", close, "LEFT", -6, 0)
-    local list = UI.button(f, "List yourself", function() ns.OpenBlizzardPanel(1) end)
+    local list = UI.button(f, "List yourself", function()
+        if ns.Listing.IsOpen() then ns.Listing.Close() else ns.Listing.Open() end
+    end)
     list:SetPoint("RIGHT", gear, "LEFT", -6, 0)
     f.listButton = list
     local line = UI.fill(f, "BORDER", UI.LINE)
     line:SetPoint("TOPLEFT", 1, HEADER_Y); line:SetPoint("TOPRIGHT", -1, HEADER_Y); line:SetHeight(1)
 
+    -- Everything below the title belongs to the list page; the listing page
+    -- (Listing.lua) takes its place when you list yourself.
+    local browse = CreateFrame("Frame", nil, f)
+    browse:SetAllPoints()
+    f.browse = browse
+
     -- Toolbar: what to search for
-    f.category = menuButton(f, 150, categoryMenu)
+    f.category = menuButton(browse, 150, categoryMenu)
     f.category:SetPoint("TOPLEFT", PAD, TOOLBAR_Y)
-    f.activity = menuButton(f, 190, activityMenu)
+    f.activity = menuButton(browse, 190, activityMenu)
     f.activity:SetPoint("LEFT", f.category, "RIGHT", 8, 0)
-    f.searchButton = UI.button(f, "Search", function() doSearch() end, true)
+    f.searchButton = UI.button(browse, "Search", function() doSearch() end, true)
     f.searchButton:SetPoint("LEFT", f.activity, "RIGHT", 8, 0)
 
-    f.search = UI.textBox(f, 230)
+    f.search = UI.textBox(browse, 230)
     f.search:SetPoint("TOPRIGHT", -PAD, TOOLBAR_Y)
     f.searchHint = UI.text(f.search, "body", 11.5, UI.DIM)
     f.searchHint:SetPoint("LEFT", 7, 0)
@@ -616,11 +633,11 @@ local function build()
     f.search:SetScript("OnEditFocusLost", function() ns.Refresh() end)
 
     -- Sidebar: filters
-    local side = CreateFrame("Frame", nil, f)
+    local side = CreateFrame("Frame", nil, browse)
     side:SetPoint("TOPLEFT", 0, LIST_TOP + 6)
     side:SetPoint("BOTTOMLEFT", 0, FOOTER)
     side:SetWidth(SIDEBAR)
-    local sideLine = UI.fill(f, "BORDER", UI.LINE)
+    local sideLine = UI.fill(browse, "BORDER", UI.LINE)
     sideLine:SetPoint("TOPLEFT", side, "TOPRIGHT", 0, 0)
     sideLine:SetPoint("BOTTOMLEFT", side, "BOTTOMRIGHT", 0, 0)
     sideLine:SetWidth(1)
@@ -730,7 +747,7 @@ local function build()
     clear:SetPoint("BOTTOMLEFT", PAD, 8)
 
     -- List
-    local listArea = CreateFrame("Frame", nil, f)
+    local listArea = CreateFrame("Frame", nil, browse)
     listArea:SetPoint("TOPLEFT", SIDEBAR + 8, LIST_TOP)
     listArea:SetPoint("BOTTOMRIGHT", -PAD, FOOTER)
     f.listArea = listArea
@@ -809,17 +826,17 @@ local function build()
     f.empty:SetWidth(420)
 
     -- Footer
-    local footLine = UI.fill(f, "BORDER", UI.LINE)
+    local footLine = UI.fill(browse, "BORDER", UI.LINE)
     footLine:SetPoint("BOTTOMLEFT", 1, FOOTER); footLine:SetPoint("BOTTOMRIGHT", -1, FOOTER); footLine:SetHeight(1)
-    f.count = UI.text(f, "body", 11.5, UI.MUTED)
+    f.count = UI.text(browse, "body", 11.5, UI.MUTED)
     f.count:SetPoint("BOTTOMLEFT", SIDEBAR + 8, 16)
-    f.invite = UI.button(f, "Group Invite", function()
+    f.invite = UI.button(browse, "Group Invite", function()
         local row = selectedRow()
         if not row then return end
         if row.solo then Core.Invite(row) else Core.AskToJoin(row) end
     end, true)
     f.invite:SetPoint("BOTTOMRIGHT", -PAD, 10)
-    f.whisper = UI.button(f, "Send Message", function() Core.Whisper(selectedRow()) end)
+    f.whisper = UI.button(browse, "Send Message", function() Core.Whisper(selectedRow()) end)
     f.whisper:SetPoint("RIGHT", f.invite, "LEFT", -8, 0)
 
     -- "Listed" times move on; redraw now and then.
@@ -835,6 +852,7 @@ local function build()
     f:SetScript("OnHide", function()
         GameTooltip:Hide()
         docked = false
+        ns.Listing.OnWindowHidden()
     end)
     f:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
