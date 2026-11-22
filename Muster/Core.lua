@@ -8,7 +8,9 @@
 --   fields come back secret.
 -- * C_LFGList.Search wants a hardware event, so it is only ever called from a
 --   click (the Search button or a pick in the Category / Dungeon menus).
--- * Inviting and whispering go through the same calls as the game's own panel.
+-- * Invites and whispers use the same calls as the game's own panel
+--   (C_PartyInfo.InviteUnit, ChatFrameUtil.SendTell). "Ask to join" for a
+--   group is Muster's own, via C_PartyInfo.RequestInviteFromUnit.
 
 local _, ns = ...
 
@@ -56,8 +58,8 @@ function Core.Locked()
     local chat = C_ChatInfo
     if chat and chat.InChatMessagingLockdown then
         local ok, locked = pcall(chat.InChatMessagingLockdown)
-        if ok and locked and not isSecret(locked) then return true end
         if ok and isSecret(locked) then return true end
+        if ok and locked then return true end
     end
     return false
 end
@@ -83,8 +85,18 @@ function Core.ActivityName(id)
     return info.fullName or "?"
 end
 
+-- Lists of categories and activities change only when the game says so
+-- (availability update, level up, the suggested-level setting), so they are
+-- kept until Core.ClearCache().
+local cache = {}
+
+function Core.ClearCache()
+    cache = {}
+end
+
 -- Categories that have at least one activity: { {id=, name=}, ... }.
 function Core.Categories()
+    if cache.categories then return cache.categories end
     local out = {}
     local ids = C_LFGList.GetAvailableCategories and C_LFGList.GetAvailableCategories() or {}
     for _, id in ipairs(ids) do
@@ -93,7 +105,15 @@ function Core.Categories()
             out[#out + 1] = { id = id, name = info and info.name or ("Category " .. id) }
         end
     end
+    cache.categories = out
     return out
+end
+
+function Core.HasCategory(id)
+    for _, c in ipairs(Core.Categories()) do
+        if c.id == id then return true end
+    end
+    return false
 end
 
 local function orderedActivities(list)
@@ -112,15 +132,49 @@ end
 
 -- Activities in a category the way the game's panel lists them (it hides
 -- dungeons far from your level unless "ignore suggested level" is set).
+-- Same rule as LFGUtil_GetFilteredActivities, for when the game's panel
+-- (load on demand) isn't loaded yet.
+local function levelFiltered(list)
+    if GetCVarBool and GetCVarBool("disableSuggestedLevelActivityFilter") then return list end
+    local level = UnitLevel("player") or 0
+    local active = C_LFGList.GetActiveEntryInfo and C_LFGList.GetActiveEntryInfo()
+    local listed = {}
+    for _, id in ipairs(active and active.activityIDs or {}) do listed[id] = true end
+    local out = {}
+    for _, id in ipairs(list) do
+        local info = Core.ActivityInfo(id)
+        local tooLow = info and (info.minLevelSuggestion or 0) > 0 and info.minLevelSuggestion > level
+        local tooHigh = info and (info.maxLevelSuggestion or 0) > 0 and info.maxLevelSuggestion < level
+        if listed[id] or not (tooLow or tooHigh) then out[#out + 1] = id end
+    end
+    return out
+end
+
 function Core.Activities(categoryID)
     if not categoryID or categoryID == 0 then return {} end
+    cache.activities = cache.activities or {}
+    if cache.activities[categoryID] then return cache.activities[categoryID] end
     local list
     if LFGUtil_GetFilteredActivities then
         local ok, res = pcall(LFGUtil_GetFilteredActivities, categoryID)
-        if ok then list = res end
+        if ok and type(res) == "table" then list = res end
     end
-    list = list or (C_LFGList.GetAvailableActivities and C_LFGList.GetAvailableActivities(categoryID)) or {}
-    return orderedActivities(list)
+    if not list then
+        list = levelFiltered((C_LFGList.GetAvailableActivities and C_LFGList.GetAvailableActivities(categoryID)) or {})
+    end
+    list = orderedActivities(list)
+    cache.activities[categoryID] = list
+    return list
+end
+
+-- Drops picked activities that aren't offered in the category any more (out
+-- of level range, or another category), so they can't hide every row.
+function Core.PrunePicks(picked, categoryID)
+    local keep = {}
+    for _, id in ipairs(Core.Activities(categoryID)) do keep[id] = true end
+    for id in pairs(picked) do
+        if not keep[id] then picked[id] = nil end
+    end
 end
 
 -- The category to search when none has been picked yet: Dungeons if there.
@@ -155,7 +209,13 @@ end
 -- Reading results
 ---------------------------------------------------------------------------
 
-local function bool(v) return v and true or false end
+-- Fields below the first secret check are read only outside chat lockdown
+-- (Core.Collect / Core.Members check Core.Locked first), but each is still
+-- checked with isSecret so a stray secret can't reach a boolean test.
+local function bool(v)
+    if isSecret(v) then return false end
+    return v and true or false
+end
 
 -- One search result as a plain table, or nil if it can't be read.
 function Core.ReadResult(id)

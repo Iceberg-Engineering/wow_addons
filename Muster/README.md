@@ -27,7 +27,9 @@ By default, opening the browse tab of the game's Looking For Group panel opens M
 | `beside` | Muster opens next to the game's panel, and closes with it. |
 | `off` | The game's panel is left alone. Open Muster with `/muster`, its key binding, or the **Muster** button on the game's panel. |
 
-**List yourself** (title bar) opens the game's own listing tab, since listing works best there. **Options > Open the game's panel** shows the game's browse tab until you close it.
+**List yourself** (title bar) opens the game's own listing tab, since listing works best there. **Options > Open the game's panel** shows the game's browse tab. After either, the game's panel stays as it is (browse tab included) until you close it; the next time you open it, Muster takes over again.
+
+In `beside` mode, a Muster window you already had open on its own stays where it is.
 
 In combat Muster never closes the game's panel for you.
 
@@ -50,5 +52,5 @@ The panel in WoW Forever is the game's "vanilla style" group finder (`Blizzard_G
 
 - **Searching** (`C_LFGList.Search`) needs a mouse click or key press, so Muster only searches when you press **Search** or pick a category in its menu. Results the game's panel fetched show up in Muster too.
 - **Secret values:** during boss fights and rated content the game hides search results from addons. Muster doesn't read them then (it says so in the list), and skips any field that comes back hidden.
-- **Invites and whispers** use the same calls as the game's buttons (`C_PartyInfo.InviteUnit`, `C_PartyInfo.RequestInviteFromUnit`, `ChatFrameUtil.SendTell`), from your click.
+- **Invites and whispers** use the same calls as the game's buttons (`C_PartyInfo.InviteUnit`, `ChatFrameUtil.SendTell`), from your click. **Ask to join** is Muster's own addition (the game's panel can't do it) and uses `C_PartyInfo.RequestInviteFromUnit`.
 - Muster never touches the game's panel in combat and doesn't replace any of its code. It hooks the browse tab's show and hide.

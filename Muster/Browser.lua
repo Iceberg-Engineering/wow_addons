@@ -84,16 +84,26 @@ local function menu(owner, build)
     MenuUtil.CreateContextMenu(owner, function(_, root) build(root) end)
 end
 
-local function doSearch()
+local searchToken = 0
+
+local function validCategory()
     local d = db()
-    if not d.categoryID then d.categoryID = Core.DefaultCategory() end
-    local ok, why = Core.Search(d.categoryID, filters().activities)
+    if not d.categoryID or not Core.HasCategory(d.categoryID) then d.categoryID = Core.DefaultCategory() end
+    return d.categoryID
+end
+
+local function doSearch()
+    local cat = validCategory()
+    Core.PrunePicks(filters().activities, cat)
+    local ok, why = Core.Search(cat, filters().activities)
     if ok then
         ns.searching = true
         ns.searchFailed = false
+        searchToken = searchToken + 1
+        local token = searchToken
         -- If the answer never comes, let the button work again.
         C_Timer.After(6, function()
-            if ns.searching then
+            if ns.searching and token == searchToken then
                 ns.searching = false
                 ns.Refresh()
             end
@@ -106,7 +116,7 @@ end
 Browser.Search = doSearch
 
 local function categoryName(id)
-    for _, c in ipairs(Core.Categories()) do
+    for _, c in ipairs(Core.Categories()) do -- cached in Core
         if c.id == id then return c.name end
     end
     return "Category"
@@ -482,6 +492,8 @@ end
 function Browser.Render()
     if not frame or not frame:IsShown() then return end
     local d = db()
+    validCategory()
+    Core.PrunePicks(d.filters.activities, d.categoryID)
     local all, total = Core.Collect()
     lockedOut = all == nil
     all = all or {}
@@ -848,9 +860,9 @@ end
 
 function Browser.Show(how)
     if not frame then build() end
-    place(how)
-    local d = db()
-    if not d.categoryID then d.categoryID = Core.DefaultCategory() end
+    -- "beside" docks a newly opened window; one already open stays put.
+    if not (how == "beside" and frame:IsShown() and not docked) then place(how) end
+    validCategory()
     frame:Show()
     Browser.Render()
 end
