@@ -20,7 +20,7 @@ end
 -- How Huddle meets the game's Looking For Group panel (any tab):
 --   replace: opening the panel opens Huddle instead (default)
 --   beside:  Huddle opens next to the panel
---   off:     only /huddle, the key binding, or the button on the panel
+--   off:     only /huddle, the key binding, or the button on the panel's browse tab
 ns.MODES = { "replace", "beside", "off" }
 
 local function defaultFilters()
@@ -135,27 +135,33 @@ function ns.OpenBlizzardPanel(tab)
     LFGVanilla_ShowFrame(tab or 2)
 end
 
--- The game's Looking For Group panel just opened (any tab).
+local WHO_TAB, LISTING_TAB = 3, 1
+
+-- The game's Looking For Group panel just opened (any tab). Its tab is set
+-- just after it shows, so we look a frame later. The Who tab (/who results)
+-- is left alone; the listing tab opens Huddle's listing page.
 function ns.OnBlizzardPanelShown()
     local d = ns.GetDB()
     if ns.showBlizzard or d.mode == "off" then return end
-    if d.mode == "beside" then
-        ns.Browser.Show("beside")
-        return
-    end
-    -- replace: hide the game's panel once it has finished opening, and show
-    -- Huddle instead. Never in combat (panels are touchy then).
-    if InCombatLockdown() then return end
+    -- Never in combat (panels are touchy then).
+    if d.mode == "replace" and InCombatLockdown() then return end
     local wasOpen = ns.Browser.IsShown() and not ns.Browser.IsDocked()
     C_Timer.After(0, function()
-        if InCombatLockdown() or ns.showBlizzard then return end
-        if not LFGParentFrame:IsShown() then return end
+        if ns.showBlizzard or d.mode == "off" or not LFGParentFrame:IsShown() then return end
+        local tab = LFGParentFrame.selectedTab
+        if tab == WHO_TAB then return end
+        if d.mode == "beside" then
+            ns.Browser.Show("beside")
+            return
+        end
+        if InCombatLockdown() then return end
         HideUIPanel(LFGParentFrame)
         if wasOpen then
             -- The panel's key or button pressed while Huddle was open: close it.
             ns.Browser.Hide()
         else
             ns.Browser.Show()
+            if tab == LISTING_TAB then ns.Listing.Open() end
         end
     end)
 end
@@ -214,7 +220,7 @@ BINDING_NAME_HUDDLE_TOGGLE = "Open or close Huddle"
 local MODE_TEXT = {
     replace = "Huddle opens in place of the game's Looking For Group panel.",
     beside = "Huddle opens next to the game's Looking For Group panel.",
-    off = "Huddle opens only with /huddle, its key binding or its button on the game's panel.",
+    off = "Huddle opens only with /huddle, its key binding or its button on the game's browse tab.",
 }
 ns.MODE_TEXT = MODE_TEXT
 

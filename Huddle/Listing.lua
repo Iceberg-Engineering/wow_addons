@@ -554,3 +554,7 @@ end
 function Listing.GetPage() return page end
 function Listing.GetDraft() return draft end
 function Listing.GetRows() return rows end
+function Listing.ResetDraft()
+    loaded = false
+    draft.picks, draft.mood = {}, nil
+end

@@ -609,13 +609,30 @@ do
     eq(LFGParentFrame:IsShown(), false, "toggle: panel closed")
     eq(B.IsShown(), false, "toggle: Huddle closed")
 
-    -- Any tab: the panel opening on its listing tab opens Huddle too.
+    -- Any tab: the panel opening on its listing tab opens Huddle's listing page.
     LFGBrowseFrame:Hide()
+    LFGParentFrame.selectedTab = 1
     LFGParentFrame:Show()
     runTimers()
     eq(LFGParentFrame:IsShown(), false, "listing tab: the game's panel closes")
     eq(B.IsShown(), true, "listing tab: Huddle opens")
+    eq(ns.Listing.IsOpen(), true, "on its listing page")
     B.Hide()
+
+    -- The Who tab (/who results) is left alone.
+    LFGParentFrame.selectedTab = 3
+    LFGParentFrame:Show()
+    runTimers()
+    eq(LFGParentFrame:IsShown(), true, "who tab: the game's panel stays")
+    eq(B.IsShown(), false, "who tab: Huddle stays closed")
+    LFGParentFrame:Hide()
+    db.mode = "beside"
+    LFGParentFrame:Show()
+    runTimers()
+    eq(B.IsShown(), false, "who tab: no docking beside it either")
+    LFGParentFrame:Hide()
+    db.mode = "replace"
+    LFGParentFrame.selectedTab = 2
 
     -- In combat the game's panel is left alone.
     LFGBrowseFrame:Hide()
@@ -736,6 +753,7 @@ do
     local B, L = ns.Browser, ns.Listing
     local db = ns.GetDB()
     db.mode = "replace"
+    L.ResetDraft()
     db.categoryID = 2
     db.filters.activities = { [12] = true }
     db.listMood = nil
