@@ -23,7 +23,7 @@ Made for **WoW Forever** (not Classic Era).
 - **Your call how it fits in.** Replace the game's browse tab (default), open next to it, or only open with `/huddle` and a key binding.
 - **Plays by the rules.** Searches only on your click, never reads hidden (secret) results during boss fights, and leaves the game's panel alone in combat.
 
-![Huddle narrowed to one dungeon: five matches, 62 hidden by the filters](IMAGE_DUNGEON_URL)
+![Huddle narrowed to one dungeon: two matches, 65 hidden by the filters](IMAGE_DUNGEON_URL)
 
 ### Getting started
 
