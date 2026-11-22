@@ -30,7 +30,7 @@ By default, opening the game's Looking For Group panel (on any tab except the Wh
 | --- | --- |
 | `replace` (default) | Huddle opens in place of the game's panel. |
 | `beside` | Huddle opens next to the game's panel, and closes with it. |
-| `off` | The game's panel is left alone. Open Huddle with `/huddle`, its key binding, or the Huddle flag next to the gear on the game's panel. |
+| `off` | The game's panel is left alone. Open Huddle with `/huddle`, its key binding, or the Huddle flag next to the gear on the game's browse tab. |
 
 **Options > Open the game's panel** shows the game's own panel. After that, it stays as it is until you close it; the next time you open it, Huddle takes over again.
 
