@@ -92,17 +92,18 @@ function Windows.Add(text, r, g, b, rec)
     local e = { text = text, r = r or 1, g = g or 1, b = b or 1, rec = rec, time = time() }
     remember(e)
     if not profile then return end
+    local madeWi
     if rec and rec.whisper ~= nil and profile.whisperWindows ~= "off" then
         -- Unknown partner (secret name) goes to the combined window.
         local mode = rec.whisper == false and "combined" or profile.whisperWindows
-        local _, _, made = Core.WhisperTarget(profile, mode, rec.whisper or nil, rec.whisperName)
+        local wi, _, made = Core.WhisperTarget(profile, mode, rec.whisper or nil, rec.whisperName)
         if made then
             Windows.Build(profile, true) -- the new window replays history, this line included
-            return
+            madeWi = wi
         end
     end
     for wi, w in ipairs(profile.windows) do
-        local f = frames[wi]
+        local f = wi ~= madeWi and frames[wi]
         for ti, tab in ipairs(w.tabs) do
             if Core.Matches(tab, rec) and f and f.views[ti] then
                 safeDisplay(f.views[ti], e)

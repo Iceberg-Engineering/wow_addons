@@ -338,10 +338,12 @@ function Capture.SetGameButtonsShown(on, anchor)
     local menu, channel, speech = _G.ChatFrameMenuButton, _G.ChatFrameChannelButton, _G.TextToSpeechButtonFrame
     if menu and menu.SetPoint then
         menu:ClearAllPoints()
+        if menu.SetClampedToScreen then menu:SetClampedToScreen(true) end
         menu:SetPoint("TOPRIGHT", anchor, "TOPLEFT", -2, 0)
     end
     if channel and channel.SetPoint then
         channel:ClearAllPoints()
+        if channel.SetClampedToScreen then channel:SetClampedToScreen(true) end
         if menu and menu.SetPoint then
             channel:SetPoint("TOP", menu, "BOTTOM", 0, -2)
         else
@@ -350,6 +352,7 @@ function Capture.SetGameButtonsShown(on, anchor)
     end
     if speech and speech.SetPoint then
         speech:ClearAllPoints()
+        if speech.SetClampedToScreen then speech:SetClampedToScreen(true) end
         speech:SetPoint("BOTTOMRIGHT", anchor, "BOTTOMLEFT", -4, 0)
     end
 end
