@@ -8,10 +8,11 @@ A collection of World of Warcraft addons. Each addon lives in its own top-level 
 | --- | --- |
 | [Larder](Larder/README.md) | Two self-updating macros for your best food/healthstone/healing potion and water/mana gem/mana potion. |
 | [Huddle](Huddle/README.md) | A better Looking For Group list: filter by level, role, dungeon, mood and class, and sort by any column. |
+| [Chinwag](Chinwag/README.md) | A chat window whose tabs, channels, colours and positions are the same on every character of your account. |
 
 **In development:** Fettle (working name), a complete, lightweight UI replacement made of load-on-demand parts, not released yet. Today it has the core (settings window, themes, Edit Mode positions, profiles per character, `/fettle perf`), Huddle and Larder built in with a switch-over from the separate addons, and unit frames and cast bars. The separate Larder and Huddle downloads are built from the same code. See the [design](docs/fettle/DESIGN.md) and the [roadmap](docs/fettle/ROADMAP.md) for what comes next.
 
-Each addon keeps its own changelog next to its code: [Fettle](Fettle/CHANGELOG.md), [Larder](Larder/CHANGELOG.md), [Huddle](Huddle/CHANGELOG.md).
+Each addon keeps its own changelog next to its code: [Fettle](Fettle/CHANGELOG.md), [Larder](Larder/CHANGELOG.md), [Huddle](Huddle/CHANGELOG.md), [Chinwag](Chinwag/CHANGELOG.md).
 
 ## Development
 

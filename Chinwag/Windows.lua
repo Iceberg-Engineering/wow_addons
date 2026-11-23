@@ -1,0 +1,445 @@
+-- Chinwag windows: one or more chat windows, each with tabs. Every tab is a
+-- ScrollingMessageFrame (the game's own chat widget), so links, scrolling,
+-- fading and text selection behave like the game's chat.
+
+local _, ns = ...
+local Core, UI = ns.Core, ns.UI
+local color = UI.color
+
+local Windows = {}
+ns.Windows = Windows
+
+local HISTORY = 1000 -- lines kept for rebuilding tabs when their filters change
+local history, head, count = {}, 0, 0
+local frames = {} -- window frames by index
+local profile -- the active settings (set by Windows.Build)
+
+Windows.onSettings = function() end -- (wi, ti) set by Chinwag.lua
+
+---------------------------------------------------------------------------
+-- History
+---------------------------------------------------------------------------
+
+local function remember(entry)
+    head = head % HISTORY + 1
+    history[head] = entry
+    if count < HISTORY then count = count + 1 end
+end
+
+local function eachHistory(fn)
+    local start = (head - count) % HISTORY
+    for i = 1, count do fn(history[(start + i - 1) % HISTORY + 1]) end
+end
+
+function Windows.ClearHistory()
+    history, head, count = {}, 0, 0
+end
+
+---------------------------------------------------------------------------
+-- Lines
+---------------------------------------------------------------------------
+
+local function display(view, e)
+    local text = e.text
+    if profile.timestamps ~= "none" and not ns.Capture.IsSecret(text) and type(text) == "string" then
+        text = "|cff" .. UI.DIM .. date(profile.timestamps, e.time) .. "|r " .. text
+    end
+    view:AddMessage(text, e.r, e.g, e.b)
+end
+
+local function safeDisplay(view, e)
+    local ok = pcall(display, view, e)
+    if not ok then pcall(view.AddMessage, view, e.text, e.r, e.g, e.b) end
+end
+
+-- A new chat line, from Capture.
+function Windows.Add(text, r, g, b, rec)
+    if text == nil then return end
+    local e = { text = text, r = r or 1, g = g or 1, b = b or 1, rec = rec, time = time() }
+    remember(e)
+    if not profile then return end
+    for wi, w in ipairs(profile.windows) do
+        local f = frames[wi]
+        for ti, tab in ipairs(w.tabs) do
+            if Core.Matches(tab, rec) and f and f.views[ti] then
+                safeDisplay(f.views[ti], e)
+                if ti ~= w.selected or not f:IsShown() then
+                    f.unread[ti] = true
+                    f.tabs[ti].refresh()
+                end
+            end
+        end
+    end
+end
+
+---------------------------------------------------------------------------
+-- Tabs
+---------------------------------------------------------------------------
+
+local LINK_TOOLTIPS = { item = true, spell = true, achievement = true, quest = true, enchant = true,
+    talent = true, currency = true, currencyinfo = true, unit = true, mount = true, battlepet = false }
+
+local function makeView(f)
+    local v = CreateFrame("ScrollingMessageFrame", nil, f)
+    v:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -28)
+    v:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -8, 6)
+    v:SetJustifyH("LEFT")
+    v:SetMaxLines(HISTORY)
+    pcall(v.SetIndentedWordWrap, v, true)
+    v:SetHyperlinksEnabled(true)
+    pcall(v.SetTextCopyable, v, true)
+    v:EnableMouseWheel(true)
+    v:SetScript("OnMouseWheel", function(self, delta)
+        if IsShiftKeyDown() then
+            if delta > 0 then self:ScrollToTop() else self:ScrollToBottom() end
+        elseif IsControlKeyDown() then
+            if delta > 0 then self:PageUp() else self:PageDown() end
+        elseif delta > 0 then
+            self:ScrollUp(); self:ScrollUp()
+        else
+            self:ScrollDown(); self:ScrollDown()
+        end
+        f.updateEnd()
+    end)
+    v:SetScript("OnHyperlinkClick", function(_, link, text, button)
+        -- As if the link had been clicked in the game's main chat window.
+        SetItemRef(link, text, button, DEFAULT_CHAT_FRAME)
+    end)
+    v:SetScript("OnHyperlinkEnter", function(self, link)
+        if ns.Capture.IsSecret(link) or type(link) ~= "string" then return end
+        local kind = link:match("^([^:]+)")
+        if kind and LINK_TOOLTIPS[kind] then
+            GameTooltip:SetOwner(self, "ANCHOR_CURSOR")
+            if pcall(GameTooltip.SetHyperlink, GameTooltip, link) then GameTooltip:Show() else GameTooltip:Hide() end
+        end
+    end)
+    v:SetScript("OnHyperlinkLeave", function() GameTooltip:Hide() end)
+    v:Hide()
+    return v
+end
+
+local function tabMenu(f, wi, ti)
+    if not (MenuUtil and MenuUtil.CreateContextMenu) then
+        Windows.onSettings(wi, ti)
+        return
+    end
+    MenuUtil.CreateContextMenu(f.tabs[ti], function(_, root)
+        local tab = profile.windows[wi].tabs[ti]
+        root:CreateTitle(tab.name)
+        root:CreateButton("Settings...", function() Windows.onSettings(wi, ti) end)
+        root:CreateButton("New tab", function()
+            table.insert(profile.windows[wi].tabs, Core.NewTab("New tab", { "SAY" }))
+            profile.windows[wi].selected = #profile.windows[wi].tabs
+            Windows.Build(profile)
+            Windows.onSettings(wi, #profile.windows[wi].tabs)
+        end)
+        if not (wi == 1 and #profile.windows[wi].tabs == 1) then
+            root:CreateButton("Move to a new window", function()
+                Core.MoveTab(profile, wi, ti, nil)
+                Windows.Build(profile)
+            end)
+            for other = 1, #profile.windows do
+                if other ~= wi then
+                    root:CreateButton("Move to window " .. other, function()
+                        Core.MoveTab(profile, wi, ti, other)
+                        Windows.Build(profile)
+                    end)
+                end
+            end
+            root:CreateButton("|cff" .. UI.BAD .. "Delete tab|r", function()
+                Core.DeleteTab(profile, wi, ti)
+                Windows.Build(profile)
+            end)
+        end
+    end)
+end
+
+local function makeTabButton(f, ti)
+    local b = CreateFrame("Button", nil, f.bar)
+    b:SetHeight(22)
+    b.label = UI.text(b, "bodyBold", 12, UI.MUTED, "CENTER")
+    b.label:SetPoint("CENTER", 0, 1)
+    b.line = UI.fill(b, "ARTWORK", UI.ACCENT)
+    b.line:SetPoint("BOTTOMLEFT", 4, 0)
+    b.line:SetPoint("BOTTOMRIGHT", -4, 0)
+    b.line:SetHeight(2)
+    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    b:RegisterForDrag("LeftButton")
+    b:SetScript("OnDragStart", function() f.startMove() end)
+    b:SetScript("OnDragStop", function() f.stopMove() end)
+    b:SetScript("OnClick", function(_, button)
+        if button == "RightButton" then
+            tabMenu(f, f.index, ti)
+        else
+            Windows.Select(f.index, ti)
+        end
+    end)
+    b:SetScript("OnEnter", function() b.hover = true; b.refresh() end)
+    b:SetScript("OnLeave", function() b.hover = false; b.refresh() end)
+    b.refresh = function()
+        local w = profile and profile.windows[f.index]
+        local selected = w and w.selected == ti
+        b.line:SetShown(selected)
+        local hex = UI.MUTED
+        if selected or b.hover then hex = UI.INK elseif f.unread[ti] then hex = UI.ACCENT end
+        b.label:SetTextColor(color(hex))
+    end
+    return b
+end
+
+---------------------------------------------------------------------------
+-- Windows
+---------------------------------------------------------------------------
+
+local function savePosition(f)
+    local w = profile.windows[f.index]
+    local point, _, rel, x, y = f:GetPoint(1)
+    w.point = { point, rel, math.floor(x + 0.5), math.floor(y + 0.5) }
+    w.width, w.height = math.floor(f:GetWidth() + 0.5), math.floor(f:GetHeight() + 0.5)
+end
+
+local function makeWindow(i)
+    local f = CreateFrame("Frame", "ChinwagWindow" .. i, UIParent)
+    f.index = i
+    f.views, f.tabs, f.unread = {}, {}, {}
+    f:SetFrameStrata("LOW")
+    f:SetMovable(true)
+    f:SetResizable(true)
+    f:SetClampedToScreen(true)
+    if f.SetResizeBounds then f:SetResizeBounds(220, 90) end
+    f.bg = UI.fill(f, "BACKGROUND", UI.BG, 0.55)
+    f.bg:SetAllPoints()
+    f.borders = UI.border(f, UI.LINE)
+
+    f.bar = CreateFrame("Frame", nil, f)
+    f.bar:SetPoint("TOPLEFT", 1, -1)
+    f.bar:SetPoint("TOPRIGHT", -1, -1)
+    f.bar:SetHeight(22)
+    f.bar:EnableMouse(true)
+    f.bar:RegisterForDrag("LeftButton")
+    f.barBg = UI.fill(f.bar, "BACKGROUND", UI.SURFACE, 0.8)
+    f.barBg:SetAllPoints()
+
+    f.startMove = function()
+        if not profile.locked then f:StartMoving() end
+    end
+    f.stopMove = function()
+        f:StopMovingOrSizing()
+        savePosition(f)
+    end
+    f.bar:SetScript("OnDragStart", f.startMove)
+    f.bar:SetScript("OnDragStop", f.stopMove)
+
+    f.settings = UI.glyphButton(f.bar, "...", 22, function()
+        local w = profile.windows[f.index]
+        Windows.onSettings(f.index, w.selected)
+    end)
+    f.settings:SetPoint("RIGHT", -2, 2)
+    f.close = UI.glyphButton(f.bar, "\195\151", 20, function()
+        Core.CloseWindow(profile, f.index)
+        Windows.Build(profile)
+    end)
+    f.close:SetPoint("RIGHT", f.settings, "LEFT", -2, -2)
+    f.add = UI.glyphButton(f.bar, "+", 20, function()
+        local w = profile.windows[f.index]
+        table.insert(w.tabs, Core.NewTab("New tab", { "SAY" }))
+        w.selected = #w.tabs
+        Windows.Build(profile)
+        Windows.onSettings(f.index, #w.tabs)
+    end)
+
+    -- Resize grip.
+    f.grip = CreateFrame("Button", nil, f)
+    f.grip:SetSize(14, 14)
+    f.grip:SetPoint("BOTTOMRIGHT", -1, 1)
+    f.grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+    f.grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+    f.grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+    f.grip:SetFrameLevel(f:GetFrameLevel() + 10)
+    f.grip:SetScript("OnMouseDown", function()
+        if not profile.locked then f:StartSizing("BOTTOMRIGHT") end
+    end)
+    f.grip:SetScript("OnMouseUp", f.stopMove)
+
+    -- Jump to the newest line when scrolled up.
+    f.toEnd = CreateFrame("Button", nil, f)
+    f.toEnd:SetSize(22, 22)
+    f.toEnd:SetPoint("BOTTOMRIGHT", -16, 4)
+    f.toEnd:SetFrameLevel(f:GetFrameLevel() + 10)
+    f.toEnd:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIcon-ScrollEnd-Up")
+    f.toEnd:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIcon-ScrollEnd-Down")
+    f.toEnd:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+    f.toEnd:SetScript("OnClick", function()
+        local v = f.views[profile.windows[f.index].selected]
+        if v then v:ScrollToBottom() end
+        f.updateEnd()
+    end)
+    f.toEnd:Hide()
+    f.updateEnd = function()
+        local w = profile and profile.windows[f.index]
+        local v = w and f.views[w.selected]
+        f.toEnd:SetShown(v ~= nil and not v:AtBottom())
+    end
+    return f
+end
+
+local function layoutTabs(f, w)
+    local x = 4
+    for ti, tab in ipairs(w.tabs) do
+        local b = f.tabs[ti] or makeTabButton(f, ti)
+        f.tabs[ti] = b
+        b.label:SetText(tab.name)
+        b:SetWidth(math.max(40, b.label:GetStringWidth() + 18))
+        b:ClearAllPoints()
+        b:SetPoint("BOTTOMLEFT", f.bar, "BOTTOMLEFT", x, 0)
+        x = x + b:GetWidth()
+        b:Show()
+        b.refresh()
+    end
+    for ti = #w.tabs + 1, #f.tabs do f.tabs[ti]:Hide() end
+    f.add:ClearAllPoints()
+    f.add:SetPoint("LEFT", f.bar, "BOTTOMLEFT", x + 2, 11)
+end
+
+local function applyLook(f)
+    -- Lines use the game's chat font: it has every alphabet players type in.
+    local fontPath = (ChatFontNormal and ChatFontNormal:GetFont()) or STANDARD_TEXT_FONT
+    for _, v in ipairs(f.views) do
+        pcall(v.SetFont, v, fontPath, profile.fontSize, "")
+        v:SetShadowColor(0, 0, 0, 0.9)
+        v:SetShadowOffset(1, -1)
+        v:SetFading(profile.fade)
+        v:SetTimeVisible(profile.fadeAfter)
+        v:SetFadeDuration(3)
+    end
+    f.bg:SetColorTexture(color(UI.BG, profile.bgAlpha))
+    f.barBg:SetColorTexture(color(UI.SURFACE, math.min(1, profile.bgAlpha + 0.25)))
+    f.grip:SetShown(not profile.locked)
+end
+
+-- Shows tab `ti` of window `wi`.
+function Windows.Select(wi, ti)
+    local w, f = profile.windows[wi], frames[wi]
+    if not (w and f and w.tabs[ti]) then return end
+    w.selected = ti
+    f.unread[ti] = nil
+    for i, v in ipairs(f.views) do v:SetShown(i == ti and i <= #w.tabs) end
+    for i = 1, #w.tabs do f.tabs[i].refresh() end
+    f.updateEnd()
+end
+
+local function replay(view, tab)
+    view:Clear()
+    eachHistory(function(e)
+        if Core.Matches(tab, e.rec) then safeDisplay(view, e) end
+    end)
+end
+
+-- (Re)draws every window from the settings: after login, a settings change,
+-- moving tabs between windows, or switching profiles.
+function Windows.Build(p)
+    profile = p
+    for wi, w in ipairs(profile.windows) do
+        local f = frames[wi] or makeWindow(wi)
+        frames[wi] = f
+        f:ClearAllPoints()
+        local pt = w.point
+        f:SetPoint(pt[1], UIParent, pt[2], pt[3], pt[4])
+        f:SetSize(w.width, w.height)
+        f.close:SetShown(wi ~= 1)
+        f.unread = {}
+        for ti, tab in ipairs(w.tabs) do
+            f.views[ti] = f.views[ti] or makeView(f)
+            replay(f.views[ti], tab)
+        end
+        for ti = #w.tabs + 1, #f.views do
+            f.views[ti]:Clear()
+            f.views[ti]:Hide()
+        end
+        layoutTabs(f, w)
+        applyLook(f)
+        f:Show()
+        Windows.Select(wi, w.selected)
+    end
+    for wi = #profile.windows + 1, #frames do frames[wi]:Hide() end
+    Windows.PlaceEditBoxes()
+end
+
+-- Look only (font, background, fading, lock); no replay.
+function Windows.ApplyLook()
+    for wi = 1, #profile.windows do
+        if frames[wi] then applyLook(frames[wi]) end
+    end
+end
+
+-- Rebuilds one tab's lines after its filter changed.
+function Windows.RefreshTab(wi, ti)
+    local f, w = frames[wi], profile.windows[wi]
+    if f and w and w.tabs[ti] and f.views[ti] then
+        replay(f.views[ti], w.tabs[ti])
+        layoutTabs(f, w)
+        Windows.Select(wi, w.selected)
+    end
+end
+
+-- Tab names changed: lay the tab bar out again (no replay).
+function Windows.Relayout(wi)
+    local f, w = frames[wi], profile.windows[wi]
+    if f and w then layoutTabs(f, w) end
+end
+
+function Windows.ResetPositions()
+    for i, w in ipairs(profile.windows) do
+        w.point = { "BOTTOMLEFT", "BOTTOMLEFT", 32 + (i - 1) * 40, 95 + (i - 1) * 40 }
+        w.width, w.height = 440, 190
+    end
+    Windows.Build(profile)
+end
+
+function Windows.Frame(wi) return frames[wi] end
+
+---------------------------------------------------------------------------
+-- The game's input box, under window 1
+---------------------------------------------------------------------------
+
+local boxes = {}
+
+local function placeBox(box)
+    local f = frames[1]
+    if not f then return end
+    box:SetParent(f)
+    box:ClearAllPoints()
+    box:SetPoint("TOPLEFT", f, "BOTTOMLEFT", -4, 0)
+    box:SetPoint("TOPRIGHT", f, "BOTTOMRIGHT", 4, 0)
+    -- Our flat look in place of the game's border art (alpha only; the game
+    -- still shows and hides those textures as it likes).
+    local name = box:GetName()
+    if name then
+        for _, part in ipairs({ "Left", "Right", "Mid", "FocusLeft", "FocusRight", "FocusMid" }) do
+            local t = _G[name .. part]
+            if t then t:SetAlpha(0) end
+        end
+    end
+    if not boxes[box] then
+        -- A separate frame of ours behind the box (fields on our own frame only).
+        local bg = CreateFrame("Frame", nil, f)
+        boxes[box] = bg
+        UI.fill(bg, "BACKGROUND", UI.SURFACE, 0.92):SetAllPoints()
+        UI.border(bg, UI.LINE2)
+        bg:SetPoint("TOPLEFT", f, "BOTTOMLEFT", 0, -2)
+        bg:SetPoint("TOPRIGHT", f, "BOTTOMRIGHT", 0, -2)
+        bg:SetHeight(26)
+        bg:SetShown(box:IsShown())
+        box:HookScript("OnShow", function() bg:Show() end)
+        box:HookScript("OnHide", function() bg:Hide() end)
+    end
+end
+
+function Windows.PlaceEditBox(box)
+    boxes[box] = boxes[box] or false
+    placeBox(box)
+end
+
+function Windows.PlaceEditBoxes()
+    for box in pairs(boxes) do placeBox(box) end
+end

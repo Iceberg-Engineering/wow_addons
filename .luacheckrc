@@ -57,3 +57,16 @@ files["Standalone/**"] = { read_globals = { "GetLocale", "geterrorhandler", "IsL
 -- The widget kit (in the core, copied into standalones): methods on frames
 -- keep their self argument.
 files["Fettle/Kit.lua"] = { globals = { "Fettle" }, read_globals = FETTLE_API, ignore = { "212" } }
+files["Chinwag/**"] = {
+    globals = { "ChinwagDB", "ChinwagCharDB", "SLASH_CHINWAG1", "SlashCmdList" },
+    read_globals = {
+        "CreateFrame", "UIParent", "UISpecialFrames", "GameTooltip", "STANDARD_TEXT_FONT", "C_Timer", "C_ChatInfo",
+        "ChatTypeGroup", "ChatTypeInfo", "ChatFrameMixin", "CHAT_FRAMES", "DEFAULT_CHAT_FRAME", "COMBATLOG",
+        "IsCombatLog", "Constants", "NUM_CHAT_WINDOWS", "FCF_OpenTemporaryWindow", "FCF_OpenNewWindow",
+        "hooksecurefunc", "issecretvalue", "GetCVar", "SetCVar", "GetTime", "GetDefaultLanguage",
+        "GetAlternativeDefaultLanguage", "SetItemRef", "IsShiftKeyDown", "IsControlKeyDown", "MenuUtil",
+        "ChatFontNormal", "ColorPickerFrame", "ChangeChatColor", "GetChannelList", "GetChatWindowInfo",
+        "GetChatWindowMessages", "GetChatWindowChannels", "JoinPermanentChannel", "GetChannelName",
+        "EnumerateServerChannels", "date", "time", "geterrorhandler",
+    },
+}

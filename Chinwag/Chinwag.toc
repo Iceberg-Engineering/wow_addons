@@ -1,0 +1,16 @@
+## Interface: 16001, 120105
+## Title: Chinwag
+## IconTexture: Interface\AddOns\Chinwag\media\logo
+## Notes: Replaces the chat window with tabs and settings shared by every character on your account.
+## Author: lisberg
+## Version: 0.1.0
+## SavedVariables: ChinwagDB
+## SavedVariablesPerCharacter: ChinwagCharDB
+## Category: Chat
+
+UI.lua
+Core.lua
+Capture.lua
+Windows.lua
+Options.lua
+Chinwag.lua

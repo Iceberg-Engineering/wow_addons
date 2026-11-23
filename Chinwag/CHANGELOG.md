@@ -1,0 +1,7 @@
+# Chinwag changelog
+
+All notable changes to Chinwag. Versions follow [Semantic Versioning](https://semver.org/).
+
+## 0.1.0 (2026-11-23)
+
+- New addon **Chinwag**: replaces the chat window with its own tabs and windows, shared by every character on your account. It starts from your current chat tabs. Pick what each tab shows (message types and channels), move tabs into their own windows, change chat colours, and set text size, background and timestamps once for all characters. A character can keep its own settings instead. `/chinwag` opens the settings.

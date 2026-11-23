@@ -1,0 +1,48 @@
+# Chinwag
+
+A chat window for **WoW Forever** whose tabs and settings are the same on every character of your account. Set up your General, Loot, Guild and Trade tabs once, log in on an alt, and it's all there.
+
+## What it does
+
+- **Replaces the game's chat window** with Chinwag's own: a flat dark window with tabs, in the RaidSage look. The game's own input box sits under it, so typing, `/` commands, links and macros work as always.
+- **Account-wide.** Tabs, what each tab shows, window positions and sizes, text size, background, timestamps and chat colours are saved for your whole account. Every character sees the same chat.
+- **Per-character if you want.** Settings > **Own settings for this character** gives one character its own copy. **Share these with all characters** makes that copy the shared one.
+- **Starts from what you have.** The first time you log in, Chinwag copies the tabs from the game's chat settings of that character. **Take tabs from the game's chat** does it again later.
+- **Tabs show what you pick**: say, whisper, party, guild, loot, money, XP, system messages, addon messages and more, plus any mix of channels (or all of them). Zone channels are kept by plain name ("General", "Trade"), so they follow you between zones.
+- **Several windows.** Right-click a tab to move it to a new window (a separate loot window, say), or back. Drag a window by its tab bar, resize it from the corner, or lock them all.
+- **Colours for every character.** Click the swatch next to a message type in Settings to change its colour; Chinwag sets it on every character you log in with.
+- **Your channels on every character.** Custom channels your tabs show are joined on every character (Settings > **Join my channels on every character**).
+- Unread tabs light up orange. Mouse wheel scrolls (Shift to jump to the top or bottom, Ctrl a page at a time); the arrow in the corner takes you back to the newest line. Hover an item link for its tooltip. Click and drag to select and copy text.
+
+<!-- Screenshots: add in-game shots to docs/chinwag/ and link them here. -->
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `/chinwag` | Open or close the settings |
+| `/chinwag import` | Take the tabs from the game's chat settings (replaces Chinwag's) |
+| `/chinwag reset` | Move the windows back to the bottom left |
+| `/chinwag off` | Go back to the game's chat window (after `/reload`) |
+| `/chinwag on` | Use Chinwag again (after `/reload`) |
+
+## Good to know
+
+- **Timestamps:** use either Chinwag's (Settings > Time) or the game's (Options > Social), not both, or chat lines show the time twice.
+- **Whispers** show in your tabs. Chinwag sets the game's "New whispers" option to "In-line" so whispers don't open hidden windows of the game's chat.
+- **The combat log** tab of the game's chat is hidden with the rest. Chinwag is for chat, not combat text.
+- **History** is kept while you play (the last 1000 lines, for rebuilding a tab when you change what it shows). Like the game's chat, it starts empty after logging in or `/reload`.
+
+## Under the hood (and why it stays out of trouble)
+
+- **Formatting:** Chinwag listens to the chat events itself and passes each one to the game's own chat formatter (`ChatFrameMixin.MessageEventHandler`), with Chinwag's own hidden frame as the "window". So names, class colours, links, language tags, AFK/DND flags and other addons' chat filters all look and work the same as in the game's chat. The formatter only ever writes to Chinwag's frame.
+- **The game's chat windows** are moved into a hidden frame and stop listening to chat events (`UnregisterEvent`). Chinwag never writes fields on them. They still print lines that come from elsewhere (level-up, the guild message of the day, slash command output, addons' `print()`), and a `hooksecurefunc` on their `AddMessage` passes those to Chinwag. A hook can't change or taint the game's own code.
+- **The input box** is the game's own. Chinwag only moves it under its window (`SetParent`, `SetPoint`) and hides its border art, so sending chat and running slash commands and macros happen exactly as before.
+- **Secret values:** the formatter runs in a `pcall`. If it fails, for example on text the game has made secret, Chinwag shows the bare text without reading it. Channel names are checked with `issecretvalue` before Chinwag does anything with them.
+- **Links:** clicks go to the game's `SetItemRef`, as if you had clicked in the game's main chat window.
+
+## License
+
+MIT, by Iceberg Engineering AB (see [LICENSE](LICENSE)). The bundled fonts keep their own SIL Open Font License.
+
+If Chinwag keeps the gossip flowing and we meet some day, you can buy us a beer.
