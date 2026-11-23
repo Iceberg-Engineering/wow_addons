@@ -41,9 +41,13 @@ function Windows.ExportHistory(maxAge, now)
     local out, cutoff = {}, (now or time()) - maxAge
     local secret = ns.Capture.IsSecret
     eachHistory(function(e)
-        if e.time >= cutoff and type(e.text) == "string" and not secret(e.text) then
+        -- Battle.net names (|K...|k) only work in the session they came from.
+        if e.time >= cutoff and type(e.text) == "string" and not secret(e.text) and not e.text:find("|K", 1, true) then
             local rec = e.rec or {}
-            out[#out + 1] = { e.text, e.r, e.g, e.b, e.time, rec.groups, rec.channel, rec.whisper, rec.whisperName }
+            -- Player links carry this session's line id (used to report a
+            -- line); 0 means "no line" next session.
+            local text = e.text:gsub("(|Hplayer:[^:|]*):%d+", "%1:0")
+            out[#out + 1] = { text, e.r, e.g, e.b, e.time, rec.groups, rec.channel, rec.whisper, rec.whisperName }
         end
     end)
     return out
@@ -93,7 +97,7 @@ function Windows.Add(text, r, g, b, rec)
         local mode = rec.whisper == false and "combined" or profile.whisperWindows
         local _, _, made = Core.WhisperTarget(profile, mode, rec.whisper or nil, rec.whisperName)
         if made then
-            Windows.Build(profile) -- the new window replays history, this line included
+            Windows.Build(profile, true) -- the new window replays history, this line included
             return
         end
     end
@@ -389,10 +393,14 @@ end
 
 -- (Re)draws every window from the settings: after login, a settings change,
 -- moving tabs between windows, or switching profiles.
-function Windows.Build(p)
+-- onlyNew: just draw windows that aren't up yet (a new whisper window), so
+-- the others keep their scroll position and unread marks.
+function Windows.Build(p, onlyNew)
     profile = p
     for wi, w in ipairs(profile.windows) do
-        local f = frames[wi] or makeWindow(wi)
+      local f = frames[wi]
+      if not (onlyNew and f and f:IsShown()) then
+        f = f or makeWindow(wi)
         frames[wi] = f
         f:ClearAllPoints()
         local pt = w.point
@@ -412,6 +420,7 @@ function Windows.Build(p)
         applyLook(f)
         f:Show()
         Windows.Select(wi, w.selected)
+      end
     end
     for wi = #profile.windows + 1, #frames do frames[wi]:Hide() end
     Windows.PlaceEditBoxes()
@@ -474,6 +483,7 @@ end
 Windows.BoxSpot = boxSpot
 
 local placing = false -- true while Chinwag itself anchors a box
+local placedAt = {} -- [box] = first anchor Chinwag gave it
 
 local function placeBox(box)
     local f = frames[1]
@@ -485,12 +495,15 @@ local function placeBox(box)
     if spot == "above" then
         box:SetPoint("BOTTOMLEFT", f, "TOPLEFT", -4, 0)
         box:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", 4, 0)
+        placedAt[box] = "BOTTOMLEFT"
     elseif spot == "inside" then
         box:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", -2, -1)
         box:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 2, -1)
+        placedAt[box] = "BOTTOMLEFT"
     else
         box:SetPoint("TOPLEFT", f, "BOTTOMLEFT", -4, 0)
         box:SetPoint("TOPRIGHT", f, "BOTTOMRIGHT", 4, 0)
+        placedAt[box] = "TOPLEFT"
     end
     placing = false
     -- Our flat look in place of the game's border art (alpha only; the game
@@ -518,7 +531,15 @@ local function placeBox(box)
         -- If anything else anchors the box (the game's layout after a
         -- reload, another addon), put it back where Chinwag keeps it.
         hooksecurefunc(box, "SetPoint", function()
-            if not placing then C_Timer.After(0, function() placeBox(box) end) end
+            if placing then return end
+            C_Timer.After(0, function()
+                -- Already where Chinwag keeps it: leave it be, so Chinwag never
+                -- trades moves back and forth with another addon every frame.
+                local point, rel = box:GetPoint(1)
+                if box:GetNumPoints() == 2 and rel == frames[1] and point == placedAt[box]
+                    and box:GetParent() == frames[1] then return end
+                placeBox(box)
+            end)
         end)
     end
     local bg = boxes[box]

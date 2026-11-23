@@ -13,8 +13,8 @@ A chat window for **WoW Forever** whose tabs and settings are the same on every 
 - **Colours for every character.** Click the swatch next to a message type in Settings to change its colour; Chinwag sets it on every character you log in with.
 - **Your channels on every character.** Custom channels your tabs show are joined on every character (Settings > **Join my channels on every character**).
 - **Input box where you want it:** Settings > **Input box**: below the main window (default), above it, or inside it at the bottom. Below and above swap by themselves when the window is at the edge of the screen.
-- **Hide the game's chat buttons** (the yellow chat menu bubble, channels, voice and text-to-speech buttons): Settings > **Show the game's chat buttons**.
-- **Whisper windows:** Settings > **Whispers**: **In tabs** (default, like the game's chat), **Own windows** (each conversation pops out into its own small window), or **One window** (all whispers in one window). Whispers also stay in your normal tabs if those show whispers. Close a whisper window with its ×; it comes back with the next whisper. Per-person windows are cleared at login; the combined window keeps its place.
+- **Hide the game's chat buttons** (the yellow chat menu bubble, channels, voice and text-to-speech buttons): Settings > **Show the game's chat buttons**. When shown, they sit in a column on the left of the main Chinwag window.
+- **Whisper windows:** Settings > **Whispers**: **In tabs** (default, like the game's chat), **Own windows** (each conversation pops out into its own small window), or **One window** (all whispers in one window). Whispers also stay in your normal tabs if those show whispers. Close a whisper window with its ×; it comes back with the next whisper. Per-person windows are cleared at login; the combined window keeps its place. Switching the setting removes whisper windows the new choice doesn't use.
 - Unread tabs light up orange. Mouse wheel scrolls (Shift to jump to the top or bottom, Ctrl a page at a time); the arrow in the corner takes you back to the newest line. Hover an item link for its tooltip. Click and drag to select and copy text.
 
 <!-- Screenshots: add in-game shots to docs/chinwag/ and link them here. -->
@@ -34,7 +34,7 @@ A chat window for **WoW Forever** whose tabs and settings are the same on every 
 - **Timestamps:** use either Chinwag's (Settings > Time) or the game's (Options > Social), not both, or chat lines show the time twice.
 - **Whispers** show in your tabs. Chinwag sets the game's "New whispers" option to "In-line" so whispers don't open hidden windows of the game's chat, and puts your old setting back when you turn Chinwag off (`/chinwag off`, then `/reload`).
 - **The combat log** tab of the game's chat is hidden with the rest. Chinwag is for chat, not combat text.
-- **History:** Chinwag keeps the last 1000 lines. With **Keep chat history between sessions** on (the default), they come back after `/reload` or your next login, for as long as **Keep it for** says (1 hour to 7 days, default 1 day). History is saved per character, so each character sees its own chat. Text the game has made secret is never saved.
+- **History:** Chinwag keeps the last 1000 lines. With **Keep chat history between sessions** on (the default), they come back after `/reload` or your next login, for as long as **Keep it for** says (1 hour to 7 days, default 1 day). History is saved per character, so each character sees its own chat. Text the game has made secret is never saved, and nor are Battle.net lines (their names only work in the session they arrived in). The saved history is plain text in your character's SavedVariables file and includes whispers and guild/officer chat; turn the option off if you'd rather not keep that on disk.
 
 ## Under the hood (and why it stays out of trouble)
 

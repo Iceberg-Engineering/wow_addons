@@ -48,7 +48,19 @@ local function mockObject(extra)
         IsEventRegistered = function(self, e) return self.events[e] == true end,
         SetParent = function(self, p) self.parent = p end,
         GetParent = function(self) return self.parent end,
-        SetPoint = function(self, ...) self.point = { ... } end,
+        SetPoint = function(self, ...)
+            self.point = { ... }
+            local pts = rawget(self, "points") or {}
+            self.points = pts
+            local at = #pts + 1 -- the same point is replaced, as in the game
+            for i, pt in ipairs(pts) do if pt[1] == self.point[1] then at = i end end
+            pts[at] = self.point
+        end,
+        ClearAllPoints = function(self)
+            self.points = {}
+            self.cleared = (rawget(self, "cleared") or 0) + 1
+        end,
+        GetNumPoints = function(self) return #(rawget(self, "points") or {}) end,
         GetPoint = function(self) return unpack(rawget(self, "point") or { "CENTER", nil, "CENTER", 0, 0 }) end,
         GetName = function(self) return self.name end,
         IsEnabled = function(self) return self.enabled ~= false end,
@@ -184,9 +196,13 @@ DEFAULT_CHAT_FRAME = cf1
 CHAT_FRAMES = { "ChatFrame1", "ChatFrame2", "ChatFrame3" }
 NUM_CHAT_WINDOWS = 3
 GeneralDockManager = mockObject()
+-- The menu button lives inside the game's chat window (hidden by Chinwag).
+ChatFrame1ButtonFrame = mockObject()
+ChatFrame1ButtonFrame.parent = cf1
 ChatFrameMenuButton = mockObject()
-local menuParent = mockObject()
-ChatFrameMenuButton.parent = menuParent
+ChatFrameMenuButton.parent = ChatFrame1ButtonFrame
+ChatFrameChannelButton = mockObject()
+ChatFrameChannelButton.parent = ChatFrame1ButtonFrame
 local opened = 0
 function FCF_OpenTemporaryWindow() opened = opened + 1 end
 cf1:AddMessage("Welcome to the game", 1, 1, 0, 2) -- printed before Chinwag loaded
@@ -463,13 +479,24 @@ eq(ChatFrame1EditBox.point[3], "BOTTOMRIGHT", "input box put back when moved by 
 ChatFrame1EditBox:Hide(); ChatFrame1EditBox:Show()
 
 -- The game's chat buttons.
-check(ChatFrameMenuButton.parent == menuParent, "chat menu button shown by default")
+check(ChatFrameMenuButton.parent == UIParent, "chat menu button shown by default")
+eq(ChatFrameMenuButton.point[2], Windows.Frame(1), "chat menu button beside window 1")
+eq(ChatFrameChannelButton.point[2], ChatFrameMenuButton, "channel button under the menu button")
 profile.gameButtons = false
 ns.Options.lookChanged()
 check(ChatFrameMenuButton.parent == Capture.hidden, "chat menu button hidden when turned off")
 profile.gameButtons = true
 ns.Options.lookChanged()
-check(ChatFrameMenuButton.parent == menuParent, "chat menu button back where it was")
+check(ChatFrameMenuButton.parent == UIParent, "chat menu button back on screen")
+-- Already in place: a SetPoint that leaves it there isn't fought over.
+do
+    local box = ChatFrame1EditBox
+    local first, cleared = box.points[1], box.cleared
+    box:SetPoint(first[1], Windows.Frame(1), first[3], first[4], first[5])
+    eq(box.cleared, cleared, "box left alone when its anchor already matches")
+    box:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+    check(box.points[1][2] == Windows.Frame(1) and #box.points == 2, "box put back when moved elsewhere")
+end
 
 -- Chat history between sessions.
 eq(Core.HistoryStep(24, 1), 72, "history step up")
@@ -486,6 +513,16 @@ do
     local hasSecret = false
     for _, l in ipairs(saved) do if l[1] == SECRET then hasSecret = true end end
     check(not hasSecret, "secret lines never saved")
+    Windows.Add("|Hplayer:Zed-Firemaw:42:SAY|h[Zed]|h says: hi", 1, 1, 1, { groups = { "SAY" } })
+    Windows.Add("|HBNplayer:|Kq12|k:1:2|h[|Kq12|k]|h whispers: yo", 1, 1, 1, { groups = { "BN_WHISPER" } })
+    local more = Windows.ExportHistory(3600, nowT)
+    local ids, bn = nil, false
+    for _, l in ipairs(more) do
+        if l[1]:find("says: hi", 1, true) then ids = l[1] end
+        if l[1]:find("|K", 1, true) then bn = true end
+    end
+    eq(ids, "|Hplayer:Zed-Firemaw:0:SAY|h[Zed]|h says: hi", "line id dropped from saved player links")
+    check(not bn, "Battle.net names never saved")
     Windows.ClearHistory()
     saved[#saved + 1] = { "ancient line", 1, 1, 1, nowT - 7200, { "SAY" } }
     saved[#saved + 1] = { "old channel line", 1, 1, 1, nowT - 10, nil, "trade" }
@@ -524,6 +561,11 @@ do
     cf1:AddMessage("[Amy] whispers: hi", 1, 0.5, 1, 6, nil, nil, "CHAT_MSG_WHISPER", { "hi", "Amy" })
     eq(#profile.windows, nWin + 2, "another window for Amy")
     check(last(zv) ~= "[Amy] whispers: hi", "Amy's whisper not in Zed's window")
+    local f1 = Windows.Frame(1)
+    f1.unread[2] = true
+    cf1:AddMessage("[Di] whispers: hi", 1, 0.5, 1, 6, nil, nil, "CHAT_MSG_WHISPER", { "hi", "Di" })
+    eq(f1.unread[2], true, "a new whisper window keeps other tabs' unread marks")
+    f1.unread[2] = nil
     profile.whisperWindows = "combined"
     cf1:AddMessage("[Bo] whispers: hey", 1, 0.5, 1, 6, nil, nil, "CHAT_MSG_WHISPER", { "hey", "Bo" })
     local cw = profile.windows[#profile.windows]
@@ -532,6 +574,23 @@ do
     eq(profile.windows[#profile.windows], cw, "same combined window for the next person")
     eq(last(Windows.Frame(#profile.windows).views[1]), "[Cy] whispers: yo", "whisper in the combined window")
     check(not Core.Matches(cw.tabs[1], { groups = { "SAY" } }), "combined window takes only whispers")
+    -- Settings window: switching to "In tabs" removes the whisper windows.
+    do
+        local copy = { whisperWindows = "off", windows = {} }
+        for i, w in ipairs(profile.windows) do
+            copy.windows[i] = { selected = 1, tabs = { unpack(w.tabs) } }
+        end
+        Core.TidyWhisperTabs(copy)
+        eq(#copy.windows, nWin, "whisper windows go when whispers go back to tabs")
+    end
+    -- Window 1 left with only a per-person whisper tab.
+    do
+        local p1 = { windows = { { selected = 2, tabs = { { name = "Zed", whisper = "zed", types = {}, channels = {} } } } } }
+        Core.DropPersonWhisperTabs(p1)
+        eq(#p1.windows[1].tabs, 1, "window 1 never left without tabs")
+        eq(p1.windows[1].tabs[1].name, "General", "window 1 gets a General tab back")
+        eq(p1.windows[1].selected, 1, "window 1 selection fixed")
+    end
     Core.DropPersonWhisperTabs(profile)
     eq(#profile.windows, nWin + 1, "per-person windows dropped, combined kept")
     Core.CloseWindow(profile, #profile.windows)
