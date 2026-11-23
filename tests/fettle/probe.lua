@@ -1,0 +1,37 @@
+-- Smoke tests for the secrets probe (Fettle_Probe, roadmap 1.4).
+local T = dofile("tests/lib/wow.lua")
+
+T.world.units.player = { health = 80, maxHealth = 100, power = 50, maxPower = 100, name = "Tester" }
+T.world.units.target = { health = 10, maxHealth = 20, cast = { name = "Frostbolt", startMs = 1000, endMs = 3000, notInterruptible = false } }
+T.world.auras.player = { { auraInstanceID = 3, spellId = 139, name = "Renew", icon = 1, duration = 15, expirationTime = 1015 } }
+local ns = T.loadAddon("Fettle_Probe")
+T.check(type(ns.run) == "function", "probe loads")
+T.check(SlashCmdList.FETTLEPROBE ~= nil, "slash command registered")
+
+-- Out of combat run records plain results.
+SlashCmdList.FETTLEPROBE("")
+T.check(next(FettleProbeDB.results) ~= nil, "results saved")
+local text = ""
+for line in pairs(FettleProbeDB.results) do text = text .. line .. "\n" end
+T.check(text:find("nocombat/world | UnitHealth(player) | ok: SECRET", 1, true), "UnitHealth recorded as secret")
+T.check(text:find("aura field spellId (player,HELPFUL) | number", 1, true), "aura fields readable out of combat")
+
+-- In combat with restricted auras that error, the probe records errors and
+-- never throws itself.
+T.world.aurasSecret, T.world.auraCallsError = true, true
+T.enterCombat()
+T.advance(2)
+text = ""
+for line in pairs(FettleProbeDB.results) do text = text .. line .. "\n" end
+T.check(text:find("combat/world | GetAuraDataByIndex(player,1,HELPFUL) | ERROR", 1, true), "aura error recorded in combat")
+T.check(text:find("combat/world | StatusBar:SetMinMaxValues(cast times) | ok", 1, true), "cast bar widget check recorded")
+
+-- The report window builds.
+SlashCmdList.FETTLEPROBE("show")
+T.check(FettleProbeWindow and FettleProbeWindow.edit.text:find("Fettle Probe report", 1, true), "report window shows text")
+
+-- The probe is never shipped in the Fettle zip.
+local f = io.open("tools/build.lua"); local src = f:read("*a"); f:close()
+T.check(src:find("Fettle_Probe = true", 1, true), "build excludes the probe")
+
+T.done("probe")
