@@ -3,6 +3,8 @@
 -- combat. Macros cannot be changed in combat, so updates wait until it ends.
 
 local addonName, ns = ...
+-- ns.host (set up by Setup.lua: Fettle's host, or the standalone host) owns
+-- the saved settings; defaults are in Defaults.lua.
 local Core = ns.Core
 
 local MACRO_NAMES = { hp = "Larder HP", mp = "Larder MP", buff = "Larder Buff" }
@@ -10,21 +12,6 @@ local MACRO_ORDER = { "hp", "mp", "buff" } -- status prints in this order
 local MACRO_ICON = 134400 -- the "?" icon: lets #showtooltip show the item it will use
 local THROTTLE = 0.5
 
-local DEFAULTS = {
-    enabled = true,
-    order = "stone",       -- "stone": healthstone/mana gem before potion; "potion": the reverse
-    buffFood = false,      -- allow any "Well Fed" food
-    xpFood = true,         -- while levelling, prefer Well Fed food that boosts XP
-    bandage = true,        -- Larder HP falls back to a bandage when nothing else is left
-    perCharacter = true,   -- create character-specific macros (falls back to account)
-    ignore = {},           -- [itemID] = true
-    buffMacro = true,      -- keep a "Larder Buff" macro on the best buff food for the spec
-    spec = "auto",         -- spec used for buff food weights, or "auto" to detect
-    weights = {},          -- ["CLASS:spec"] = { stat = weight } edits over the defaults
-    xpReminder = true,     -- show the missing-XP-buff reminder while levelling
-    xpBySpec = true,       -- between XP foods, HP/MP pick by spec stats (false: most health)
-    minimap = {},          -- { hide = true, angle = degrees } for the minimap button
-}
 
 local db
 local ready = false        -- PLAYER_ENTERING_WORLD has fired
@@ -161,10 +148,22 @@ function HasWellFed()
     return aura ~= false
 end
 
+local function isSecret(v)
+    return issecretvalue ~= nil and issecretvalue(v) and true or false
+end
+
+-- The player's class file name ("PRIEST"). A secret (never expected for the
+-- player, but the API allows it) reads as unknown.
+local function PlayerClass()
+    local _, classFile = UnitClass("player")
+    if isSecret(classFile) or type(classFile) ~= "string" then return nil end -- secret-ok: checked first
+    return classFile
+end
+ns.PlayerClass = PlayerClass
+
 -- Returns "CLASS:spec", the spec key, whether it was auto-detected.
 local function ActiveSpec()
-    local _, class = UnitClass("player")
-    class = class or "WARRIOR"
+    local class = PlayerClass() or "WARRIOR"
     local spec, auto = db and db.spec, false
     local valid = false
     for _, s in ipairs(ns.Buff.SPECS[class] or {}) do
@@ -179,7 +178,9 @@ ns.ActiveSpec = ActiveSpec
 
 local function HasMana()
     if not UnitPowerMax then return true end
-    return (UnitPowerMax("player", 0) or 0) > 0 -- 0 = Enum.PowerType.Mana
+    local max = UnitPowerMax("player", 0) -- 0 = Enum.PowerType.Mana
+    if isSecret(max) then return true end -- secret-ok: unknown, keep the MP macro
+    return (max or 0) > 0 -- secret-ok: checked above
 end
 
 -- An update is owed once combat ends / the macro window closes.
@@ -343,13 +344,7 @@ end
 
 function handlers.ADDON_LOADED(name)
     if name == addonName then
-        LarderCharDB = LarderCharDB or {}
-        db = LarderCharDB
-        for k, v in pairs(DEFAULTS) do
-            if db[k] == nil then
-                db[k] = type(v) == "table" and {} or v
-            end
-        end
+        db = ns.host:GetDB()
     elseif name == "Blizzard_MacroUI" then
         HookMacroUI()
     end
@@ -518,8 +513,11 @@ local function Status()
     ReminderStatus()
 end
 
-SLASH_LARDER1 = "/larder"
-SlashCmdList.LARDER = function(msg)
+-- The slash command's global names come from the build's prefix (Larder or
+-- Fettle_Larder), so the two builds never share a global.
+local SLASH = ns.host.prefix:upper()
+_G["SLASH_" .. SLASH .. "1"] = "/larder"
+local function Slash(msg)
     local cmd, arg = (msg or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
     if (cmd == "config" or cmd == "options") and ns.ToggleConfig then
         ns.ToggleConfig()
@@ -580,7 +578,7 @@ SlashCmdList.LARDER = function(msg)
         if ns.RefreshReminder then ns.RefreshReminder() end
         if ns.OnUpdated then ns.OnUpdated() end
     elseif cmd == "spec" and arg ~= "" then
-        local _, class = UnitClass("player")
+        local class = PlayerClass()
         local ok = arg == "auto"
         for _, s in ipairs(ns.Buff.SPECS[class] or {}) do
             if s.key == arg then ok = true end
@@ -621,3 +619,5 @@ SlashCmdList.LARDER = function(msg)
         for _, line in ipairs(HELP) do Print(line) end
     end
 end
+SlashCmdList[SLASH] = Slash
+ns.Slash = Slash

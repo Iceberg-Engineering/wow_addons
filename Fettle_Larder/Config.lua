@@ -87,7 +87,7 @@ end
 -- Spec button order: Auto, then the class's specs.
 local function NextSpec()
     local db = ns.GetDB()
-    local _, class = UnitClass("player")
+    local class = ns.PlayerClass()
     local list = { "auto" }
     for _, s in ipairs(ns.Buff.SPECS[class] or {}) do table.insert(list, s.key) end
     for i, key in ipairs(list) do

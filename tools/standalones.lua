@@ -11,5 +11,5 @@
 --              file names must differ)
 return {
     { name = "Huddle" },
-    { name = "Larder" },
+    { name = "Larder", module = "Fettle_Larder", fettleOnly = { "FettleSetup.lua" }, shared = { "Standalone/Host.lua" } },
 }

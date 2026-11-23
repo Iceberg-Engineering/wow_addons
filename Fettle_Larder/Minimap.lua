@@ -4,7 +4,7 @@
 
 local _, ns = ...
 
-local ICON = "Interface\\AddOns\\Larder\\media\\logo"
+local ICON = "Interface\\AddOns\\" .. (...) .. "\\media\\logo"
 local DEFAULT_ANGLE = 200 -- degrees, measured like the clock: 0 = right, 90 = top
 local button
 
@@ -55,7 +55,7 @@ local function Build()
 
     b:SetScript("OnClick", function(_, mouse)
         if mouse == "RightButton" then
-            SlashCmdList.LARDER("status")
+            ns.Slash("status")
         else
             ns.ToggleConfig()
         end

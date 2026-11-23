@@ -1,0 +1,217 @@
+-- The standalone host: the same calls Fettle's core gives a module
+-- (docs/fettle/DESIGN.md, "Host interface"), for the standalone builds of
+-- Fettle modules (Larder, Huddle, Chinwag). The build copies this file into
+-- each standalone as Shared/Host.lua; the addon's Setup.lua calls
+-- ns.NewStandaloneHost once.
+--
+-- Differences from Fettle's host, by design:
+--   - one settings table per scope, no profiles: PROFILE_CHANGED never fires
+--   - one fixed theme (RaidSage) using the addon's bundled fonts:
+--     THEME_CHANGED never fires
+--   - AddMovable places the frame at its default position (no Edit Mode)
+--   - AddSettingsPage only records the page; the addon shows its own window
+-- Saved settings keep the format the addon always had: missing keys are
+-- filled in from the defaults (tables as fresh copies), so existing players'
+-- files load unchanged.
+
+local addonName, ns = ...
+
+local MEDIA = "Interface\\AddOns\\" .. addonName .. "\\media\\"
+
+local function hex(h, a)
+    return { tonumber(h:sub(1, 2), 16) / 255, tonumber(h:sub(3, 4), 16) / 255, tonumber(h:sub(5, 6), 16) / 255, a or 1 }
+end
+
+local function copy(v)
+    if type(v) ~= "table" then return v end
+    local out = {}
+    for k, x in pairs(v) do out[k] = copy(x) end
+    return out
+end
+
+local NON_LATIN = { ruRU = true, koKR = true, zhCN = true, zhTW = true }
+local function font(file)
+    return NON_LATIN[GetLocale()] and STANDARD_TEXT_FONT or (MEDIA .. "fonts\\" .. file)
+end
+
+-- RaidSage, as in Fettle's Theme.lua (same tokens, so modules never check).
+local THEME = {
+    key = "raidsage", name = "RaidSage",
+    bg = hex("15100B", 0.92), surface = hex("1D1610"), surface2 = hex("251C14"),
+    line = hex("33281C"), line2 = hex("4A3A28"), tint = hex("3A2208"),
+    text = hex("F3E9D8"), muted = hex("BFAE94"), dim = hex("8C7F6B"),
+    accent = hex("FF8000"), accentHi = hex("FF9A33"), onAccent = hex("1A0D00"),
+    warn = hex("E8C33D"), bad = hex("F26B63"), good = hex("7BC96F"),
+    health = hex("5FAF5A"), mana = hex("3D7DD8"),
+    fonts = {
+        body = font("Figtree-Regular.ttf"), bodyBold = font("Figtree-SemiBold.ttf"),
+        head = font("FamiljenGrotesk-SemiBold.ttf"), mono = font("JetBrainsMono-Regular.ttf"),
+    },
+    fontSize = 12, edge = 1, useClassColours = true,
+}
+
+local Host = {}
+Host.__index = Host
+
+local function fill(t, defaults)
+    for k, v in pairs(defaults or {}) do
+        if t[k] == nil then t[k] = copy(v) end
+    end
+    return t
+end
+
+local function savedTable(var)
+    local t = _G[var]
+    if type(t) ~= "table" then
+        t = {}
+        _G[var] = t
+    end
+    return t
+end
+
+-- opts: key, title, scope ("character" or "global"), savedVar (account
+-- table), charVar (character table), defaults, dataDefaults.
+function ns.NewStandaloneHost(opts)
+    assert(opts.scope ~= "character" or opts.charVar, "character scope needs charVar")
+    assert(opts.scope == "character" or opts.savedVar, "global scope needs savedVar")
+    local host = setmetatable({
+        key = opts.key, title = opts.title or addonName, scope = opts.scope or "global",
+        prefix = addonName, isFettle = false, opts = opts,
+        subscribers = {}, ready = {}, queue = {}, byKey = {}, pages = {},
+    }, Host)
+    ns.hostFrame = ns.hostFrame or CreateFrame("Frame")
+    local frame = ns.hostFrame
+    frame:RegisterEvent("PLAYER_LOGIN")
+    frame:RegisterEvent("PLAYER_REGEN_ENABLED")
+    frame:SetScript("OnEvent", function(_, event)
+        if event == "PLAYER_LOGIN" then
+            local list = host.ready
+            host.ready = {}
+            for _, fn in ipairs(list) do host:Call(fn) end
+            host:Fire("READY")
+        else
+            host:Flush()
+        end
+    end)
+    return host
+end
+
+-- Settings: read the saved table each time (it only exists from the
+-- addon's ADDON_LOADED on).
+function Host:GetDB()
+    local o = self.opts
+    return fill(savedTable(self.scope == "character" and o.charVar or o.savedVar), o.defaults)
+end
+
+-- Per-character data (history, caches): a sub-table of the character table
+-- when there is one, else of the account table.
+function Host:GetCharDB()
+    local o = self.opts
+    local root = savedTable(o.charVar or o.savedVar)
+    root.data = type(root.data) == "table" and root.data or {}
+    return fill(root.data, o.dataDefaults)
+end
+
+function Host:Theme() -- luacheck: ignore 212
+    return THEME
+end
+
+function Host:SetFont(fs, which, size, flags) -- luacheck: ignore 212
+    local file = THEME.fonts[which or "body"] or THEME.fonts.body
+    size = size or THEME.fontSize
+    if not fs:SetFont(file, size, flags or "") then fs:SetFont(STANDARD_TEXT_FONT, size, flags or "") end
+end
+
+local WHITE = { 1, 1, 1, 1 }
+function Host:Color(name) -- luacheck: ignore 212
+    local c = THEME[name]
+    if type(c) ~= "table" then c = WHITE end
+    return c[1], c[2], c[3], c[4] or 1
+end
+
+function Host:AddSettingsPage(spec)
+    local page = {}
+    for k, v in pairs(spec) do page[k] = v end
+    page.key, page.title = self.key, page.title or self.title
+    self.pages[self.key] = page
+end
+
+function Host:AddMovable(frame, key, opts) -- luacheck: ignore 212
+    opts = opts or {}
+    frame:SetScale(opts.scale or 1)
+    frame:ClearAllPoints()
+    frame:SetPoint(opts.point or "CENTER", UIParent, opts.point or "CENTER", opts.x or 0, opts.y or 0)
+    return { key = key, frame = frame }
+end
+
+-- Callbacks: every one runs protected, as in Fettle.
+function Host:Call(fn, ...) -- luacheck: ignore 212
+    local ok, err = pcall(fn, ...)
+    if not ok then geterrorhandler()(err) end
+    return ok
+end
+
+function Host:On(event, fn)
+    local list = self.subscribers[event] or {}
+    self.subscribers[event] = list
+    list[#list + 1] = fn
+end
+
+function Host:Off(event)
+    self.subscribers[event] = nil
+end
+
+function Host:Fire(event, ...)
+    local list = self.subscribers[event]
+    if not list then return end
+    for i = 1, #list do self:Call(list[i], self, ...) end
+end
+
+function Host:OnReady(fn)
+    if IsLoggedIn() then
+        self:Call(fn)
+    else
+        self.ready[#self.ready + 1] = fn
+    end
+end
+
+-- The combat queue, as in Fettle: a repeated key replaces the queued call;
+-- running a key out of combat drops a stale queued one.
+function Host:RunOutOfCombat(fn, key)
+    if not InCombatLockdown() then
+        if key and self.byKey[key] then
+            self.byKey[key].fn = nil
+            self.byKey[key] = nil
+        end
+        self:Call(fn)
+        return true
+    end
+    if key and self.byKey[key] then
+        self.byKey[key].fn = fn
+        return false
+    end
+    local entry = { fn = fn, key = key }
+    self.queue[#self.queue + 1] = entry
+    if key then self.byKey[key] = entry end
+    return false
+end
+
+function Host:Flush()
+    local i = 1
+    while i <= #self.queue do
+        if InCombatLockdown() then break end
+        local entry = self.queue[i]
+        if entry.key and self.byKey[entry.key] == entry then self.byKey[entry.key] = nil end
+        local fn = entry.fn
+        entry.fn = nil
+        if fn then self:Call(fn) end
+        i = i + 1
+    end
+    local rest = {}
+    for j = i, #self.queue do rest[#rest + 1] = self.queue[j] end
+    self.queue = rest
+end
+
+function Host:Print(...)
+    print("|cffff8000" .. self.title .. "|r:", ...)
+end
