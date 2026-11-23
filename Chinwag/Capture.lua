@@ -43,6 +43,13 @@ local editBoxes = {} -- the game's input boxes we moved
 
 Capture.sink = function() end -- set by Chinwag.lua: sink(text, r, g, b, rec)
 
+-- Whispers are formatted by the game's own (hidden) main window, not by
+-- Chinwag's frame: that keeps the /r reply target, the whisper sound and the
+-- taskbar flash in the game's own secure code. Chinwag picks the line up from
+-- that window's AddMessage.
+local GAME_FORMATS = { CHAT_MSG_WHISPER = true, CHAT_MSG_BN_WHISPER = true }
+Capture.GAME_FORMATS = GAME_FORMATS
+
 local function chatEvents()
     local list, seen = {}, {}
     local function add(e)
@@ -99,9 +106,14 @@ local function emit(text, r, g, b, rec)
     end
 end
 
--- The game's formatter calls this (capture:AddMessage(...)).
-local function captureAddMessage(_, text, r, g, b)
-    if not current then return end
+-- The game's formatter calls this (capture:AddMessage(...)). It can also
+-- call it later, after the event (a friend-online notice waits for an icon);
+-- those lines are routed by their chat type id.
+local function captureAddMessage(_, text, r, g, b, id)
+    if not current then
+        emit(text, r, g, b, { groups = groupsForId(id) })
+        return
+    end
     current.emitted = true
     emit(text, r, g, b, current.rec)
 end
@@ -111,9 +123,16 @@ local function updateLanguages()
     if GetAlternativeDefaultLanguage then capture.alternativeDefaultLanguage = GetAlternativeDefaultLanguage() end
 end
 
+-- Events whose first argument is a token ("YOU_LEFT", "FRIEND_ONLINE"),
+-- not text: no fallback line for those.
+local TOKEN_EVENTS = {
+    CHAT_MSG_CHANNEL_NOTICE = true, CHAT_MSG_CHANNEL_NOTICE_USER = true, CHAT_MSG_BN_INLINE_TOAST_ALERT = true,
+    CHAT_MSG_IGNORED = true, CHAT_MSG_FILTERED = true, CHAT_MSG_RESTRICTED = true,
+}
+
 local function fallbackLine(event, ...)
     local text, sender = ...
-    if text == nil then return end
+    if text == nil or TOKEN_EVENTS[event] then return end
     local chatType = event:sub(10)
     local info = ChatTypeInfo and ChatTypeInfo[chatType] or nil
     local r, g, b = 1, 1, 1
@@ -171,9 +190,15 @@ local function makeCapture()
     capture:Show() -- the formatter flashes tabs of hidden windows; ours is "shown"
     capture.AddMessage = captureAddMessage
     capture.channelList, capture.zoneChannelList, capture.messageTypeList = {}, {}, {}
+    -- The formatter updates "its" input box on some channel notices; give it
+    -- a stand-in so it never touches the game's real one from here.
+    local nop = function() end
+    capture.editBox = setmetatable({}, { __index = function() return nop end })
     updateLanguages()
 
-    for _, e in ipairs(chatEvents()) do pcall(capture.RegisterEvent, capture, e) end
+    for _, e in ipairs(chatEvents()) do
+        if not GAME_FORMATS[e] then pcall(capture.RegisterEvent, capture, e) end
+    end
     for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "ALTERNATIVE_DEFAULT_LANGUAGE_CHANGED", "NEUTRAL_FACTION_SELECT_RESULT" }) do
         pcall(capture.RegisterEvent, capture, e)
     end
@@ -195,8 +220,13 @@ local silencedEvents
 -- Stop a game chat window from listening to chat lines (Chinwag gets them).
 local function silence(frame)
     if not silencedEvents then silencedEvents = chatEvents() end
+    local main = frame == DEFAULT_CHAT_FRAME
     for _, e in ipairs(silencedEvents) do
-        if frame:IsEventRegistered(e) then frame:UnregisterEvent(e) end
+        if main and GAME_FORMATS[e] then
+            if not frame:IsEventRegistered(e) then pcall(frame.RegisterEvent, frame, e) end
+        elseif frame:IsEventRegistered(e) then
+            frame:UnregisterEvent(e)
+        end
     end
 end
 
@@ -209,6 +239,10 @@ end
 local function onBlizzardAddMessage(frame, text, r, g, b, id, _, _, event)
     if isCombatLog(frame) then return end -- the combat log isn't chat
     if type(event) == "string" and event:sub(1, 9) == "CHAT_MSG_" then
+        if GAME_FORMATS[event] and frame == DEFAULT_CHAT_FRAME then
+            emit(text, r, g, b, { groups = eventGroups[event] or { "WHISPER" } })
+            return
+        end
         -- Shouldn't happen (we silenced it), but if the game re-registered
         -- an event, Chinwag already has this line from its own frame.
         silence(frame)
@@ -282,7 +316,9 @@ function Capture.Start()
     if FCF_OpenTemporaryWindow then hooksecurefunc("FCF_OpenTemporaryWindow", Capture.HideGameChat) end
     if FCF_OpenNewWindow then hooksecurefunc("FCF_OpenNewWindow", Capture.HideGameChat) end
     -- Chinwag shows whispers in its tabs; "pop out" whisper windows would land in the hidden frame.
+    -- (Chinwag.lua keeps the old value and puts it back on /chinwag off.)
     if GetCVar and SetCVar and GetCVar("whisperMode") ~= "inline" then
+        Capture.oldWhisperMode = GetCVar("whisperMode")
         SetCVar("whisperMode", "inline")
     end
 end

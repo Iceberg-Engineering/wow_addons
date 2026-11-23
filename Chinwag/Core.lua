@@ -199,7 +199,7 @@ end
 -- starts from a copy of the shared settings.
 function Core.SetUseOwn(db, char, on)
     if on then
-        char.profile = Core.Sanitize(Core.CopyTable(char.profile or db.profile))
+        char.profile = Core.Sanitize(Core.CopyTable(db.profile))
         char.useOwn = true
     else
         char.useOwn = false
@@ -207,10 +207,13 @@ function Core.SetUseOwn(db, char, on)
     return Core.Active(db, char)
 end
 
--- Makes this character's own settings the shared ones.
+-- Makes this character's own settings the shared ones; the character then
+-- uses the shared settings again.
 function Core.ShareOwn(db, char)
     if char.useOwn and char.profile then
         db.profile = Core.Sanitize(Core.CopyTable(char.profile))
+        char.useOwn = false
+        char.profile = nil
     end
 end
 
@@ -270,7 +273,7 @@ end
 function Core.NewDeduper()
     local seen, stamp = {}, nil
     return function(now, source, text, id)
-        if type(text) ~= "string" then return false end
+        if type(text) ~= "string" or (issecretvalue and issecretvalue(text)) then return false end
         if stamp ~= now then seen, stamp = {}, now end
         local key = tostring(id) .. "\1" .. text
         local first = seen[key]
@@ -330,6 +333,7 @@ function Core.MoveTab(profile, wi, ti, to)
     if not from or not from.tabs[ti] then return nil end
     if wi == 1 and #from.tabs == 1 then return nil end -- the first window keeps a tab
     local tab = table.remove(from.tabs, ti)
+    if ti < from.selected then from.selected = from.selected - 1 end
     local target
     if to == nil then
         local p = from.point
@@ -364,6 +368,7 @@ function Core.DeleteTab(profile, wi, ti)
     if not w or not w.tabs[ti] then return false end
     if wi == 1 and #w.tabs == 1 then return false end
     table.remove(w.tabs, ti)
+    if ti < w.selected then w.selected = w.selected - 1 end
     if #w.tabs == 0 then
         table.remove(profile.windows, wi)
     else
