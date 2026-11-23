@@ -203,7 +203,7 @@ function Frame:SetFormattedText(fmt, ...)
     self.text = fmt:format(unpack(args, 1, select("#", ...)))
 end
 function Frame:GetStringWidth() return #(tostring(self.text or "")) * 6 end
-function Frame:SetFont(font, size, flags) self.font = { font, size, flags } end
+function Frame:SetFont(font, size, flags) self.font = { font, size, flags }; return true end
 function Frame:GetFont() local f = self.font or {} return f[1] or "font", f[2] or 12, f[3] end
 function Frame:SetTextColor(r, g, b, a) self.textColor = { r, g, b, a } end
 function Frame:SetColorTexture(r, g, b, a) self.color = { r, g, b, a } end

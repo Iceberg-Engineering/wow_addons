@@ -137,6 +137,7 @@ DB.prune = prune
 -- and logout prunes against them. dataDefaults (optional) are for the
 -- module's per-character data table.
 function DB.RegisterDefaults(moduleKey, scope, defaults, dataDefaults)
+    assert(moduleKey ~= "theme", "\"theme\" is reserved in profiles")
     defaults = defaults or {}
     if scope == "global" then
         DB.ACCOUNT.global[moduleKey] = defaults

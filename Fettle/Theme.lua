@@ -28,6 +28,13 @@ local FONTS = {
     head = MEDIA .. "fonts\\FamiljenGrotesk-SemiBold.ttf",
     mono = MEDIA .. "fonts\\JetBrainsMono-Regular.ttf",
 }
+-- The bundled fonts cover Latin scripts only. On Cyrillic and CJK clients
+-- every theme uses the game's own font, which has those glyphs.
+local NON_LATIN = { ruRU = true, koKR = true, zhCN = true, zhTW = true }
+if NON_LATIN[GetLocale()] then
+    for k in pairs(FONTS) do FONTS[k] = STANDARD_TEXT_FONT end
+end
+Themes.FONTS = FONTS
 
 -- Token names every theme defines. Modules may rely on all of them.
 Themes.TOKENS = {
@@ -67,8 +74,32 @@ local function copy(t)
     return out
 end
 
+local function equal(a, b)
+    if type(a) ~= "table" or type(b) ~= "table" then return a == b end
+    for k, v in pairs(a) do if not equal(v, b[k]) then return false end end
+    for k in pairs(b) do if a[k] == nil then return false end end
+    return true
+end
+
+-- Keys Resolve sets itself; never stored in a custom theme.
+local DERIVED = { name = true, key = true, custom = true, base = true }
+
+-- The stored key of a theme name: built-ins in any case, custom themes by
+-- exact name, then case-insensitively. nil when there is no such theme.
+function Themes.Find(name)
+    if type(name) ~= "string" then return nil end
+    local lower = name:lower()
+    if Themes.builtin[lower] then return lower end
+    local themes = ns.DB.account and ns.DB.account.themes
+    if not themes then return nil end
+    if rawget(themes, name) then return name end
+    for key in pairs(themes) do
+        if type(key) == "string" and key:lower() == lower then return key end
+    end
+end
+
 -- The full theme table for a name: a built-in, or a custom theme laid over
--- its base. Unknown names give RaidSage.
+-- its base. Unknown names give RaidSage. Always a fresh copy.
 function Themes.Resolve(name)
     local builtin = Themes.builtin[name]
     if builtin then
@@ -80,7 +111,13 @@ function Themes.Resolve(name)
     if type(custom) == "table" then
         local t = copy(Themes.builtin[custom.base] or Themes.builtin.raidsage)
         for k, v in pairs(custom) do
-            if k ~= "base" then t[k] = copy(v) end
+            if not DERIVED[k] then
+                if k == "fonts" and type(v) == "table" then
+                    for which, file in pairs(v) do t.fonts[which] = file end
+                else
+                    t[k] = copy(v)
+                end
+            end
         end
         t.name, t.key, t.custom = name, name, true
         return t
@@ -101,43 +138,72 @@ function Themes.List()
     return out
 end
 
--- Make ns.theme match the active profile; fire THEME_CHANGED if it changed
--- (or force).
+-- Make ns.theme match the active profile. A change (or force) fires
+-- THEME_CHANGED, out of combat: restyling may touch secure frames.
 function Themes.Apply(force)
-    local name = ns.DB.ActiveProfile().theme
-    local before = ns.theme
-    ns.theme = Themes.Resolve(name)
-    if force or not before or before.key ~= ns.theme.key then
+    ns.combat.Run(function()
+        local key = Themes.Find(ns.DB.ActiveProfile().theme) or "raidsage"
+        if not force and ns.theme and ns.theme.key == key then return end
+        ns.theme = Themes.Resolve(key)
         ns.bus.Fire("THEME_CHANGED", ns.theme)
-    end
+    end, "theme")
 end
 
+-- Use a theme in the active profile. Returns false for unknown names.
 function Themes.Set(name)
-    ns.DB.ActiveProfile().theme = name
+    local key = Themes.Find(name)
+    if not key then return false end
+    ns.DB.ActiveProfile().theme = key
     Themes.Apply(true)
+    return true
 end
 
--- Copy a theme (built-in or custom) into a new custom theme. Returns the
--- new name, or nil and a reason.
+-- Copy a theme (built-in or custom) into a new custom theme, which stores
+-- only what differs from its base. Returns the new name, or nil and a
+-- reason.
 function Themes.Copy(from, newName)
-    newName = newName and strtrim(newName) or ""
+    newName = type(newName) == "string" and strtrim(newName) or ""
     if newName == "" then return nil, "a theme needs a name" end
-    if Themes.builtin[newName:lower()] or rawget(ns.DB.account.themes, newName) then
-        return nil, "a theme called " .. newName .. " already exists"
+    if Themes.Find(newName) then return nil, "a theme called " .. newName .. " already exists" end
+    local source = Themes.Find(from)
+    if not source then return nil, "no theme called " .. tostring(from) end
+    local custom
+    if Themes.builtin[source] then
+        custom = { base = source }
+    else
+        custom = copy(rawget(ns.DB.account.themes, source))
     end
-    local source = Themes.Resolve(from)
-    local custom = { base = Themes.builtin[from] and from or (rawget(ns.DB.account.themes, from) or {}).base or "raidsage" }
-    for _, token in ipairs(Themes.TOKENS) do custom[token] = copy(source[token]) end
-    custom.fontSize, custom.edge = source.fontSize, source.edge
     ns.DB.account.themes[newName] = custom
+    Themes.Apply() -- a profile may already name it
     return newName
 end
 
--- Change one value of a custom theme and re-apply when it is in use.
+-- Change one value of a custom theme. Colours are { r, g, b, a }; fonts
+-- merge key by key; a value equal to the base's is removed. Returns false
+-- for unknown or built-in themes and values of the wrong kind.
 function Themes.SetValue(name, key, value)
     local custom = rawget(ns.DB.account.themes, name)
-    if not custom then return false end
-    custom[key] = copy(value)
+    if not custom or DERIVED[key] then return false end
+    local base = Themes.builtin[custom.base] or Themes.builtin.raidsage
+    local want = base[key]
+    if want == nil or type(value) ~= type(want) then return false end
+    if key == "fonts" then
+        local fonts = custom.fonts or {}
+        for which, file in pairs(value) do
+            if base.fonts[which] == nil or type(file) ~= "string" then return false end
+            fonts[which] = file ~= base.fonts[which] and file or nil
+        end
+        custom.fonts = next(fonts) and fonts or nil
+    elseif type(want) == "table" then
+        if #value < 3 then return false end
+        for i = 1, 4 do
+            if value[i] ~= nil and type(value[i]) ~= "number" then return false end
+        end
+        local colour = { value[1], value[2], value[3], value[4] or 1 }
+        custom[key] = not equal(colour, want) and colour or nil
+    else
+        if value == want then custom[key] = nil else custom[key] = value end
+    end
     if ns.theme and ns.theme.key == name then Themes.Apply(true) end
     return true
 end
@@ -146,7 +212,7 @@ function Themes.Delete(name)
     if not rawget(ns.DB.account.themes, name) then return false end
     ns.DB.account.themes[name] = nil
     for _, profile in pairs(ns.DB.account.profiles) do
-        if type(profile) == "table" and rawget(profile, "theme") == name then profile.theme = "raidsage" end
+        if type(profile) == "table" and rawget(profile, "theme") == name then profile.theme = nil end
     end
     Themes.Apply()
     return true
@@ -155,25 +221,18 @@ end
 -- Set a font string's font from the theme, falling back to the game's font
 -- when the file is refused (missing or not loaded yet).
 function Themes.SetFont(fs, which, size, flags)
-    local t = ns.theme or Themes.builtin.raidsage
-    local file = t.fonts[which or "body"] or t.fonts.body
+    local fonts = (ns.theme or Themes.builtin.raidsage).fonts
+    local file = fonts[which or "body"] or fonts.body
     size = size or t.fontSize
     if not fs:SetFont(file, size, flags or "") then
         fs:SetFont(STANDARD_TEXT_FONT, size, flags or "")
     end
 end
 
-local previous = ns.OnDBReady
-function ns.OnDBReady()
-    if previous then previous() end
-    Themes.Apply(true)
-end
-
-ns.bus.On("PROFILE_CHANGED", function() Themes.Apply() end)
-
--- Load each font file once, out of sight, so the first window that uses
--- them shows the right font.
-ns.On("PLAYER_LOGIN", function()
+local warmed
+local function warmFonts()
+    if warmed then return end
+    warmed = true
     local f = CreateFrame("Frame", nil, UIParent)
     f:SetSize(1, 1)
     f:SetPoint("TOPLEFT", UIParent, "BOTTOMRIGHT", 100, -100)
@@ -184,7 +243,21 @@ ns.On("PLAYER_LOGIN", function()
         fs:SetPoint("TOPLEFT")
         fs:SetText(ns.NAME .. " 0123")
     end
-end)
+    C_Timer.After(1, function() f:Hide() end)
+end
+
+-- Before modules load, so their first font strings get the theme fonts.
+local previous = ns.OnDBReady
+function ns.OnDBReady()
+    if previous then previous() end
+    warmFonts()
+    -- Set at once, even in combat (a /reload in combat): nothing has
+    -- styled anything yet, so there is nothing to restyle.
+    ns.theme = Themes.Resolve(Themes.Find(ns.DB.ActiveProfile().theme) or "raidsage")
+    ns.bus.Fire("THEME_CHANGED", ns.theme)
+end
+
+ns.bus.On("PROFILE_CHANGED", function() Themes.Apply() end)
 
 -- /fettle theme [name]: list themes, or use one in the active profile.
 ns.commands = ns.commands or {}
@@ -195,11 +268,11 @@ ns.commands.theme = function(name)
         ns.Print("theme: " .. ns.theme.name .. " (themes: " .. table.concat(names, ", ") .. ")")
         return
     end
-    local key = Themes.builtin[name:lower()] and name:lower() or name
-    if not Themes.builtin[key] and not rawget(ns.DB.account.themes, key) then
+    if not Themes.Set(name) then
         ns.Print("no theme called " .. name .. ".")
         return
     end
-    Themes.Set(key)
-    ns.Print("theme: " .. ns.theme.name)
+    local key = Themes.Find(name)
+    ns.Print("theme: " .. (Themes.builtin[key] and Themes.builtin[key].name or key)
+        .. (InCombatLockdown() and " (after combat)" or ""))
 end
