@@ -32,7 +32,8 @@ end
 
 ns.commands.profile = function(name)
     if name == "" then
-        ns.Print("active profile: " .. ns.DB.ActiveProfileName())
+        local now, next = ns.DB.activeName or ns.DB.ActiveProfileName(), ns.DB.ActiveProfileName()
+        ns.Print("active profile: " .. now .. (now ~= next and (" (" .. next .. " after combat)") or ""))
         return
     end
     if name == "-" then
