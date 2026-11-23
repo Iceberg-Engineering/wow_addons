@@ -165,6 +165,15 @@ local function healthChecks(unit)
     try("FontString:SetText(UnitHealth)", function() widget("FontString", "hp"):SetText(UnitHealth(unit)) end)
     try("FontString:SetFormattedText(%d, UnitHealth)", function() widget("FontString", "hpf"):SetFormattedText("%d", UnitHealth(unit)) end)
     try("AbbreviateNumbers(UnitHealth)", function() return AbbreviateNumbers(UnitHealth(unit)) end)
+    -- Fettle_Units' health percent text (roadmap 2.1).
+    try("UnitHealthPercent(" .. unit .. ")", function() return UnitHealthPercent(unit, true) end)
+    try("UnitHealthPercent(" .. unit .. ", ScaleTo100)", function()
+        local scale = CurveConstants and CurveConstants.ScaleTo100
+        local pct = UnitHealthPercent(unit, true, scale)
+        widget("FontString", "pct"):SetFormattedText("%.0f%%", pct)
+        return pct, scale ~= nil
+    end)
+    try("UnitReaction(" .. unit .. ",player)", UnitReaction, unit, "player")
 end
 
 local function identityChecks(unit)

@@ -524,6 +524,21 @@ function T.reset()
     end
     _G.UnitLevel = function(u) local d = unit(u) or (u == "player" and W.player) return d and d.level or 0 end
     _G.UnitHealth = function(u) local d = unit(u) return Secret.new(d and d.health or 0) end
+    -- 0..1, or 0..100 with CurveConstants.ScaleTo100; always secret.
+    _G.CurveConstants = { ScaleTo100 = { scaleTo100 = true } }
+    _G.UnitHealthPercent = function(u, predicted, curve)
+        local d = unit(u)
+        local pct = d and (d.health or 0) / (d.maxHealth or 1) or 0
+        if curve and curve.scaleTo100 then pct = pct * 100 end
+        return Secret.new(pct)
+    end
+    -- Accepts secrets and returns a secret string, like the client's.
+    _G.AbbreviateNumbers = function(v)
+        local n = Secret.reveal(v)
+        local text = n >= 1000 and ("%.1fK"):format(n / 1000) or tostring(n)
+        return Secret.is(v) and Secret.new(text) or text
+    end
+    _G.UnitReaction = function(u) local d = unit(u) return Secret.maybe(W.identitySecret, d and d.reaction or 4) end
     _G.UnitHealthMax = function(u) local d = unit(u) return Secret.maybe(W.combat, d and d.maxHealth or 1) end
     _G.UnitPower = function(u, pt) local d = unit(u) return Secret.maybe(W.powerSecret, d and d.power or 0) end
     _G.UnitPowerMax = function(u, pt) local d = unit(u) return Secret.maybe(W.powerSecret, d and d.maxPower or 0) end
