@@ -385,6 +385,27 @@ local function build()
     end
     place(tsRow)
 
+    local boxRow = CreateFrame("Frame", nil, left)
+    boxRow:SetSize(LEFT_W, 22)
+    local boxLabel = UI.text(boxRow, "body", 12.5, UI.INK)
+    boxLabel:SetPoint("LEFT")
+    boxLabel:SetText("Input box")
+    prev = nil
+    for i = 3, 1, -1 do
+        local spot = ({ "below", "above", "inside" })[i]
+        local chip = UI.chip(boxRow, ({ "Below", "Above", "Inside" })[i],
+            function() return Options.profile().editBox == spot end,
+            function()
+                Options.profile().editBox = spot
+                for _, w in ipairs(leftWidgets) do if w.refresh then w.refresh() end end
+                Options.lookChanged()
+            end)
+        if prev then chip:SetPoint("RIGHT", prev, "LEFT", -4, 0) else chip:SetPoint("RIGHT") end
+        prev = chip
+        leftWidgets[#leftWidgets + 1] = chip
+    end
+    place(boxRow)
+
     local function toggle(label, key, after)
         local t = UI.toggle(left, label, LEFT_W,
             function() return Options.profile()[key] end,

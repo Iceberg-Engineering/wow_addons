@@ -306,6 +306,15 @@ local function layoutTabs(f, w)
 end
 
 local function applyLook(f)
+    -- Room at the bottom of window 1 for the input box when it sits inside.
+    local inset = (f.index == 1 and profile.editBox == "inside") and 32 or 6
+    for _, v in ipairs(f.views) do
+        v:ClearAllPoints()
+        v:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -28)
+        v:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -8, inset)
+    end
+    f.toEnd:ClearAllPoints()
+    f.toEnd:SetPoint("BOTTOMRIGHT", -16, inset - 2)
     -- Lines use the game's chat font: it has every alphabet players type in.
     local fontPath = (ChatFontNormal and ChatFontNormal:GetFont()) or STANDARD_TEXT_FONT
     for _, v in ipairs(f.views) do
@@ -369,11 +378,12 @@ function Windows.Build(p)
     Windows.PlaceEditBoxes()
 end
 
--- Look only (font, background, fading, lock); no replay.
+-- Look only (font, background, fading, lock, input box spot); no replay.
 function Windows.ApplyLook()
     for wi = 1, #profile.windows do
         if frames[wi] then applyLook(frames[wi]) end
     end
+    Windows.PlaceEditBoxes()
 end
 
 -- Rebuilds one tab's lines after its filter changed.
@@ -408,21 +418,34 @@ function Windows.Frame(wi) return frames[wi] end
 
 local boxes = {}
 
--- Under window 1, or above it when the window sits at the bottom of the screen.
-local function boxAbove(f)
-    local bottom = f:GetBottom()
-    return type(bottom) == "number" and bottom < 34
+-- Where the box goes (profile.editBox): "below" window 1, "above" it, or
+-- "inside" its bottom edge. Below and above swap when there is no room on
+-- screen for the box.
+local function boxSpot(f)
+    local where = profile and profile.editBox or "below"
+    if where == "inside" then return "inside" end
+    local bottom, top = f:GetBottom(), f:GetTop()
+    local screen = UIParent:GetTop()
+    if where == "below" and type(bottom) == "number" and bottom < 34 then return "above" end
+    if where == "above" and type(top) == "number" and type(screen) == "number" and top > screen - 34 then
+        return "below"
+    end
+    return where
 end
+Windows.BoxSpot = boxSpot
 
 local function placeBox(box)
     local f = frames[1]
     if not f then return end
-    local above = boxAbove(f)
+    local spot = boxSpot(f)
     box:SetParent(f)
     box:ClearAllPoints()
-    if above then
+    if spot == "above" then
         box:SetPoint("BOTTOMLEFT", f, "TOPLEFT", -4, 0)
         box:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", 4, 0)
+    elseif spot == "inside" then
+        box:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", -2, -1)
+        box:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 2, -1)
     else
         box:SetPoint("TOPLEFT", f, "BOTTOMLEFT", -4, 0)
         box:SetPoint("TOPRIGHT", f, "BOTTOMRIGHT", 4, 0)
@@ -449,9 +472,12 @@ local function placeBox(box)
     end
     local bg = boxes[box]
     bg:ClearAllPoints()
-    if above then
+    if spot == "above" then
         bg:SetPoint("BOTTOMLEFT", f, "TOPLEFT", 0, 2)
         bg:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", 0, 2)
+    elseif spot == "inside" then
+        bg:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 1, 1)
+        bg:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -1, 1)
     else
         bg:SetPoint("TOPLEFT", f, "BOTTOMLEFT", 0, -2)
         bg:SetPoint("TOPRIGHT", f, "BOTTOMRIGHT", 0, -2)

@@ -12,6 +12,7 @@ A chat window for **WoW Forever** whose tabs and settings are the same on every 
 - **Several windows.** Right-click a tab to move it to a new window (a separate loot window, say), or back. Drag a window by its tab bar, resize it from the corner, or lock them all.
 - **Colours for every character.** Click the swatch next to a message type in Settings to change its colour; Chinwag sets it on every character you log in with.
 - **Your channels on every character.** Custom channels your tabs show are joined on every character (Settings > **Join my channels on every character**).
+- **Input box where you want it:** Settings > **Input box**: below the main window (default), above it, or inside it at the bottom. Below and above swap by themselves when the window is at the edge of the screen.
 - Unread tabs light up orange. Mouse wheel scrolls (Shift to jump to the top or bottom, Ctrl a page at a time); the arrow in the corner takes you back to the newest line. Hover an item link for its tooltip. Click and drag to select and copy text.
 
 <!-- Screenshots: add in-game shots to docs/chinwag/ and link them here. -->
