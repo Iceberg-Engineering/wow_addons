@@ -7,17 +7,20 @@
 --   EditMode.Enter         show a draggable overlay on every Fettle frame
 --   drag                   move the frame at once; the move is pending
 --   EditMode.SavedLayouts  write pending moves into the active layout
---   EditMode.Exit          write them too; "Undo moves" in Fettle's panel
---                          throws them away
+--   EditMode.Exit          write them too
+--   Revert All Changes     Blizzard's button (hooked) throws them away, as
+--                          does "Undo moves" in Fettle's panel
 --
--- Why moves are kept on exit instead of mirroring Blizzard's revert: the
--- only way to make Blizzard's Save button and unsaved-changes prompt cover
--- our moves is to set state on EditModeManagerFrame, which taints it.
--- Blizzard calls RevertAllChanges on every exit, so a revert can't be told
--- apart from a plain close either.
+-- Why moves are kept on exit: Blizzard's Save and Revert buttons and its
+-- unsaved-changes prompt only switch on for its own changes. Making them
+-- switch on for Fettle-only moves means setting state on
+-- EditModeManagerFrame, which taints it. So a plain close keeps our moves,
+-- and Fettle's panel has its own Undo.
 --
 -- Positions belong to Blizzard's active Edit Mode layout, not to the
 -- profile: FettleDB.layouts[<layout>][<frame key>] = { point, x, y, scale }.
+-- Offsets are from the same point of UIParent; frames are anchored to
+-- UIParent whatever their parent.
 -- A layout seen for the first time starts from the previous one's
 -- positions. Nothing here runs per frame except while a drag is held.
 --
@@ -42,17 +45,32 @@ end
 -- Layouts
 ---------------------------------------------------------------------------
 
--- The active Edit Mode layout as a storage key. Presets are prefixed so a
--- player's layout called "Modern" never shares positions with the preset.
+-- The active Edit Mode layout as a storage key, or nil while Blizzard has
+-- not loaded its layouts yet (early at login). Presets are prefixed so a
+-- player's layout called "Modern" never shares positions with the preset;
+-- character layouts carry the character, since two characters can each
+-- have a layout of the same name.
 function Edit.ActiveLayoutKey()
     local info = EditModeManagerFrame and EditModeManagerFrame.GetActiveLayoutInfo
         and EditModeManagerFrame:GetActiveLayoutInfo()
-    if type(info) ~= "table" or type(info.layoutName) ~= "string" then return "Default" end
-    local preset = Enum.EditModeLayoutType and info.layoutType == Enum.EditModeLayoutType.Preset
-    return (preset and "preset:" or "") .. info.layoutName
+    if type(info) ~= "table" or type(info.layoutName) ~= "string" then return nil end
+    local types = Enum.EditModeLayoutType or {}
+    if types.Preset ~= nil and info.layoutType == types.Preset then
+        return "preset:" .. info.layoutName
+    end
+    if types.Character ~= nil and info.layoutType == types.Character then
+        local name, realm = UnitFullName("player")
+        if issecretvalue and (issecretvalue(name) or issecretvalue(realm)) then -- secret-ok
+            name, realm = nil, nil
+        end
+        if type(realm) ~= "string" or #realm == 0 then realm = GetNormalizedRealmName and GetNormalizedRealmName() end -- secret-ok (checked above)
+        return "char:" .. tostring(name) .. "-" .. tostring(realm) .. ":" .. info.layoutName
+    end
+    return info.layoutName
 end
 
 local function stored(key)
+    if not layoutKey then return nil end
     local layout = rawget(ns.DB.account.layouts, layoutKey)
     return layout and rawget(layout, key)
 end
@@ -73,7 +91,7 @@ local function place(m)
         m.frame:ClearAllPoints()
         m.frame:SetPoint(point, UIParent, point, x / scale, y / scale)
     end, "move:" .. m.key)
-    if m.overlay then Edit.SyncOverlay(m) end
+    if m.overlay and m.overlay:IsShown() then Edit.SyncOverlay(m) end
 end
 
 function Edit.PlaceAll()
@@ -82,9 +100,12 @@ end
 
 -- Switch to the layout Edit Mode now uses. A layout with no Fettle
 -- positions yet gets a copy of the previous layout's.
+local save
 function Edit.Refresh()
     local key = Edit.ActiveLayoutKey()
-    if key == layoutKey then return end
+    if not key or key == layoutKey then return end
+    -- Moves made in Edit Mode belong to the layout they were made in.
+    if layoutKey then save() end
     local previous = layoutKey and rawget(ns.DB.account.layouts, layoutKey)
     if not rawget(ns.DB.account.layouts, key) and previous then
         local fresh = ns.DB.GetLayout(key)
@@ -101,17 +122,17 @@ end
 ---------------------------------------------------------------------------
 
 -- opts: label, point ("CENTER"), x, y (offsets from that point of the
--- screen), scale.
+-- screen), scale (0.5 to 2).
 function Edit.Add(module, frame, key, opts)
     opts = opts or {}
     assert(not movables[key], "movable registered twice: " .. tostring(key))
     local m = {
         key = key, frame = frame, module = module, label = opts.label or key,
-        default = { opts.point or "CENTER", opts.x or 0, opts.y or 0, opts.scale or 1 },
+        default = { opts.point or "CENTER", opts.x or 0, opts.y or 0, Edit.ClampScale(opts.scale or 1) },
     }
     movables[key] = m
     order[#order + 1] = key
-    if layoutKey then place(m) end
+    place(m) -- the default until the layout is known
     if active then Edit.ShowOverlay(m) end
     return m
 end
@@ -169,9 +190,15 @@ function Edit.Move(key, point, x, y, scale)
     place(m)
 end
 
+-- Scales are 0.5 to 2 in steps of 0.01.
+function Edit.ClampScale(scale)
+    scale = math.max(0.5, math.min(2, tonumber(scale) or 1))
+    return math.floor(scale * 100 + 0.5) / 100
+end
+
 function Edit.SetScale(key, scale)
     local point, x, y = Edit.Position(key)
-    Edit.Move(key, point, x, y, math.max(0.5, math.min(2, scale)))
+    Edit.Move(key, point, x, y, Edit.ClampScale(scale))
 end
 
 function Edit.Reset(key)
@@ -179,8 +206,8 @@ function Edit.Reset(key)
     Edit.Move(key, d[1], d[2], d[3], d[4])
 end
 
-local function save()
-    if not next(pending) then return end
+function save()
+    if not next(pending) or not layoutKey then return end
     local layout = ns.DB.GetLayout(layoutKey)
     for key, p in pairs(pending) do
         local d = movables[key] and movables[key].default
@@ -249,7 +276,11 @@ end
 
 local function makeOverlay(m)
     local o = CreateFrame("Frame", nil, UIParent)
-    o:SetFrameStrata("DIALOG")
+    -- Blizzard's own Edit Mode selections sit at MEDIUM; above the frames,
+    -- below dialogs and the Edit Mode window.
+    o:SetFrameStrata("MEDIUM")
+    o:SetFrameLevel(1000)
+    o:SetToplevel(true)
     o:SetMovable(true)
     o:SetClampedToScreen(true)
     o:EnableMouse(true)
@@ -344,7 +375,35 @@ end
 if EventRegistry then
     EventRegistry:RegisterCallback("EditMode.Enter", onEnter, Edit)
     EventRegistry:RegisterCallback("EditMode.Exit", onExit, Edit)
-    EventRegistry:RegisterCallback("EditMode.SavedLayouts", save, Edit)
+    EventRegistry:RegisterCallback("EditMode.SavedLayouts", function() save() end, Edit)
+end
+
+-- Hooks only (HookScript runs after Blizzard's handler and never taints).
+if EditModeManagerFrame and EditModeManagerFrame.HookScript then
+    -- Blizzard hides the Edit Mode window without leaving Edit Mode while
+    -- another panel is open ("locked"); our overlays hide and come back
+    -- with it.
+    EditModeManagerFrame:HookScript("OnHide", function()
+        if active then
+            for _, key in ipairs(order) do
+                local o = movables[key].overlay
+                if o then
+                    if o.dragging then o.dragging = nil; o:StopMovingOrSizing(); Edit.SyncOverlay(movables[key]) end
+                    o:Hide()
+                end
+            end
+        end
+    end)
+    EditModeManagerFrame:HookScript("OnShow", function()
+        if active then showOverlays() end
+    end)
+    -- Blizzard's Revert All Changes also undoes Fettle moves. (It is only
+    -- clickable when Blizzard has changes of its own; Fettle's panel has
+    -- Undo moves for the rest.)
+    local revert = EditModeManagerFrame.RevertAllChangesButton
+    if revert and revert.HookScript then
+        revert:HookScript("OnClick", function() if active then Edit.Revert() end end)
+    end
 end
 
 -- Blizzard updates its layout info in its own handler for these events;

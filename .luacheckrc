@@ -35,7 +35,7 @@ local FETTLE_API = {
     "RAID_CLASS_COLORS", "GameTooltip", "PlaySound", "SOUNDKIT", "GetCVar", "GetCVarBool", "SetCVar",
     "RegisterStateDriver", "UnregisterStateDriver", "RegisterUnitWatch", "UnregisterUnitWatch",
     "RegisterAttributeDriver", "SecureHandlerWrapScript", "SecureHandlerSetFrameRef",
-    "UnitExists", "UnitName", "UnitFullName", "UnitClass", "UnitLevel", "UnitHealth", "UnitHealthMax", "UnitPower",
+    "UnitExists", "UnitName", "UnitFullName", "GetNormalizedRealmName", "UnitClass", "UnitLevel", "UnitHealth", "UnitHealthMax", "UnitPower",
     "UnitPowerMax", "UnitPowerType", "UnitInRange", "UnitIsDeadOrGhost", "UnitIsConnected", "UnitIsUnit",
     "UnitIsPlayer", "UnitGroupRolesAssigned", "UnitCastingInfo", "UnitChannelInfo", "UnitReaction",
     "UnitIsEnemy", "UnitIsFriend", "UnitCanAttack", "UnitAffectingCombat", "UnitGUID", "UnitRace", "UnitSex",
@@ -48,6 +48,8 @@ local FETTLE_API = {
 }
 files["Fettle/**"] = { globals = { "Fettle", "FettleDB", "FettleCharDB", "SlashCmdList", "SLASH_FETTLE1" }, read_globals = FETTLE_API }
 files["Fettle_*/**"] = { globals = { "SlashCmdList" }, read_globals = FETTLE_API }
-files["Fettle_Options/**"] = { globals = { "SlashCmdList", "Fettle" }, read_globals = FETTLE_API, ignore = { "212" } }
+-- Both Fettle_* and this entry match Fettle_Options; which applies last
+-- depends on table order, so the write to Fettle is allowed by code too.
+files["Fettle_Options/**"] = { globals = { "SlashCmdList", "Fettle" }, read_globals = FETTLE_API, ignore = { "212", "122" } }
 files["Fettle_Probe/**"] = { globals = { "FettleProbeDB", "SLASH_FETTLEPROBE1", "SlashCmdList" }, read_globals = FETTLE_API }
 files["tools/**"] = { globals = { "arg" } }

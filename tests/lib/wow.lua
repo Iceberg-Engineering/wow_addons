@@ -477,8 +477,9 @@ function T.reset()
     }
     _G.EditModeManagerFrame = newObject("Frame", "EditModeManagerFrame")
     _G.EditModeManagerFrame.shown = false
+    _G.EditModeManagerFrame.RevertAllChangesButton = newObject("Button")
     _G.EditModeManagerFrame.GetActiveLayoutInfo = function()
-        return { layoutName = W.layoutName or "Modern", layoutType = W.layoutPreset and 0 or 1 }
+        return { layoutName = W.layoutName or "Modern", layoutType = W.layoutPreset and 0 or (W.layoutCharacter and 2 or 1) }
     end
     _G.C_EditMode = {
         GetLayouts = function()
