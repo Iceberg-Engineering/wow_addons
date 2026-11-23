@@ -17,3 +17,4 @@ Profiles.lua
 Theme.lua
 Slash.lua
 Perf.lua
+AddOnsList.lua

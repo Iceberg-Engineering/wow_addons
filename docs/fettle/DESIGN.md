@@ -114,7 +114,7 @@ Both hosts follow the same rules:
 - At login `READY` (and `OnReady`) comes before any `PROFILE_CHANGED`. Anything that deletes or renames a profile calls `SetProfileChanged()`.
 
 - In Fettle, the core provides the host.
-- For standalone builds there is **one** shared `Standalone/Host.lua`, set up by a few lines per addon (addon name, saved variable names, slash command), plus **one** shared widget kit file. The build copies both into each standalone zip, so there is no per-addon copy of the host or UI code. The standalone keeps its existing SavedVariables (`ChinwagDB` and `ChinwagCharDB`, `HuddleDB`, `LarderCharDB`), so existing users keep their settings.
+- For standalone builds there is **one** shared `Standalone/Host.lua`, set up by a few lines per addon (addon name, saved variable names, slash command), plus **one** shared widget kit file (`Fettle_Options/Kit.lua`, copied into each standalone as `Shared/Kit.lua`; it only reaches the outside through `Kit.theme` and `Kit.setFont`). The build copies both into each standalone zip, so there is no per-addon copy of the host or UI code. The standalone keeps its existing SavedVariables (`ChinwagDB` and `ChinwagCharDB`, `HuddleDB`, `LarderCharDB`), so existing users keep their settings.
 
 `tools/build.lua` assembles the zips into `dist/`:
 
@@ -396,7 +396,7 @@ Everything that carries the working name, to change in one PR when the final nam
 | Secret value test harness | Merged |
 | Aura and secrets probe (in-game) | Merged |
 | Core | Merged |
-| Options and wizard | Not started |
+| Options and wizard | In progress |
 | Edit Mode bridge | Not started |
 | Chat (from Chinwag) | Not started (waits for Chinwag PR #12) |
 | LFG (from Huddle) | Not started |
