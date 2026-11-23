@@ -247,8 +247,9 @@ refreshRight = function()
         local chip = channelPool[i]
         if not chip then
             local row
-            row = listRow(f.content, "", function() return row.isOn and row.isOn() end,
-                function() if row.toggle then row.toggle() end end)
+            -- (row is still nil while listRow draws it the first time)
+            row = listRow(f.content, "", function() return row and row.isOn and row.isOn() end,
+                function() if row and row.toggle then row.toggle() end end)
             chip = row
             channelPool[i] = chip
         end
