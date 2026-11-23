@@ -193,7 +193,11 @@ local function makeCapture()
     -- The formatter updates "its" input box on some channel notices; give it
     -- a stand-in so it never touches the game's real one from here.
     local nop = function() end
-    capture.editBox = setmetatable({}, { __index = function() return nop end })
+    capture.editBox = {
+        UpdateNewcomerEditBoxHint = nop, UpdateHeader = nop, SetChatType = nop, SetStickyType = nop,
+        SetChannelTarget = nop, SetTellTarget = nop,
+    }
+    capture.UpdateDefaultChatTarget = nop
     updateLanguages()
 
     for _, e in ipairs(chatEvents()) do
@@ -275,7 +279,8 @@ local function handleFrame(frame)
     hooksecurefunc(frame, "AddMessage", onBlizzardAddMessage)
     -- The game sets a window's message types again on some events; silence
     -- it again right after.
-    for _, method in ipairs({ "RegisterForMessages", "AddMessageGroup", "AddSingleMessageType" }) do
+    for _, method in ipairs({ "RegisterForMessages", "AddMessageGroup", "AddSingleMessageType",
+        "RemoveMessageGroup", "UnregisterAllMessageGroups", "RemoveAllMessageGroups" }) do
         if type(frame[method]) == "function" then hooksecurefunc(frame, method, silence) end
     end
     takeEditBox(frame)
