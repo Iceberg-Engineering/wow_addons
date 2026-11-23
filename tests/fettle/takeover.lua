@@ -38,7 +38,7 @@ T.eq(FettleDB.global.LFG.filters.minLevel, 20, "Huddle filters copied")
 T.eq(T.world.addons.Larder.enabled, false, "standalone Larder switched off")
 T.eq(T.world.addons.Larder.disabledFor, "Tester", "for this character only")
 T.check(FettleCharDB.migrated.Larder and FettleCharDB.migrated.Huddle, "remembered")
-T.eq(#F.Takeover.Candidates(true), 0, "nothing left to offer")
+T.eq(#F.Takeover.Candidates(), 0, "not offered again before the reload")
 
 -- Account-wide settings already in Fettle (another character took over
 -- first) are kept.
@@ -79,6 +79,57 @@ T.enterCombat()
 T.eq(F.Takeover.Run(F.Takeover.Candidates()), 0, "no takeover in combat")
 T.check(rawget(FettleCharDB.char, "Larder") == nil, "nothing copied in combat")
 T.leaveCombat()
+
+-- Round trip: take over, log out (pruned before the modules exist), log in
+-- with the standalones off: the modules load and read the copied settings.
+F = setup()
+F.Takeover.Run(F.Takeover.Candidates())
+T.fire("PLAYER_LOGOUT")
+T.saveVariables("FettleDB", "FettleCharDB")
+local fdb, fcdb = T.world.sv.FettleDB, T.world.sv.FettleCharDB
+T.reset()
+T.world.sv.FettleDB, T.world.sv.FettleCharDB = fdb, fcdb
+_G.GameTooltip = T.newObject("GameTooltip", "GameTooltip")
+T.addon("Fettle_Options"); T.addon("Fettle_Larder"); T.addon("Fettle_LFG")
+F = T.loadAddon("Fettle")
+T.login()
+T.eq(F.Modules.state.Larder.status, "loaded", "Larder module on after the reload")
+T.eq(F.Modules.state.LFG.status, "loaded", "LFG module on after the reload")
+T.eq(T.world.addons.Fettle_Larder.ns.GetDB().order, "potion", "Larder reads the copied setting")
+T.check(T.world.addons.Fettle_Larder.ns.GetDB().ignore[118], "and the nested one")
+T.eq(T.world.addons.Fettle_LFG.ns.GetDB().filters.minLevel, 20, "LFG reads the copied filters")
+T.advance(3.1)
+T.check(_G.FettleTakeoverWindow == nil, "no prompt once taken over")
+
+-- A module the player switched off is still offered, and switched on.
+T.reset()
+_G.GameTooltip = T.newObject("GameTooltip", "GameTooltip")
+T.addon("Fettle_Options"); T.addon("Fettle_Larder")
+T.world.addons.Larder = { meta = {}, enabled = true }
+T.world.sv.FettleDB = { modules = { Larder = false } }
+F = T.loadAddon("Fettle")
+T.world.loaded.Larder = true
+_G.LarderCharDB = { order = "potion" }
+T.login()
+T.eq(F.Modules.state.Larder.status, "off", "switched off")
+T.eq(#F.Takeover.Candidates(), 1, "still offered")
+F.Takeover.Run(F.Takeover.Candidates())
+T.check(F.Modules.IsEnabled("Larder"), "switched on by the takeover")
+
+-- Taken over before but switched on again: not at login, but the command
+-- offers it.
+F.Modules.state.Larder = { status = "standalone" }
+T.eq(#F.Takeover.Candidates(), 0, "not offered at login again")
+T.eq(#F.Takeover.Candidates(true), 1, "/fettle takeover offers it")
+
+-- Enabled but not loaded (out of date): nothing to copy, nothing offered.
+T.reset()
+_G.GameTooltip = T.newObject("GameTooltip", "GameTooltip")
+T.addon("Fettle_Options"); T.addon("Fettle_Larder")
+T.world.addons.Larder = { meta = {}, enabled = true }
+F = T.loadAddon("Fettle")
+T.login()
+T.eq(#F.Takeover.Candidates(true), 0, "not offered when it didn't load")
 
 -- Nothing installed: no prompt, and the command says so.
 T.reset()
