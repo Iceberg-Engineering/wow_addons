@@ -556,6 +556,7 @@ do
     eq(zw.tabs[1].name, "Zed", "named after the person")
     local zv = Windows.Frame(#profile.windows).views[1]
     eq(last(zv), "[Zed] whispers: yo", "Zed's whisper in his window")
+    eq(last(general), "[Zed] whispers: yo", "first whisper from someone new also in General")
     capture.scripts.OnEvent(capture, "CHAT_MSG_WHISPER_INFORM", "sup", "Zed-Firemaw")
     eq(last(zv), "[Zed-Firemaw]: sup", "my reply in Zed's window too")
     cf1:AddMessage("[Amy] whispers: hi", 1, 0.5, 1, 6, nil, nil, "CHAT_MSG_WHISPER", { "hi", "Amy" })
