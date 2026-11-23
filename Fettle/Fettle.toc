@@ -10,3 +10,7 @@
 Init.lua
 DB.lua
 Modules.lua
+Bus.lua
+Combat.lua
+Host.lua
+Slash.lua

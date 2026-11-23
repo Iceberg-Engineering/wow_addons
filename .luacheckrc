@@ -31,7 +31,7 @@ local FETTLE_API = {
     "C_EncodingUtil", "C_EditMode", "C_UnitAuras", "C_Spell", "C_Item", "C_Container", "C_ActionBar", "C_Map",
     "EventRegistry", "EditModeManagerFrame", "Enum", "Mixin", "CreateFromMixins", "hooksecurefunc",
     "issecretvalue", "InCombatLockdown", "IsLoggedIn", "GetTime", "GetBuildInfo", "GetLocale", "ReloadUI",
-    "GetAddOnMemoryUsage", "UpdateAddOnMemoryUsage", "SlashCmdList", "UISpecialFrames", "STANDARD_TEXT_FONT",
+    "GetAddOnMemoryUsage", "UpdateAddOnMemoryUsage", "UISpecialFrames", "STANDARD_TEXT_FONT",
     "RAID_CLASS_COLORS", "GameTooltip", "PlaySound", "SOUNDKIT", "GetCVar", "GetCVarBool", "SetCVar",
     "RegisterStateDriver", "UnregisterStateDriver", "RegisterUnitWatch", "UnregisterUnitWatch",
     "RegisterAttributeDriver", "SecureHandlerWrapScript", "SecureHandlerSetFrameRef",
@@ -46,7 +46,7 @@ local FETTLE_API = {
     "UnitThreatSituation", "IsInInstance", "IsEncounterInProgress", "C_ChallengeMode", "issecrettable",
     "canaccesstable", "AbbreviateNumbers", "UnitGetDetailedHealPrediction",
 }
-files["Fettle/**"] = { globals = { "Fettle", "FettleDB", "FettleCharDB", "SlashCmdList" }, read_globals = FETTLE_API }
-files["Fettle_*/**"] = { read_globals = FETTLE_API }
+files["Fettle/**"] = { globals = { "Fettle", "FettleDB", "FettleCharDB", "SlashCmdList", "SLASH_FETTLE1" }, read_globals = FETTLE_API }
+files["Fettle_*/**"] = { globals = { "SlashCmdList" }, read_globals = FETTLE_API }
 files["Fettle_Probe/**"] = { globals = { "FettleProbeDB", "SLASH_FETTLEPROBE1", "SlashCmdList" }, read_globals = FETTLE_API }
 files["tools/**"] = { globals = { "arg" } }
