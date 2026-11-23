@@ -1,0 +1,110 @@
+-- Fettle core: taking over from the standalone addons (docs/fettle/DESIGN.md,
+-- "Migration from the standalones").
+--
+-- While standalone Huddle or Larder is enabled, Fettle keeps its matching
+-- module off (Modules.lua). WoW only loads a standalone's saved variables
+-- while it is enabled, so the takeover runs then: at login Fettle offers it
+-- (the prompt is in Fettle_Options, loaded only when there is something to
+-- offer); on yes it copies the standalone's settings into Fettle, switches
+-- the standalone off for this character only, and the player reloads.
+-- Other characters keep the standalone until they take over too, each with
+-- their own per-character settings.
+
+local _, ns = ...
+
+local Takeover = {}
+ns.Takeover = Takeover
+
+local function copy(v)
+    if type(v) ~= "table" then return v end
+    local out = {}
+    for k, x in pairs(v) do out[k] = copy(x) end
+    return out
+end
+
+local function playerName()
+    return (UnitName("player"))
+end
+
+-- Modules whose standalone is running now with its settings loaded.
+-- all: include ones the player said to keep (for /fettle takeover).
+function Takeover.Candidates(all)
+    local out = {}
+    for _, m in ipairs(ns.Modules.list) do
+        local state = ns.Modules.state[m.key]
+        if m.savedVar and state and state.status == "standalone" and C_AddOns.IsAddOnLoaded(m.standalone)
+            and not rawget(ns.DB.char.migrated, m.standalone)
+            and (all or not rawget(ns.DB.char.declined, m.standalone)) then
+            out[#out + 1] = m
+        end
+    end
+    return out
+end
+
+-- Copy a standalone's settings into Fettle. The standalone host keeps
+-- per-character data under "data"; that goes to the module's data table.
+-- Account-wide settings that Fettle already has (another character took
+-- over first) are kept. Returns true, or false and a reason.
+function Takeover.Copy(m)
+    local source = _G[m.savedVar]
+    if type(source) ~= "table" then return false, m.standalone .. " has no saved settings" end
+    local parent = m.scope == "global" and ns.DB.account.global or ns.DB.char.char
+    local existing = rawget(parent, m.key)
+    if not (m.scope == "global" and type(existing) == "table" and next(existing)) then
+        local settings = {}
+        for k, v in pairs(source) do
+            if k ~= "data" then settings[k] = copy(v) end
+        end
+        rawset(parent, m.key, settings)
+    end
+    if type(source.data) == "table" then rawset(ns.DB.char.data, m.key, copy(source.data)) end
+    return true
+end
+
+-- Take over the given modules: copy, switch the standalone off for this
+-- character, make sure the module is on. Out of combat only. Returns how
+-- many were taken over; a reload finishes the job.
+function Takeover.Run(list)
+    if InCombatLockdown() then return 0 end
+    local done = 0
+    for _, m in ipairs(list) do
+        if Takeover.Copy(m) then
+            C_AddOns.DisableAddOn(m.standalone, playerName())
+            if not ns.Modules.IsEnabled(m.key) then ns.DB.char.modules[m.key] = true end
+            ns.DB.char.migrated[m.standalone] = true
+            ns.DB.char.declined[m.standalone] = nil
+            done = done + 1
+        end
+    end
+    if done > 0 then ns.bus.Fire("TAKEOVER", done) end
+    return done
+end
+
+-- The player wants to keep these standalones: stop asking on this character.
+function Takeover.Decline(list)
+    for _, m in ipairs(list) do ns.DB.char.declined[m.standalone] = true end
+end
+
+-- Show the prompt (loads Fettle_Options). all: also ones declined before.
+function Takeover.Offer(all)
+    local list = Takeover.Candidates(all)
+    if #list == 0 then return false end
+    ns.combat.Run(function()
+        if not ns.ShowTakeover then C_AddOns.LoadAddOn("Fettle_Options") end
+        if ns.ShowTakeover then ns.ShowTakeover(list) end
+    end, "takeover")
+    return true
+end
+
+-- A few seconds after login, once the loading screen and other addons'
+-- greetings are out of the way.
+ns.On("PLAYER_LOGIN", function()
+    C_Timer.After(3, function() Takeover.Offer(false) end)
+end)
+
+ns.commands = ns.commands or {}
+ns.commands.takeover = function()
+    if not Takeover.Offer(true) then
+        ns.Print("nothing to take over: no standalone Huddle or Larder is running on this character.")
+    end
+end

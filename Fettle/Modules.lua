@@ -12,11 +12,13 @@ local Modules = {}
 ns.Modules = Modules
 
 -- key, addon folder, title, settings scope, and the standalone addon that
--- does the same job (kept off while that standalone is enabled).
+-- does the same job (kept off while that standalone is enabled) with the
+-- saved variable its settings live in (copied by the takeover,
+-- Fettle/Takeover.lua).
 Modules.list = {
     { key = "Chat", addon = "Fettle_Chat", title = "Chat", scope = "global", standalone = "Chinwag" },
-    { key = "LFG", addon = "Fettle_LFG", title = "Looking for Group", scope = "global", standalone = "Huddle" },
-    { key = "Larder", addon = "Fettle_Larder", title = "Larder (food and potion macros)", scope = "character", standalone = "Larder" },
+    { key = "LFG", addon = "Fettle_LFG", title = "Looking for Group", scope = "global", standalone = "Huddle", savedVar = "HuddleDB" },
+    { key = "Larder", addon = "Fettle_Larder", title = "Larder (food and potion macros)", scope = "character", standalone = "Larder", savedVar = "LarderCharDB" },
     { key = "Units", addon = "Fettle_Units", title = "Unit frames", scope = "profile" },
     { key = "Group", addon = "Fettle_Group", title = "Party and raid frames", scope = "profile" },
     { key = "ActionBars", addon = "Fettle_ActionBars", title = "Action bars", scope = "profile" },

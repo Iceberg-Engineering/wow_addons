@@ -18,4 +18,5 @@ Theme.lua
 EditMode.lua
 Slash.lua
 Perf.lua
+Takeover.lua
 AddOnsList.lua

@@ -22,7 +22,7 @@ Goal: the core exists, the three addons we already have run as modules, existing
 | 1.10 | Shared standalone host; Larder as `Fettle_Larder`, standalone Larder built from it with `LarderCharDB` kept | 1.6, 1.8 | Merged |
 | 1.11 | Huddle as `Fettle_LFG`; standalone Huddle built from it with `HuddleDB` kept, per-build binding names | 1.10 | Merged |
 | 1.12 | Chinwag as `Fettle_Chat` (first standalone to ship the widget kit as `Shared/Kit.lua`); standalone Chinwag built from it with `ChinwagDB`/`ChinwagCharDB` kept | 1.10, Chinwag PR #12 merged | Not started |
-| 1.13 | Coexistence and takeover: detect enabled standalones, keep overlapping modules off, offer migration (copy settings, disable standalone, reload) | 1.11, 1.12 | Not started |
+| 1.13 | Coexistence and takeover: detect enabled standalones, keep overlapping modules off, offer migration (copy settings, disable standalone, reload) | 1.11 (Chat joins with 1.12) | In review |
 | 1.14 | `/fettle perf`: per-module memory and CPU readout | 1.5 | Merged |
 | 1.15 | Rename to the final name (see [Renaming](DESIGN.md#renaming)), before the first public release so no player settings need migrating | **(Linus)** final name picked | Not started |
 | 1.16 | Release 0.1.0 under the final name (CurseForge Beta: icon, description, screenshots) | 1.2 to 1.15 | Not started |
