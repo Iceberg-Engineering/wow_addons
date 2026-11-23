@@ -221,8 +221,8 @@ end
 -- Set a font string's font from the theme, falling back to the game's font
 -- when the file is refused (missing or not loaded yet).
 function Themes.SetFont(fs, which, size, flags)
-    local fonts = (ns.theme or Themes.builtin.raidsage).fonts
-    local file = fonts[which or "body"] or fonts.body
+    local t = ns.theme or Themes.builtin.raidsage
+    local file = t.fonts[which or "body"] or t.fonts.body
     size = size or t.fontSize
     if not fs:SetFont(file, size, flags or "") then
         fs:SetFont(STANDARD_TEXT_FONT, size, flags or "")
