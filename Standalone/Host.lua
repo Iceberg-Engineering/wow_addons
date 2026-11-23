@@ -103,8 +103,9 @@ function Host:GetDB()
     return fill(savedTable(self.scope == "character" and o.charVar or o.savedVar), o.defaults)
 end
 
--- Per-character data (history, caches): a sub-table of the character table
--- when there is one, else of the account table.
+-- Per-character data (history, caches): the sub-table "data" of the
+-- character table when there is one, else of the account table. So no
+-- setting may be called "data".
 function Host:GetCharDB()
     local o = self.opts
     local root = savedTable(o.charVar or o.savedVar)
@@ -161,10 +162,15 @@ function Host:Off(event)
     self.subscribers[event] = nil
 end
 
+-- A handler that calls Off during Fire stops the rest of that event's
+-- handlers, as Fettle's bus skips removed ones.
 function Host:Fire(event, ...)
     local list = self.subscribers[event]
     if not list then return end
-    for i = 1, #list do self:Call(list[i], self, ...) end
+    for i = 1, #list do
+        if self.subscribers[event] ~= list then return end
+        self:Call(list[i], self, ...)
+    end
 end
 
 function Host:OnReady(fn)

@@ -345,6 +345,12 @@ end
 function handlers.ADDON_LOADED(name)
     if name == addonName then
         db = ns.host:GetDB()
+        -- Switched on in Fettle after login: the login events have been and
+        -- gone (and with them UPDATE_MACROS), so start as they would.
+        if IsLoggedIn() then
+            macrosLoaded = true
+            handlers.PLAYER_ENTERING_WORLD()
+        end
     elseif name == "Blizzard_MacroUI" then
         HookMacroUI()
     end

@@ -231,7 +231,8 @@ end
 UIParent = Widget("Frame")
 STANDARD_TEXT_FONT = "Fonts\\FRIZQT__.TTF"
 GetLocale = function() return "enUS" end
-IsLoggedIn = function() return true end
+local loggedIn = false -- true once the login events have fired
+IsLoggedIn = function() return loggedIn end
 geterrorhandler = function() return function(e) error(e, 0) end end
 C_AddOns = {
     GetAddOnMetadata = function(addon, field) if addon == "Larder" and field == "Version" then return "0.1.0" end end,
@@ -306,7 +307,10 @@ for _, file in ipairs(FILES) do
 end
 local Core = ns.Core
 local frame = ns.frame
-local function fire(event, ...) frame.onEvent(frame, event, ...) end
+local function fire(event, ...)
+    if event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_LOGIN" then loggedIn = true end
+    frame.onEvent(frame, event, ...)
+end
 
 local hp = Core.MACROS[1]
 local mp = Core.MACROS[2]

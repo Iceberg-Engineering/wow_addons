@@ -748,7 +748,7 @@ function T.addon(name, opts)
                 T.loadedFiles[#T.loadedFiles + 1] = folder .. "/" .. file
             end
         end
-        for _, sv in ipairs({ meta.SavedVariables, meta.SavedVariablesPerCharacter }) do
+        for _, sv in pairs({ meta.SavedVariables or "", meta.SavedVariablesPerCharacter or "" }) do
             for var in tostring(sv or ""):gmatch("[%w_]+") do
                 if T.world.sv[var] ~= nil then _G[var] = T.world.sv[var] end
             end

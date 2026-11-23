@@ -2,6 +2,11 @@
 
 All notable changes to Larder. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.2.1 (2026-11-24)
+
+- On Russian, Korean and Chinese game clients Larder's window now uses the game's own font, so text no longer shows as empty boxes.
+- Larder no longer stumbles if the game hides your class or mana from addons during combat.
+
 ## 0.2.0 (2026-11-21)
 
 - Larder HP now falls back to a bandage when there's nothing else: in combat when you have no healthstone or healing potion, and out of combat when you have no food. Hold Shift while clicking it in combat to bandage yourself instead, for when your healthstone and potion are on cooldown. It picks the best bandage your First Aid skill allows. Turn it off with `/larder bandage off`.
