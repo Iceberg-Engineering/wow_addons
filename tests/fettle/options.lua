@@ -116,10 +116,83 @@ T.check(not win:IsShown(), "toggle hides")
 SlashCmdList.FETTLE("")
 T.check(win:IsShown(), "/fettle opens")
 
+-- Review fixes (#20).
+-- Data pages tell the module about changes.
+local seen
+local dbHost = F.NewHost("DataBars", { defaults = { on = true } })
+dbHost:AddSettingsPage({ options = { { type = "toggle", label = "XP bar on", key = "on" } },
+    onChange = function(h, key, value) seen = { h, key, value } end })
+F.OpenOptions("DataBars")
+findText(win, "XP bar on"):GetParent():Click()
+T.check(seen and seen[1] == dbHost and seen[2] == "on" and seen[3] == false, "onChange(host, key, value)")
+-- Page order: General first, modules in list order, About last.
+local titles = {}
+for i = 1, 6 do
+    local b = opts.Options and nil
+    titles[i] = b
+end
+local navOrder = {}
+for _, child in ipairs(win.children) do
+    for _, b in ipairs(child.children) do
+        if b.label and b.label.text and b.kind == "Button" and b.width == 154 then navOrder[#navOrder + 1] = b.label.text end
+    end
+end
+T.eq(navOrder[1], "General", "General first")
+T.eq(navOrder[#navOrder], "About", "About last")
+T.eq(table.concat(navOrder, ","), "General,Unit frames,Bags,XP, reputation and menu bars,About", "modules in list order")
+-- Module code that throws never breaks the window.
+errors = {}
+F.NewHost("Minimap", {}):AddSettingsPage({ options = {
+    { type = "toggle", label = "Broken", get = function() error("get") end, set = function() end },
+    { type = "slider", label = "No value", key = "missing", min = 1, max = 5 },
+    { type = "text", text = "x", refresh = function() error("refresh") end },
+} })
+T.check(pcall(F.OpenOptions, "Minimap"), "page with throwing callbacks opens")
+T.check(#errors >= 2, "errors reported")
+T.check(findText(win, "No value"), "slider without a value still drawn")
+-- Slider snaps from its minimum and to its step's decimals.
+local stored
+local sl = opts.Kit.Slider(UIParent, "S", function() return stored end, function(v) stored = v end, { min = 1, max = 9, step = 2 })
+sl.slider.scripts.OnValueChanged(sl.slider, 3.2)
+T.eq(stored, 3, "snapped from the minimum")
+sl = opts.Kit.Slider(UIParent, "S", function() return stored end, function(v) stored = v end, { min = 0, max = 1, step = 0.1 })
+sl.slider.scripts.OnValueChanged(sl.slider, 0.7000001)
+T.eq(stored, 0.7, "no float noise")
+-- Input: Enter commits, Escape restores and commits nothing.
+local committed
+local input = opts.Kit.Input(UIParent, 100, { onCommit = function(t) committed = t end })
+input:SetText("old")
+input.scripts.OnEditFocusGained(input)
+input:SetText("new")
+input.scripts.OnEscapePressed(input)
+input.scripts.OnEditFocusLost(input)
+T.eq(committed, nil, "Escape commits nothing")
+T.eq(input.text, "old", "Escape restores the text")
+input.scripts.OnEditFocusGained(input)
+input:SetText("typed")
+input.scripts.OnEnterPressed(input)
+input.scripts.OnEditFocusLost(input)
+T.eq(committed, "typed", "Enter commits once")
+-- "Follow spec, role or account" (false) can be picked.
+F.OpenOptions("general")
+drop.button:Click()
+findButton(UIParent, "Follow spec, role or account"):Click()
+T.eq(F.DB.char.override, false, "false choice picked")
+-- The reload bar goes away when the module is switched back on.
+F.Modules.state.Units = { status = "loaded" }
+F.Modules.SetEnabled("Units", false)
+opts.Options.Refresh()
+T.check(win.reloadBar:IsShown(), "reload bar while a loaded module is off")
+F.Modules.SetEnabled("Units", true)
+opts.Options.Refresh()
+T.check(not win.reloadBar:IsShown(), "reload bar gone when switched back on")
+
 -- Kit on its own (as the standalone builds use it): no theme set falls back.
 local kitNs = {}
 assert(loadfile("Fettle_Options/Kit.lua"))("Standalone", kitNs)
 local fill = kitNs.Kit.Fill(UIParent, "accent")
 T.eq(fill.color[1], 1, "kit works without a theme")
+local text = kitNs.Kit.Text(UIParent, "body", 12, "text")
+T.check(text.textColor[1] < 1, "fallback palette is dark-on-light text, not white-on-white")
 
 T.done("options")

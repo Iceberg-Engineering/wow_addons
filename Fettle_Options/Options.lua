@@ -37,10 +37,6 @@ local function statusText(m)
     return text
 end
 
-local function showReload()
-    needsReload = true
-    if window and window.reloadBar then window.reloadBar:Show() end
-end
 
 local function profileChoices()
     local list = { { value = false, text = "Follow spec, role or account" } }
@@ -64,8 +60,13 @@ local function generalEntries()
             get = function() return F.theme.key end, set = function(v) F.Themes.Set(v) end },
         { type = "header", text = "Profile" },
         { type = "text", text = "", refresh = function(w)
-            local name, why = F.DB.activeName or F.DB.ActiveProfileName(), select(2, F.DB.ActiveProfileName())
-            w:SetText(("Active profile: %s (from your %s setting)"):format(name, why))
+            local now = F.DB.activeName or F.DB.ActiveProfileName()
+            local nextName, why = F.DB.ActiveProfileName()
+            if nextName ~= now then
+                w:SetText(("Active profile: %s (%s after combat)"):format(now, nextName))
+            else
+                w:SetText(("Active profile: %s (from your %s setting)"):format(now, why))
+            end
         end },
         { type = "dropdown", label = "This character uses", choices = profileChoices,
             get = function() return F.DB.char.override end,
@@ -81,8 +82,7 @@ local function generalEntries()
         entries[#entries + 1] = { type = "toggle", label = m.title, module = m,
             get = function() return F.Modules.IsEnabled(m.key) end,
             set = function(on)
-                local result = F.Modules.SetEnabled(m.key, on)
-                if result == "reload" then showReload() end
+                F.Modules.SetEnabled(m.key, on)
                 Options.Refresh()
             end }
         entries[#entries + 1] = { type = "text", text = "", indent = 38, refresh = function(w) w:SetText(statusText(m)) end }
@@ -98,28 +98,30 @@ local function aboutEntries()
     }
 end
 
-local function addPage(key, title, entries, build, host)
-    if not pages[key] then order[#order + 1] = key end
-    pages[key] = { key = key, title = title, entries = entries, build = build, host = host }
+local function addPage(key, title, entries, build, host, onChange)
+    local page = pages[key]
+    if page and page.frame then return end -- built already; a later spec waits for /reload
+    pages[key] = { key = key, title = title, entries = entries, build = build, host = host, onChange = onChange }
 end
 
--- Module pages registered through host:AddSettingsPage.
+-- Module pages registered through host:AddSettingsPage, then the page
+-- order: General, modules in list order, About.
 local function collectModulePages()
-    local keys = {}
-    for key in pairs(F.settingsPages) do
-        if not pages[key] then keys[#keys + 1] = key end
+    for key, spec in pairs(F.settingsPages) do
+        addPage(key, spec.title, spec.options, spec.build, F.hosts[key], spec.onChange)
     end
-    table.sort(keys, function(a, b)
+    wipe(order)
+    for key in pairs(pages) do
+        if key ~= "general" and key ~= "about" then order[#order + 1] = key end
+    end
+    table.sort(order, function(a, b)
         local ma, mb = F.Modules.byKey[a], F.Modules.byKey[b]
-        return (ma and ma.order or 99) < (mb and mb.order or 99)
+        local oa, ob = ma and ma.order or 99, mb and mb.order or 99
+        if oa ~= ob then return oa < ob end
+        return a < b
     end)
-    -- Keep About last.
-    local about = table.remove(order)
-    for _, key in ipairs(keys) do
-        local spec = F.settingsPages[key]
-        addPage(key, spec.title, spec.options, spec.build, F.hosts[key])
-    end
-    order[#order + 1] = about
+    table.insert(order, 1, "general")
+    order[#order + 1] = "about"
 end
 
 local function buildPage(page)
@@ -141,7 +143,17 @@ local function buildPage(page)
         page.controls = {}
     else
         local db = page.host and function() return page.host:GetDB() end or function() return {} end
-        height, page.controls = Kit.Render(content, page.entries, db)
+        -- A data page tells its module about each change: onChange(host, key, value).
+        local changed = page.onChange and function(k, v) page.onChange(page.host, k, v) end
+        local ok, h, controls = pcall(Kit.Render, content, page.entries or {}, db, changed)
+        if not ok then
+            geterrorhandler()(h)
+            local fs = Kit.Text(content, "body", 12, "bad")
+            fs:SetPoint("TOPLEFT", 12, -12)
+            fs:SetText("This page failed to build. Check for errors.")
+            h, controls = 40, {}
+        end
+        height, page.controls = h, controls
     end
     content:SetHeight(height + 12)
 end
@@ -150,13 +162,25 @@ local function refreshPage(page)
     if not page or not page.controls then return end
     for i, w in pairs(page.controls) do
         local e = page.entries and page.entries[i]
-        if e and e.refresh then e.refresh(w) end
-        if w.Refresh then w:Refresh() end
+        if e and e.refresh then Kit.Call(e.refresh, w) end
+        if w.Refresh then Kit.Call(w.Refresh, w) end
     end
 end
 
+-- The reload bar shows while a loaded module is switched off (it unloads
+-- only on /reload).
+local function updateReload()
+    needsReload = false
+    for _, m in ipairs(F.Modules.list) do
+        if F.Modules.IsLoaded(m.key) and not F.Modules.IsEnabled(m.key) then needsReload = true end
+    end
+    if window and window.reloadBar then window.reloadBar:SetShown(needsReload) end
+end
+
 function Options.Refresh()
+    if not (window and window:IsShown()) then return end
     for _, page in pairs(pages) do refreshPage(page) end
+    updateReload()
 end
 
 function Options.Show(key)
@@ -243,7 +267,8 @@ function Options.PromptNewProfile()
         label:SetPoint("TOPLEFT", 12, -10)
         label:SetText("Name for the new profile")
         local create
-        local input = Kit.Input(p, 276, nil)
+        local input = Kit.Input(p, 276, { commitOnBlur = false, onCommit = function() create() end,
+            onCancel = function() p:Hide() end })
         input:SetPoint("TOPLEFT", 12, -30)
         p.input = input
         create = function()
@@ -258,7 +283,6 @@ function Options.PromptNewProfile()
             Options.Refresh()
             F.Print("profile " .. name .. " created. Pick it under \"This character uses\".")
         end
-        input:SetScript("OnEnterPressed", create)
         local ok = Kit.Button(p, "Create", create, { primary = true })
         ok:SetPoint("BOTTOMRIGHT", -12, 8)
         local cancel = Kit.Button(p, "Cancel", function() p:Hide() end)

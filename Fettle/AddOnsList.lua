@@ -16,10 +16,9 @@ ns.On("PLAYER_LOGIN", function()
     button:SetSize(200, 26)
     button:SetPoint("TOPLEFT", note, "BOTTOMLEFT", 0, -12)
     button:SetText("Open " .. ns.NAME .. " settings")
-    button:SetScript("OnClick", function()
-        if SettingsPanel and SettingsPanel:IsShown() then HideUIPanel(SettingsPanel) end
-        ns.Open()
-    end)
+    -- Our window opens above the game's settings (DIALOG strata), which
+    -- stays open: closing it from addon code would skip its own save path.
+    button:SetScript("OnClick", function() ns.Open() end)
     local category = Settings.RegisterCanvasLayoutCategory(panel, ns.NAME)
     Settings.RegisterAddOnCategory(category)
     ns.settingsCategory = category

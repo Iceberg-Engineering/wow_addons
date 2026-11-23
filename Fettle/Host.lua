@@ -47,8 +47,10 @@ function Host:Theme() -- luacheck: ignore 212
     return ns.theme or ns.FALLBACK_THEME_GET()
 end
 
--- Register a settings page; Fettle_Options renders it.
--- spec = { title = "...", build = function(parent, kit, host) end }
+-- Register a settings page; Fettle_Options renders it. Either data:
+--   spec = { title, options = { { type = "toggle", label, key = "a.b" }, ... },
+--            onChange = function(host, key, value) end }
+-- or code: spec = { title, build = function(parent, kit, host) return height end }
 function Host:AddSettingsPage(spec)
     local page = {}
     for k, v in pairs(spec) do page[k] = v end
