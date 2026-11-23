@@ -14,6 +14,7 @@ A chat window for **WoW Forever** whose tabs and settings are the same on every 
 - **Your channels on every character.** Custom channels your tabs show are joined on every character (Settings > **Join my channels on every character**).
 - **Input box where you want it:** Settings > **Input box**: below the main window (default), above it, or inside it at the bottom. Below and above swap by themselves when the window is at the edge of the screen.
 - **Hide the game's chat buttons** (the yellow chat menu bubble, channels, voice and text-to-speech buttons): Settings > **Show the game's chat buttons**.
+- **Whisper windows:** Settings > **Whispers**: **In tabs** (default, like the game's chat), **Own windows** (each conversation pops out into its own small window), or **One window** (all whispers in one window). Whispers also stay in your normal tabs if those show whispers. Close a whisper window with its ×; it comes back with the next whisper. Per-person windows are cleared at login; the combined window keeps its place.
 - Unread tabs light up orange. Mouse wheel scrolls (Shift to jump to the top or bottom, Ctrl a page at a time); the arrow in the corner takes you back to the newest line. Hover an item link for its tooltip. Click and drag to select and copy text.
 
 <!-- Screenshots: add in-game shots to docs/chinwag/ and link them here. -->

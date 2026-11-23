@@ -280,7 +280,7 @@ refreshRight = function()
 end
 
 local function build()
-    f = UI.window("ChinwagOptions", 640, 700)
+    f = UI.window("ChinwagOptions", 640, 754)
     f:SetFrameStrata("DIALOG")
 
     local logo = f:CreateTexture(nil, "ARTWORK")
@@ -303,7 +303,7 @@ local function build()
     -- Left column.
     local left = CreateFrame("Frame", nil, f)
     left:SetPoint("TOPLEFT", 16, -62)
-    left:SetSize(LEFT_W, 620)
+    left:SetSize(LEFT_W, 674)
     local y = 0
     local function place(widget, gap)
         widget:SetPoint("TOPLEFT", left, "TOPLEFT", 0, -y)
@@ -419,6 +419,26 @@ local function build()
     toggle("Fade old lines after 2 minutes", "fade")
     toggle("Lock windows", "locked")
     toggle("Show the game's chat buttons", "gameButtons")
+
+    local wRow = CreateFrame("Frame", nil, left)
+    wRow:SetSize(LEFT_W, 46)
+    local wLabel = UI.text(wRow, "body", 12.5, UI.INK)
+    wLabel:SetPoint("TOPLEFT", 0, -3)
+    wLabel:SetText("Whispers")
+    prev = nil
+    for i = 1, 3 do
+        local mode = ({ "off", "each", "combined" })[i]
+        local chip = UI.chip(wRow, ({ "In tabs", "Own windows", "One window" })[i],
+            function() return Options.profile().whisperWindows == mode end,
+            function()
+                Options.profile().whisperWindows = mode
+                for _, w in ipairs(leftWidgets) do if w.refresh then w.refresh() end end
+            end)
+        if prev then chip:SetPoint("LEFT", prev, "RIGHT", 4, 0) else chip:SetPoint("BOTTOMLEFT") end
+        prev = chip
+        leftWidgets[#leftWidgets + 1] = chip
+    end
+    place(wRow)
     toggle("Keep chat history between sessions", "keepHistory", function() end)
     f.historyValue = stepper("Keep it for", function()
         local p = Options.profile(); p.historyHours = Core.HistoryStep(p.historyHours, -1); refreshLeft()
@@ -440,7 +460,7 @@ local function build()
     local right = CreateFrame("Frame", nil, f)
     f.right = right
     right:SetPoint("TOPLEFT", RIGHT_X, -62)
-    right:SetSize(RIGHT_W, 620)
+    right:SetSize(RIGHT_W, 674)
     local h3 = heading(right, "Tabs")
     h3:SetPoint("TOPLEFT")
 

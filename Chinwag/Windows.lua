@@ -43,7 +43,7 @@ function Windows.ExportHistory(maxAge, now)
     eachHistory(function(e)
         if e.time >= cutoff and type(e.text) == "string" and not secret(e.text) then
             local rec = e.rec or {}
-            out[#out + 1] = { e.text, e.r, e.g, e.b, e.time, rec.groups, rec.channel }
+            out[#out + 1] = { e.text, e.r, e.g, e.b, e.time, rec.groups, rec.channel, rec.whisper, rec.whisperName }
         end
     end)
     return out
@@ -57,6 +57,7 @@ function Windows.ImportHistory(list, maxAge, now)
         if type(s) == "table" and type(s[1]) == "string" and tonumber(s[5]) and s[5] >= cutoff then
             local rec
             if s[7] ~= nil then rec = { channel = s[7] } else rec = { groups = type(s[6]) == "table" and s[6] or { "SYSTEM" } } end
+            if s[8] ~= nil then rec.whisper, rec.whisperName = s[8], s[9] end
             remember({ text = s[1], r = s[2] or 1, g = s[3] or 1, b = s[4] or 1, time = s[5], rec = rec })
             n = n + 1
         end
@@ -87,6 +88,15 @@ function Windows.Add(text, r, g, b, rec)
     local e = { text = text, r = r or 1, g = g or 1, b = b or 1, rec = rec, time = time() }
     remember(e)
     if not profile then return end
+    if rec and rec.whisper ~= nil and profile.whisperWindows ~= "off" then
+        -- Unknown partner (secret name) goes to the combined window.
+        local mode = rec.whisper == false and "combined" or profile.whisperWindows
+        local _, _, made = Core.WhisperTarget(profile, mode, rec.whisper or nil, rec.whisperName)
+        if made then
+            Windows.Build(profile) -- the new window replays history, this line included
+            return
+        end
+    end
     for wi, w in ipairs(profile.windows) do
         local f = frames[wi]
         for ti, tab in ipairs(w.tabs) do

@@ -504,6 +504,43 @@ do
     profile.keepHistory = true
 end
 
+-- Whisper windows.
+profile.timestamps = "none"
+do
+    eq(Core.WhisperKey("Zed-Firemaw"), "zed-firemaw", "whisper key")
+    eq(select(2, Core.WhisperKey("Zed-Firemaw")), "Zed", "whisper display name")
+    local nWin = #profile.windows
+    cf1:AddMessage("[Zed] whispers: off mode", 1, 0.5, 1, 6, nil, nil, "CHAT_MSG_WHISPER", { "off mode", "Zed-Firemaw" })
+    eq(#profile.windows, nWin, "no whisper window while it's off")
+    profile.whisperWindows = "each"
+    cf1:AddMessage("[Zed] whispers: yo", 1, 0.5, 1, 6, nil, nil, "CHAT_MSG_WHISPER", { "yo", "Zed-Firemaw" })
+    eq(#profile.windows, nWin + 1, "a window for Zed")
+    local zw = profile.windows[#profile.windows]
+    eq(zw.tabs[1].name, "Zed", "named after the person")
+    local zv = Windows.Frame(#profile.windows).views[1]
+    eq(last(zv), "[Zed] whispers: yo", "Zed's whisper in his window")
+    capture.scripts.OnEvent(capture, "CHAT_MSG_WHISPER_INFORM", "sup", "Zed-Firemaw")
+    eq(last(zv), "[Zed-Firemaw]: sup", "my reply in Zed's window too")
+    cf1:AddMessage("[Amy] whispers: hi", 1, 0.5, 1, 6, nil, nil, "CHAT_MSG_WHISPER", { "hi", "Amy" })
+    eq(#profile.windows, nWin + 2, "another window for Amy")
+    check(last(zv) ~= "[Amy] whispers: hi", "Amy's whisper not in Zed's window")
+    profile.whisperWindows = "combined"
+    cf1:AddMessage("[Bo] whispers: hey", 1, 0.5, 1, 6, nil, nil, "CHAT_MSG_WHISPER", { "hey", "Bo" })
+    local cw = profile.windows[#profile.windows]
+    eq(cw.tabs[1].whisper, "*", "combined whisper window made")
+    cf1:AddMessage("[Cy] whispers: yo", 1, 0.5, 1, 6, nil, nil, "CHAT_MSG_WHISPER", { "yo", "Cy" })
+    eq(profile.windows[#profile.windows], cw, "same combined window for the next person")
+    eq(last(Windows.Frame(#profile.windows).views[1]), "[Cy] whispers: yo", "whisper in the combined window")
+    check(not Core.Matches(cw.tabs[1], { groups = { "SAY" } }), "combined window takes only whispers")
+    Core.DropPersonWhisperTabs(profile)
+    eq(#profile.windows, nWin + 1, "per-person windows dropped, combined kept")
+    Core.CloseWindow(profile, #profile.windows)
+    eq(#profile.windows, nWin, "closing a whisper window doesn't move its tab")
+    for _, t in ipairs(profile.windows[1].tabs) do check(not t.whisper, "no whisper tab moved into window 1") end
+    profile.whisperWindows = "off"
+    Windows.Build(profile)
+end
+
 -- Settings window builds and lists every message type as a row.
 function GetChannelList() return 1, "General", false, 2, "Trade", false end
 ns.Options.Open(1, 1) -- builds and shows (the mock runs no OnShow)
