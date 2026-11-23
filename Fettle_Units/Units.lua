@@ -4,8 +4,8 @@
 local _, ns = ...
 local host = ns.host
 
-local frames = {}
-ns.frames = frames
+local frames, casts = {}, {}
+ns.frames, ns.casts = frames, casts
 
 local LIST = {
     { key = "player", unit = "player", label = "Player", x = -260, y = -180 },
@@ -13,6 +13,12 @@ local LIST = {
     { key = "targettarget", unit = "targettarget", label = "Target of target", x = 440, y = -180 },
     { key = "focus", unit = "focus", label = "Focus", x = 260, y = -60 },
     { key = "pet", unit = "pet", label = "Pet", x = -340, y = -230 },
+}
+
+local CASTS = {
+    { key = "player", unit = "player", label = "Player cast bar", x = 0, y = -260 },
+    { key = "target", unit = "target", label = "Target cast bar", x = 260, y = -230 },
+    { key = "focus", unit = "focus", label = "Focus cast bar", x = 260, y = -100 },
 }
 
 local function apply()
@@ -25,6 +31,13 @@ local function apply()
         uf:Enable(on)
         shown[def.key] = on and db[def.key].hideGame
     end
+    for _, def in ipairs(CASTS) do
+        local cb = casts[def.key]
+        local s = db.cast[def.key]
+        cb:Layout()
+        cb:Enable(s.enabled)
+        shown["cast." .. def.key] = s.enabled and s.hideGame
+    end
     ns.Hide.Apply(shown)
 end
 ns.Apply = apply
@@ -35,10 +48,17 @@ for _, def in ipairs(LIST) do
     host:AddMovable(uf.frame, def.key, { label = def.label, point = "CENTER", x = def.x, y = def.y })
 end
 
+for _, def in ipairs(CASTS) do
+    local cb = ns.NewCastBar(def.key, def.unit, def.label)
+    casts[def.key] = cb
+    host:AddMovable(cb.frame, "cast." .. def.key, { label = def.label, point = "CENTER", x = def.x, y = def.y })
+end
+
 apply()
 host:On("PROFILE_CHANGED", apply)
 host:On("THEME_CHANGED", function()
     for _, uf in pairs(frames) do uf:Style() end
+    for _, cb in pairs(casts) do cb:Style() end
 end)
 
 ---------------------------------------------------------------------------
@@ -79,6 +99,18 @@ local options = {
 }
 for _, def in ipairs(LIST) do
     for _, e in ipairs(frameEntries(def.key, def.label)) do options[#options + 1] = e end
+end
+for _, def in ipairs(CASTS) do
+    local key = "cast." .. def.key
+    for _, e in ipairs({
+        { type = "header", text = def.label },
+        { type = "toggle", label = "Show", key = key .. ".enabled" },
+        { type = "toggle", label = "Hide the game's own cast bar", key = key .. ".hideGame" },
+        { type = "slider", label = "Width", key = key .. ".width", min = 80, max = 400, step = 2 },
+        { type = "slider", label = "Height", key = key .. ".height", min = 8, max = 40, step = 1 },
+        { type = "toggle", label = "Spell icon", key = key .. ".showIcon" },
+        { type = "toggle", label = "Time left (when the game shares it)", key = key .. ".showTime" },
+    }) do options[#options + 1] = e end
 end
 
 host:AddSettingsPage({

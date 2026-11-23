@@ -10,5 +10,6 @@
 Setup.lua
 Colors.lua
 Frame.lua
+CastBar.lua
 Hide.lua
 Units.lua
