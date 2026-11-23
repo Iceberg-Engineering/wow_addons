@@ -131,6 +131,35 @@ F = T.loadAddon("Fettle")
 T.login()
 T.eq(#F.Takeover.Candidates(true), 0, "not offered when it didn't load")
 
+-- SR-4: Fettle's module can't load (out of date, missing): not offered,
+-- the standalone stays on, and the command says why.
+F = setup()
+T.world.addons.Fettle_LFG.loadable = false
+T.world.addons.Fettle_LFG.why = "INTERFACE_VERSION"
+local list, blocked = F.Takeover.Candidates(true)
+T.eq(#list, 1, "only the module that can load is offered")
+T.eq(list[1].key, "Larder", "Larder still offered")
+T.eq(#blocked, 1, "LFG reported as blocked")
+T.eq(blocked[1].why, "INTERFACE_VERSION", "with the reason")
+T.world.printed = {}
+F.Takeover.Offer(true)
+local said = false
+for _, line in ipairs(T.world.printed) do
+    if line:find("can't take over Huddle") and line:find("out of date") then said = true end
+end
+T.check(said, "the command says why Huddle can't be taken over")
+F.Takeover.Run({ F.Modules.byKey.LFG })
+T.check(T.world.addons.Huddle.enabled ~= false, "Huddle never switched off when LFG can't load")
+
+-- Fettle's module switched off in the AddOns list: offered, and the
+-- takeover switches it on.
+F = setup()
+T.world.addons.Fettle_LFG.enabled = false
+T.eq(#F.Takeover.Candidates(), 2, "a switched-off module is still offered")
+F.Takeover.Run({ F.Modules.byKey.LFG })
+T.check(T.world.addons.Fettle_LFG.enabled, "the takeover switches Fettle's module on")
+T.check(T.world.addons.Huddle.enabled == false, "and Huddle off")
+
 -- Nothing installed: no prompt, and the command says so.
 T.reset()
 _G.GameTooltip = T.newObject("GameTooltip", "GameTooltip")

@@ -26,4 +26,34 @@ T.check(saved.sortKey == nil and saved.filters == nil, "defaults and unchanged f
 -- The binding in Fettle's Bindings.xml does nothing while the module is off.
 local xml = io.open("Fettle/Bindings.xml"):read("*a")
 T.check(xml:find("if Fettle_LFG_Toggle then Fettle_LFG_Toggle() end", 1, true), "binding guarded")
+
+-- SR-5: every search-result field is secret-checked before any test, so a
+-- stray secret outside chat lockdown can't error.
+local Secret = dofile("tests/lib/secret.lua")
+local core = ns.Core
+local saved_C = _G.C_LFGList
+_G.C_LFGList = setmetatable({
+    GetSearchResultInfo = function()
+        return { leaderName = "Lead", numMembers = 3, isDelisted = false, activityIDs = {}, hasSelf = false,
+            comment = "", age = 10 }
+    end,
+    GetSearchResultLeaderInfo = function() return { name = "Lead", level = 60, classFilename = "PRIEST" } end,
+    GetSearchResultMemberCounts = function()
+        return { TANK_REMAINING = 1, HEALER_REMAINING = Secret.new(1), DAMAGER_REMAINING = 2 }
+    end,
+    GetSearchResultPlayerInfo = function(_, i)
+        return { name = "P" .. i, level = 60, classFilename = Secret.new("MAGE"), isLeader = Secret.new(true) }
+    end,
+}, { __index = saved_C })
+local ok, row = pcall(core.ReadResult, 1)
+T.check(ok, "a secret member count or class doesn't error: " .. tostring(row))
+T.check(ok and row and row.counts == nil, "secret counts are skipped")
+T.check(ok and row and row.classes.MAGE == nil, "secret classes are skipped")
+_G.C_LFGList.GetSearchResultPlayerInfo = function(_, i)
+    return { name = "P" .. i, level = 60, classFilename = "MAGE", isLeader = Secret.new(true) }
+end
+local members = core.Members(1, 2)
+T.eq(#members, 2, "members read")
+T.eq(members[1].leader, false, "a secret leader flag reads as false")
+_G.C_LFGList = saved_C
 T.done("lfg")

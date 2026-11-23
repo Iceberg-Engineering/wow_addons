@@ -78,6 +78,11 @@ local REASONS = {
     BANNED = "blocked by the game",
 }
 
+-- A load failure code in words.
+function Modules.Reason(why)
+    return REASONS[why] or tostring(why)
+end
+
 -- Try to load one module. Returns true when it is (now) loaded.
 function Modules.Load(key)
     local m = Modules.byKey[key]

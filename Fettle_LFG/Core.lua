@@ -221,13 +221,13 @@ end
 
 -- One search result as a plain table, or nil if it can't be read.
 function Core.ReadResult(id)
-    local info = C_LFGList.GetSearchResultInfo(id)
-    if not info then return nil end
-    if isSecret(info.leaderName) or isSecret(info.numMembers) or isSecret(info.isDelisted)
-        or isSecret(info.activityIDs) or isSecret(info.hasSelf) then
+    local result = C_LFGList.GetSearchResultInfo(id)
+    if not result then return nil end
+    if isSecret(result.leaderName) or isSecret(result.numMembers) or isSecret(result.isDelisted)
+        or isSecret(result.activityIDs) or isSecret(result.hasSelf) then -- secret-ok: checked first
         return nil
     end
-    local size = info.numMembers or 1
+    local size = result.numMembers or 1 -- secret-ok: checked first
     local solo = size <= 1
     local who
     if solo then
@@ -235,22 +235,22 @@ function Core.ReadResult(id)
     else
         who = C_LFGList.GetSearchResultLeaderInfo(id)
     end
-    if who and (isSecret(who.level) or isSecret(who.classFilename) or isSecret(who.name)) then who = nil end
+    if who and (isSecret(who.level) or isSecret(who.classFilename) or isSecret(who.name)) then who = nil end -- secret-ok: checked first
 
     local row = {
         id = id,
-        name = info.leaderName or (who and who.name) or nil,
-        level = who and who.level or nil,
-        class = who and who.classFilename or nil,
+        name = result.leaderName or (who and who.name) or nil, -- secret-ok: checked first
+        level = who and who.level or nil, -- secret-ok: checked first
+        class = who and who.classFilename or nil, -- secret-ok: checked first
         solo = solo,
         size = size,
-        mood = (not isSecret(info.generalPlaystyle)) and info.generalPlaystyle or nil,
-        comment = (not isSecret(info.comment)) and info.comment or "",
-        age = (not isSecret(info.age)) and info.age or nil,
-        delisted = bool(info.isDelisted),
-        self = bool(info.hasSelf),
-        newPlayer = bool(info.newPlayerFriendly),
-        activities = info.activityIDs or {},
+        mood = (not isSecret(result.generalPlaystyle)) and result.generalPlaystyle or nil, -- secret-ok: checked first
+        comment = (not isSecret(result.comment)) and result.comment or "", -- secret-ok: checked first
+        age = (not isSecret(result.age)) and result.age or nil, -- secret-ok: checked first
+        delisted = bool(result.isDelisted),
+        self = bool(result.hasSelf),
+        newPlayer = bool(result.newPlayerFriendly),
+        activities = result.activityIDs or {}, -- secret-ok: checked first
         roles = { tank = false, healer = false, dps = false },
         classes = {},
     }
@@ -258,24 +258,25 @@ function Core.ReadResult(id)
     if not row.name or row.name == "" then return nil end
 
     if solo then
-        local r = who and who.lfgRoles
-        if r then
+        local r = who and who.lfgRoles -- secret-ok: checked first
+        if not isSecret(r) and r then
             row.roles.tank, row.roles.healer, row.roles.dps = bool(r.tank), bool(r.healer), bool(r.dps)
         end
         if row.class then row.classes[row.class] = true end
     else
         -- For a group, "roles" are the open spots.
         local counts = C_LFGList.GetSearchResultMemberCounts(id)
-        if counts and not isSecret(counts.TANK_REMAINING) then
-            row.roles.tank = (counts.TANK_REMAINING or 0) > 0
-            row.roles.healer = (counts.HEALER_REMAINING or 0) > 0
-            row.roles.dps = (counts.DAMAGER_REMAINING or 0) > 0
+        if counts and not (isSecret(counts.TANK_REMAINING) or isSecret(counts.HEALER_REMAINING)
+            or isSecret(counts.DAMAGER_REMAINING)) then -- secret-ok: checked first
+            row.roles.tank = (counts.TANK_REMAINING or 0) > 0 -- secret-ok: checked first
+            row.roles.healer = (counts.HEALER_REMAINING or 0) > 0 -- secret-ok: checked first
+            row.roles.dps = (counts.DAMAGER_REMAINING or 0) > 0 -- secret-ok: checked first
             row.counts = counts
         end
         for i = 1, math.min(size, 40) do
-            local m = C_LFGList.GetSearchResultPlayerInfo(id, i)
-            if m and m.classFilename and not isSecret(m.classFilename) then
-                row.classes[m.classFilename] = true
+            local member = C_LFGList.GetSearchResultPlayerInfo(id, i)
+            if member and not isSecret(member.classFilename) and member.classFilename then -- secret-ok: checked first
+                row.classes[member.classFilename] = true -- secret-ok: checked first
             end
         end
         if row.class then row.classes[row.class] = true end
@@ -303,10 +304,10 @@ function Core.Members(id, size)
     local out = {}
     if Core.Locked() then return out end
     for i = 1, math.min(size or 1, 40) do
-        local m = C_LFGList.GetSearchResultPlayerInfo(id, i)
-        if m and m.name and not (isSecret(m.name) or isSecret(m.level) or isSecret(m.classFilename)) then
-            out[#out + 1] = { name = m.name, level = m.level, class = m.classFilename,
-                role = (not isSecret(m.assignedRole)) and m.assignedRole or nil, leader = m.isLeader and true or false }
+        local member = C_LFGList.GetSearchResultPlayerInfo(id, i)
+        if member and not (isSecret(member.name) or isSecret(member.level) or isSecret(member.classFilename)) and member.name then -- secret-ok: checked first
+            out[#out + 1] = { name = member.name, level = member.level, class = member.classFilename,
+                role = (not isSecret(member.assignedRole)) and member.assignedRole or nil, leader = bool(member.isLeader) } -- secret-ok: checked first
         end
     end
     return out
