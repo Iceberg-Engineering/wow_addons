@@ -41,8 +41,11 @@ local FETTLE_API = {
     "UnitIsEnemy", "UnitIsFriend", "UnitCanAttack", "UnitAffectingCombat", "UnitGUID", "UnitRace", "UnitSex",
     "GetSpecialization", "GetSpecializationInfo", "GetSpecializationRole", "IsInGroup", "IsInRaid",
     "GetNumGroupMembers", "wipe", "strsplit", "strtrim", "tinsert", "tremove", "date", "time", "securecallfunction",
-    "geterrorhandler", "CopyTable", "format",
+    "geterrorhandler", "CopyTable", "format", "C_ChatInfo", "C_CurveUtil", "ClickCastFrames", "CreateColor",
+    "CreateUnitHealPredictionCalculator", "UnitGetIncomingHeals", "UnitGetTotalAbsorbs", "UnitGetTotalHealAbsorbs",
+    "UnitThreatSituation", "IsInInstance",
 }
 files["Fettle/**"] = { globals = { "Fettle", "FettleDB", "FettleCharDB", "SlashCmdList" }, read_globals = FETTLE_API }
 files["Fettle_*/**"] = { read_globals = FETTLE_API }
+files["Fettle_Probe/**"] = { globals = { "FettleProbeDB", "SLASH_FETTLEPROBE1", "SlashCmdList" }, read_globals = FETTLE_API }
 files["tools/**"] = { globals = { "arg" } }

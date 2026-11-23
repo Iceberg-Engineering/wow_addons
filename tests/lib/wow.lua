@@ -537,6 +537,15 @@ function T.reset()
         return m(c.name), m(c.name), m(c.icon), m(c.startMs), m(c.endMs), false,
             m(c.notInterruptible or false), m(c.spellID or 1), c.empowered or false, c.stages or 0, 1
     end
+    _G.IsInInstance = function() return W.instance ~= nil, W.instance or "none" end
+    _G.IsInGroup = function() return (W.groupSize or 0) > 0 end
+    _G.IsInRaid = function() return W.raid == true end
+    _G.GetNumGroupMembers = function() return W.groupSize or 0 end
+    _G.UnitThreatSituation = function(u, t) return Secret.maybe(W.combat, 0) end
+    _G.CreateColor = function(r, g, b, a)
+        return { r = r, g = g, b = b, a = a, GetRGBA = function(c) return c.r, c.g, c.b, c.a end, GetRGB = function(c) return c.r, c.g, c.b end }
+    end
+    _G.C_CurveUtil = { CreateColorCurve = function() return { points = {}, AddPoint = function(c, x, col) c.points[#c.points + 1] = { x, col } end } end }
     _G.GetSpecialization = function() return W.player.spec end
     _G.GetSpecializationInfo = function(i) return i, "Spec" .. tostring(i), "", 0, W.player.role end
     _G.GetSpecializationRole = function() return W.player.role end

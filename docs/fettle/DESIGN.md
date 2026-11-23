@@ -258,6 +258,18 @@ Not possible in combat: placing a specific spell (for example your Renew) in a f
 
 **World map.** Restyled and given coordinates, but not moved or rescaled by code (a known taint source); a smaller map uses Blizzard's own windowed map mode.
 
+### Probe findings
+
+The secrets probe (`Fettle_Probe`, roadmap 1.4, never shipped) answers what the API docs can't. To run it: install the `Fettle_Probe` folder, `/probe` once out of combat, `/probe auto`, then fight in the open world, a dungeon and a raid; `/probe show` gives a report to copy back. Findings land here.
+
+From the API docs alone (2026-11-23), before any in-game run:
+
+- `Cooldown:SetCooldown`, `SetCooldownDuration` and `SetCooldownFromExpirationTime` accept secret values (they add a cooldown aspect), but `SetCooldownFromDurationObject` and `C_UnitAuras.GetAuraDuration` only take secrets from Blizzard code. Aura timers therefore use `SetCooldownFromExpirationTime(aura.expirationTime, aura.duration)`.
+- Textures accept secrets in `SetTexture`, `SetAtlas`, `SetVertexColor`, `SetVertexColorFromBoolean`, `SetAlpha` and `SetAlphaFromBoolean`, so aura icons and dispel colours can be drawn from secret data.
+- `C_ActionBar.EnableActionRangeCheck` only takes secrets from Blizzard code; it is called with plain slot numbers, which is fine.
+
+In-game results: pending Linus's runs.
+
 ## Modules
 
 Each module lists **own** (Fettle builds its own frames) or **skin** (Fettle restyles Blizzard's frames), its settings scope, and its memory budget with everything on.
@@ -355,7 +367,7 @@ Everything that carries the working name, to change in one PR when the final nam
 | Design doc and roadmap | Merged |
 | Build script and CI zips | Merged |
 | Secret value test harness | Merged |
-| Aura and secrets probe (in-game) | Not started |
+| Aura and secrets probe (in-game) | In review |
 | Core | Not started |
 | Options and wizard | Not started |
 | Edit Mode bridge | Not started |
