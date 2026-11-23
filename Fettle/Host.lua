@@ -42,7 +42,7 @@ function Host:GetCharDB()
     return ns.DB.ModuleData(self.key)
 end
 
--- The active theme table (docs/fettle/DESIGN.md, "Themes").
+-- The active theme table (docs/fettle/DESIGN.md, "Themes"). Read-only.
 function Host:Theme() -- luacheck: ignore 212
     return ns.theme or ns.FALLBACK_THEME
 end
@@ -50,22 +50,30 @@ end
 -- Register a settings page; Fettle_Options renders it.
 -- spec = { title = "...", build = function(parent, kit, host) end }
 function Host:AddSettingsPage(spec)
-    spec.key = self.key
-    spec.title = spec.title or self.title
-    ns.settingsPages[self.key] = spec
+    local page = {}
+    for k, v in pairs(spec) do page[k] = v end
+    page.key = self.key
+    page.title = page.title or self.title
+    ns.settingsPages[self.key] = page
     ns.bus.Fire("SETTINGS_PAGE_ADDED", self.key)
 end
 
+-- Subscribe to READY, PROFILE_CHANGED or THEME_CHANGED: fn(host, ...).
 function Host:On(event, fn)
     ns.bus.On(event, fn, self)
 end
 
+function Host:Off(event)
+    ns.bus.Off(event, self)
+end
+
 -- Run fn once the player is in the world (now, if already logged in).
-function Host:OnReady(fn)
+local readyQueue = {}
+function Host:OnReady(fn) -- luacheck: ignore 212
     if IsLoggedIn() then
-        fn()
+        ns.bus.Call(fn)
     else
-        ns.bus.On("READY", function() fn() end, self)
+        readyQueue[#readyQueue + 1] = fn
     end
 end
 
@@ -84,6 +92,9 @@ function Host:Color(name)
 end
 
 ns.On("PLAYER_LOGIN", function()
+    local list = readyQueue
+    readyQueue = {}
+    for _, fn in ipairs(list) do ns.bus.Call(fn) end
     ns.bus.Fire("READY")
 end)
 

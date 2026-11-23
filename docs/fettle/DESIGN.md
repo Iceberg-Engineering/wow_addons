@@ -97,10 +97,20 @@ host:GetDB()                 -- this module's settings table in the active profi
 host:GetCharDB()             -- this module's per-character table
 host:Theme()                 -- the theme table
 host:AddSettingsPage(spec)   -- register a settings page, described as data for the widget kit
-host:On(event, fn)           -- profile/theme callbacks
+host:On(event, fn)           -- fn(host, ...): READY, PROFILE_CHANGED (name), THEME_CHANGED (theme)
+host:Off(event)              -- drop this module's subscriptions to event
 host:OnReady(fn)             -- runs after login, or at once if already logged in
-host:RunOutOfCombat(fn)      -- combat queue
+host:RunOutOfCombat(fn, key) -- combat queue; a repeated key replaces the queued call
+host:SetFont(fs, which)      -- theme font ("body", "bodyBold", "head", "mono")
+host:Color(name)             -- theme colour as r, g, b, a
+host:Print(...)
+host.prefix, host.key        -- prefix for global names; module key
 ```
+
+Both hosts follow the same rules:
+- Every callback the host runs for a module (events, `OnReady`, combat queue, now or later) runs protected: an error goes to the error handler and nothing else stops.
+- Both fire `READY`, `PROFILE_CHANGED` and `THEME_CHANGED`. A standalone has one profile, so it never fires `PROFILE_CHANGED`, and modules must not depend on it to set themselves up.
+- The theme table and settings pages handed over are read-only to modules.
 
 - In Fettle, the core provides the host.
 - For standalone builds there is **one** shared `Standalone/Host.lua`, set up by a few lines per addon (addon name, saved variable names, slash command), plus **one** shared widget kit file. The build copies both into each standalone zip, so there is no per-addon copy of the host or UI code. The standalone keeps its existing SavedVariables (`ChinwagDB` and `ChinwagCharDB`, `HuddleDB`, `LarderCharDB`), so existing users keep their settings.
