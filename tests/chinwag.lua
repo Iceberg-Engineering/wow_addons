@@ -61,6 +61,8 @@ local function mockObject(extra)
             return l.text, l.r, l.g, l.b, l.id
         end,
         AtBottom = function() return true end,
+        GetVerticalScroll = function() return 0 end,
+        HasFocus = function() return false end,
     }
     for k, v in pairs(extra or {}) do methods[k] = v end
     return setmetatable(o, {
@@ -441,7 +443,9 @@ check(cf4.parent == Capture.hidden, "new game window hidden")
 eq(cf4.events.CHAT_MSG_SAY, nil, "new game window silenced")
 
 -- Settings window builds and lists every message type as a row.
-local okOpen, errOpen = pcall(ns.Options.Open, 1, 1)
+function GetChannelList() return 1, "General", false, 2, "Trade", false end
+ns.Options.Open(1, 1) -- builds and shows (the mock runs no OnShow)
+local okOpen, errOpen = pcall(ns.Options.Open, 1, 1) -- refreshes the lists
 check(okOpen, "settings window opens: " .. tostring(errOpen))
 
 -- Slash command.
