@@ -184,6 +184,9 @@ DEFAULT_CHAT_FRAME = cf1
 CHAT_FRAMES = { "ChatFrame1", "ChatFrame2", "ChatFrame3" }
 NUM_CHAT_WINDOWS = 3
 GeneralDockManager = mockObject()
+ChatFrameMenuButton = mockObject()
+local menuParent = mockObject()
+ChatFrameMenuButton.parent = menuParent
 local opened = 0
 function FCF_OpenTemporaryWindow() opened = opened + 1 end
 cf1:AddMessage("Welcome to the game", 1, 1, 0, 2) -- printed before Chinwag loaded
@@ -455,6 +458,15 @@ eq(ChatFrame1EditBox.point[3], "TOPRIGHT", "input box above: to the window's top
 profile.editBox = "below"
 Windows.ApplyLook()
 eq(ChatFrame1EditBox.point[3], "BOTTOMRIGHT", "input box below the window")
+
+-- The game's chat buttons.
+check(ChatFrameMenuButton.parent == menuParent, "chat menu button shown by default")
+profile.gameButtons = false
+ns.Options.lookChanged()
+check(ChatFrameMenuButton.parent == Capture.hidden, "chat menu button hidden when turned off")
+profile.gameButtons = true
+ns.Options.lookChanged()
+check(ChatFrameMenuButton.parent == menuParent, "chat menu button back where it was")
 
 -- Settings window builds and lists every message type as a row.
 function GetChannelList() return 1, "General", false, 2, "Trade", false end

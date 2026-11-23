@@ -119,6 +119,7 @@ function Core.DefaultProfile()
         bgAlpha = 0.55,
         timestamps = "none", -- "none", "%H:%M" or "%H:%M:%S"
         editBox = "below", -- where the input box goes: "below", "above" or "inside" window 1
+        gameButtons = true, -- show the game's chat menu / channel / voice buttons
         fade = false,
         fadeAfter = 120,
         locked = false,

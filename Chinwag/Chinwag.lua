@@ -15,8 +15,13 @@ local function say(words)
     DEFAULT_CHAT_FRAME:AddMessage("|cff" .. UI.ACCENT .. "Chinwag|r " .. words)
 end
 
+local applyButtons
+
 local function rebuild()
-    if started then Windows.Build(active()) end
+    if started then
+        Windows.Build(active())
+        applyButtons()
+    end
     Options.Refresh()
 end
 
@@ -89,7 +94,16 @@ Options.import = function()
     if not importFromGame() then say("couldn't read the game's chat settings.") end
 end
 Options.changed = rebuild
-Options.lookChanged = function() if started then Windows.ApplyLook() end end
+applyButtons = function()
+    if started then Capture.SetGameButtonsShown(active().gameButtons) end
+end
+
+Options.lookChanged = function()
+    if started then
+        Windows.ApplyLook()
+        applyButtons()
+    end
+end
 Options.tabChanged = function(wi, ti) if started then Windows.RefreshTab(wi, ti) end end
 Options.tabRenamed = function(wi) if started then Windows.Relayout(wi) end end
 
@@ -147,6 +161,7 @@ events:SetScript("OnEvent", function(_, event, arg1, arg2)
             Capture.Start()
             if Capture.oldWhisperMode then db.oldWhisperMode = Capture.oldWhisperMode end
             Windows.Build(active())
+            applyButtons()
         end
     elseif not started then
         return
@@ -154,6 +169,7 @@ events:SetScript("OnEvent", function(_, event, arg1, arg2)
         -- Labels made before our fonts loaded can come up blank; set them again.
         C_Timer.After(1, UI.Refont)
     elseif event == "PLAYER_ENTERING_WORLD" then
+        applyButtons() -- again, in case the game moved them back
         local isLogin, isReload = arg1, arg2
         if isLogin or isReload then
             C_Timer.After(2, applyColors)
