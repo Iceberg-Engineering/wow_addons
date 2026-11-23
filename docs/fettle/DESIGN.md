@@ -101,7 +101,7 @@ host:On(event, fn)           -- fn(host, ...): READY, PROFILE_CHANGED (name), TH
 host:Off(event)              -- drop this module's subscriptions to event
 host:OnReady(fn)             -- runs after login, or at once if already logged in
 host:RunOutOfCombat(fn, key) -- combat queue; a repeated key replaces the queued call
-host:SetFont(fs, which)      -- theme font ("body", "bodyBold", "head", "mono")
+host:SetFont(fs, which, size, flags) -- theme font ("body", "bodyBold", "head", "mono")
 host:Color(name)             -- theme colour as r, g, b, a
 host:Print(...)
 host.prefix, host.key        -- prefix for global names; module key
@@ -189,8 +189,9 @@ A theme is a plain, flat table of colour tokens (`{ r, g, b, a }`), font files a
 Two themes ship: **RaidSage** (default; dark `#15100B`, cream `#F3E9D8`, orange `#FF8000`, Figtree / Familjen Grotesk / JetBrains Mono, matching the other addons) and **Neutral** (flat dark grey, blue accent, the game's own font). Every theme defines every token, so modules never check.
 
 - The active profile stores the theme by name (`profile.theme`); switching profile switches theme. `/fettle theme <name>` switches from chat.
-- Players copy a theme into a custom one (`Themes.Copy`) and change tokens (`Themes.SetValue`); custom themes are account-wide (`FettleDB.themes`) and only store what they set. Deleting a theme in use falls back to RaidSage.
-- Any change fires `THEME_CHANGED (theme)`; modules restyle then. `ns.theme` and `host:Theme()` are copies, read-only to modules.
+- Players copy a theme into a custom one (`Themes.Copy`) and change tokens (`Themes.SetValue`); custom themes are account-wide (`FettleDB.themes`) and only store what differs from their base, so palette fixes to a built-in reach copies of it. Deleting a theme in use falls back to RaidSage.
+- Any change fires `THEME_CHANGED (theme)`, always out of combat (it waits like a profile switch); modules restyle then. `ns.theme` and `host:Theme()` are one copy shared by every module, so they are read-only to modules.
+- The bundled fonts cover Latin scripts; on ruRU, koKR, zhCN and zhTW clients every theme uses the game's font.
 - Fonts are bundled (SIL Open Font License, about 140 KB on disk; fonts are not held in Lua memory) and warmed at login so the first window draws with them; a refused font file falls back to the game font.
 - No textures beyond a 1x1 white texture, so themes cost almost no memory.
 

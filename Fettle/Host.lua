@@ -90,9 +90,11 @@ function Host:Print(...) -- luacheck: ignore 212
     ns.Print(...)
 end
 
--- A colour from the theme as r, g, b, a.
+-- A colour from the theme as r, g, b, a (white for unknown names).
+local WHITE = { 1, 1, 1, 1 }
 function Host:Color(name)
-    local c = self:Theme()[name] or { 1, 1, 1, 1 }
+    local c = self:Theme()[name]
+    if type(c) ~= "table" then c = WHITE end
     return c[1], c[2], c[3], c[4] or 1
 end
 
@@ -105,5 +107,6 @@ end)
 
 -- Before the first Themes.Apply (only during the core's own load).
 function ns.FALLBACK_THEME_GET()
-    return ns.Themes.builtin.raidsage
+    if not ns.fallbackTheme then ns.fallbackTheme = ns.Themes.Resolve("raidsage") end
+    return ns.fallbackTheme
 end

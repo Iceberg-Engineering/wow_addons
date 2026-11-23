@@ -76,4 +76,74 @@ ns.Themes.SetFont(fs, "body", 14)
 T.eq(fs.font, STANDARD_TEXT_FONT, "fallback font used")
 T.eq(fs.size, 14, "size kept")
 
+-- Review fixes (#19).
+T.reset()
+ns = T.loadAddon("Fettle")
+local fired = 0
+ns.bus.On("THEME_CHANGED", function() fired = fired + 1 end)
+-- Copy: names in any case, unknown names refused, only differences stored.
+T.eq(ns.Themes.Copy("Neutral", "Blue"), "Blue", "copy from a built-in by display name")
+T.eq(ns.Themes.Resolve("Blue").accent[3], ns.Themes.builtin.neutral.accent[3], "copy is of the right theme")
+T.check(not ns.Themes.Copy("doesnotexist", "Y"), "copy from an unknown theme refused")
+T.check(not ns.Themes.Copy("raidsage", "blue"), "custom names collide case-insensitively")
+local stored = 0
+for _ in pairs(FettleDB.themes.Blue) do stored = stored + 1 end
+T.eq(stored, 1, "unchanged copy stores only its base")
+-- SetValue: validation, differences only, fonts merged.
+T.check(not ns.Themes.SetValue("neutral", "accent", { 1, 0, 0, 1 }), "built-ins can't be changed")
+T.check(not ns.Themes.SetValue("Nope", "accent", { 1, 0, 0, 1 }), "unknown themes can't be changed")
+T.check(not ns.Themes.SetValue("Blue", "accent", "red"), "wrong kind refused")
+T.check(not ns.Themes.SetValue("Blue", "name", "x"), "derived keys refused")
+fired = 0
+T.check(ns.Themes.SetValue("Blue", "useClassColours", false), "flag set")
+T.eq(fired, 0, "no event for a theme not in use")
+T.check(ns.Themes.SetValue("Blue", "fonts", { head = "Interface\\x.ttf" }), "one font set")
+local blue = ns.Themes.Resolve("Blue")
+T.eq(blue.fonts.head, "Interface\\x.ttf", "font changed")
+T.check(blue.fonts.mono ~= nil, "other fonts kept")
+ns.Themes.SetValue("Blue", "accent", ns.Themes.builtin.neutral.accent)
+T.check(FettleDB.themes.Blue.accent == nil, "value equal to the base removed")
+-- Copy from a custom theme keeps everything it stores.
+ns.Themes.Copy("blue", "Blue2")
+local blue2 = ns.Themes.Resolve("Blue2")
+T.eq(blue2.useClassColours, false, "copy of a custom keeps flags")
+T.eq(blue2.fonts.head, "Interface\\x.ttf", "copy of a custom keeps fonts")
+-- Exactly one event per Set; none for a same-theme profile switch.
+fired = 0
+ns.Themes.Set("neutral")
+T.eq(fired, 1, "one THEME_CHANGED per switch")
+ns.DB.CreateProfile("Other").theme = "neutral"
+SlashCmdList.FETTLE("profile Other")
+T.eq(fired, 1, "no event when the new profile has the same theme")
+-- In combat the switch waits.
+T.enterCombat()
+SlashCmdList.FETTLE("theme raidsage")
+T.eq(fired, 1, "no THEME_CHANGED in combat")
+T.check(T.world.printed[#T.world.printed]:find("after combat", 1, true), "says after combat")
+T.leaveCombat()
+T.eq(fired, 2, "THEME_CHANGED after combat")
+T.eq(ns.theme.key, "raidsage", "theme switched after combat")
+-- Delete clears the theme in profiles that aren't active too.
+SlashCmdList.FETTLE("profile -")
+ns.DB.GetProfile("Other").theme = "Blue2"
+ns.Themes.Delete("Blue2")
+T.check(rawget(ns.DB.GetProfile("Other"), "theme") == nil, "inactive profile's theme cleared")
+-- A profile naming a theme that is created later picks it up.
+ns.DB.ActiveProfile().theme = "Later"
+ns.Themes.Apply()
+T.eq(ns.theme.key, "raidsage", "missing theme gives RaidSage")
+ns.Themes.Copy("neutral", "Later")
+T.eq(ns.theme.key, "Later", "creating the named theme applies it")
+-- A valid font is kept; fonts warm before modules load.
+local fs2 = CreateFrame("Frame"):CreateFontString()
+ns.Themes.SetFont(fs2, "mono", 11)
+T.eq(fs2.font[1], ns.theme.fonts.mono, "valid font kept")
+T.check(not pcall(ns.DB.RegisterDefaults, "theme", "profile", {}), "module key theme reserved")
+-- Non-Latin clients use the game's font.
+T.reset()
+_G.GetLocale = function() return "ruRU" end
+ns = T.loadAddon("Fettle")
+T.eq(ns.theme.fonts.body, STANDARD_TEXT_FONT, "ruRU uses the game font")
+T.login()
+
 T.done("theme")
