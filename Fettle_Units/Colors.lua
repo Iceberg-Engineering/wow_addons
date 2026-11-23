@@ -8,7 +8,7 @@ local Colors = {}
 ns.Colors = Colors
 
 local function theme(token)
-    return { ns.host:Color(token) }
+    return ns.host:Color(token)
 end
 
 local function readable(v)
@@ -28,8 +28,9 @@ local POWER = {
     [18] = { 1.00, 0.61, 0.00 }, -- pain
 }
 
--- Health bar colour for a unit: class colour for players, reaction for
--- others (when the profile asks for it), else the theme's health colour.
+-- Health bar colour for a unit as r, g, b: class colour for players,
+-- reaction for others (when the profile asks for it), else the theme's
+-- health colour. No tables made: this runs on frequent events.
 function Colors.Health(unit, classColours)
     if classColours then
         local isPlayer = UnitIsPlayer(unit)
@@ -37,7 +38,7 @@ function Colors.Health(unit, classColours)
             local _, class = UnitClass(unit)
             if readable(class) then -- secret-ok (the check itself)
                 local c = RAID_CLASS_COLORS and RAID_CLASS_COLORS[class] -- secret-ok (checked)
-                if c then return { c.r, c.g, c.b } end
+                if c then return c.r, c.g, c.b end
             end
         elseif readable(isPlayer) then
             local reaction = UnitReaction(unit, "player")
@@ -53,6 +54,7 @@ end
 
 function Colors.Power(unit)
     local powerType = UnitPowerType(unit)
-    if readable(powerType) and POWER[powerType] then return POWER[powerType] end -- secret-ok (checked)
+    local c = readable(powerType) and POWER[powerType] -- secret-ok (checked)
+    if c then return c[1], c[2], c[3] end
     return theme("mana")
 end

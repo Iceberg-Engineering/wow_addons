@@ -1,8 +1,10 @@
--- Fettle_Units: hiding the game's player and target frames (DESIGN.md,
--- "Replacing Blizzard frames"). Out of combat only: the frames are
--- reparented to a hidden frame and stop listening for events, so they cost
--- nothing. No fields are written on them and no functions replaced. Showing
--- them again needs a /reload (their event registrations are gone).
+-- Fettle_Units: hiding the game's unit frames (DESIGN.md, "Replacing
+-- Blizzard frames"). Out of combat only: each frame is reparented to a
+-- hidden frame and it and its bars stop listening for events, so Blizzard's
+-- handlers no longer run for it. Anything parented to it hides too (the
+-- player frame carries the class resource, totem and pet bars). No fields
+-- are written on the frames and no functions replaced. Showing them again
+-- needs a /reload (their event registrations are gone).
 
 local _, ns = ...
 
@@ -16,6 +18,8 @@ local FRAMES = {
     player = { "PlayerFrame" },
     target = { "TargetFrame", "TargetFrameToT" },
 }
+-- Bars inside a unit frame that register their own events.
+local CHILDREN = { "healthbar", "manabar", "spellbar", "powerBarAlt" }
 
 local function hideFrame(name)
     local f = _G[name]
@@ -23,6 +27,10 @@ local function hideFrame(name)
     hidden = hidden or CreateFrame("Frame", nil, UIParent)
     hidden:Hide()
     f:UnregisterAllEvents()
+    for _, child in ipairs(CHILDREN) do
+        local c = f[child]
+        if type(c) == "table" and c.UnregisterAllEvents then c:UnregisterAllEvents() end
+    end
     f:Hide()
     f:SetParent(hidden)
     done[name] = true
