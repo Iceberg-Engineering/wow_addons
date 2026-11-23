@@ -10,6 +10,7 @@
 
 UI.lua
 Core.lua
+Copy.lua
 Capture.lua
 Windows.lua
 Options.lua

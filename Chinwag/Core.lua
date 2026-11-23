@@ -510,3 +510,37 @@ function Core.WantedChannels(profile, serverChannels)
     end
     return wanted
 end
+
+---------------------------------------------------------------------------
+-- Web addresses and plain text
+---------------------------------------------------------------------------
+
+Core.URL_LINK = "addon:chinwag:url:"
+Core.LINE_LINK = "addon:chinwag:line:"
+
+local function wrapUrl(before, url)
+    local trail = url:match("[%.,;:!%?%)]+$") or ""
+    if #trail > 0 then url = url:sub(1, #url - #trail) end
+    if url == "" or url:lower() == "www" then return before .. trail end
+    return before .. "|cff66bbff|H" .. Core.URL_LINK .. url .. "|h" .. url .. "|h|r" .. trail
+end
+
+-- Turns web addresses typed in chat (http://, https://, www.) into links
+-- Chinwag can open in a copy box (the game can't open a browser).
+function Core.Linkify(text)
+    if type(text) ~= "string" or not (text:find("://", 1, true) or text:find("www.", 1, true)) then return text end
+    local out = (" " .. text):gsub("(%s)(https?://[^%s|]+)", wrapUrl)
+    out = out:gsub("(%s)([wW][wW][wW]%.[^%s|]+)", wrapUrl)
+    return out:sub(2)
+end
+
+-- Chat text without colours, icons and link codes, for copying.
+function Core.PlainText(text)
+    if type(text) ~= "string" then return "" end
+    local t = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cn[^:|]*:", ""):gsub("|r", "")
+    t = t:gsub("|H.-|h(.-)|h", "%1")
+    t = t:gsub("|T.-|t", ""):gsub("|A.-|a", ""):gsub("|K.-|k", "?")
+    t = t:gsub("|n", " "):gsub("||", "|")
+    return t
+end
+
