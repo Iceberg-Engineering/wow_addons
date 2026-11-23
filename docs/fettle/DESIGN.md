@@ -96,7 +96,7 @@ local host = ns.host
 host:GetDB()                 -- this module's settings table in the active profile (or global, see module scope)
 host:GetCharDB()             -- this module's per-character table
 host:Theme()                 -- the theme table
-host:AddSettingsPage(spec)   -- register a settings page, described as data for the widget kit
+host:AddSettingsPage(spec)   -- settings page as data ({ options = {...}, onChange = fn(host, key, value) }) or { build = fn }
 host:On(event, fn)           -- fn(host, ...): READY, PROFILE_CHANGED (name), THEME_CHANGED (theme)
 host:Off(event)              -- drop this module's subscriptions to event
 host:OnReady(fn)             -- runs after login, or at once if already logged in

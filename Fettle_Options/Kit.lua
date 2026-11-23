@@ -18,14 +18,43 @@ ns.Kit = Kit
 
 local WHITE = "Interface\\Buttons\\WHITE8x8"
 
-Kit.theme = function() return nil end
+-- A dark fallback, used when the loader sets no theme.
+local FALLBACK = {
+    bg = { 0.08, 0.08, 0.09, 0.95 }, surface = { 0.11, 0.11, 0.12, 1 }, surface2 = { 0.15, 0.15, 0.16, 1 },
+    line = { 0.2, 0.2, 0.22, 1 }, line2 = { 0.28, 0.28, 0.3, 1 }, tint = { 0.16, 0.2, 0.24, 1 },
+    text = { 0.92, 0.92, 0.92, 1 }, muted = { 0.68, 0.68, 0.7, 1 }, dim = { 0.5, 0.5, 0.52, 1 },
+    accent = { 1, 0.5, 0, 1 }, accentHi = { 1, 0.6, 0.2, 1 }, onAccent = { 0.1, 0.05, 0, 1 },
+    warn = { 0.91, 0.76, 0.24, 1 }, bad = { 0.95, 0.42, 0.39, 1 }, good = { 0.48, 0.79, 0.44, 1 },
+    edge = 1,
+}
+Kit.FALLBACK = FALLBACK
+Kit.theme = function() return FALLBACK end
 Kit.setFont = function(fs, _, size) fs:SetFont(STANDARD_TEXT_FONT, size or 12, "") end
 
-local styled = setmetatable({}, { __mode = "k" }) -- [widget] = restyle function
+-- [widget] = restyle function. Frames are never freed in WoW, so widgets
+-- are built once and reused, never rebuilt.
+local styled = {}
+
+-- Run a callback supplied by other code protected: an error goes to the
+-- error handler and the window keeps working. Returns ok, result.
+function Kit.Call(fn, ...)
+    if not fn then return true end
+    local ok, result = pcall(fn, ...)
+    if not ok then geterrorhandler()(result) end
+    return ok, result
+end
+local function protect(fn)
+    if not fn then return nil end
+    return function(...)
+        local _, result = Kit.Call(fn, ...)
+        return result
+    end
+end
+Kit.protect = protect
 
 local function c(token, alpha)
-    local t = Kit.theme()
-    local col = t and t[token] or { 1, 1, 1, 1 }
+    local t = Kit.theme() or FALLBACK
+    local col = t[token] or FALLBACK[token] or FALLBACK.text
     return col[1], col[2], col[3], alpha or col[4] or 1
 end
 Kit.color = c
@@ -224,6 +253,7 @@ function Kit.Slider(parent, label, get, set, opts)
     s:SetPoint("BOTTOMLEFT", 0, 4)
     s:SetPoint("BOTTOMRIGHT", 0, 4)
     s:SetHeight(12)
+    s:EnableMouse(true)
     s:SetMinMaxValues(opts.min, opts.max)
     s:SetValueStep(opts.step or 1)
     s:SetObeyStepOnDrag(true)
@@ -235,27 +265,41 @@ function Kit.Slider(parent, label, get, set, opts)
     s:SetThumbTexture(thumb)
     remember(thumb, function() thumb:SetVertexColor(c("accent")) end)
     local fmt = opts.format or "%s"
+    local min, step = opts.min, opts.step or 1
+    local decimals = 0
+    local frac = tostring(step):match("%.(%d+)$")
+    if frac then decimals = #frac end
+    local function snap(v)
+        v = min + math.floor((v - min) / step + 0.5) * step
+        v = tonumber(("%." .. decimals .. "f"):format(v))
+        return math.max(min, math.min(opts.max, v))
+    end
+    local function show(v)
+        f.value:SetText(v ~= nil and fmt:format(v) or "")
+    end
     local quiet = false
     function f:Refresh()
+        local v = get()
         quiet = true
-        s:SetValue(get())
+        s:SetValue(v or min)
         quiet = false
-        f.value:SetText(fmt:format(get()))
+        show(v)
     end
     s:SetScript("OnValueChanged", function(_, v)
         if quiet then return end
-        local step = opts.step or 1
-        v = math.floor(v / step + 0.5) * step
+        v = snap(v)
         set(v)
-        f.value:SetText(fmt:format(v))
+        show(v)
     end)
     f.slider = s
     f:Refresh()
     return f
 end
 
--- A one-line text box. onCommit(text) on Enter or focus loss.
-function Kit.Input(parent, width, onCommit, opts)
+-- A one-line text box. opts.onCommit(text) runs on Enter and when focus
+-- leaves (opts.commitOnBlur ~= false); Escape puts the text back and
+-- commits nothing.
+function Kit.Input(parent, width, opts)
     opts = opts or {}
     local box = CreateFrame("EditBox", nil, parent)
     box:SetSize(width, 22)
@@ -268,12 +312,23 @@ function Kit.Input(parent, width, onCommit, opts)
         Kit.setFont(box, opts.mono and "mono" or "body", 12)
         box:SetTextColor(c("text"))
     end)
+    local before, skip
+    local commit = protect(opts.onCommit)
+    box:SetScript("OnEditFocusGained", function(self) before, skip = self:GetText(), false end)
     box:SetScript("OnEnterPressed", function(self)
+        skip = true
         self:ClearFocus()
+        if commit then commit(self:GetText()) end
     end)
-    box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    box:SetScript("OnEscapePressed", function(self)
+        skip = true
+        if before then self:SetText(before) end
+        self:ClearFocus()
+        if opts.onCancel then Kit.Call(opts.onCancel) end
+    end)
     box:SetScript("OnEditFocusLost", function(self)
-        if onCommit then onCommit(self:GetText()) end
+        if skip then skip = false return end
+        if commit and opts.commitOnBlur ~= false then commit(self:GetText()) end
     end)
     return box
 end
@@ -290,6 +345,12 @@ local function ensurePopup()
     Kit.Fill(popup, "surface"):SetAllPoints()
     Kit.Border(popup, "line2")
     popup.rows = {}
+    -- Close on a click anywhere else (listened for only while open).
+    popup:SetScript("OnShow", function(self) self:RegisterEvent("GLOBAL_MOUSE_DOWN") end)
+    popup:SetScript("OnHide", function(self) self:UnregisterEvent("GLOBAL_MOUSE_DOWN") end)
+    popup:SetScript("OnEvent", function(self)
+        if not self:IsMouseOver() and not (self.owner and self.owner:IsMouseOver()) then self:Hide() end
+    end)
     popup:Hide()
     return popup
 end
@@ -379,16 +440,18 @@ end
 function Kit.Render(parent, entries, db, changed)
     local y, width = 0, math.max(200, (parent:GetWidth() or 0) - 24)
     local controls = {}
+    changed = protect(changed)
     for i, e in ipairs(entries) do
-        local get, set = e.get, e.set
-        if e.key and not get then
-            get = function() local t, k = path(db(), e.key) return t[k] end
-            set = function(v)
+        local get, set = protect(e.get), protect(e.set)
+        if e.key and not e.get then
+            get = protect(function() local t, k = path(db(), e.key) return t[k] end)
+            set = protect(function(v)
                 local t, k = path(db(), e.key)
                 t[k] = v
                 if changed then changed(e.key, v) end
-            end
+            end)
         end
+        local indent = e.indent or 0
         local w, h
         if e.type == "header" then
             w = Kit.Header(parent, e.text)
@@ -396,21 +459,23 @@ function Kit.Render(parent, entries, db, changed)
             if y > 0 then y = y + 10 end
         elseif e.type == "text" then
             w = Kit.Text(parent, "body", 12, "muted")
-            w:SetWidth(width)
+            w:SetWidth(width - indent)
             w:SetText(e.text)
+            if e.refresh then Kit.Call(e.refresh, w) end
             h = math.max(16, (w:GetStringHeight() or 16)) + 6
         elseif e.type == "toggle" then
-            w, h = Kit.Toggle(parent, e.label, get, set, width), 26
+            w, h = Kit.Toggle(parent, e.label, get, set, width - indent), 26
         elseif e.type == "slider" then
-            w, h = Kit.Slider(parent, e.label, get, set, { min = e.min, max = e.max, step = e.step, format = e.format, width = math.min(width, 320) }), 46
+            w, h = Kit.Slider(parent, e.label, get, set, { min = e.min, max = e.max, step = e.step, format = e.format, width = math.min(width - indent, 320) }), 46
         elseif e.type == "dropdown" then
-            local choices = type(e.choices) == "function" and e.choices or function() return e.choices end
-            w, h = Kit.Dropdown(parent, e.label, choices, get, set, math.min(width, 260)), 50
+            local choices = type(e.choices) == "function" and protect(e.choices) or function() return e.choices end
+            local safe = function() return choices() or {} end
+            w, h = Kit.Dropdown(parent, e.label, safe, get, set, math.min(width - indent, 260)), 50
         elseif e.type == "button" then
-            w, h = Kit.Button(parent, e.label, e.onClick, { primary = e.primary }), 30
+            w, h = Kit.Button(parent, e.label, protect(e.onClick), { primary = e.primary }), 30
         end
         if w then
-            w:SetPoint("TOPLEFT", 12 + (e.indent or 0), -y)
+            w:SetPoint("TOPLEFT", 12 + indent, -y)
             controls[i] = w
             y = y + h
         end
