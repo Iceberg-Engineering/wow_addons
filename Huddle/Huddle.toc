@@ -7,6 +7,9 @@
 ## SavedVariables: HuddleDB
 ## Category: Social
 
+Shared\Host.lua
+Defaults.lua
+Setup.lua
 UI.lua
 Core.lua
 Huddle.lua
