@@ -1,0 +1,373 @@
+# Fettle: design
+
+> **Fettle is a working name.** The final name is still open. Everything that carries the name (folder names, TOC titles, SavedVariables, slash command, CurseForge listing) is listed in [Renaming](#renaming) so the switch is one PR.
+
+Fettle is a complete, lightweight UI replacement for WoW Forever (modern client, `## Interface: 16001`). It ships as **one download** made of a small core plus **load-on-demand modules**, one per UI area. A module that is switched off is never loaded, so it costs no memory and no CPU.
+
+It absorbs three existing addons from this repo as modules: **Chinwag** (chat), **Huddle** (Looking For Group) and **Larder** (consumable macros). Those three keep shipping as standalone addons, built from the same source.
+
+## Goals
+
+1. **Replace the whole default UI except nameplates**: unit frames, party and raid frames, cast bars, action bars, buffs and debuffs, bags, minimap, tooltips, quest tracker, world map, XP/reputation bars, micro menu and bag bar, character/talent/spellbook panels, loot and roll frames, error and alert text, chat, LFG.
+2. **Minimal memory and CPU.** This is a hard requirement, not a nice-to-have. See [Performance budget](#performance-budget).
+3. **Flagship quality for every class and role**, including healers in raids.
+4. **Never break in combat.** No taint, no Lua errors from secret values. See [Combat and secret values](#combat-and-secret-values).
+5. **Easy to set up and share**: first-run wizard, profiles that follow spec and role, import/export strings.
+
+### Non-goals
+
+- Nameplates (players keep the default or their own nameplate addon).
+- Replacing Questie, Attune or OneForAll. Fettle must run cleanly alongside all three.
+- Spell-specific aura tracking in combat (not possible on this client, see below).
+- Bundling large third-party libraries (Ace3, oUF, LibSharedMedia). Fettle writes the small parts it needs.
+
+## Decisions taken with Linus (2026-11-23)
+
+| Topic | Decision |
+| --- | --- |
+| Packaging | One CurseForge download: core + toggleable, load-on-demand modules |
+| Scope | Everything except nameplates |
+| Approach | Mix per area: own frames where it pays off, restyle Blizzard's frames elsewhere |
+| Look | Skinnable themes: RaidSage theme by default, plus a neutral theme |
+| Moving frames | Plug into Blizzard's Edit Mode |
+| Profiles | Account-wide by default, per-character override, per-spec and per-role profiles, import/export strings |
+| Healers | Healer tools included (within what the client allows) |
+| First run | Install wizard |
+| Bags | Replaces Bagnon |
+| Other addons | Questie and Attune stay; OneForAll ignored for now |
+| Chinwag, Huddle, Larder | Become modules; standalone versions keep shipping, built from one source |
+| SealBark | Stays standalone, not part of Fettle |
+| Audience | Public flagship |
+| Resources | As minimal as possible in RAM and CPU |
+| Auras in combat | Display-only: aura data goes straight to icons, timers and colours, never read for logic |
+
+## Architecture
+
+
+### Package layout
+
+One zip with several addon folders. The core is always loaded; every other folder is its own `LoadOnDemand` addon that depends on the core.
+
+```
+Fettle/                 core: profiles, theme, Edit Mode bridge, module loader, callback bus, combat queue
+Fettle_Options/         settings window, widget pages, install wizard (loaded only when opened)
+Fettle_Chat/            chat (from Chinwag)
+Fettle_LFG/             Looking For Group (from Huddle)
+Fettle_Larder/          consumable macros (from Larder)
+Fettle_Units/           player, target, target-of-target, focus, pet frames, cast bars
+Fettle_Group/           party and raid frames, healer tools
+Fettle_ActionBars/      action bars, pet/stance bars, keybind mode
+Fettle_Auras/           player buffs and debuffs
+Fettle_Bags/            bags and bank (replaces Bagnon)
+Fettle_Minimap/         minimap
+Fettle_Tooltip/         tooltips
+Fettle_DataBars/        XP and reputation bars, micro menu, bag bar
+Fettle_Skins/           restyles Blizzard panels: quest tracker, world map, character/talent/spellbook, loot and roll, alerts and errors
+```
+
+Every TOC uses `## Interface: 16001, 120105` like the existing addons. Module TOCs carry `## LoadOnDemand: 1` and `## Dependencies: Fettle`.
+
+**Loading.** The core loads enabled modules from its own `ADDON_LOADED`, before `PLAYER_LOGIN`, so modules still see the login events their code (from Huddle and Chinwag) already relies on. The host also offers `host:OnReady(fn)`, which runs at once if `IsLoggedIn()` is already true, for modules switched on later in a session. If `C_AddOns.LoadAddOn` fails (module disabled in the AddOns list, missing, or out of date), the core marks the module unavailable and says why in settings instead of erroring.
+
+**Which modules are on is decided per account, or per character with an override, never per spec or role.** Spec and role profiles change settings and layout only, so changing spec never needs a reload. Turning a module on loads it at once where safe; turning one off asks for a `/reload` (WoW cannot unload an addon).
+
+Why separate folders rather than one addon with internal switches: WoW only skips the memory and parse cost of code that is never loaded. Internal switches would still load every file. The same reasoning puts the settings window and wizard in `Fettle_Options`, which only loads when the player opens settings.
+
+The `Fettle/` and `Fettle_*/` folders load straight from the repo (copy or symlink into AddOns). Only the standalone Chinwag, Huddle and Larder builds need `tools/build.lua`. A GitHub Actions job runs the build and attaches the zips to each PR and tag, so Linus never needs Lua installed to get a zip.
+
+### Core responsibilities
+
+The core stays small (target under 250 KB of memory). It owns:
+
+- **Module registry and loader** (`Fettle/Modules.lua`): known modules, their enabled state, load order, and conflict checks (see [Coexistence](#coexistence-with-standalone-and-other-addons)).
+- **Saved variables and profiles** (`FettleDB`, account-wide; `FettleCharDB`, per character).
+- **Theme** (`Fettle/Theme.lua`): one table of colours, fonts, border and backdrop settings that every module reads. Changing theme fires one callback; modules restyle their existing frames.
+- **Edit Mode bridge** (`Fettle/EditMode.lua`).
+- **Callback bus**: a tiny publish/subscribe table (`ns.bus:Fire("PROFILE_CHANGED")`) so modules don't need each other.
+- **Combat queue**: actions that touch secure frames are queued while `InCombatLockdown()` and run on `PLAYER_REGEN_ENABLED`.
+- **Slash command** `/fettle` (loads `Fettle_Options` and opens settings), `/fettle wizard`, `/fettle profile <name>`, `/fettle perf`, plus a stub page in Blizzard's AddOns settings list that opens settings.
+
+### Host interface (one source, two builds)
+
+Chinwag, Huddle and Larder code moves into `Fettle_Chat`, `Fettle_LFG` and `Fettle_Larder` and stops reaching for its own globals. Each module talks to a **host** object instead:
+
+```lua
+local host = ns.host
+host:GetDB()                 -- this module's settings table in the active profile (or global, see module scope)
+host:GetCharDB()             -- this module's per-character table
+host:Theme()                 -- the theme table
+host:AddSettingsPage(spec)   -- register a settings page, described as data for the widget kit
+host:On(event, fn)           -- profile/theme callbacks
+host:OnReady(fn)             -- runs after login, or at once if already logged in
+host:RunOutOfCombat(fn)      -- combat queue
+```
+
+- In Fettle, the core provides the host.
+- For standalone builds there is **one** shared `Standalone/Host.lua`, set up by a few lines per addon (addon name, saved variable names, slash command), plus **one** shared widget kit file. The build copies both into each standalone zip, so there is no per-addon copy of the host or UI code. The standalone keeps its existing SavedVariables (`ChinwagDB` and `ChinwagCharDB`, `HuddleDB`, `LarderCharDB`), so existing users keep their settings.
+
+`tools/build.lua` assembles the zips into `dist/`:
+
+- `Fettle-x.y.z.zip`: `Fettle/` plus every `Fettle_*` folder.
+- `Chinwag-x.y.z.zip`, `Huddle-x.y.z.zip`, `Larder-x.y.z.zip`: the module's code files, the shared standalone host and widget kit, the standalone TOC, media, README, LICENSE and CHANGELOG, copied into one folder.
+
+WoW cannot load files from outside an addon's folder, so the standalone folders in the repo become build inputs (TOC, a short setup file, docs, media). For in-game testing the build writes straight into an AddOns folder (`lua5.1 tools/build.lua --install <AddOns path>`).
+
+**Globals shared by both builds** (Huddle's key binding `Huddle_Toggle` and `BINDING_*` names, slash commands) are generated per build with the build's own prefix, so having both Fettle and a standalone installed never collides.
+
+Version numbers: each standalone keeps its own semantic version and changelog; Fettle has its own. A fix in shared module code gets a changelog entry in both places.
+
+### Saved variables and profiles
+
+```lua
+FettleDB = {
+  version = 1,                       -- schema version, for migrations
+  modules = { Chat = true, Bags = true, ... }, -- which modules are on, account-wide
+  global  = { chat = {...}, lfg = {...}, bags = {...} }, -- settings of modules scoped "global"
+  profiles = {
+    ["Default"] = { theme = "raidsage", units = {...}, group = {...}, ... },
+    ["Healer"]  = { ... },
+  },
+  layouts = { ["<Edit Mode layout name>"] = { [frameKey] = {point, x, y, scale} } },
+  assign = {
+    account = "Default",             -- used when nothing more specific applies
+    role    = { HEALER = "Healer" }, -- optional, by role
+    spec    = { ["PRIEST:3"] = "Shadow" }, -- optional, by class and spec index
+  },
+}
+FettleCharDB = { modules = nil, override = nil, larder = {...}, chat = { history = {...} }, ... } -- per character
+```
+
+**Module scope.** Each module declares whether its settings follow the active profile, are global (account-wide), or are per character. Chat, LFG and Bags are global, so a spec swap never rebuilds chat windows, LFG filters or bag categories. Larder is per character, as it is today (`LarderCharDB`, with spec and stat weights). Units, Group, ActionBars, Auras and the rest follow the profile. Scope is part of the core from round 1 (roadmap 1.5), because the ports need it.
+
+**Which profile is active**, first match wins: character override, then spec, then role, then the account default. The spec comes from `GetSpecialization()` once it is known (it can be nil at login; the profile is resolved again on the first spec event). Role-based switching is opt-in per role; the role is the spec's role, or the assigned group role only when the player ticks "switch on group role", so a queue pop doesn't flip layouts unexpectedly. Reading roles goes through the secret checks below.
+
+**Switching** happens on login, spec or talent group change, and (if opted in) `PLAYER_ROLES_ASSIGNED`. A switch in combat waits for `PLAYER_REGEN_ENABLED`. Because the enabled module set is not part of a profile, switches always apply live.
+
+**Import/export** encodes a profile (and optionally its layout) with `C_EncodingUtil.SerializeCBOR`, `CompressString` and `EncodeBase64`, prefixed with `!FTL1!`. Deflate's own integrity check catches damaged strings; the importer caps input length (64 KB) before decompressing. Import shows what the string contains (modules, theme, layout) before applying it, and only accepts known keys and value types.
+
+**Migration from the standalones.** WoW only loads `ChinwagDB`, `ChinwagCharDB`, `HuddleDB` and `LarderCharDB` while that standalone addon is enabled, and while it is enabled Fettle keeps its matching module off. So migration runs while the standalone is still on:
+
+1. At the core's `ADDON_LOADED`, Fettle detects an enabled standalone with `C_AddOns.GetAddOnEnableState` and keeps the matching module off. (Huddle and Larder sort after Fettle and load later, so their saved variables don't exist yet at that point.)
+2. At `PLAYER_LOGIN`, when every saved variable is loaded, Fettle offers to take over ("Use Fettle's chat instead of Chinwag?").
+3. On yes it copies the standalone's settings (and its per-character data such as Chinwag's history and Larder's settings) into Fettle, calls `C_AddOns.DisableAddOn(standalone, playerName)` for **this character only**, enables the module and asks for a reload.
+4. The standalone stays enabled on other characters, so each of them gets the same prompt, with its own per-character saved variables loaded, the next time it logs in. Fettle keeps a per-character "migrated" flag.
+
+This ships in round 1 with the coexistence checks, so 0.1.0 is useful to existing Chinwag, Huddle and Larder users from day one.
+
+Settings stay small: only values that differ from defaults are stored (defaults live in code and are applied through metatables), so SavedVariables files stay tiny and load fast.
+
+### Themes
+
+A theme is a plain table:
+
+```lua
+{ name = "RaidSage",
+  bg = {0.082, 0.063, 0.043, 0.92}, panel = ..., border = ..., text = {0.953, 0.914, 0.847}, accent = {1, 0.5, 0},
+  font = "Interface\\AddOns\\Fettle\\media\\fonts\\...", fontSize = 12, edge = 1, useClassColours = true }
+```
+
+Two themes ship: **RaidSage** (default; dark `#15100B`, cream `#F3E9D8`, orange `#FF8000`, thin line icons, matching the other addons) and **Neutral** (flat dark grey, class colours, few accents). Users can copy a theme and change colours, fonts and border width in settings. No textures beyond a 1x1 white texture and the bundled font, so themes cost almost no memory.
+
+### Edit Mode bridge
+
+Fettle frames move inside Blizzard's Edit Mode:
+
+- The bridge listens to `EventRegistry` callbacks `EditMode.Enter` and `EditMode.Exit`. On enter it shows a labelled, draggable overlay on every Fettle frame; on exit it hides them.
+- **Positions follow Blizzard's active Edit Mode layout**, not the Fettle profile: they are stored per layout name in `FettleDB.layouts` and swapped on `EDIT_MODE_LAYOUTS_UPDATED`. Players who keep one Edit Mode layout per spec get matching Fettle positions for free. A layout with no entry yet (new, copied or renamed) starts from the last active layout's positions. Profile export carries the active layout's positions; import writes them into the importer's active layout.
+- **Save and revert mirror Blizzard's.** Moves are held as pending changes and only written when Edit Mode saves (hooking the save path); "exit without saving" (`RevertAllChanges`) throws them away.
+- **No dragging in combat.** Edit Mode stays open when combat starts, so overlays lock (and say so) on `PLAYER_REGEN_DISABLED` and unlock after.
+- Selecting an overlay opens a small Fettle panel next to it (size, scale, anchor, and a link to the module's settings), styled like Blizzard's Edit Mode dialogs.
+- Fettle does **not** register its frames as Blizzard Edit Mode systems (doing so taints the Edit Mode manager). It only follows Edit Mode's state.
+- Snap: overlays snap to screen edges, the centre lines and other Fettle frames.
+
+### Hiding the Blizzard frames Fettle replaces
+
+This is the biggest taint risk in the project, so every replaced frame is listed with how and when it is hidden. All hiding happens out of combat at load or on `PLAYER_REGEN_ENABLED`, never by writing fields on Blizzard frames or replacing their functions. Each module PR confirms its rows in-game (Edit Mode open/close, combat, vehicle, pet battle, cinematic) and updates this table.
+
+| Blizzard frame | Replaced by | How it is hidden | Notes |
+| --- | --- | --- | --- |
+| `PlayerFrame`, `TargetFrame`, `FocusFrame`, `PetFrame`, `TargetFrameToT` | Units | Reparent to a hidden frame; `UnregisterAllEvents` | Must stay hidden in Edit Mode; Edit Mode settings for them become no-ops |
+| `PlayerCastingBarFrame`, target/focus cast bars | Units | Reparent; `UnregisterAllEvents` | |
+| `PartyFrame`, `CompactPartyFrame`, `CompactRaidFrameContainer`, `CompactRaidFrameManager` | Group | Reparent; raid frames off through the Edit Mode setting or CVar, not by hiding the manager directly | The manager is the riskiest, and writing Edit Mode settings from addon code may itself taint; both checked by probe 1.4 and first in 3.1 |
+| `MainActionBar` and multi bars, `StanceBar`, `PetActionBar` | ActionBars | Reparent to a hidden frame; buttons unregistered | Override, vehicle and possess bars stay Blizzard's |
+| `BuffFrame`, `DebuffFrame` | Auras | Reparent; `UnregisterAllEvents` | |
+| `MinimapCluster` parts | Minimap | Reparent the cluster's decorations; `Minimap` itself is re-anchored, not replaced | |
+| `ContainerFrame1..N`, `ContainerFrameCombinedBags`, `BankFrame` | Bags | Reparented to a hidden frame so they never flash open; bag toggles hooked with `hooksecurefunc` to open Fettle's bags | |
+| `MicroMenu`, `BagsBar`, `MainStatusTrackingBarContainer` | DataBars | **Blizzard's micro and bag buttons are reparented into Fettle's bar, not rebuilt**, so opening talents or the spellbook never runs from addon code | |
+
+### Coexistence with standalone and other addons
+
+- If standalone Chinwag, Huddle or Larder is enabled, Fettle keeps its matching module off and offers the migration above. Two copies of the same feature never run together.
+- From round 3, Bagnon and other known bag addons are detected when Bags exists; the wizard offers to switch off Fettle's Bags module or tells the user to disable the other addon. The same goes for other raid frame addons once Group exists.
+- Questie: the tracker skin restyles Blizzard's objective tracker, which Questie writes into, so Questie keeps working. Quest map pins live on Blizzard's world map, which Fettle restyles but does not move or rescale.
+- Attune: no overlap.
+- Clique works on Fettle's group frames (see click-casting below).
+
+## Combat and secret values
+
+The Forever client has the full set of modern secret values (checked in the `forever` branch of Gethe/wow-ui-source, 2026-11-23). In combat and in restricted content, many values come back as secrets that addon code may display but must not compare, do arithmetic on, or use as table keys. Some calls go further and **raise an error** from addon code when the data is restricted (all aura calls marked `RequiresUnitAuraAccess`), which is what bit Larder 0.1.2.
+
+Known secret sources this design has to live with:
+
+| Data | API | When secret |
+| --- | --- | --- |
+| Health | `UnitHealth` always; `UnitHealthMax` when restricted | combat, restricted content |
+| Power, combo points | `UnitPower`, `UnitPowerMax` | per power type, see `C_Secrets.GetPowerTypeSecrecy` |
+| Auras | `C_UnitAuras.*`, `UNIT_AURA` payload | when auras are restricted; some calls error instead |
+| Casts | `UnitCastingInfo` / `UnitChannelInfo` times and `notInterruptible`, `UnitCastingDuration` | when casts are restricted |
+| Range | `UnitInRange` | always |
+| Identity | `UnitName`, `UnitClass`, `UnitGroupRolesAssigned` | when unit identity is restricted |
+| Cooldowns | spell and action cooldown getters | when cooldowns are restricted |
+
+Rules every module follows (enforced in review and by the checks in [Testing](#testing)):
+
+1. **Pass secrets straight to widgets.** `StatusBar:SetMinMaxValues` / `SetValue`, `FontString:SetText` and `Region:SetAlphaFromBoolean` accept secret values from addon code. Health and power bars feed `UnitHealth`/`UnitHealthMax` directly into the bar, never into Lua maths.
+2. **Never read geometry or values back from a frame that was given a secret.** Setting a secret attaches a secret "aspect" to the widget, after which `GetValue`, `GetAlpha` and positions of anything anchored to it (for example a heal-prediction overlay on the health bar's fill) come back secret. Layout code works from our own stored numbers only.
+3. **Never branch on a value that may be secret.** Check `issecretvalue(v)` before any comparison, string operation or table lookup, and have a display-only fallback. Class colours and role icons check identity first and fall back to a neutral colour and no icon.
+4. **Auras: the secrecy check picks the path.** `C_Secrets.ShouldAurasBeSecret()` / `ShouldUnitAuraIndexBeSecret` decide *how* auras are used, not whether: when auras are secret (in combat), aura calls are **display-only** (Linus, 2026-11-23) and only hand icons, durations and dispel colours straight to widgets, never reading spell, name or ID for logic; when they are not secret, normal logic is allowed. When `UNIT_AURA`'s `updateInfo` is secret, fall back to a full redraw instead of diffing instance IDs. The aura probe (roadmap 1.4) proves this in-game before any aura module is built. **If the probe finds the display calls raise errors from addon code** (as `GetAuraDataByIndex` did for Larder), items 2.9, 3.4 and 3.5 fall back to out-of-combat only, or are dropped, and this doc is updated.
+5. **Never write fields on Blizzard frames** and never replace Blizzard functions. Use `hooksecurefunc`, our own frames, and reparenting to a hidden frame out of combat.
+6. **Secure frames** (unit frames, action buttons, group headers, item buttons) are created and re-anchored only out of combat. Layout changes in combat are queued.
+7. **pcall around formatting** of game text that may contain secrets (as Chinwag already does).
+
+### What this means per area
+
+**Range.** `UnitInRange` is always secret, so out-of-range fading uses `SetAlphaFromBoolean(inRange, 1, 0.4)` driven by `UNIT_IN_RANGE_UPDATE`, never `if inRange`. Action buttons use `C_ActionBar.EnableActionRangeCheck` and `ACTION_RANGE_CHECK_UPDATE`.
+
+**Cast bars.** `StatusBar:SetTimerDuration` only takes secrets from Blizzard's own code, so Fettle sets `SetMinMaxValues(startMs, endMs)` from the (possibly secret) cast times and advances `SetValue(GetTime() * 1000)` in an `OnUpdate` that exists only while a cast is showing. Remaining-time text is shown only when the times are not secret. Channels drain only when the times are readable; with secret times a channel bar fills instead, since draining needs maths on the times. The "can't interrupt" shield uses `SetAlphaFromBoolean(notInterruptible, ...)`.
+
+**Class power.** Combo points, holy power and similar are drawn as individual pips only when `C_Secrets.GetPowerTypeSecrecy` says the power type is readable; otherwise as one segmented bar fed the secret value.
+
+**Healer tools.** Possible in combat, subject to the aura probe:
+
+- Health, absorbs and incoming heals (`CreateUnitHealPredictionCalculator`, `UnitGetDetailedHealPrediction`, `UnitGetTotalAbsorbs`), fed straight to bars that are anchored to our own stored sizes, not to the health bar's fill.
+- Dispellable debuffs highlighted and coloured by dispel type (`GetAuraDispelTypeColor` with a colour curve).
+- Your own buffs versus others', and Blizzard's raid-relevant aura filters, as icons with durations.
+- Range fading, role icons (identity permitting), ready check, raid target markers, dead/offline states, aggro highlight where threat is readable.
+
+Not possible in combat: placing a specific spell (for example your Renew) in a fixed corner, or counting a specific buff, because the aura's spell is secret. A feature that silently stops in combat is worse than not having it, so Fettle doesn't offer it.
+
+**Click-casting.** Blizzard's Click Bindings run inside `SecureUnitButton_OnClick`, so every Fettle unit, party and raid button that inherits `SecureUnitButtonTemplate` gets them with no extra code. Fettle also registers its buttons in `ClickCastFrames` and uses Clique's `ClickCastHeader` snippet in the group header, so Clique works too, including on buttons the header creates in combat.
+
+**Group frames.** Built on `SecureGroupHeaderTemplate` (`groupBy = "ASSIGNEDROLE"` or `"GROUP"`), with all 40 buttons pre-spawned out of combat and `initialConfigFunction` setting up anything created in combat. The header shows and hides its own buttons as people join and leave, so people joining mid-fight get working frames; the header itself is shown per group type with a state driver. `RegisterUnitWatch` is used only for single unit frames (target, focus, pet).
+
+**Player buffs.** Built on `SecureAuraHeaderTemplate`, which also makes right-click cancel work in combat. Its internal `OnUpdate` is an accepted exception to the no-polling rule.
+
+**Bags.** Item buttons are secure container item buttons created out of combat; sorting uses `C_Container.SortBags` and `SortBankBags` rather than moving items one at a time.
+
+**Tooltips.** Styling and extra lines go through `TooltipDataProcessor` post-calls; GameTooltip's own backdrop code is not replaced. Item level of other players needs inspection, which only runs out of combat and is throttled.
+
+**World map.** Restyled and given coordinates, but not moved or rescaled by code (a known taint source); a smaller map uses Blizzard's own windowed map mode.
+
+## Modules
+
+Each module lists **own** (Fettle builds its own frames) or **skin** (Fettle restyles Blizzard's frames), its settings scope, and its memory budget with everything on.
+
+| Module | Own / skin | Scope | Memory | Contents |
+| --- | --- | --- | --- | --- |
+| Chat | own | global | 600 KB* | Everything Chinwag does: account-wide windows and tabs, whisper pop-outs, history, copy, links, input box placement |
+| LFG | own | global | 200 KB | Everything Huddle does: filterable, sortable LFG list, listing page, note box |
+| Larder | own | character | 100 KB | Larder HP/MP/Buff macros, bandage fallback, No XP buff reminder |
+| Units | own | profile | 250 KB | Player, target, target-of-target, focus, pet; cast bars; class power; portraits optional |
+| Group | own | profile | 400 KB | Party and raid frames (1 to 40), sorting by group or role, healer tools, click-casting |
+| ActionBars | own | profile | 300 KB | Up to 8 bars, pet and stance bars, paging (stance, form, vehicle), keybind mode, range and usable colouring, cooldown text |
+| Auras | own | profile | 100 KB | Player buffs and debuffs with durations, weapon enchants, right-click cancel |
+| Bags | own | global | 400 KB | One combined bag and a bank window, search, item level and quality borders, sorting, categories, sell junk, Larder items highlighted. Replaces Bagnon |
+| Minimap | own | profile | 100 KB | Square or round, clock, coordinates, mail and tracking indicators, gathers addon buttons into one drawer |
+| Tooltip | skin | profile | 100 KB | Theme, class-coloured names, target-of, guild rank, item level, anchor to cursor or fixed spot, hide in combat option |
+| DataBars | own | profile | 100 KB | XP (rested shown, Well Fed XP bonus noted), reputation; micro menu and bag bar built from Blizzard's own buttons |
+| Skins | skin | profile | 150 KB | Quest tracker (Questie-safe), world map, character, talent and spellbook panels, loot and group roll frames, error and alert text |
+
+\* Chat's budget excludes saved chat history, which grows with the history setting (up to 1000 lines per character).
+
+## Performance budget
+
+Measured in-game with `C_AddOnProfiler` and `GetAddOnMemoryUsage` after `/reload`, standing in a city, and during a 5-minute dungeon run. `/fettle perf` prints the numbers per module; it calls `UpdateAddOnMemoryUsage` only when asked, because that call hitches.
+
+| Measure | Budget |
+| --- | --- |
+| Memory, core only | under 250 KB |
+| Memory, each module | see the module table |
+| Memory, all modules on, after login | under 3.5 MB (excluding saved chat history; `Fettle_Options` counted separately, under 300 KB while open) |
+| CPU while idle (nothing happening) | effectively zero: no `OnUpdate` running except Blizzard's secure aura header |
+| CPU in a 5-player dungeon pull | under 1% of frame time on average |
+| Garbage | no per-event table allocations in hot paths (unit, aura, combat log events) |
+
+How the code stays inside it:
+
+- **Event-driven only.** No polling. `OnUpdate` only for cast bar fill and short animations, removed when idle. Timers via `C_Timer` with throttles.
+- **Unit events registered per unit** (`RegisterUnitEvent`) so a raid frame never wakes for other units.
+- **Aura updates use `UNIT_AURA`'s `updateInfo`** when it is readable, a full redraw when it isn't.
+- **Frame pools** for list rows, aura icons and bag slots; nothing created per event.
+- **Reuse tables**, no string building in hot paths, cached globals as locals.
+- **No big libraries.** The widget kit and serializer use client APIs; settings UI loads only when opened.
+- Each module's PR records its measured memory and CPU in the PR description; a module that breaks its budget does not merge.
+
+## First-run wizard
+
+Part of `Fettle_Options`. Opens on first login (or `/fettle wizard`). Five short pages, each skippable:
+
+1. Welcome and what Fettle is.
+2. Theme: RaidSage or Neutral, with a preview.
+3. Modules: which areas to replace, with overlapping addons it found (Bagnon, standalone Chinwag/Huddle/Larder) and a recommendation for each.
+4. Layout preset: DPS, Healer (raid frames central, bigger), or Tank, and whether to set up spec or role profiles.
+5. Take over from Chinwag/Huddle/Larder if found (the migration above), then reload.
+
+Round 1 ships a minimal version of page 5 (the takeover prompt) on its own; the full wizard comes in round 2.
+
+## Testing
+
+- Headless unit tests with `lua5.1` against the mocked WoW API in `tests/` (as Huddle and Larder do today), extended with a **secret value mock**:
+  - Mocked secret APIs (`UnitHealth`, `UnitInRange`, `UnitCastingInfo`, `GetAuraDuration` and the aura getters) return opaque secret objects whose metatables error on arithmetic, concatenation, ordering comparisons and `tostring`.
+  - Aura calls **raise errors** when auras are restricted, as the client does (and as Larder's test already mocks).
+  - Lua 5.1 cannot catch everything: `secret == 0` never reaches a metamethod and just returns false, and using a secret as a table key raises nothing. So a **lint step** (`tools/check_secrets.lua`) flags `==`/`~=` and table indexing on values that come straight from the known secret APIs, and review checks the rest.
+- `luacheck` on everything.
+- In-game test checklist per module PR (login, `/reload`, combat, Edit Mode open/save/revert, profile switch, spec change, group and raid, vehicle).
+- Performance numbers recorded per PR (see above).
+
+## Open questions
+
+| Question | Owner | Blocks |
+| --- | --- | --- |
+| Final name | Linus | Rename (1.15) and the first public release (1.16) |
+
+## Release and process
+
+- One PR per roadmap item, each reviewed by an independent peer-review agent before it reaches Linus; author and reviewer iterate until both are satisfied.
+- Fettle stays 0.x (CurseForge release type Beta) until every module in the roadmap has shipped once. Semantic versioning: features bump minor, fixes bump patch. Tags `fettle-vX.Y.Z`; standalone tags unchanged (`chinwag-vX.Y.Z`, `huddle-vX.Y.Z`, `larder-vX.Y.Z`).
+- `Fettle/CHANGELOG.md` with headings `## X.Y.Z (date)`; every user-visible PR adds a plain-language entry.
+- CurseForge: `Fettle/CURSEFORGE.md` and `Fettle/DESCRIPTION.md`, screenshots of every module, MIT plus the "buy us a beer" line, copyright Iceberg Engineering AB, RaidSage-style icon.
+- After each roadmap round: fresh, context-free review agents for a full project review (security, performance, reliability, code quality, accessibility/UX, cost, ops) to feed the next round.
+
+## Renaming
+
+Everything that carries the working name, to change in one PR when the final name is picked:
+
+- Folder names `Fettle/`, `Fettle_Options/` and `Fettle_*/`, and the `## Title`, `## Dependencies` lines in every TOC.
+- SavedVariables `FettleDB`, `FettleCharDB`. The rename is roadmap item 1.15, before the first public release, so no player settings need migrating.
+- Slash command `/fettle`, import string prefix `!FTL1!`.
+- `docs/fettle/`, tag prefix, CurseForge files, icon.
+- Code uses the addon namespace (`local _, ns = ...`) and a single `ns.NAME` constant for display text, never the name as a literal.
+
+## Build status
+
+| Item | Status |
+| --- | --- |
+| Design doc and roadmap | In review |
+| Build script and CI zips | Not started |
+| Secret value test harness | Not started |
+| Aura and secrets probe (in-game) | Not started |
+| Core | Not started |
+| Options and wizard | Not started |
+| Edit Mode bridge | Not started |
+| Chat (from Chinwag) | Not started (waits for Chinwag PR #12) |
+| LFG (from Huddle) | Not started |
+| Larder | Not started |
+| Units | Not started |
+| Group (party/raid, healer tools) | Not started |
+| ActionBars | Not started |
+| Bags | Not started |
+| Auras | Not started |
+| Minimap | Not started |
+| Tooltip | Not started |
+| DataBars | Not started |
+| Skins | Not started |
