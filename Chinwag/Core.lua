@@ -118,6 +118,7 @@ function Core.DefaultProfile()
         fontSize = 13,
         bgAlpha = 0.55,
         timestamps = "none", -- "none", "%H:%M" or "%H:%M:%S"
+        editBox = "below", -- where the input box goes: "below", "above" or "inside" window 1
         fade = false,
         fadeAfter = 120,
         locked = false,
@@ -163,6 +164,7 @@ function Core.Sanitize(p)
     p.fontSize = math.min(math.max(p.fontSize, 8), 24)
     p.bgAlpha = math.min(math.max(p.bgAlpha, 0), 1)
     if p.timestamps ~= "none" and p.timestamps ~= "%H:%M" and p.timestamps ~= "%H:%M:%S" then p.timestamps = "none" end
+    if p.editBox ~= "below" and p.editBox ~= "above" and p.editBox ~= "inside" then p.editBox = "below" end
     p.version = Core.VERSION
     return p
 end

@@ -442,6 +442,20 @@ FCF_OpenTemporaryWindow()
 check(cf4.parent == Capture.hidden, "new game window hidden")
 eq(cf4.events.CHAT_MSG_SAY, nil, "new game window silenced")
 
+-- Input box position setting.
+eq(Core.Sanitize({ editBox = "sideways" }).editBox, "below", "unknown input box spot reset")
+profile.editBox = "inside"
+Windows.ApplyLook()
+eq(ChatFrame1EditBox.point[2], Windows.Frame(1), "input box inside window 1")
+eq(ChatFrame1EditBox.point[1], "BOTTOMRIGHT", "input box at the bottom inside")
+profile.editBox = "above"
+Windows.ApplyLook()
+eq(ChatFrame1EditBox.point[1], "BOTTOMRIGHT", "input box above: anchored by its bottom")
+eq(ChatFrame1EditBox.point[3], "TOPRIGHT", "input box above: to the window's top")
+profile.editBox = "below"
+Windows.ApplyLook()
+eq(ChatFrame1EditBox.point[3], "BOTTOMRIGHT", "input box below the window")
+
 -- Settings window builds and lists every message type as a row.
 function GetChannelList() return 1, "General", false, 2, "Trade", false end
 ns.Options.Open(1, 1) -- builds and shows (the mock runs no OnShow)
