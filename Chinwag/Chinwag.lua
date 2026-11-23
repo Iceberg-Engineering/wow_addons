@@ -148,6 +148,8 @@ events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
 events:RegisterEvent("PLAYER_LOGOUT")
+pcall(events.RegisterEvent, events, "EDIT_MODE_LAYOUTS_UPDATED")
+pcall(events.RegisterEvent, events, "UPDATE_CHAT_WINDOWS")
 events:SetScript("OnEvent", function(_, event, arg1, arg2)
     if event == "ADDON_LOADED" and arg1 == addonName then
         ChinwagDB, ChinwagCharDB = Core.InitDB(ChinwagDB, ChinwagCharDB)
@@ -178,8 +180,13 @@ events:SetScript("OnEvent", function(_, event, arg1, arg2)
     elseif event == "PLAYER_LOGIN" then
         -- Labels made before our fonts loaded can come up blank; set them again.
         C_Timer.After(1, UI.Refont)
+    elseif event == "EDIT_MODE_LAYOUTS_UPDATED" or event == "UPDATE_CHAT_WINDOWS" then
+        -- The game lays out its (hidden) chat after these; put our input box back.
+        C_Timer.After(0, Windows.PlaceEditBoxes)
     elseif event == "PLAYER_ENTERING_WORLD" then
         applyButtons() -- again, in case the game moved them back
+        C_Timer.After(0, Windows.PlaceEditBoxes)
+        C_Timer.After(1, Windows.PlaceEditBoxes)
         local isLogin, isReload = arg1, arg2
         if isLogin or isReload then
             C_Timer.After(2, applyColors)
