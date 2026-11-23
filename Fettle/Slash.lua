@@ -13,8 +13,12 @@ local function openOptions(page)
     local ok, why = C_AddOns.LoadAddOn("Fettle_Options")
     if ok and ns.OpenOptions then
         ns.OpenOptions(page)
+    elseif ok then
+        ns.Print("the settings window failed to start; check for errors.")
+    elseif why == "MISSING" then
+        ns.Print("the settings window (Fettle_Options) isn't installed.")
     else
-        ns.Print("the settings window isn't installed (" .. tostring(why or "Fettle_Options") .. ").")
+        ns.Print("the settings window can't load (" .. tostring(why) .. ").")
     end
 end
 ns.Open = openOptions
@@ -39,26 +43,16 @@ ns.commands.profile = function(name)
         ns.Print("no profile called " .. name .. ".")
         return
     end
-    ns.SetProfileChanged()
-    ns.Print("active profile: " .. ns.DB.ActiveProfileName())
+    if ns.SetProfileChanged() then
+        ns.Print("active profile: " .. ns.DB.ActiveProfileName())
+    else
+        ns.Print("active profile: " .. ns.DB.ActiveProfileName() .. " (after combat)")
+    end
 end
 
 ns.commands.help = function()
-    ns.Print("/fettle (settings), /fettle modules, /fettle profile <name>, /fettle wizard, /fettle perf")
+    ns.Print("/fettle (settings), /fettle modules, /fettle profile <name> (- to clear)")
 end
-
--- Tell modules the active profile may have changed (after combat).
-local lastProfile
-function ns.SetProfileChanged()
-    ns.combat.Run(function()
-        local name = ns.DB.ActiveProfileName()
-        if name ~= lastProfile then
-            lastProfile = name
-            ns.bus.Fire("PROFILE_CHANGED", name)
-        end
-    end, "profile")
-end
-ns.On("PLAYER_LOGIN", function() lastProfile = ns.DB.ActiveProfileName() end)
 
 SLASH_FETTLE1 = "/fettle"
 SlashCmdList.FETTLE = function(msg)

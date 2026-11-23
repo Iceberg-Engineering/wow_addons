@@ -272,8 +272,11 @@ function DB.ActiveProfileName()
     return "Default", "account"
 end
 
+-- The profile modules read now: the one resolved at the last switch
+-- (Profiles.lua), which in combat may differ from what ActiveProfileName
+-- would pick until combat ends.
 function DB.ActiveProfile()
-    return DB.GetProfile((DB.ActiveProfileName())) or DB.CreateProfile("Default")
+    return DB.GetProfile(DB.activeName) or DB.GetProfile((DB.ActiveProfileName())) or DB.CreateProfile("Default")
 end
 
 -- A module's settings table for its scope, with its defaults attached.

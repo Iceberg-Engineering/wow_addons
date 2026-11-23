@@ -1,18 +1,24 @@
 -- Fettle core: a tiny publish/subscribe bus so modules never need each other.
 --
---   ns.bus.On("PROFILE_CHANGED", fn, owner)   fn(owner or event, ...)
---   ns.bus.Off("PROFILE_CHANGED", owner)
---   ns.bus.Fire("PROFILE_CHANGED", ...)
+--   ns.bus.On(event, fn, owner)   fn(owner, ...) with an owner, else fn(event, ...)
+--   ns.bus.Off(event, ownerOrFn)  remove that owner's subscriptions (or that fn)
+--   ns.bus.Fire(event, ...)
 --
--- Core events: PROFILE_CHANGED (name), THEME_CHANGED (theme),
--- MODULE_LOADED (key), EDIT_MODE (true/false), LAYOUT_CHANGED (layout name).
+-- Every subscriber runs protected: an error goes to the error handler and the
+-- others still run. Subscribers added during a Fire wait for the next one;
+-- subscribers removed during a Fire don't run in it.
+--
+-- Events modules may rely on (both hosts fire these, see DESIGN.md "Host
+-- interface"): READY, PROFILE_CHANGED (name), THEME_CHANGED (theme).
+-- Core-only: SETTINGS_PAGE_ADDED (key), MODULE_LOADED (key),
+-- EDIT_MODE (true/false), LAYOUT_CHANGED (layout name).
 
 local _, ns = ...
 
 local bus = {}
 ns.bus = bus
 
-local subscribers = {} -- [event] = { { fn, owner }, ... }
+local subscribers = {} -- [event] = { { fn, owner }, ... }; replaced, never edited, on Off
 
 function bus.On(event, fn, owner)
     local list = subscribers[event]
@@ -23,22 +29,28 @@ function bus.On(event, fn, owner)
     list[#list + 1] = { fn = fn, owner = owner }
 end
 
-function bus.Off(event, owner)
+function bus.Off(event, ownerOrFn)
+    assert(ownerOrFn ~= nil, "bus.Off needs an owner or a function")
     local list = subscribers[event]
     if not list then return end
-    for i = #list, 1, -1 do
-        if list[i].owner == owner then table.remove(list, i) end
+    local kept = {}
+    for _, sub in ipairs(list) do
+        if sub.owner == ownerOrFn or sub.fn == ownerOrFn then
+            sub.removed = true
+        else
+            kept[#kept + 1] = sub
+        end
     end
+    subscribers[event] = kept
 end
 
--- Each subscriber runs protected: one broken module never stops the others.
 function bus.Fire(event, ...)
     local list = subscribers[event]
     if not list then return end
     local handler = geterrorhandler()
     for i = 1, #list do
         local sub = list[i]
-        if sub then
+        if not sub.removed then
             local ok, err
             if sub.owner ~= nil then
                 ok, err = pcall(sub.fn, sub.owner, ...)
@@ -48,4 +60,11 @@ function bus.Fire(event, ...)
             if not ok then handler(err) end
         end
     end
+end
+
+-- Run fn protected, like a subscriber.
+function bus.Call(fn, ...)
+    local ok, err = pcall(fn, ...)
+    if not ok then geterrorhandler()(err) end
+    return ok
 end

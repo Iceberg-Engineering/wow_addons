@@ -12,5 +12,6 @@ DB.lua
 Modules.lua
 Bus.lua
 Combat.lua
+Profiles.lua
 Host.lua
 Slash.lua

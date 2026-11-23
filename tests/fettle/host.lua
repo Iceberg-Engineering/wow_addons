@@ -61,12 +61,14 @@ chat:AddSettingsPage({ build = function() end })
 T.eq(ns.settingsPages.Chat.title, "Chat", "page title defaults to the module title")
 
 -- /fettle profile switches this character and tells modules (after combat).
-rawset(FettleDB.profiles, "Raid", {})
+ns.DB.CreateProfile("Raid")
 local changed
 units:On("PROFILE_CHANGED", function(_, name) changed = name end)
 T.enterCombat()
 SlashCmdList.FETTLE("profile Raid")
 T.eq(changed, nil, "no profile change in combat")
+T.eq(units:GetDB().scale, 1.2, "modules keep reading the old profile in combat")
+T.check(T.world.printed[#T.world.printed]:find("(after combat)", 1, true), "switch in combat says after combat")
 T.leaveCombat()
 T.eq(changed, "Raid", "PROFILE_CHANGED after combat")
 T.eq(units:GetDB().scale, 1, "profile settings follow the new profile")
@@ -80,6 +82,77 @@ local before = #T.world.printed
 SlashCmdList.FETTLE("modules")
 T.eq(#T.world.printed - before, #ns.Modules.list, "one line per module")
 SlashCmdList.FETTLE("")
-T.check(T.world.printed[#T.world.printed]:find("settings window isn't installed", 1, true), "missing options window reported")
+T.check(T.world.printed[#T.world.printed]:find("isn't installed", 1, true), "missing options window reported")
+
+-- Review fixes (#18).
+-- Off during Fire doesn't skip the next subscriber.
+got = {}
+local selfOff = {}
+ns.bus.On("OFF", function() got[#got + 1] = "a"; ns.bus.Off("OFF", selfOff) end, selfOff)
+ns.bus.On("OFF", function() got[#got + 1] = "b" end)
+ns.bus.Fire("OFF")
+T.eq(table.concat(got, ","), "a,b", "Off during Fire skips nobody")
+got = {}
+ns.bus.Fire("OFF")
+T.eq(table.concat(got, ","), "b", "removed subscriber gone next time")
+T.check(not pcall(ns.bus.Off, "OFF", nil), "Off without an owner refused")
+
+-- A key run out of combat drops a stale queued call.
+ran = {}
+T.enterCombat()
+ns.combat.Run(function() ran[#ran + 1] = "old" end, "stale")
+T.world.combat = false -- lockdown lifted, flush not run yet
+ns.combat.Run(function() ran[#ran + 1] = "new" end, "stale")
+T.leaveCombat()
+T.eq(table.concat(ran, ","), "new", "stale keyed call dropped")
+
+-- A queued call that errors doesn't stop the rest; combat mid-flush keeps
+-- the rest queued.
+ran, errors = {}, {}
+T.enterCombat()
+ns.combat.Run(function() error("bad") end)
+ns.combat.Run(function() ran[#ran + 1] = "after" end)
+ns.combat.Run(function() T.world.combat = true end)
+ns.combat.Run(function() ran[#ran + 1] = "later" end)
+T.leaveCombat()
+T.eq(#errors, 1, "queued error reported")
+T.eq(table.concat(ran, ","), "after", "combat mid-flush stops the flush")
+T.eq(ns.combat.Pending(), 1, "rest stays queued")
+T.leaveCombat()
+T.eq(table.concat(ran, ","), "after,later", "rest runs after the next combat")
+
+-- OnReady errors are reported, not thrown; host:Off.
+errors = {}
+chat:OnReady(function() error("ready boom") end)
+T.eq(#errors, 1, "OnReady error reported")
+local hits = 0
+chat:On("PROFILE_CHANGED", function() hits = hits + 1 end)
+chat:Off("PROFILE_CHANGED")
+ns.SetProfileChanged()
+ns.DB.CreateProfile("Other")
+SlashCmdList.FETTLE("profile Other")
+T.eq(hits, 0, "host:Off unsubscribes")
+
+-- Spec change switches profile and fires PROFILE_CHANGED.
+SlashCmdList.FETTLE("profile -")
+ns.DB.CreateProfile("Shadow")
+FettleDB.assign.spec["PRIEST:3"] = "Shadow"
+T.world.player.spec = 3
+changed = nil
+T.fire("PLAYER_SPECIALIZATION_CHANGED", "player")
+T.eq(changed, "Shadow", "spec change fires PROFILE_CHANGED")
+T.eq(ns.DB.ActiveProfile(), ns.DB.GetProfile("Shadow"), "active profile follows spec")
+
+-- Profile names with spaces; no name prints the active one.
+ns.DB.CreateProfile("My Raid")
+SlashCmdList.FETTLE("profile My Raid")
+T.eq(changed, "My Raid", "profile name with spaces")
+SlashCmdList.FETTLE("profile")
+T.check(T.world.printed[#T.world.printed]:find("active profile: My Raid", 1, true), "no name prints the active profile")
+
+-- Settings page spec is copied, not changed.
+local spec = { build = function() end }
+chat:AddSettingsPage(spec)
+T.check(spec.key == nil, "caller's page table untouched")
 
 T.done("host")
