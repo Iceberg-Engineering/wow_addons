@@ -10,7 +10,7 @@
 --
 -- Events modules may rely on (both hosts fire these, see DESIGN.md "Host
 -- interface"): READY, PROFILE_CHANGED (name), THEME_CHANGED (theme).
--- Core-only: SETTINGS_PAGE_ADDED (key), MODULE_LOADED (key),
+-- Core-only: SETTINGS_PAGE_ADDED (key), MODULE_LOADED (key, status),
 -- EDIT_MODE (true/false), LAYOUT_CHANGED (layout name).
 
 local _, ns = ...

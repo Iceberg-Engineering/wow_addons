@@ -88,14 +88,14 @@ function Modules.Load(key)
     local ok, why = C_AddOns.LoadAddOn(m.addon)
     if ok then
         Modules.state[key] = { status = "loaded" }
-        return true
-    end
-    if why == "MISSING" then
+    elseif why == "MISSING" then
         Modules.state[key] = { status = "missing", reason = REASONS.MISSING }
     else
         Modules.state[key] = { status = "failed", reason = REASONS[why] or tostring(why) }
     end
-    return false
+    -- MODULE_LOADED (key, status) after every attempt, loaded or not.
+    if ns.bus then ns.bus.Fire("MODULE_LOADED", key, Modules.state[key].status) end
+    return ok and true or false
 end
 
 function Modules.LoadEnabled()
