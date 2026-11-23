@@ -440,6 +440,10 @@ FCF_OpenTemporaryWindow()
 check(cf4.parent == Capture.hidden, "new game window hidden")
 eq(cf4.events.CHAT_MSG_SAY, nil, "new game window silenced")
 
+-- Settings window builds and lists every message type as a row.
+local okOpen, errOpen = pcall(ns.Options.Open, 1, 1)
+check(okOpen, "settings window opens: " .. tostring(errOpen))
+
 -- Slash command.
 -- Another addon removing the whisper group from the main game window.
 cf1:UnregisterEvent("CHAT_MSG_WHISPER")

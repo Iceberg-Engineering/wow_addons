@@ -34,13 +34,14 @@ local function currentTab()
 end
 
 -- Lays frames out left to right, wrapping at `width`. Returns the height used.
-local function flow(items, parent, x0, y0, width)
+local function flow(items, parent, x0, y0, width, gapY)
     local x, y, rowH = 0, 0, 0
+    gapY = gapY or 6
     for _, item in ipairs(items) do
         if item:IsShown() then
             local w, h = item:GetWidth(), item:GetHeight()
-            if item.newRow and x > 0 then x, y, rowH = 0, y + rowH + 6, 0 end
-            if x > 0 and x + w > width then x, y, rowH = 0, y + rowH + 6, 0 end
+            if item.newRow and x > 0 then x, y, rowH = 0, y + rowH + gapY, 0 end
+            if x > 0 and x + w > width then x, y, rowH = 0, y + rowH + gapY, 0 end
             item:ClearAllPoints()
             item:SetPoint("TOPLEFT", parent, "TOPLEFT", x0 + x, -(y0 + y))
             x = x + w + 6
@@ -93,6 +94,54 @@ local function swatch(parent, key)
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    b.refresh()
+    return b
+end
+
+---------------------------------------------------------------------------
+-- List rows: [check] Label ............ [colour]
+---------------------------------------------------------------------------
+
+local COL_W = math.floor((RIGHT_W - 14 - 6) / 2) -- two aligned columns
+
+local function listRow(parent, label, get, set, colorKey)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(COL_W, 20)
+    local hover = UI.fill(b, "BACKGROUND", UI.LINE, 0.6)
+    hover:SetAllPoints()
+    hover:Hide()
+    local box = CreateFrame("Frame", nil, b)
+    box:SetSize(14, 14)
+    box:SetPoint("LEFT", 2, 0)
+    local boxBg = UI.fill(box, "BACKGROUND", UI.SURFACE2)
+    boxBg:SetAllPoints()
+    UI.border(box, UI.LINE2)
+    local tick = box:CreateTexture(nil, "ARTWORK")
+    tick:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
+    tick:SetPoint("CENTER", 0, 0)
+    tick:SetSize(16, 16)
+    tick:SetVertexColor(UI.color(UI.ON_ACCENT))
+    b.label = UI.text(b, "body", 12, UI.INK)
+    b.label:SetPoint("LEFT", box, "RIGHT", 7, 0)
+    b.label:SetPoint("RIGHT", b, "RIGHT", colorKey and -20 or -2, 0)
+    b.label:SetWordWrap(false)
+    b.label:SetText(label)
+    local sw = colorKey and swatch(b, colorKey) or nil
+    if sw then sw:SetPoint("RIGHT", -2, 0) end
+    b.IsOn = function() return get() and true or false end
+    b.refresh = function()
+        local on = b.IsOn()
+        boxBg:SetColorTexture(UI.color(on and UI.ACCENT or UI.SURFACE2))
+        tick:SetShown(on)
+        if sw then sw.refresh() end
+    end
+    b.setLabel = function(_, words) b.label:SetText(words) end
+    b:SetScript("OnClick", function()
+        set(not b.IsOn())
+        b.refresh()
+    end)
+    b:SetScript("OnEnter", function() hover:Show() end)
+    b:SetScript("OnLeave", function() hover:Hide() end)
     b.refresh()
     return b
 end
@@ -194,17 +243,19 @@ refreshRight = function()
     for i, c in ipairs(chans) do
         local chip = channelPool[i]
         if not chip then
-            chip = UI.chip(f.content, "", function() return false end, function() end)
+            local row
+            row = listRow(f.content, "", function() return row.isOn and row.isOn() end,
+                function() if row.toggle then row.toggle() end end)
+            chip = row
             channelPool[i] = chip
         end
-        relabel(chip, c.display)
-        chip.IsOn = function() return tab.allChannels or tab.channels[c.key] ~= nil end
-        chip:SetScript("OnClick", function()
+        chip:setLabel(c.display)
+        chip.isOn = function() return tab.allChannels or tab.channels[c.key] ~= nil end
+        chip.toggle = function()
             if tab.allChannels then return end
             if tab.channels[c.key] then tab.channels[c.key] = nil else tab.channels[c.key] = c.display end
-            chip.refresh()
             Options.tabChanged(state.wi, state.ti)
-        end)
+        end
         chip:SetAlpha(tab.allChannels and 0.5 or 1)
         chip.refresh()
         chip:Show()
@@ -217,7 +268,7 @@ refreshRight = function()
         if item.refresh then item.refresh() end
         list[#list + 1] = item
     end
-    local used = flow(list, f.content, 0, 0, RIGHT_W - 14)
+    local used = flow(list, f.content, 4, 0, RIGHT_W - 14, 2)
     f.content:SetHeight(used + 10)
     f.scroll:SetVerticalScroll(math.min(f.scroll:GetVerticalScroll(), math.max(0, used + 10 - f.scroll:GetHeight())))
 end
@@ -389,7 +440,7 @@ local function build()
     f.scroll:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", 0, 36)
     UI.fill(f.scroll, "BACKGROUND", UI.SURFACE, 0.6):SetAllPoints()
     f.content = CreateFrame("Frame", nil, f.scroll)
-    f.content:SetSize(RIGHT_W - 14, 10)
+    f.content:SetSize(RIGHT_W - 10, 10)
     f.scroll:SetScrollChild(f.content)
     f.scroll:EnableMouseWheel(true)
     f.scroll:SetScript("OnMouseWheel", function(self, delta)
@@ -407,7 +458,7 @@ local function build()
         return holder
     end
     f.channelsTitle = sectionTitle("Channels")
-    f.allChannels = UI.toggle(f.content, "All channels", 140,
+    f.allChannels = UI.toggle(f.content, "All channels", RIGHT_W - 18,
         function() local t = currentTab(); return t and t.allChannels end,
         function(on)
             local t = currentTab()
@@ -424,17 +475,14 @@ local function build()
         typeItems[#typeItems + 1] = sectionTitle(section.title)
         for _, def in ipairs(section.types) do
             local key = def.key
-            if ChatTypeInfo and ChatTypeInfo[key] and ChangeChatColor then
-                typeItems[#typeItems + 1] = swatch(f.content, key)
-            end
-            local chip = UI.chip(f.content, def.label,
+            local colorKey = (ChatTypeInfo and ChatTypeInfo[key] and ChangeChatColor) and key or nil
+            typeItems[#typeItems + 1] = listRow(f.content, def.label,
                 function() local t = currentTab(); return t and t.types[key] end,
                 function(on)
                     local t = currentTab()
                     t.types[key] = on or nil
                     Options.tabChanged(state.wi, state.ti)
-                end)
-            typeItems[#typeItems + 1] = chip
+                end, colorKey)
         end
     end
 
