@@ -8,7 +8,7 @@ A chat window for **WoW Forever** whose tabs and settings are the same on every 
 - **Account-wide.** Tabs, what each tab shows, window positions and sizes, text size, background, timestamps and chat colours are saved for your whole account. Every character sees the same chat.
 - **Per-character if you want.** Settings > **Own settings for this character** gives one character its own copy. **Share these with all characters** makes that copy the shared one.
 - **Starts from what you have.** The first time you log in, Chinwag copies the tabs from the game's chat settings of that character. **Take tabs from the game's chat** does it again later.
-- **Tabs show what you pick**: say, whisper, party, guild, loot, money, XP, system messages, addon messages and more, plus any mix of channels (or all of them). Zone channels are kept by plain name ("General", "Trade"), so they follow you between zones.
+- **Tabs show what you pick**: say, whisper, party, guild, loot, money, XP, system messages, addon messages and more, plus any mix of channels (or all of them). Zone channels are kept by plain name ("General", "Trade"), so they follow you between zones. After a login or `/reload` each window opens on its General tab (or its first tab).
 - **Several windows.** Right-click a tab to move it to a new window (a separate loot window, say), or back. Drag a window by its tab bar, resize it from the corner, or lock them all.
 - **Colours for every character.** Click the swatch next to a message type in Settings to change its colour; Chinwag sets it on every character you log in with.
 - **Your channels on every character.** Custom channels your tabs show are joined on every character (Settings > **Join my channels on every character**).

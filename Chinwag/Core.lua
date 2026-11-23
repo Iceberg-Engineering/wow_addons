@@ -453,6 +453,16 @@ function Core.DropWhisperTabs(profile, keep)
     end
 end
 
+-- At login every window opens on its General tab (by name), else its first.
+function Core.SelectGeneral(profile)
+    for _, w in ipairs(profile.windows) do
+        w.selected = 1
+        for ti, t in ipairs(w.tabs) do
+            if type(t.name) == "string" and t.name:lower() == "general" then w.selected = ti; break end
+        end
+    end
+end
+
 -- Per-person whisper windows don't outlive the session; the combined one
 -- (and its position) stays.
 function Core.DropPersonWhisperTabs(profile)

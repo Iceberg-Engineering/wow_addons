@@ -584,6 +584,13 @@ do
         Core.TidyWhisperTabs(copy)
         eq(#copy.windows, nWin, "whisper windows go when whispers go back to tabs")
     end
+    do
+        local pg = { windows = { { selected = 2, tabs = { { name = "Loot" }, { name = "Trade" }, { name = "general" } } },
+            { selected = 2, tabs = { { name = "A" }, { name = "B" } } } } }
+        Core.SelectGeneral(pg)
+        eq(pg.windows[1].selected, 3, "login opens the General tab")
+        eq(pg.windows[2].selected, 1, "no General tab: the first one")
+    end
     -- Window 1 left with only a per-person whisper tab.
     do
         local p1 = { windows = { { selected = 2, tabs = { { name = "Zed", whisper = "zed", types = {}, channels = {} } } } } }
