@@ -43,7 +43,8 @@ local FETTLE_API = {
     "GetNumGroupMembers", "wipe", "strsplit", "strtrim", "tinsert", "tremove", "date", "time", "securecallfunction",
     "geterrorhandler", "CopyTable", "format", "C_ChatInfo", "C_CurveUtil", "ClickCastFrames", "CreateColor",
     "CreateUnitHealPredictionCalculator", "UnitGetIncomingHeals", "UnitGetTotalAbsorbs", "UnitGetTotalHealAbsorbs",
-    "UnitThreatSituation", "IsInInstance",
+    "UnitThreatSituation", "IsInInstance", "IsEncounterInProgress", "C_ChallengeMode", "issecrettable",
+    "canaccesstable", "AbbreviateNumbers", "UnitGetDetailedHealPrediction",
 }
 files["Fettle/**"] = { globals = { "Fettle", "FettleDB", "FettleCharDB", "SlashCmdList" }, read_globals = FETTLE_API }
 files["Fettle_*/**"] = { read_globals = FETTLE_API }

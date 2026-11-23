@@ -264,8 +264,8 @@ The secrets probe (`Fettle_Probe`, roadmap 1.4, never shipped) answers what the 
 
 From the API docs alone (2026-11-23), before any in-game run:
 
-- `Cooldown:SetCooldown`, `SetCooldownDuration` and `SetCooldownFromExpirationTime` accept secret values (they add a cooldown aspect), but `SetCooldownFromDurationObject` and `C_UnitAuras.GetAuraDuration` only take secrets from Blizzard code. Aura timers therefore use `SetCooldownFromExpirationTime(aura.expirationTime, aura.duration)`.
-- Textures accept secrets in `SetTexture`, `SetAtlas`, `SetVertexColor`, `SetVertexColorFromBoolean`, `SetAlpha` and `SetAlphaFromBoolean`, so aura icons and dispel colours can be drawn from secret data.
+- All `Cooldown` time setters (`SetCooldown`, `SetCooldownDuration`, `SetCooldownFromExpirationTime`, `SetCooldownFromDurationObject`) refuse secrets from addon code; only the draw toggles (`SetDrawSwipe` and friends) take them. Aura timers in combat therefore need a non-secret duration object from `C_UnitAuras.GetAuraDuration`, which only works if `auraInstanceID` itself is readable. Pending probe.
+- Textures accept secrets in `SetTexture`, `SetAtlas`, `SetVertexColor`, `SetVertexColorFromBoolean` and `SetAlphaFromBoolean` (`SetAlpha` only on some region types), so aura icons and dispel colours can be drawn from secret data.
 - `C_ActionBar.EnableActionRangeCheck` only takes secrets from Blizzard code; it is called with plain slot numbers, which is fine.
 
 In-game results: pending Linus's runs.

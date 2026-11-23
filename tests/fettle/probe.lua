@@ -13,8 +13,10 @@ SlashCmdList.FETTLEPROBE("")
 T.check(next(FettleProbeDB.results) ~= nil, "results saved")
 local text = ""
 for line in pairs(FettleProbeDB.results) do text = text .. line .. "\n" end
-T.check(text:find("nocombat/world | UnitHealth(player) | ok: SECRET", 1, true), "UnitHealth recorded as secret")
-T.check(text:find("aura field spellId (player,HELPFUL) | number", 1, true), "aura fields readable out of combat")
+T.check(text:find("nocombat/none | UnitHealth(player) | ok: SECRET", 1, true), "UnitHealth recorded as secret: " .. text:sub(1, 300))
+T.check(text:find("aura field spellId (player,HELPFUL) | ok: number", 1, true), "aura fields readable out of combat")
+T.check(text:find("Frame:SetShown(UnitInRange) (expected to fail) | ERROR", 1, true), "SetShown with a secret recorded as an error")
+T.check(not text:find("PROBE BUG", 1, true), "no probe bugs out of combat")
 
 -- In combat with restricted auras that error, the probe records errors and
 -- never throws itself.
@@ -23,8 +25,16 @@ T.enterCombat()
 T.advance(2)
 text = ""
 for line in pairs(FettleProbeDB.results) do text = text .. line .. "\n" end
-T.check(text:find("combat/world | GetAuraDataByIndex(player,1,HELPFUL) | ERROR", 1, true), "aura error recorded in combat")
-T.check(text:find("combat/world | StatusBar:SetMinMaxValues(cast times) | ok", 1, true), "cast bar widget check recorded")
+T.check(text:find("combat/none | GetAuraDataByIndex(player,HELPFUL) | ERROR", 1, true), "aura error recorded in combat")
+T.check(text:find("combat/none | cast bar from UnitCastingInfo times | ok", 1, true), "cast bar check recorded")
+T.check(not text:find("PROBE BUG", 1, true), "no probe bugs in combat: " .. (text:match("[^\n]*PROBE BUG[^\n]*") or ""))
+
+-- Secret aura payloads never break the event handler.
+T.world.auraCallsError = false
+T.fire("UNIT_AURA", "player", T.Secret.new({ addedAuras = {} }))
+text = ""
+for line in pairs(FettleProbeDB.results) do text = text .. line .. "\n" end
+T.check(text:find("UNIT_AURA updateInfo (player) | SECRET", 1, true), "secret updateInfo recorded")
 
 -- The report window builds.
 SlashCmdList.FETTLEPROBE("show")

@@ -9,59 +9,111 @@
 --   /probe auto     also run them 2 s into every fight (toggle)
 --   /probe show     open the report window (Ctrl+A, Ctrl+C to copy)
 --   /probe clear    forget saved results
+--
+-- Rule for this file: anything that may hold a secret is only touched inside
+-- a check closure, which runs under pcall. Code outside closures never
+-- compares, tests, indexes or iterates a value that came from the game.
 
 local _, ns = ...
 
 local results = {}        -- lines for this session
-local seen = {}           -- [context .. check] = true, to keep the report short
+local seen = {}           -- [context|check|outcome] = true
 local autoNext = false
-local auraEventSeen = {}  -- [context] = true
+local auraEventSeen = {}  -- [context|unit] = true
+
+local function safe(fn, ...)
+    local ok, a = pcall(fn, ...)
+    if ok then return a end
+end
 
 local function context()
-    local inInstance, kind = IsInInstance()
-    local where = inInstance and kind or "world"
-    return (InCombatLockdown() and "combat" or "nocombat") .. "/" .. where
+    local parts = { InCombatLockdown() and "combat" or "nocombat" }
+    local _, kind = IsInInstance()
+    parts[#parts + 1] = kind or "none"
+    if safe(function() return C_Secrets.HasSecretRestrictions() end) then parts[#parts + 1] = "restricted" end
+    if safe(function() return IsEncounterInProgress() end) then parts[#parts + 1] = "boss" end
+    if safe(function() return C_ChallengeMode.IsChallengeModeActive() end) then parts[#parts + 1] = "mythicplus" end
+    return table.concat(parts, "/")
+end
+
+-- A description of one value that never errors.
+local function describeOne(v)
+    if issecretvalue and issecretvalue(v) then return "SECRET" end
+    if type(v) == "table" then
+        if issecrettable and issecrettable(v) then return "SECRET-TABLE" end
+        if canaccesstable and not canaccesstable(v) then return "NO-ACCESS-TABLE" end
+        local anySecret = false
+        local ok = pcall(function()
+            for _, fv in pairs(v) do
+                if issecretvalue(fv) then anySecret = true break end
+            end
+        end)
+        if not ok then return "table(unreadable)" end
+        return anySecret and "table(secret fields)" or "table"
+    end
+    if v == nil then return "nil" end
+    return type(v)
 end
 
 local function describe(...)
     local n = select("#", ...)
     if n == 0 then return "nothing" end
     local parts = {}
-    for i = 1, math.min(n, 9) do
-        local v = select(i, ...)
-        if issecretvalue and issecretvalue(v) then
-            parts[#parts + 1] = "SECRET"
-        elseif type(v) == "table" then
-            local anySecret = false
-            for _, fv in pairs(v) do
-                if issecretvalue and issecretvalue(fv) then anySecret = true break end
-            end
-            parts[#parts + 1] = anySecret and "table(secret fields)" or "table"
-        else
-            parts[#parts + 1] = type(v)
-        end
+    for i = 1, math.min(n, 11) do
+        local ok, d = pcall(describeOne, (select(i, ...)))
+        parts[#parts + 1] = ok and d or "describe-failed"
     end
     return table.concat(parts, ",")
 end
 
 local function record(check, outcome)
-    local ctx = context()
-    local key = ctx .. "|" .. check
-    if seen[key] then return end
-    seen[key] = true
-    results[#results + 1] = ("%s | %s | %s"):format(ctx, check, outcome)
+    local line = ("%s | %s | %s"):format(context(), check, outcome)
+    if seen[line] then return end
+    seen[line] = true
+    results[#results + 1] = line
+    if FettleProbeDB and FettleProbeDB.results then
+        FettleProbeDB.results[line] = true -- events between runs are kept too
+    end
 end
 
--- Run fn in protected mode; record "ok: <types>" or "ERROR: msg".
+-- Run fn under pcall and record what it returned or the error. Returns
+-- ok plus every return value (nils included).
 local function try(check, fn, ...)
-    local packed = { pcall(fn, ...) }
-    if packed[1] then
-        record(check, "ok: " .. describe(select(2, unpack(packed))))
-        return true, select(2, unpack(packed))
+    local packed = { n = 0 }
+    local function capture(ok, ...)
+        packed.n = select("#", ...)
+        for i = 1, packed.n do packed[i] = (select(i, ...)) end
+        return ok
     end
-    local msg = tostring(packed[2]):gsub("^.-:%d+: ", "")
-    record(check, "ERROR: " .. msg:sub(1, 120))
+    local ok = capture(pcall(fn, ...))
+    if ok then
+        record(check, "ok: " .. describe(unpack(packed, 1, packed.n)))
+        return true, unpack(packed, 1, packed.n)
+    end
+    local msg = describeOne(packed[1]) == "string" and packed[1]:gsub("^.-:%d+: ", "") or "non-string error"
+    record(check, "ERROR: " .. msg:sub(1, 140))
     return false
+end
+
+-- Fresh widgets per check, so a secret aspect from one check never colours
+-- the next one's reading.
+local holder = CreateFrame("Frame", nil, UIParent)
+holder:SetSize(1, 1)
+holder:SetPoint("TOPLEFT", UIParent, "BOTTOMRIGHT", 100, -100) -- off screen
+local pool = {}
+local function widget(kind, label, template)
+    local key = kind .. "|" .. label
+    if not pool[key] then
+        if kind == "Texture" then
+            pool[key] = holder:CreateTexture()
+        elseif kind == "FontString" then
+            pool[key] = holder:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+        else
+            pool[key] = CreateFrame(kind, nil, holder, template)
+            pool[key]:SetSize(10, 10)
+        end
+    end
+    return pool[key]
 end
 
 local function units()
@@ -74,167 +126,244 @@ local function units()
     return list
 end
 
-local probeFrame = CreateFrame("Frame", nil, UIParent)
-probeFrame:SetSize(1, 1)
-probeFrame:SetPoint("TOPLEFT", UIParent, "BOTTOMRIGHT", 100, -100) -- off screen
-local bar = CreateFrame("StatusBar", nil, probeFrame)
-bar:SetSize(10, 10)
-local tex = probeFrame:CreateTexture()
-local text = probeFrame:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-local cd = CreateFrame("Cooldown", nil, probeFrame, "CooldownFrameTemplate")
-
-local function widgetChecks(label, value)
-    if value == nil then return end
-    try("StatusBar:SetMinMaxValues(0, " .. label .. ")", function() bar:SetMinMaxValues(0, value) end)
-    try("StatusBar:SetValue(" .. label .. ")", function() bar:SetValue(value) end)
-    try("StatusBar:GetValue() after " .. label, function() return bar:GetValue() end)
-    try("FontString:SetText(" .. label .. ")", function() text:SetText(value) end)
-end
-
-local curve
+-- Step colour curve: one distinct colour per dispel type ID (0 = none,
+-- 1 Magic, 2 Curse, 3 Disease, 4 Poison, ...).
+local curve, curveError
 local function dispelCurve()
-    if curve or not C_CurveUtil or not C_CurveUtil.CreateColorCurve then return curve end
-    local ok, c = pcall(C_CurveUtil.CreateColorCurve)
-    if ok and c then
+    if curve or curveError then return curve end
+    local ok, err = pcall(function()
+        local c = C_CurveUtil.CreateColorCurve()
+        if c.SetType and Enum.LuaCurveType then c:SetType(Enum.LuaCurveType.Step) end
+        local colours = { { 0, 0, 0 }, { 0.2, 0.6, 1 }, { 0.6, 0, 1 }, { 0.6, 0.4, 0 }, { 0, 0.6, 0 }, { 1, 0, 0 } }
+        for i, rgb in ipairs(colours) do
+            c:AddPoint(i - 1, CreateColor(rgb[1], rgb[2], rgb[3], 1))
+        end
         curve = c
-        pcall(function()
-            c:AddPoint(0, CreateColor(0, 0, 0, 0))
-            c:AddPoint(1, CreateColor(0.2, 0.6, 1, 1))
-        end)
+    end)
+    if not ok then
+        curveError = tostring(err)
+        record("C_CurveUtil colour curve setup", "ERROR: " .. curveError:sub(1, 140))
     end
     return curve
 end
 
+local function healthChecks(unit)
+    try("UnitHealth(" .. unit .. ")", UnitHealth, unit)
+    try("UnitHealthMax(" .. unit .. ")", UnitHealthMax, unit)
+    try("UnitPower(" .. unit .. ")", UnitPower, unit)
+    try("UnitPowerMax(" .. unit .. ")", UnitPowerMax, unit)
+    try("UnitPower(" .. unit .. ", combo points)", UnitPower, unit, Enum.PowerType.ComboPoints)
+    try("StatusBar:SetMinMaxValues(0, UnitHealthMax)", function()
+        widget("StatusBar", "max"):SetMinMaxValues(0, UnitHealthMax(unit))
+    end)
+    try("StatusBar:SetValue(UnitHealth)", function()
+        local bar = widget("StatusBar", "hp")
+        bar:SetMinMaxValues(0, 100)
+        bar:SetValue(UnitHealth(unit))
+        return bar:GetValue(), bar.HasSecretAspect and bar:HasSecretAspect(Enum.SecretAspect.BarValue)
+    end)
+    try("FontString:SetText(UnitHealth)", function() widget("FontString", "hp"):SetText(UnitHealth(unit)) end)
+    try("FontString:SetFormattedText(%d, UnitHealth)", function() widget("FontString", "hpf"):SetFormattedText("%d", UnitHealth(unit)) end)
+    try("AbbreviateNumbers(UnitHealth)", function() return AbbreviateNumbers(UnitHealth(unit)) end)
+end
+
+local function identityChecks(unit)
+    try("UnitName(" .. unit .. ")", UnitName, unit)
+    try("UnitClass(" .. unit .. ")", UnitClass, unit)
+    try("UnitGUID(" .. unit .. ")", UnitGUID, unit)
+    try("UnitGroupRolesAssigned(" .. unit .. ")", UnitGroupRolesAssigned, unit)
+    try("UnitIsUnit(" .. unit .. ",target)", UnitIsUnit, unit, "target")
+    try("UnitThreatSituation(" .. unit .. ")", UnitThreatSituation, unit)
+end
+
+local function rangeChecks(unit)
+    try("UnitInRange(" .. unit .. ")", UnitInRange, unit)
+    try("Texture:SetAlphaFromBoolean(UnitInRange)", function()
+        local inRange = UnitInRange(unit)
+        widget("Texture", "range"):SetAlphaFromBoolean(inRange, 1, 0.4)
+    end)
+    try("Texture:SetVertexColorFromBoolean(UnitInRange)", function()
+        local inRange = UnitInRange(unit)
+        widget("Texture", "rangec"):SetVertexColorFromBoolean(inRange, CreateColor(1, 1, 1, 1), CreateColor(1, 0, 0, 1))
+    end)
+    try("Frame:SetShown(UnitInRange) (expected to fail)", function()
+        widget("Frame", "shown"):SetShown(UnitInRange(unit))
+    end)
+end
+
+local function predictionChecks(unit)
+    try("UnitGetIncomingHeals(" .. unit .. ")", UnitGetIncomingHeals, unit)
+    try("UnitGetTotalAbsorbs(" .. unit .. ")", UnitGetTotalAbsorbs, unit)
+    try("UnitGetDetailedHealPrediction(" .. unit .. ",player,calc)", function()
+        local calc = CreateUnitHealPredictionCalculator()
+        return UnitGetDetailedHealPrediction(unit, "player", calc)
+    end)
+    try("StatusBar:SetValue(UnitGetTotalAbsorbs)", function()
+        local bar = widget("StatusBar", "absorb")
+        bar:SetMinMaxValues(0, UnitHealthMax(unit))
+        bar:SetValue(UnitGetTotalAbsorbs(unit))
+    end)
+end
+
+local function castChecks(unit)
+    try("UnitCastingInfo(" .. unit .. ")", UnitCastingInfo, unit)
+    try("UnitChannelInfo(" .. unit .. ")", UnitChannelInfo, unit)
+    try("cast bar from UnitCastingInfo times", function()
+        local _, _, _, startMs, endMs, isTradeskill = UnitCastingInfo(unit)
+        if isTradeskill == nil then return "not casting" end
+        local bar = widget("StatusBar", "cast")
+        bar:SetMinMaxValues(startMs, endMs)
+        bar:SetValue(GetTime() * 1000)
+        return "drawn"
+    end)
+    try("cast shield from notInterruptible", function()
+        local _, _, _, _, _, isTradeskill, _, notInterruptible = UnitCastingInfo(unit)
+        if isTradeskill == nil then return "not casting" end
+        widget("Texture", "shield"):SetAlphaFromBoolean(notInterruptible, 1, 0)
+        return "drawn"
+    end)
+    try("channel bar from UnitChannelInfo times", function()
+        local _, _, _, startMs, endMs, isTradeskill = UnitChannelInfo(unit)
+        if isTradeskill == nil then return "not channelling" end
+        local bar = widget("StatusBar", "channel")
+        bar:SetMinMaxValues(startMs, endMs)
+        bar:SetValue(GetTime() * 1000)
+        return "drawn"
+    end)
+end
+
+local AURA_FIELDS = { "auraInstanceID", "spellId", "name", "icon", "duration", "expirationTime", "applications",
+    "dispelName", "sourceUnit", "isFromPlayerOrPlayerPet", "isHelpful", "isHarmful" }
+
 local function auraChecks(unit)
     try("C_Secrets.ShouldAurasBeSecret()", C_Secrets.ShouldAurasBeSecret)
-    if C_Secrets.ShouldUnitAuraIndexBeSecret then
-        try("C_Secrets.ShouldUnitAuraIndexBeSecret(" .. unit .. ",1,HELPFUL)", C_Secrets.ShouldUnitAuraIndexBeSecret, unit, 1, "HELPFUL")
-    end
+    try("C_Secrets.ShouldUnitAuraIndexBeSecret(" .. unit .. ",1,HELPFUL)", function()
+        return C_Secrets.ShouldUnitAuraIndexBeSecret(unit, 1, "HELPFUL")
+    end)
     for _, filter in ipairs({ "HELPFUL", "HARMFUL", "HELPFUL|PLAYER", "HARMFUL|RAID" }) do
-        local ok, aura = try("GetAuraDataByIndex(" .. unit .. ",1," .. filter .. ")", C_UnitAuras.GetAuraDataByIndex, unit, 1, filter)
-        if ok and type(aura) == "table" then
-            for _, field in ipairs({ "auraInstanceID", "spellId", "name", "icon", "duration", "expirationTime", "applications", "dispelName", "sourceUnit", "isFromPlayerOrPlayerPet" }) do
-                local v = aura[field]
-                record(("aura field %s (%s,%s)"):format(field, unit, filter), (issecretvalue(v) and "SECRET") or (v == nil and "nil") or type(v))
-            end
-            local id = aura.auraInstanceID
-            if id ~= nil then
-                try("GetAuraDataByAuraInstanceID(" .. unit .. ")", C_UnitAuras.GetAuraDataByAuraInstanceID, unit, id)
-                try("GetAuraDuration(" .. unit .. ")", C_UnitAuras.GetAuraDuration, unit, id)
-                try("GetAuraApplicationDisplayCount(" .. unit .. ")", C_UnitAuras.GetAuraApplicationDisplayCount, unit, id, 2, 99)
-                try("IsAuraFilteredOutByInstanceID(" .. unit .. ",HELPFUL|RAID)", C_UnitAuras.IsAuraFilteredOutByInstanceID, unit, id, "HELPFUL|RAID")
-                local c = dispelCurve()
-                if c then
-                    local okc, color = try("GetAuraDispelTypeColor(" .. unit .. ")", C_UnitAuras.GetAuraDispelTypeColor, unit, id, c)
-                    if okc and color then
-                        try("Texture:SetVertexColor(dispel colour)", function() tex:SetVertexColor(color:GetRGBA()) end)
-                    end
-                end
-                try("Texture:SetTexture(aura.icon)", function() tex:SetTexture(aura.icon) end)
-                try("Cooldown:SetCooldown(aura times)", function() cd:SetCooldown(aura.expirationTime - aura.duration, aura.duration) end)
-                try("Cooldown:SetCooldownFromExpirationTime(aura)", function() cd:SetCooldownFromExpirationTime(aura.expirationTime, aura.duration) end)
-                local okd, dur = pcall(C_UnitAuras.GetAuraDuration, unit, id)
-                if okd and dur then
-                    try("Cooldown:SetCooldownFromDurationObject(GetAuraDuration)", function() cd:SetCooldownFromDurationObject(dur) end)
-                end
-            end
+        local where = "(" .. unit .. "," .. filter .. ")"
+        try("GetAuraDataByIndex" .. where, C_UnitAuras.GetAuraDataByIndex, unit, 1, filter)
+        for _, field in ipairs(AURA_FIELDS) do
+            try("aura field " .. field .. " " .. where, function()
+                local aura = C_UnitAuras.GetAuraDataByIndex(unit, 1, filter)
+                if aura == nil then return "no aura" end
+                return aura[field]
+            end)
         end
+        local function withAura(label, fn)
+            try(label .. " " .. where, function()
+                local aura = C_UnitAuras.GetAuraDataByIndex(unit, 1, filter)
+                if aura == nil then return "no aura" end
+                return fn(aura, aura.auraInstanceID)
+            end)
+        end
+        withAura("GetAuraDataByAuraInstanceID", function(_, id) return C_UnitAuras.GetAuraDataByAuraInstanceID(unit, id) end)
+        withAura("GetAuraDuration", function(_, id) return C_UnitAuras.GetAuraDuration(unit, id) end)
+        withAura("Cooldown:SetCooldownFromDurationObject(GetAuraDuration)", function(_, id)
+            widget("Cooldown", "dur", "CooldownFrameTemplate"):SetCooldownFromDurationObject(C_UnitAuras.GetAuraDuration(unit, id))
+        end)
+        withAura("Cooldown:SetCooldownFromExpirationTime(aura fields)", function(aura)
+            widget("Cooldown", "exp", "CooldownFrameTemplate"):SetCooldownFromExpirationTime(aura.expirationTime, aura.duration)
+        end)
+        withAura("GetAuraApplicationDisplayCount", function(_, id) return C_UnitAuras.GetAuraApplicationDisplayCount(unit, id, 2, 99) end)
+        withAura("FontString:SetText(GetAuraApplicationDisplayCount)", function(_, id)
+            widget("FontString", "stacks"):SetText(C_UnitAuras.GetAuraApplicationDisplayCount(unit, id, 2, 99))
+        end)
+        withAura("IsAuraFilteredOutByInstanceID(HELPFUL|RAID)", function(_, id)
+            return C_UnitAuras.IsAuraFilteredOutByInstanceID(unit, id, "HELPFUL|RAID")
+        end)
+        withAura("Texture:SetTexture(aura.icon)", function(aura) widget("Texture", "icon"):SetTexture(aura.icon) end)
+        withAura("GetAuraDispelTypeColor", function(_, id)
+            local c = dispelCurve()
+            if not c then return "no curve" end
+            local color = C_UnitAuras.GetAuraDispelTypeColor(unit, id, c)
+            if issecretvalue(color) then return color end -- secret-ok: the secrecy check itself
+            return color and ("%.1f,%.1f,%.1f"):format(color:GetRGB()) or "nil" -- secret-ok: checked just above
+        end)
+        withAura("Texture:SetVertexColor(dispel colour)", function(_, id)
+            local c = dispelCurve()
+            if not c then return "no curve" end
+            local color = C_UnitAuras.GetAuraDispelTypeColor(unit, id, c)
+            widget("Texture", "dispel"):SetVertexColor(color:GetRGBA())
+        end)
     end
-    if C_UnitAuras.GetUnitAuraInstanceIDs then
-        try("GetUnitAuraInstanceIDs(" .. unit .. ",HELPFUL)", C_UnitAuras.GetUnitAuraInstanceIDs, unit, "HELPFUL")
-    end
+    try("GetUnitAuraInstanceIDs(" .. unit .. ",HELPFUL)", function() return C_UnitAuras.GetUnitAuraInstanceIDs(unit, "HELPFUL") end)
 end
 
 local function unitChecks(unit)
     if not UnitExists(unit) then return end
-    local _, hp = try("UnitHealth(" .. unit .. ")", UnitHealth, unit)
-    local _, hpMax = try("UnitHealthMax(" .. unit .. ")", UnitHealthMax, unit)
-    widgetChecks("UnitHealthMax", hpMax)
-    widgetChecks("UnitHealth", hp)
-    try("UnitPower(" .. unit .. ")", UnitPower, unit)
-    try("UnitPower(" .. unit .. ", combo points)", UnitPower, unit, Enum.PowerType.ComboPoints)
-    try("UnitName(" .. unit .. ")", UnitName, unit)
-    try("UnitClass(" .. unit .. ")", UnitClass, unit)
-    try("UnitGroupRolesAssigned(" .. unit .. ")", UnitGroupRolesAssigned, unit)
-    local okR, inRange = try("UnitInRange(" .. unit .. ")", UnitInRange, unit)
-    if okR then
-        try("Texture:SetAlphaFromBoolean(UnitInRange)", function() tex:SetAlphaFromBoolean(inRange, 1, 0.4) end)
-    end
-    try("UnitThreatSituation(player," .. unit .. ")", UnitThreatSituation, "player", unit)
-    if UnitGetIncomingHeals then try("UnitGetIncomingHeals(" .. unit .. ")", UnitGetIncomingHeals, unit) end
-    if UnitGetTotalAbsorbs then try("UnitGetTotalAbsorbs(" .. unit .. ")", UnitGetTotalAbsorbs, unit) end
-    if CreateUnitHealPredictionCalculator then
-        try("CreateUnitHealPredictionCalculator()", CreateUnitHealPredictionCalculator)
-    end
-    local okc, name, _, _, startMs, endMs, _, _, notInterruptible = try("UnitCastingInfo(" .. unit .. ")", UnitCastingInfo, unit)
-    if okc and name then
-        try("StatusBar:SetMinMaxValues(cast times)", function() bar:SetMinMaxValues(startMs, endMs) end)
-        try("StatusBar:SetValue(GetTime ms) on cast bar", function() bar:SetValue(GetTime() * 1000) end)
-        try("Texture:SetAlphaFromBoolean(notInterruptible)", function() tex:SetAlphaFromBoolean(notInterruptible, 1, 0) end)
-    end
-    try("UnitChannelInfo(" .. unit .. ")", UnitChannelInfo, unit)
+    healthChecks(unit)
+    identityChecks(unit)
+    rangeChecks(unit)
+    predictionChecks(unit)
+    castChecks(unit)
     auraChecks(unit)
 end
 
 local function generalChecks()
+    try("C_Secrets.HasSecretRestrictions()", function() return C_Secrets.HasSecretRestrictions() end)
     try("C_Secrets.GetPowerTypeSecrecy(ComboPoints)", function() return C_Secrets.GetPowerTypeSecrecy(Enum.PowerType.ComboPoints) end)
+    try("type() of a secret", function() return type(UnitHealth("player")) end)
     try("GetSpecialization()", GetSpecialization)
-    if C_EditMode and C_EditMode.GetLayouts then
-        try("C_EditMode.GetLayouts()", C_EditMode.GetLayouts)
-    end
+    try("C_EditMode.GetLayouts()", function() return C_EditMode.GetLayouts() end)
     record("EditModeManagerFrame exists", tostring(EditModeManagerFrame ~= nil))
     record("ClickCastFrames exists", tostring(ClickCastFrames ~= nil))
     record("C_CurveUtil.CreateColorCurve exists", tostring(C_CurveUtil ~= nil and C_CurveUtil.CreateColorCurve ~= nil))
-    if C_ActionBar and C_ActionBar.EnableActionRangeCheck then
-        try("C_ActionBar.EnableActionRangeCheck(1,true)", C_ActionBar.EnableActionRangeCheck, 1, true)
-    end
-    if C_Spell and C_Spell.GetSpellCooldown then
-        try("C_Spell.GetSpellCooldown(61304 GCD)", C_Spell.GetSpellCooldown, 61304)
-    end
-    if C_ChatInfo and C_ChatInfo.InChatMessagingLockdown then
-        try("C_ChatInfo.InChatMessagingLockdown()", C_ChatInfo.InChatMessagingLockdown)
-    end
+    try("C_Spell.GetSpellCooldown(61304 GCD)", function() return C_Spell.GetSpellCooldown(61304) end)
+    try("C_ChatInfo.InChatMessagingLockdown()", function() return C_ChatInfo.InChatMessagingLockdown() end)
 end
 
 local function runAll()
-    generalChecks()
+    pcall(generalChecks)
     for _, unit in ipairs(units()) do
-        unitChecks(unit)
+        local ok, err = pcall(unitChecks, unit)
+        if not ok then record("unitChecks(" .. unit .. ")", "PROBE BUG: " .. tostring(err):sub(1, 140)) end
     end
+    local _, _, _, build = GetBuildInfo()
     FettleProbeDB.results = FettleProbeDB.results or {}
+    if FettleProbeDB.build ~= build then
+        FettleProbeDB.results = {}
+        FettleProbeDB.build = build
+    end
     for _, line in ipairs(results) do
         FettleProbeDB.results[line] = true
     end
-    print(("|cffff8000Fettle Probe|r: %d results so far (%s). /probe show to copy them."):format(#results, context()))
+    local total = 0
+    for _ in pairs(FettleProbeDB.results) do total = total + 1 end
+    print(("|cffff8000Fettle Probe|r: %d lines saved (%s). /probe show to copy them."):format(total, context()))
 end
 
--- UNIT_AURA payload: is updateInfo itself secret, and are its lists readable?
+-- Blocked actions are not caught by pcall; record them.
 local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("PLAYER_REGEN_DISABLED")
-events:RegisterUnitEvent("UNIT_AURA", "player", "target")
+events:RegisterEvent("ADDON_ACTION_BLOCKED")
+events:RegisterEvent("ADDON_ACTION_FORBIDDEN")
+events:RegisterUnitEvent("UNIT_AURA", "player", "target", "party1", "raid1")
 events:RegisterUnitEvent("UNIT_IN_RANGE_UPDATE", "party1", "raid1")
 events:SetScript("OnEvent", function(_, event, a1, a2)
     if event == "ADDON_LOADED" and a1 == "Fettle_Probe" then
         FettleProbeDB = FettleProbeDB or {}
-        autoNext = FettleProbeDB.auto or false
     elseif event == "PLAYER_REGEN_DISABLED" then
-        if autoNext or (FettleProbeDB and FettleProbeDB.auto) then
+        if autoNext or FettleProbeDB.auto then
             autoNext = false
             C_Timer.After(2, runAll)
         end
+    elseif event == "ADDON_ACTION_BLOCKED" or event == "ADDON_ACTION_FORBIDDEN" then
+        if a1 == "Fettle_Probe" then record(event, tostring(a2)) end
     elseif event == "UNIT_AURA" then
-        local ctx = context()
-        if auraEventSeen[ctx .. a1] then return end
-        auraEventSeen[ctx .. a1] = true
-        record("UNIT_AURA updateInfo (" .. a1 .. ")", describe(a2))
-        if type(a2) == "table" then
-            pcall(function()
-                record("UNIT_AURA isFullUpdate (" .. a1 .. ")", describe(a2.isFullUpdate))
-                record("UNIT_AURA addedAuras (" .. a1 .. ")", describe(a2.addedAuras))
-                record("UNIT_AURA updatedAuraInstanceIDs (" .. a1 .. ")", describe(a2.updatedAuraInstanceIDs))
-            end)
-        end
+        local key = context() .. "|" .. tostring(a1)
+        if auraEventSeen[key] then return end
+        auraEventSeen[key] = true
+        local info = a2
+        record("UNIT_AURA updateInfo (" .. a1 .. ")", describe(info))
+        try("UNIT_AURA isFullUpdate (" .. a1 .. ")", function() return info.isFullUpdate end)
+        try("UNIT_AURA addedAuras (" .. a1 .. ")", function() return info.addedAuras end)
+        try("UNIT_AURA addedAuras[1].auraInstanceID (" .. a1 .. ")", function()
+            return info.addedAuras and info.addedAuras[1] and info.addedAuras[1].auraInstanceID
+        end)
+        try("UNIT_AURA updatedAuraInstanceIDs (" .. a1 .. ")", function() return info.updatedAuraInstanceIDs end)
+        try("UNIT_AURA removedAuraInstanceIDs (" .. a1 .. ")", function() return info.removedAuraInstanceIDs end)
     elseif event == "UNIT_IN_RANGE_UPDATE" then
         record("UNIT_IN_RANGE_UPDATE payload", describe(a2))
     end
@@ -277,8 +406,7 @@ local function show()
     local all = {}
     for line in pairs(FettleProbeDB.results or {}) do all[#all + 1] = line end
     table.sort(all)
-    local _, _, _, build = GetBuildInfo()
-    window.edit:SetText(("Fettle Probe report, build %s, %d lines\n%s"):format(tostring(build), #all, table.concat(all, "\n")))
+    window.edit:SetText(("Fettle Probe report, build %s, %d lines\n%s"):format(tostring(FettleProbeDB.build), #all, table.concat(all, "\n")))
     window:Show()
     window.edit:HighlightText()
     window.edit:SetFocus()
