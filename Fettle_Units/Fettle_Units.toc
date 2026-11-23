@@ -1,0 +1,14 @@
+## Interface: 16001, 120105
+## Title: Fettle Units
+## Notes: Player and target frames for Fettle.
+## Author: lisberg
+## Version: 0.1.0
+## Dependencies: Fettle
+## LoadOnDemand: 1
+## Category: Unit Frames
+
+Setup.lua
+Colors.lua
+Frame.lua
+Hide.lua
+Units.lua

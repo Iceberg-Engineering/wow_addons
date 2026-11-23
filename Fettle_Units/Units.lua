@@ -1,0 +1,78 @@
+-- Fettle_Units: builds the frames, follows profile and theme changes, and
+-- registers the settings page and Edit Mode movers.
+
+local _, ns = ...
+local host = ns.host
+
+local frames = {}
+ns.frames = frames
+
+local LIST = {
+    { key = "player", unit = "player", label = "Player", x = -260, y = -180 },
+    { key = "target", unit = "target", label = "Target", x = 260, y = -180 },
+}
+
+local function apply()
+    local db = host:GetDB()
+    local shown = {}
+    for _, def in ipairs(LIST) do
+        local uf = frames[def.key]
+        local on = db[def.key].enabled
+        uf:Layout()
+        uf:Enable(on)
+        shown[def.key] = on
+    end
+    if db.hideBlizzard then ns.Hide.Apply(shown) end
+end
+ns.Apply = apply
+
+for _, def in ipairs(LIST) do
+    local uf = ns.NewUnitFrame(def.key, def.unit, def.label)
+    frames[def.key] = uf
+    host:AddMovable(uf.frame, def.key, { label = def.label, point = "CENTER", x = def.x, y = def.y })
+end
+
+apply()
+host:On("PROFILE_CHANGED", apply)
+host:On("THEME_CHANGED", function()
+    for _, uf in pairs(frames) do uf:Style() end
+end)
+
+---------------------------------------------------------------------------
+-- Settings
+---------------------------------------------------------------------------
+
+local HEALTH_TEXT = {
+    { value = "none", text = "None" },
+    { value = "percent", text = "Percent" },
+    { value = "current", text = "Current health" },
+    { value = "both", text = "Current and percent" },
+}
+
+local function frameEntries(key, title)
+    return {
+        { type = "header", text = title },
+        { type = "toggle", label = "Show", key = key .. ".enabled" },
+        { type = "slider", label = "Width", key = key .. ".width", min = 100, max = 400, step = 2 },
+        { type = "slider", label = "Height", key = key .. ".height", min = 20, max = 100, step = 1 },
+        { type = "toggle", label = "Power bar", key = key .. ".showPower" },
+        { type = "slider", label = "Power bar height", key = key .. ".powerHeight", min = 2, max = 30, step = 1 },
+        { type = "toggle", label = "Name", key = key .. ".showName" },
+        { type = "toggle", label = "Level", key = key .. ".showLevel" },
+        { type = "dropdown", label = "Health text", key = key .. ".healthText", choices = HEALTH_TEXT },
+    }
+end
+
+local options = {
+    { type = "text", text = "Move the frames in Edit Mode (Esc > Edit Mode). Settings here follow your profile." },
+    { type = "toggle", label = "Class and reaction colours", key = "classColours" },
+    { type = "toggle", label = "Hide the game's own frames (showing them again needs a reload)", key = "hideBlizzard" },
+}
+for _, e in ipairs(frameEntries("player", "Player")) do options[#options + 1] = e end
+for _, e in ipairs(frameEntries("target", "Target")) do options[#options + 1] = e end
+
+host:AddSettingsPage({
+    title = "Unit frames",
+    options = options,
+    onChange = function() apply() end,
+})
