@@ -41,8 +41,10 @@ fs:SetFormattedText("%d / %d", UnitHealth("player"), 100)
 T.eq(fs.text, "50 / 100", "SetFormattedText accepts secrets")
 T.check(issecretvalue(fs:GetText()), "text is secret afterwards")
 local cdf = CreateFrame("Cooldown")
-cdf:SetCooldownFromExpirationTime(T.Secret.new(1015), T.Secret.new(15))
-T.eq(cdf.cooldown[2], 15, "cooldown accepts secret expiration times")
+T.raises(function() cdf:SetCooldownFromExpirationTime(T.Secret.new(1015), T.Secret.new(15)) end, "does not accept secret", "cooldown times refuse secrets")
+cdf:SetDrawSwipe(T.Secret.new(true))
+bar:SetStatusBarColor(T.Secret.new(1), 0, 0)
+T.check(bar.missingField == nil, "missing data fields read as nil")
 
 -- Aura calls error when restricted and the client would refuse them.
 T.world.auras.player = { { auraInstanceID = 7, spellId = 139, name = "Renew", duration = 15, expirationTime = 1015 } }
@@ -148,6 +150,7 @@ local cases = {
     { "local cd = C_Spell.GetSpellCooldown(id)\nif cd.duration > 0 then end\n", "struct field ordering" },
     { "self.hp = UnitHealth(u)\nif self.hp then end\n", "field-prefixed name" },
     { "local n = UnitName(u)\nlocal c = colours[n]\n", "name as key" },
+    { "return not UnitIsUnit(a, b)\n", "not call at end of line" },
 }
 for _, c in ipairs(cases) do
     out, code = lint(c[1])
