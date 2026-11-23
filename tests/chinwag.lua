@@ -541,6 +541,20 @@ do
     profile.keepHistory = true
 end
 
+-- Blank lines (empty, spaces, colour codes only) are dropped, even with timestamps on.
+do
+    profile.timestamps = "%H:%M"
+    local before = #general.lines
+    Windows.Add("", 1, 1, 1, { groups = { "SAY" } })
+    Windows.Add("   ", 1, 1, 1, { groups = { "SAY" } })
+    Windows.Add("|cffffffff|r", 1, 1, 1, { groups = { "SAY" } })
+    cf1:AddMessage("")
+    eq(#general.lines, before, "blank lines not shown")
+    Windows.Add("|cffffffffhi|r", 1, 1, 1, { groups = { "SAY" } })
+    eq(#general.lines, before + 1, "coloured text still shown")
+    check(not Windows.IsBlank(SECRET), "secret text never treated as blank")
+end
+
 -- Whisper windows.
 profile.timestamps = "none"
 do
