@@ -219,7 +219,7 @@ This is the biggest taint risk in the project, so every replaced frame is listed
 
 | Blizzard frame | Replaced by | How it is hidden | Notes |
 | --- | --- | --- | --- |
-| `PlayerFrame`, `TargetFrame`, `FocusFrame`, `PetFrame`, `TargetFrameToT` | Units | Reparent to a hidden frame; `UnregisterAllEvents` on the frame and its `healthbar`, `manabar`, `spellbar`, `powerBarAlt` | Per frame, player's choice ("hide the game's own ... frame"). Must stay hidden in Edit Mode; Edit Mode settings for them become no-ops. `PlayerFrame` carries `PetFrame`, `ClassPowerBarFrame`, `RuneFrame`, `TotemFrame` and the alternate power bar, and `TargetFrame` carries the target's auras and cast bar, so hiding those two is **off by default** until 2.4 (class power) and 2.14 (target and focus auras) exist. Not yet confirmed in-game (2.1) |
+| `PlayerFrame`, `TargetFrame`, `FocusFrame`, `PetFrame`, `TargetFrameToT`, `FocusFrameToT` | Units | Reparent to a hidden frame; `UnregisterAllEvents` on the frame and its `healthbar`, `manabar`, `spellbar`, `powerBarAlt` | Per frame, player's choice ("hide the game's own ... frame"). Must stay hidden in Edit Mode; Edit Mode settings for them become no-ops. `PlayerFrame` carries `PetFrame`, `ClassPowerBarFrame`, `RuneFrame`, `TotemFrame` and the alternate power bar, and `TargetFrame` carries the target's auras and cast bar, so hiding those two is **off by default** until 2.4 (class power) and 2.14 (target and focus auras) exist. Not yet confirmed in-game (2.1) |
 | `PlayerCastingBarFrame`, target/focus cast bars | Units | Reparent; `UnregisterAllEvents` | |
 | `PartyFrame`, `CompactPartyFrame`, `CompactRaidFrameContainer`, `CompactRaidFrameManager` | Group | Reparent; raid frames off through the Edit Mode setting or CVar, not by hiding the manager directly | The manager is the riskiest, and writing Edit Mode settings from addon code may itself taint; both checked by probe 1.4 and first in 3.1 |
 | `MainActionBar` and multi bars, `StanceBar`, `PetActionBar` | ActionBars | Reparent to a hidden frame; buttons unregistered | Override, vehicle and possess bars stay Blizzard's |
@@ -333,7 +333,7 @@ Measured in-game with `C_AddOnProfiler` and `GetAddOnMemoryUsage` after `/reload
 | Memory, core only | under 250 KB |
 | Memory, each module | see the module table |
 | Memory, all modules on, after login | under 3.5 MB (excluding saved chat history; `Fettle_Options` counted separately, under 300 KB while open) |
-| CPU while idle (nothing happening) | effectively zero: no `OnUpdate` running except Blizzard's secure aura header |
+| CPU while idle (nothing happening) | effectively zero: no `OnUpdate` running except Blizzard's secure aura header and, while a target-of-target exists, its 4-per-second poll |
 | CPU in a 5-player dungeon pull | under 1% of frame time on average |
 | Garbage | no per-event table allocations in hot paths (unit, aura, combat log events) |
 

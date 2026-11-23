@@ -220,7 +220,7 @@ end
 -- UNIT_TARGET.
 function UnitFrame:Poll()
     if not UnitExists(self.unit) then return end
-    self:UpdateHealth()
+    self:UpdateHealth(true) -- recolour too: no events tell it of a faction change
     self:UpdatePower()
 end
 
