@@ -4,6 +4,7 @@ _G.GameTooltip = T.newObject("GameTooltip", "GameTooltip")
 _G.PlayerCastingBarFrame = T.newObject("Frame", "PlayerCastingBarFrame", UIParent)
 _G.TargetFrame = T.newObject("Frame", "TargetFrame", UIParent)
 _G.TargetFrameSpellBar = T.newObject("Frame", "TargetFrameSpellBar", _G.TargetFrame)
+_G.TargetFrameSpellBar:RegisterEvent("UNIT_SPELLCAST_START")
 _G.GetUnitEmpowerHoldAtMaxTime = function() return 500 end
 T.world.units.player = { name = "Tester", class = "PRIEST", isPlayer = true, health = 10, maxHealth = 10 }
 T.addon("Fettle_Units")
@@ -111,6 +112,7 @@ T.check(ns.casts.target.events.events.UNIT_SPELLCAST_START == nil, "no events wh
 -- The game's target cast bar stops listening but stays with its frame,
 -- which calls methods on its parent.
 T.check(_G.TargetFrameSpellBar.parent == _G.TargetFrame, "target spell bar keeps its parent")
-T.check(_G.TargetFrameSpellBar.unregisteredAll or not _G.TargetFrameSpellBar:IsShown(), "target spell bar hidden")
+T.check(not _G.TargetFrameSpellBar:IsShown(), "target spell bar hidden")
+T.check(next(_G.TargetFrameSpellBar.events) == nil, "target spell bar stopped listening")
 T.check(F.EditMode.Position("Units.cast.player") ~= nil, "cast bar movable in Edit Mode")
 T.done("castbar")
