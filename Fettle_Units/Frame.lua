@@ -53,7 +53,8 @@ function ns.NewUnitFrame(key, unit, label)
     f:SetAttribute("*type1", "target")
     f:SetAttribute("*type2", "togglemenu")
     f:RegisterForClicks("AnyUp")
-    if unit == "player" then f:SetAttribute("toggleForVehicle", true) end
+    -- No toggleForVehicle yet: clicks would go to the vehicle while the
+    -- frame still shows the player (vehicle swap is ROADMAP 2.15).
     -- Clique and other click-casting addons look here.
     ClickCastFrames = ClickCastFrames or {}
     ClickCastFrames[f] = true
@@ -89,7 +90,9 @@ function UnitFrame:Layout()
     ns.host:RunOutOfCombat(function()
         local f = self.frame
         f:SetSize(s.width, s.height)
-        local powerH = s.showPower and s.powerHeight or 0
+        -- Keep at least 4 px of health bar whatever the sliders say.
+        local powerH = s.showPower and math.min(s.powerHeight, s.height - 3 * PAD - 4) or 0
+        if powerH < 1 then powerH = 0 end
         self.health:ClearAllPoints()
         self.health:SetPoint("TOPLEFT", PAD, -PAD)
         self.health:SetPoint("TOPRIGHT", -PAD, -PAD)
@@ -101,7 +104,8 @@ function UnitFrame:Layout()
         self.power:SetShown(powerH > 0)
         self.name:ClearAllPoints()
         self.name:SetPoint("LEFT", self.health, "LEFT", 6, 0)
-        self.name:SetPoint("RIGHT", self.health, "RIGHT", -60, 0)
+        -- Room for the health text only when there is one.
+        self.name:SetPoint("RIGHT", self.health, "RIGHT", s.healthText == "none" and -6 or -60, 0)
         self.level:ClearAllPoints()
         self.level:SetPoint("BOTTOMLEFT", f, "TOPLEFT", 2, 2)
         self.healthText:ClearAllPoints()
@@ -133,7 +137,7 @@ end
 
 -- Events for this frame's unit only.
 local UNIT_EVENTS = {
-    "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWER_UPDATE", "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER",
+    "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWER_FREQUENT", "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER",
     "UNIT_NAME_UPDATE", "UNIT_LEVEL", "UNIT_CONNECTION", "UNIT_FACTION", "UNIT_FLAGS",
 }
 
@@ -163,7 +167,7 @@ end
 function UnitFrame:OnEvent(event)
     if event == "UNIT_HEALTH" or event == "UNIT_MAXHEALTH" then
         self:UpdateHealth()
-    elseif event == "UNIT_POWER_UPDATE" or event == "UNIT_MAXPOWER" then
+    elseif event == "UNIT_POWER_FREQUENT" or event == "UNIT_MAXPOWER" then
         self:UpdatePower()
     elseif event == "UNIT_DISPLAYPOWER" then
         self:UpdatePower(true)
@@ -171,6 +175,8 @@ function UnitFrame:OnEvent(event)
         self:UpdateName()
     elseif event == "UNIT_LEVEL" then
         self:UpdateLevel()
+    elseif event == "UNIT_FLAGS" or event == "UNIT_FACTION" then
+        self:UpdateColour()
     else
         self:Update()
     end
@@ -210,10 +216,7 @@ function UnitFrame:UpdateHealth(recolour)
     local unit, s = self.unit, self:Settings()
     self.health:SetMinMaxValues(0, UnitHealthMax(unit))
     self.health:SetValue(UnitHealth(unit))
-    if recolour then
-        local c = ns.Colors.Health(unit, ns.host:GetDB().classColours)
-        self.health:SetStatusBarColor(c[1], c[2], c[3])
-    end
+    if recolour then self:UpdateColour() end
     local word = self:StatusWord()
     self.status:SetText(word or "")
     local mode = word and "none" or s.healthText
@@ -228,34 +231,37 @@ function UnitFrame:UpdateHealth(recolour)
     end
 end
 
+function UnitFrame:UpdateColour()
+    self.health:SetStatusBarColor(ns.Colors.Health(self.unit, ns.host:GetDB().classColours))
+end
+
+-- Text setters run through pcall (formatting game values may fail) without
+-- making a closure per health event.
+local function setPercent(self)
+    self.healthText:SetFormattedText("%.0f%%", healthPercent(self.unit))
+end
+local function setCurrent(self)
+    self.healthText:SetText(AbbreviateNumbers(UnitHealth(self.unit)))
+end
+local function setBoth(self)
+    self.healthText:SetFormattedText("%s  %.0f%%", AbbreviateNumbers(UnitHealth(self.unit)), healthPercent(self.unit))
+end
+
 -- The value from UnitHealthPercent may be secret, so it is never tested:
--- without that API (or a curve) the text stays empty.
+-- without that API the percent is left out.
 function UnitFrame:SetPercent()
-    local ok = UnitHealthPercent and pcall(function()
-        self.healthText:SetFormattedText("%.0f%%", healthPercent(self.unit))
-    end)
-    if not ok then self.healthText:SetText("") end
+    if not (UnitHealthPercent and pcall(setPercent, self)) then self.healthText:SetText("") end
 end
 
 -- Abbreviated current health ("12.3K"), and the percent after it.
 function UnitFrame:SetCurrent(withPercent)
-    local ok = pcall(function()
-        local current = AbbreviateNumbers(UnitHealth(self.unit))
-        if withPercent and UnitHealthPercent then
-            self.healthText:SetFormattedText("%s  %.0f%%", current, healthPercent(self.unit))
-        else
-            self.healthText:SetText(current)
-        end
-    end)
-    if not ok then self.healthText:SetText("") end
+    local fn = (withPercent and UnitHealthPercent) and setBoth or setCurrent
+    if not pcall(fn, self) then self.healthText:SetText("") end
 end
 
 function UnitFrame:UpdatePower(recolour)
     local unit = self.unit
     self.power:SetMinMaxValues(0, UnitPowerMax(unit))
     self.power:SetValue(UnitPower(unit))
-    if recolour then
-        local c = ns.Colors.Power(unit)
-        self.power:SetStatusBarColor(c[1], c[2], c[3])
-    end
+    if recolour then self.power:SetStatusBarColor(ns.Colors.Power(unit)) end
 end

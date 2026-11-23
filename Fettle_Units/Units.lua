@@ -20,9 +20,9 @@ local function apply()
         local on = db[def.key].enabled
         uf:Layout()
         uf:Enable(on)
-        shown[def.key] = on
+        shown[def.key] = on and db[def.key].hideGame
     end
-    if db.hideBlizzard then ns.Hide.Apply(shown) end
+    ns.Hide.Apply(shown)
 end
 ns.Apply = apply
 
@@ -53,6 +53,7 @@ local function frameEntries(key, title)
     return {
         { type = "header", text = title },
         { type = "toggle", label = "Show", key = key .. ".enabled" },
+        { type = "toggle", label = "Hide the game's own " .. title:lower() .. " frame", key = key .. ".hideGame" },
         { type = "slider", label = "Width", key = key .. ".width", min = 100, max = 400, step = 2 },
         { type = "slider", label = "Height", key = key .. ".height", min = 20, max = 100, step = 1 },
         { type = "toggle", label = "Power bar", key = key .. ".showPower" },
@@ -65,8 +66,8 @@ end
 
 local options = {
     { type = "text", text = "Move the frames in Edit Mode (Esc > Edit Mode). Settings here follow your profile." },
+    { type = "text", text = "A game frame you hide comes back only after a reload. The game's player frame also carries your class resource, totem and pet bars, and its target frame the target's buffs and debuffs; Fettle doesn't have its own of those yet." },
     { type = "toggle", label = "Class and reaction colours", key = "classColours" },
-    { type = "toggle", label = "Hide the game's own frames (showing them again needs a reload)", key = "hideBlizzard" },
 }
 for _, e in ipairs(frameEntries("player", "Player")) do options[#options + 1] = e end
 for _, e in ipairs(frameEntries("target", "Target")) do options[#options + 1] = e end

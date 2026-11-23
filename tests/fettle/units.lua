@@ -37,6 +37,20 @@ T.eq(player.healthText.text, "800  80%", "current and percent")
 ns.host:GetDB().player.healthText = "none"
 player:UpdateHealth()
 T.eq(player.healthText.text, "", "no health text")
+-- Formatting that fails leaves the text empty instead of erroring.
+local saved = _G.AbbreviateNumbers
+_G.AbbreviateNumbers = function() error("restricted") end
+ns.host:GetDB().player.healthText = "current"
+player:UpdateHealth()
+T.eq(player.healthText.text, "", "failed formatting clears the text")
+_G.AbbreviateNumbers = saved
+ns.host:GetDB().player.healthText = "percent"
+-- Power bar never squeezes the health bar away.
+ns.host:GetDB().player.height, ns.host:GetDB().player.powerHeight = 20, 30
+player:Layout()
+T.check(player.health.height >= 4, "health bar keeps at least 4 px")
+ns.host:GetDB().player.height, ns.host:GetDB().player.powerHeight = 40, 8
+player:Layout()
 
 -- Target: class colour when identity is readable, neutral when secret.
 T.world.units.target = { name = "Friend", class = "MAGE", isPlayer = true, health = 50, maxHealth = 100, level = 60 }
@@ -73,9 +87,20 @@ T.world.units.player.health = 300
 T.fire("UNIT_HEALTH", "player")
 T.eq(player.health.value, 300, "health event updates the bar")
 
--- The game's frames are hidden out of combat.
-T.check(_G.PlayerFrame.parent ~= UIParent and not _G.PlayerFrame:IsShown(), "game player frame hidden")
-T.check(_G.TargetFrame.parent ~= UIParent, "game target frame hidden")
+-- The game's player and target frames stay by default (they carry class
+-- resources and target auras Fettle doesn't have yet); hiding them is a
+-- per-frame choice, carried out after combat when asked in combat.
+T.check(_G.PlayerFrame.parent == UIParent, "game player frame kept by default")
+T.check(_G.TargetFrame.parent == UIParent, "game target frame kept by default")
+_G.PlayerFrame.healthbar = T.newObject("StatusBar", nil, _G.PlayerFrame)
+_G.PlayerFrame.healthbar:RegisterEvent("UNIT_HEALTH")
+T.enterCombat()
+ns.host:GetDB().player.hideGame = true
+ns.Apply()
+T.check(_G.PlayerFrame.parent == UIParent, "not hidden in combat")
+T.leaveCombat()
+T.check(_G.PlayerFrame.parent ~= UIParent and not _G.PlayerFrame:IsShown(), "hidden after combat")
+T.check(not _G.PlayerFrame.healthbar:IsEventRegistered("UNIT_HEALTH"), "its bars stop listening too")
 
 -- Settings changes in combat wait for combat to end.
 T.enterCombat()
