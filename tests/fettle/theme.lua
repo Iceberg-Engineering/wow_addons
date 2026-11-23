@@ -123,6 +123,17 @@ T.check(T.world.printed[#T.world.printed]:find("after combat", 1, true), "says a
 T.leaveCombat()
 T.eq(fired, 2, "THEME_CHANGED after combat")
 T.eq(ns.theme.key, "raidsage", "theme switched after combat")
+-- A forced apply in combat survives a later unforced one.
+ns.Themes.Copy("raidsage", "Mine2")
+ns.Themes.Set("Mine2")
+fired = 0
+T.enterCombat()
+ns.Themes.SetValue("Mine2", "accent", { 0, 1, 0, 1 })
+ns.Themes.Copy("raidsage", "Unrelated")
+T.leaveCombat()
+T.eq(fired, 1, "edit made in combat applied after combat")
+T.eq(ns.theme.accent[2], 1, "edited colour in use")
+ns.Themes.Set("raidsage")
 -- Delete clears the theme in profiles that aren't active too.
 SlashCmdList.FETTLE("profile -")
 ns.DB.GetProfile("Other").theme = "Blue2"
