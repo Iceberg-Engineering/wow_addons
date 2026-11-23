@@ -11,6 +11,8 @@
 --   * secret == 0 / secret ~= x     (__eq only runs between two tables)
 --   * t[secret]                     (indexing another table with a secret key)
 --   * if secret then                (truthiness)
+--
+-- Test helpers print secrets with T.show(), which never calls tostring.
 
 local Secret = {}
 
@@ -29,7 +31,7 @@ mt.__len = deny("take the length of")
 mt.__call = deny("call")
 mt.__index = function() error("attempt to index a secret value", 2) end
 mt.__newindex = function() error("attempt to index a secret value", 2) end
-mt.__tostring = function() return "<secret>" end -- so test failure messages still print
+mt.__tostring = function() error("attempt to convert a secret value to a string", 2) end
 mt.__metatable = "secret"
 
 local real = setmetatable({}, { __mode = "k" })

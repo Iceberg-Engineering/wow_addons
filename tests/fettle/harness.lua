@@ -12,7 +12,8 @@ T.raises(function() return s < 1 end, "compare", "ordering a secret errors")
 T.raises(function() return "x" .. s end, "concatenate", "concatenating a secret errors")
 T.raises(function() return s.field end, "index", "indexing a secret errors")
 T.eq(S.reveal(s), 42, "reveal returns the real value")
-T.eq(tostring(s), "<secret>", "tostring stays printable for messages")
+T.raises(function() return tostring(s) end, "string", "tostring of a secret errors")
+T.eq(T.show(s), "<secret>", "T.show prints secrets for messages")
 
 -- Widgets accept secrets and then report them back as secret.
 local bar = CreateFrame("StatusBar")
@@ -24,15 +25,83 @@ T.eq(bar.value, 50, "bar stores the real value for assertions")
 local tex = bar:CreateTexture()
 tex:SetAlphaFromBoolean(UnitInRange("player"), 1, 0.4)
 T.check(issecretvalue(tex:GetAlpha()), "alpha is secret after SetAlphaFromBoolean with a secret")
-T.raises(function() bar:SetTimerDuration(1) end, "Blizzard", "SetTimerDuration refuses addon secrets")
+T.raises(function() bar:SetTimerDuration(UnitHealth("player")) end, "does not accept secret", "SetTimerDuration refuses addon secrets")
+bar:SetTimerDuration(5)
+T.eq(bar.timerDuration, 5, "SetTimerDuration takes plain values")
+
+-- Only methods the client allows take secrets; everything else errors.
+local frame = CreateFrame("Frame")
+T.raises(function() frame:SetShown(UnitInRange("player")) end, "does not accept secret", "SetShown refuses secrets")
+T.raises(function() frame:SetWidth(UnitHealth("player")) end, "does not accept secret", "SetWidth refuses secrets")
+T.raises(function() frame:SomeUnknownMethod(UnitHealth("player")) end, "does not accept secret", "unknown methods refuse secrets")
+local slider = CreateFrame("Slider")
+T.raises(function() slider:SetValue(UnitHealth("player")) end, "does not accept secret", "Slider:SetValue refuses secrets")
+local fs = frame:CreateFontString()
+fs:SetFormattedText("%d / %d", UnitHealth("player"), 100)
+T.eq(fs.text, "50 / 100", "SetFormattedText accepts secrets")
+T.check(issecretvalue(fs:GetText()), "text is secret afterwards")
+local cdf = CreateFrame("Cooldown")
+cdf:SetCooldownFromExpirationTime(T.Secret.new(1015), T.Secret.new(15))
+T.eq(cdf.cooldown[2], 15, "cooldown accepts secret expiration times")
 
 -- Aura calls error when restricted and the client would refuse them.
 T.world.auras.player = { { auraInstanceID = 7, spellId = 139, name = "Renew", duration = 15, expirationTime = 1015 } }
 T.check(C_UnitAuras.GetAuraDataByIndex("player", 1, "HELPFUL").spellId == 139, "auras readable out of combat")
 T.world.aurasSecret = true
 T.check(issecretvalue(C_UnitAuras.GetAuraDataByIndex("player", 1, "HELPFUL").spellId), "aura fields secret when restricted")
+local dur = C_UnitAuras.GetAuraDuration("player", 7)
+T.check(issecretvalue(dur:GetTotalDuration()), "duration object returns secrets when restricted")
+T.check(dur[1] == nil and dur.duration == nil, "duration object has no fields")
 T.world.auraCallsError = true
+T.raises(function() C_UnitAuras.GetAuraApplicationDisplayCount("player", 7) end, "cannot be accessed", "display count errors when restricted")
 T.raises(function() C_UnitAuras.GetAuraDataByIndex("player", 1) end, "cannot be accessed", "aura call errors when restricted")
+
+-- Unit identity and casts.
+T.world.units.party1 = { name = "Friend", realm = "R", cast = { name = "Heal", startMs = 1, endMs = 2, spellID = 2050 } }
+T.world.identitySecret, T.world.castsSecret = true, true
+local n, realm = UnitName("party1")
+T.check(issecretvalue(n) and issecretvalue(realm), "UnitName returns secrets when identity is restricted")
+T.check(issecretvalue(UnitGUID("party1")), "UnitGUID secret when restricted")
+local cname, _, _, _, _, tradeskill, _, _, spellID = UnitCastingInfo("party1")
+T.check(issecretvalue(cname) and issecretvalue(spellID) and tradeskill == false, "cast returns secret except never-secret ones")
+T.world.identitySecret, T.world.castsSecret = false, false
+
+-- Addon loading follows the client: files, then saved variables, then ADDON_LOADED;
+-- dependencies first; LoadAddOn only for load-on-demand addons.
+local dir = os.tmpname(); os.remove(dir)
+local function write(path, text) os.execute("mkdir -p '" .. path:match("^(.*)/") .. "'"); local h = io.open(path, "w"); h:write(text); h:close() end
+write(dir .. "/Core/Core.toc", "## SavedVariables: CoreDB\nCore.lua\n")
+write(dir .. "/Core/Core.lua", "local _, ns = ...\nns.dbAtLoad = CoreDB\nCoreLoaded = true\n")
+write(dir .. "/Mod/Mod.toc", "## LoadOnDemand: 1\n## Dependencies: Core\nMod.lua\n")
+write(dir .. "/Mod/Mod.lua", "ModLoaded = CoreLoaded\n")
+T.world.sv.CoreDB = { x = 1 }
+local core = T.loadAddon("Core", { folder = dir .. "/Core" })
+T.check(core.dbAtLoad == nil and CoreDB.x == 1, "saved variables arrive after the files run")
+T.addon("Mod", { folder = dir .. "/Mod" })
+local ok = C_AddOns.LoadAddOn("Mod")
+T.check(ok and ModLoaded == true, "load-on-demand addon loads after its dependency")
+T.addon("Plain", { folder = dir .. "/Core", toc = "Core.toc" })
+local ok2, why = C_AddOns.LoadAddOn("Plain")
+T.check(not ok2 and why == "NOT_DEMAND_LOADED", "LoadAddOn refuses normal addons")
+CoreDB.later = { fn = print, n = 2 }
+T.saveVariables("CoreDB")
+CoreDB.later.n = 3
+T.eq(T.world.sv.CoreDB.later.n, 2, "saved variables are copied at save time")
+T.check(T.world.sv.CoreDB.later.fn == nil, "functions are not saved")
+os.execute("rm -rf '" .. dir .. "'")
+
+-- Unit events honour their unit filter.
+local uf = CreateFrame("Frame")
+local hits = 0
+uf:RegisterUnitEvent("UNIT_HEALTH", "player")
+uf:SetScript("OnEvent", function() hits = hits + 1 end)
+T.fire("UNIT_HEALTH", "party1")
+T.fire("UNIT_HEALTH", "player")
+T.eq(hits, 1, "unit filter applies")
+
+-- Reset clears globals made by tests.
+T.reset()
+T.check(CoreLoaded == nil and CoreDB == nil, "reset clears addon globals")
 
 -- Combat bookkeeping for secure frames.
 T.enterCombat()
@@ -67,8 +136,25 @@ local out, code = lint("local hp = UnitHealth(u)\nif hp == 0 then end\n")
 T.check(code == 1 and out:find("compared", 1, true), "flags == on a secret: " .. out)
 out, code = lint("local inRange = UnitInRange(u)\nif inRange then end\n")
 T.check(code == 1 and out:find("condition", 1, true), "flags if on a secret")
-out, code = lint("local name, _, _, startMs = UnitCastingInfo(u)\nlocal x = cache[startMs]\nif name then end\n")
-T.check(code == 1 and out:find("table key", 1, true) and not out:find("name (from", 1, true), "flags keys, ignores non-secret returns: " .. out)
+out, code = lint("local name, _, _, startMs, _, isTradeskill = UnitCastingInfo(u)\nlocal x = cache[startMs]\nif isTradeskill ~= nil then end\n")
+T.check(code == 1 and out:find("table key", 1, true) and not out:find("isTradeskill (from", 1, true), "flags keys, ignores never-secret returns: " .. out)
+local cases = {
+    { "local hp = UnitHealth(u)\nif x then elseif hp then end\n", "elseif" },
+    { "local hp = UnitHealth(u)\nwhile hp do end\n", "while" },
+    { "local r = UnitInRange(u)\nif (r) then end\n", "parenthesised" },
+    { "if UnitInRange(u) then end\n", "direct call condition" },
+    { "if UnitHealth(u) == 0 then end\n", "direct call compare" },
+    { "local aura = C_UnitAuras.GetAuraDataByIndex(u, i)\nif aura.spellId == 139 then end\n", "struct field compare" },
+    { "local cd = C_Spell.GetSpellCooldown(id)\nif cd.duration > 0 then end\n", "struct field ordering" },
+    { "self.hp = UnitHealth(u)\nif self.hp then end\n", "field-prefixed name" },
+    { "local n = UnitName(u)\nlocal c = colours[n]\n", "name as key" },
+}
+for _, c in ipairs(cases) do
+    out, code = lint(c[1])
+    T.check(code == 1, "lint flags " .. c[2] .. ": " .. out)
+end
+out, code = lint("local aura = C_UnitAuras.GetAuraDataByIndex(u, i)\nif aura then icon:SetTexture(aura.icon) end\nwhile aura do aura = nil end\n")
+T.check(code == 0, "nil check on an aura table is fine: " .. out)
 out, code = lint("local hp = UnitHealth(u)\nbar:SetValue(hp)\nif hp == 0 then end -- secret-ok: test\n")
 T.check(code == 0, "passes widget use and secret-ok lines: " .. out)
 os.execute("rm -rf '" .. dir .. "'")
