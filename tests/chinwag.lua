@@ -467,6 +467,7 @@ profile.editBox = "inside"
 Windows.ApplyLook()
 eq(ChatFrame1EditBox.point[2], Windows.Frame(1), "input box inside window 1")
 eq(ChatFrame1EditBox.point[1], "BOTTOMRIGHT", "input box at the bottom inside")
+eq(ChatFrame1EditBox.point[4], -14, "inside: input box stops short of the resize grip")
 profile.editBox = "above"
 Windows.ApplyLook()
 eq(ChatFrame1EditBox.point[1], "BOTTOMRIGHT", "input box above: anchored by its bottom")

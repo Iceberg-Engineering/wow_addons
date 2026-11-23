@@ -594,8 +594,9 @@ local function placeBox(box)
         box:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", 4, 0)
         placedAt[box] = "BOTTOMLEFT"
     elseif spot == "inside" then
+        -- Stops short of the resize grip in the corner.
         box:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", -2, -1)
-        box:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 2, -1)
+        box:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -14, -1)
         placedAt[box] = "BOTTOMLEFT"
     else
         box:SetPoint("TOPLEFT", f, "BOTTOMLEFT", -4, 0)
@@ -603,6 +604,10 @@ local function placeBox(box)
         placedAt[box] = "TOPLEFT"
     end
     placing = false
+    -- The resize grip stays on top of the box, so dragging it resizes.
+    if f.grip and box.GetFrameLevel then
+        f.grip:SetFrameLevel(math.max(f:GetFrameLevel() + 10, box:GetFrameLevel() + 5))
+    end
     -- Our flat look in place of the game's border art (alpha only; the game
     -- still shows and hides those textures as it likes).
     local name = box:GetName()
@@ -646,7 +651,7 @@ local function placeBox(box)
         bg:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", 0, 2)
     elseif spot == "inside" then
         bg:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 1, 1)
-        bg:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -1, 1)
+        bg:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -16, 1)
     else
         bg:SetPoint("TOPLEFT", f, "BOTTOMLEFT", 0, -2)
         bg:SetPoint("TOPRIGHT", f, "BOTTOMRIGHT", 0, -2)
