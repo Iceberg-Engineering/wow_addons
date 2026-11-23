@@ -163,11 +163,12 @@ function Frame:GetSize() return self.width, self.height end
 function Frame:SetScale(s) self.scale = s end
 function Frame:GetScale() return self.scale or 1 end
 function Frame:GetEffectiveScale() return self.scale or 1 end
-function Frame:GetLeft() return 0 end
-function Frame:GetBottom() return 0 end
-function Frame:GetTop() return self.height end
-function Frame:GetRight() return self.width end
-function Frame:GetCenter() return self.width / 2, self.height / 2 end
+-- Screen position: tests set f.left and f.bottom (default 0).
+function Frame:GetLeft() return self.left or 0 end
+function Frame:GetBottom() return self.bottom or 0 end
+function Frame:GetTop() return (self.bottom or 0) + self.height end
+function Frame:GetRight() return (self.left or 0) + self.width end
+function Frame:GetCenter() return (self.left or 0) + self.width / 2, (self.bottom or 0) + self.height / 2 end
 function Frame:SetScript(name, fn) self.scripts[name] = fn end
 function Frame:GetScript(name) return self.scripts[name] end
 function Frame:HookScript(name, fn)
@@ -476,6 +477,9 @@ function T.reset()
     }
     _G.EditModeManagerFrame = newObject("Frame", "EditModeManagerFrame")
     _G.EditModeManagerFrame.shown = false
+    _G.EditModeManagerFrame.GetActiveLayoutInfo = function()
+        return { layoutName = W.layoutName or "Modern", layoutType = W.layoutPreset and 0 or 1 }
+    end
     _G.C_EditMode = {
         GetLayouts = function()
             local layouts = {}

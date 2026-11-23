@@ -103,6 +103,7 @@ host:OnReady(fn)             -- runs after login, or at once if already logged i
 host:RunOutOfCombat(fn, key) -- combat queue; a repeated key replaces the queued call
 host:SetFont(fs, which, size, flags) -- theme font ("body", "bodyBold", "head", "mono")
 host:Color(name)             -- theme colour as r, g, b, a
+host:AddMovable(frame, key, opts) -- Edit Mode: opts = { label, point, x, y, scale } default position
 host:Print(...)
 host.prefix, host.key        -- prefix for global names; module key
 ```
@@ -201,9 +202,9 @@ Fettle frames move inside Blizzard's Edit Mode:
 
 - The bridge listens to `EventRegistry` callbacks `EditMode.Enter` and `EditMode.Exit`. On enter it shows a labelled, draggable overlay on every Fettle frame; on exit it hides them.
 - **Positions follow Blizzard's active Edit Mode layout**, not the Fettle profile: they are stored per layout name in `FettleDB.layouts` and swapped on `EDIT_MODE_LAYOUTS_UPDATED`. Players who keep one Edit Mode layout per spec get matching Fettle positions for free. A layout with no entry yet (new, copied or renamed) starts from the last active layout's positions. Profile export carries the active layout's positions; import writes them into the importer's active layout.
-- **Save and revert mirror Blizzard's.** Moves are held as pending changes and only written when Edit Mode saves (hooking the save path); "exit without saving" (`RevertAllChanges`) throws them away.
+- **Saving.** Moves apply at once and are held as pending; they are written when Edit Mode saves (`EditMode.SavedLayouts`) or closes. Fettle's panel has **Undo moves** to throw away moves made since Edit Mode opened. (Mirroring Blizzard's revert exactly is not possible without tainting: Blizzard's Save button and unsaved-changes prompt only see state on `EditModeManagerFrame`, and it calls `RevertAllChanges` on every exit, saved or not.)
 - **No dragging in combat.** Edit Mode stays open when combat starts, so overlays lock (and say so) on `PLAYER_REGEN_DISABLED` and unlock after.
-- Selecting an overlay opens a small Fettle panel next to it (size, scale, anchor, and a link to the module's settings), styled like Blizzard's Edit Mode dialogs.
+- Selecting an overlay opens a small Fettle panel next to it (scale, reset position, undo moves, and a link to the module's settings). The panel lives in `Fettle_Options`, which loads the first time a frame is selected. Positions are stored as the nearest of nine screen anchors plus an offset, so frames stay put when the screen size changes.
 - Fettle does **not** register its frames as Blizzard Edit Mode systems (doing so taints the Edit Mode manager). It only follows Edit Mode's state.
 - Snap: overlays snap to screen edges, the centre lines and other Fettle frames.
 
@@ -397,7 +398,7 @@ Everything that carries the working name, to change in one PR when the final nam
 | Aura and secrets probe (in-game) | Merged |
 | Core | Merged |
 | Options and wizard | In progress |
-| Edit Mode bridge | Not started |
+| Edit Mode bridge | In progress |
 | Chat (from Chinwag) | Not started (waits for Chinwag PR #12) |
 | LFG (from Huddle) | Not started |
 | Larder | Not started |

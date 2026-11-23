@@ -18,7 +18,7 @@ Goal: the core exists, the three addons we already have run as modules, existing
 | 1.6 | Core: callback bus, combat queue, `/fettle`, host interface including `OnReady` | 1.5 | Merged |
 | 1.7 | Core: theme system with RaidSage and Neutral themes | 1.6 | Merged |
 | 1.8 | `Fettle_Options`: settings window and widget kit, module pages, AddOns-list stub | 1.7 | Merged |
-| 1.9 | Core: Edit Mode bridge (overlays, positions per Edit Mode layout, save/revert mirroring, combat lock, snapping) | 1.7, 1.8 | Not started |
+| 1.9 | Core: Edit Mode bridge (overlays, positions per Edit Mode layout, save/revert mirroring, combat lock, snapping) | 1.7, 1.8 | In review |
 | 1.10 | Shared standalone host and widget kit; Larder as `Fettle_Larder`, standalone Larder built from it with `LarderCharDB` kept | 1.6, 1.8 | Not started |
 | 1.11 | Huddle as `Fettle_LFG`; standalone Huddle built from it with `HuddleDB` kept, per-build binding names | 1.10 | Not started |
 | 1.12 | Chinwag as `Fettle_Chat`; standalone Chinwag built from it with `ChinwagDB`/`ChinwagCharDB` kept | 1.10, Chinwag PR #12 merged | Not started |
