@@ -95,8 +95,8 @@ local function try(check, fn, ...)
     return false
 end
 
--- Fresh widgets per check, so a secret aspect from one check never colours
--- the next one's reading.
+-- One widget per check label (reused across runs), so a secret aspect from
+-- one check never colours a different check's reading.
 local holder = CreateFrame("Frame", nil, UIParent)
 holder:SetSize(1, 1)
 holder:SetPoint("TOPLEFT", UIParent, "BOTTOMRIGHT", 100, -100) -- off screen
@@ -344,6 +344,12 @@ events:RegisterUnitEvent("UNIT_IN_RANGE_UPDATE", "party1", "raid1")
 events:SetScript("OnEvent", function(_, event, a1, a2)
     if event == "ADDON_LOADED" and a1 == "Fettle_Probe" then
         FettleProbeDB = FettleProbeDB or {}
+        local _, _, _, build = GetBuildInfo()
+        if FettleProbeDB.build ~= build then
+            FettleProbeDB.results = {}
+            FettleProbeDB.build = build
+        end
+        FettleProbeDB.results = FettleProbeDB.results or {}
     elseif event == "PLAYER_REGEN_DISABLED" then
         if autoNext or FettleProbeDB.auto then
             autoNext = false
@@ -421,6 +427,7 @@ SlashCmdList.FETTLEPROBE = function(msg)
         FettleProbeDB.results = {}
         wipe(results)
         wipe(seen)
+        wipe(auraEventSeen)
         print("|cffff8000Fettle Probe|r: cleared.")
     elseif msg == "auto" then
         FettleProbeDB.auto = not FettleProbeDB.auto

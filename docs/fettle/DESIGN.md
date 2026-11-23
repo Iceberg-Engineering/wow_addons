@@ -367,7 +367,7 @@ Everything that carries the working name, to change in one PR when the final nam
 | Design doc and roadmap | Merged |
 | Build script and CI zips | Merged |
 | Secret value test harness | Merged |
-| Aura and secrets probe (in-game) | In review |
+| Aura and secrets probe (in-game) | Merged |
 | Core | Not started |
 | Options and wizard | Not started |
 | Edit Mode bridge | Not started |
