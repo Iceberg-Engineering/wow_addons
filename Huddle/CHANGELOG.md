@@ -2,6 +2,10 @@
 
 All notable changes to Huddle. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.2.1 (2026-11-24)
+
+- On Russian, Korean and Chinese game clients Huddle's window now uses the game's own font, so text no longer shows as empty boxes.
+
 ## 0.2.0 (2026-11-23)
 
 - List yourself, or your group as its leader, right from Huddle. Press **List yourself** in the title bar, pick dungeons, a mood and your roles, add a note, and you're listed. The same page updates or removes your listing. `/huddle list` opens it too.
