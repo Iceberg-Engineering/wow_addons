@@ -21,7 +21,16 @@ Lint and unit tests run headless against a mocked WoW API:
 luacheck .
 lua5.1 tests/run.lua
 lua5.1 tests/huddle.lua
+lua5.1 tests/build.lua
 ```
+
+Build the release zips into `dist/` (and optionally copy them into your AddOns folder):
+
+```sh
+lua5.1 tools/build.lua [--install <path to Interface/AddOns>]
+```
+
+CI attaches the zips to every pull request as the `addon-zips` artifact.
 
 ## License
 

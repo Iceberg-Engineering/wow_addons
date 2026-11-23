@@ -112,7 +112,7 @@ host:RunOutOfCombat(fn)      -- combat queue
 
 WoW cannot load files from outside an addon's folder, so the standalone folders in the repo become build inputs (TOC, a short setup file, docs, media). For in-game testing the build writes straight into an AddOns folder (`lua5.1 tools/build.lua --install <AddOns path>`).
 
-**Globals shared by both builds** (Huddle's key binding `Huddle_Toggle` and `BINDING_*` names, slash commands) are generated per build with the build's own prefix, so having both Fettle and a standalone installed never collides.
+**Globals shared by both builds** (Huddle's key binding `Huddle_Toggle` and `BINDING_*` names, slash commands) are built at run time from `ns.host.prefix` (`Fettle_LFG` or `Huddle`), and each build ships its own `Bindings.xml`, so having both Fettle and a standalone installed never collides.
 
 Version numbers: each standalone keeps its own semantic version and changelog; Fettle has its own. A fix in shared module code gets a changelog entry in both places.
 
@@ -353,7 +353,7 @@ Everything that carries the working name, to change in one PR when the final nam
 | Item | Status |
 | --- | --- |
 | Design doc and roadmap | In review |
-| Build script and CI zips | Not started |
+| Build script and CI zips | In review |
 | Secret value test harness | Not started |
 | Aura and secrets probe (in-game) | Not started |
 | Core | Not started |
