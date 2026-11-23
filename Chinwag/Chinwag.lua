@@ -116,10 +116,6 @@ SlashCmdList.CHINWAG = function(msg)
         if started then Windows.ResetPositions() end
     elseif cmd == "off" then
         db.enabled = false
-        if db.oldWhisperMode and SetCVar then
-            SetCVar("whisperMode", db.oldWhisperMode)
-            db.oldWhisperMode = nil
-        end
         say("is off from the next /reload. The game's chat window comes back.")
     elseif cmd == "on" then
         db.enabled = true
@@ -141,6 +137,11 @@ events:SetScript("OnEvent", function(_, event, arg1, arg2)
     if event == "ADDON_LOADED" and arg1 == addonName then
         ChinwagDB, ChinwagCharDB = Core.InitDB(ChinwagDB, ChinwagCharDB)
         db, char = ChinwagDB, ChinwagCharDB
+        if not db.enabled and db.oldWhisperMode and SetCVar then
+            -- Chinwag is off: give back the player's own whisper setting.
+            SetCVar("whisperMode", db.oldWhisperMode)
+            db.oldWhisperMode = nil
+        end
         if db.enabled then
             started = true
             Capture.Start()

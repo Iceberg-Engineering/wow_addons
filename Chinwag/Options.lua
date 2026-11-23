@@ -160,6 +160,7 @@ local function refreshTabPicker()
             relabel(chip, label)
             chip.IsOn = function() return state.wi == wi and state.ti == ti end
             chip:SetScript("OnClick", function()
+                f.nameBox:ClearFocus() -- finish the old tab's name first
                 state.wi, state.ti = wi, ti
                 refreshRight()
             end)
@@ -467,7 +468,10 @@ Options.tabRenamed = function() end -- (wi)
 
 function Options.Open(wi, ti)
     if not f then build() end
-    if wi then state.wi, state.ti = wi, ti or 1 end
+    if wi then
+        f.nameBox:ClearFocus()
+        state.wi, state.ti = wi, ti or 1
+    end
     if f:IsShown() then refreshLeft(); refreshRight() else f:Show() end
 end
 

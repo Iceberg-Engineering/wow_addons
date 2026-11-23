@@ -167,6 +167,7 @@ local function gameFrame(name, id)
         f.events[e] = true
     end
     rawset(f, "RegisterForMessages", function(self) self.events.CHAT_MSG_SAY = true end)
+    rawset(f, "RemoveMessageGroup", function() end)
     local box = mockObject()
     box.name = name .. "EditBox"
     _G[name .. "EditBox"] = box
@@ -440,9 +441,16 @@ check(cf4.parent == Capture.hidden, "new game window hidden")
 eq(cf4.events.CHAT_MSG_SAY, nil, "new game window silenced")
 
 -- Slash command.
+-- Another addon removing the whisper group from the main game window.
+cf1:UnregisterEvent("CHAT_MSG_WHISPER")
+cf1:RemoveMessageGroup("WHISPER")
+eq(cf1.events.CHAT_MSG_WHISPER, true, "whispers re-registered on the main game window")
+
 SlashCmdList.CHINWAG("off")
 eq(ChinwagDB.enabled, false, "/chinwag off")
-eq(cvars.whisperMode, "popout_and_inline", "/chinwag off puts the whisper setting back")
+eq(cvars.whisperMode, "inline", "whisper setting unchanged until the reload")
+eventFrame.scripts.OnEvent(eventFrame, "ADDON_LOADED", "Chinwag") -- as after /reload
+eq(cvars.whisperMode, "popout_and_inline", "whisper setting given back once Chinwag is off")
 SlashCmdList.CHINWAG("on")
 eq(ChinwagDB.enabled, true, "/chinwag on")
 
