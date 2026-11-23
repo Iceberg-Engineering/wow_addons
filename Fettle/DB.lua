@@ -38,7 +38,8 @@ DB.CHARACTER = {
     override = false,    -- profile name, or false
     char = {},           -- [moduleKey] = settings, for character-scope modules
     data = {},           -- [moduleKey] = module data (history, caches), not settings
-    migrated = {},       -- [standalone name] = true
+    migrated = {},       -- [standalone name] = true once Fettle took over its settings
+    declined = {},       -- [standalone name] = true when the player said keep it
 }
 
 -- Defaults tables may hold two wildcard entries:

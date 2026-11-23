@@ -162,7 +162,10 @@ FettleCharDB = { modules = nil, override = nil, larder = {...}, chat = { history
 1. At the core's `ADDON_LOADED`, Fettle detects an enabled standalone with `C_AddOns.GetAddOnEnableState` and keeps the matching module off. (Huddle and Larder sort after Fettle and load later, so their saved variables don't exist yet at that point.)
 2. At `PLAYER_LOGIN`, when every saved variable is loaded, Fettle offers to take over ("Use Fettle's chat instead of Chinwag?").
 3. On yes it copies the standalone's settings (and its per-character data such as Chinwag's history and Larder's settings) into Fettle, calls `C_AddOns.DisableAddOn(standalone, playerName)` for **this character only**, enables the module and asks for a reload.
+   Account-wide settings (Huddle, Chinwag) are copied only when Fettle has none yet, so a second character's takeover never overwrites them. Per-character data the standalone host keeps under `data` goes to the module's data table.
 4. The standalone stays enabled on other characters, so each of them gets the same prompt, with its own per-character saved variables loaded, the next time it logs in. Fettle keeps a per-character "migrated" flag.
+
+"Keep them" stops the prompt on that character (`FettleCharDB.declined`); `/fettle takeover` offers it again. Code: `Fettle/Takeover.lua` (logic) and `Fettle_Options/Takeover.lua` (the prompt, loaded only when there is something to offer). Each module lists its standalone and saved variable in `Modules.list`; Chat adds `ChinwagDB` with 1.12.
 
 This ships in round 1 with the coexistence checks, so 0.1.0 is useful to existing Chinwag, Huddle and Larder users from day one.
 

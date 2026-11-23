@@ -1,0 +1,12 @@
+# Fettle changelog
+
+All notable changes to Fettle (working name). Versions follow [Semantic Versioning](https://semver.org/).
+
+## 0.1.0 (unreleased)
+
+- One download, many parts: switch each part on or off in `/fettle`. A part you switch off is never loaded and costs nothing.
+- Profiles for your whole account, one character, a spec or a role, picked automatically when you change spec.
+- Two looks to choose from, RaidSage and Neutral, or copy one and make it your own (`/fettle theme`).
+- Move Fettle's frames in the game's Edit Mode. Positions follow your Edit Mode layout, and Blizzard's Revert button undoes Fettle moves too.
+- `/fettle perf` shows how much memory and CPU each part uses.
+- Larder and Huddle are built in. If you already use them, Fettle offers to move your settings over and switch the separate addons off for that character (`/fettle takeover` asks again).
