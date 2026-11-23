@@ -140,10 +140,14 @@ end
 
 -- Make ns.theme match the active profile. A change (or force) fires
 -- THEME_CHANGED, out of combat: restyling may touch secure frames.
+local pendingForce = false -- builds up while calls wait for combat to end
 function Themes.Apply(force)
+    pendingForce = pendingForce or force or false
     ns.combat.Run(function()
+        local forced = pendingForce
+        pendingForce = false
         local key = Themes.Find(ns.DB.ActiveProfile().theme) or "raidsage"
-        if not force and ns.theme and ns.theme.key == key then return end
+        if not forced and ns.theme and ns.theme.key == key then return end
         ns.theme = Themes.Resolve(key)
         ns.bus.Fire("THEME_CHANGED", ns.theme)
     end, "theme")
@@ -188,9 +192,11 @@ function Themes.SetValue(name, key, value)
     local want = base[key]
     if want == nil or type(value) ~= type(want) then return false end
     if key == "fonts" then
-        local fonts = custom.fonts or {}
         for which, file in pairs(value) do
             if base.fonts[which] == nil or type(file) ~= "string" then return false end
+        end
+        local fonts = custom.fonts or {}
+        for which, file in pairs(value) do
             fonts[which] = file ~= base.fonts[which] and file or nil
         end
         custom.fonts = next(fonts) and fonts or nil
@@ -243,7 +249,11 @@ local function warmFonts()
         fs:SetPoint("TOPLEFT")
         fs:SetText(ns.NAME .. " 0123")
     end
-    C_Timer.After(1, function() f:Hide() end)
+    f:RegisterEvent("PLAYER_ENTERING_WORLD")
+    f:SetScript("OnEvent", function(self)
+        self:UnregisterAllEvents()
+        C_Timer.After(1, function() self:Hide() end)
+    end)
 end
 
 -- Before modules load, so their first font strings get the theme fonts.

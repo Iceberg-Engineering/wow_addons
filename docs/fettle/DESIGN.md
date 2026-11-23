@@ -192,7 +192,7 @@ Two themes ship: **RaidSage** (default; dark `#15100B`, cream `#F3E9D8`, orange 
 - Players copy a theme into a custom one (`Themes.Copy`) and change tokens (`Themes.SetValue`); custom themes are account-wide (`FettleDB.themes`) and only store what differs from their base, so palette fixes to a built-in reach copies of it. Deleting a theme in use falls back to RaidSage.
 - Any change fires `THEME_CHANGED (theme)`, always out of combat (it waits like a profile switch); modules restyle then. `ns.theme` and `host:Theme()` are one copy shared by every module, so they are read-only to modules.
 - The bundled fonts cover Latin scripts; on ruRU, koKR, zhCN and zhTW clients every theme uses the game's font.
-- Fonts are bundled (SIL Open Font License, about 140 KB on disk; fonts are not held in Lua memory) and warmed at login so the first window draws with them; a refused font file falls back to the game font.
+- Fonts are bundled (SIL Open Font License, about 140 KB on disk; fonts are not held in Lua memory) and warmed when the core loads, before any module, so the first window draws with them; a refused font file falls back to the game font.
 - No textures beyond a 1x1 white texture, so themes cost almost no memory.
 
 ### Edit Mode bridge
