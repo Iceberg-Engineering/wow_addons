@@ -3,8 +3,13 @@
 -- Each entry:
 --   name       the standalone addon (its repo folder holds <name>.toc, a
 --              setup file, docs and media)
---   module     the Fettle module folder whose code it ships
---   fettleOnly files in the module folder that only make sense inside Fettle
---   shared     files copied into the standalone's Shared/ folder
+--   module     the Fettle module folder whose code it ships; leave it out
+--              for an addon not ported yet, which then ships its own folder
+--   fettleOnly top-level files in the module folder that only make sense
+--              inside Fettle
+--   shared     files copied into the standalone's Shared/ folder (their
+--              file names must differ)
 return {
+    { name = "Huddle" },
+    { name = "Larder" },
 }

@@ -18,9 +18,12 @@
 
 local DIST = "dist"
 
+local function succeeded(ok)
+    return ok == 0 or ok == true
+end
+
 local function sh(cmd)
-    local ok = os.execute(cmd)
-    if ok ~= 0 and ok ~= true then
+    if not succeeded(os.execute(cmd)) then
         error("command failed: " .. cmd, 2)
     end
 end
@@ -36,7 +39,7 @@ local function exists(path)
 end
 
 local function isDir(path)
-    return os.execute("test -d " .. quote(path)) == 0
+    return succeeded(os.execute("test -d " .. quote(path)))
 end
 
 local function lines(cmd)
@@ -56,8 +59,12 @@ end
 
 -- The version from a TOC's "## Version:" line.
 local function tocVersion(toc)
-    local v = readFile(toc):match("\n## Version:%s*([^\r\n]+)") or readFile(toc):match("^## Version:%s*([^\r\n]+)")
-    return v and v:gsub("%s+$", "") or "0.0.0"
+    local text = "\n" .. readFile(toc)
+    local v = text:match("\n## Version:%s*([^\r\n]+)")
+    if not v then
+        error(toc .. " has no ## Version: line")
+    end
+    return (v:gsub("%s+$", ""))
 end
 
 -- Files a TOC loads (every line that isn't a comment, a ## tag or blank).
@@ -84,14 +91,32 @@ local function checkToc(folder, tocName)
     end
 end
 
+-- Fettle_* folders that are test tools, never shipped (for example the
+-- secrets probe, roadmap 1.4).
+local NOT_SHIPPED = { Fettle_Probe = true }
+
 -- Fettle's addon folders, core first.
 local function fettleFolders()
     local out = {}
     if isDir("Fettle") then out[1] = "Fettle" end
     for _, dir in ipairs(lines("find . -maxdepth 1 -type d -name 'Fettle_*' | sort")) do
-        out[#out + 1] = dir:gsub("^%./", "")
+        dir = dir:gsub("^%./", "")
+        if not NOT_SHIPPED[dir] then out[#out + 1] = dir end
+    end
+    if #out > 0 and out[1] ~= "Fettle" then
+        error("found " .. out[1] .. "/ but no Fettle/ core folder")
     end
     return out
+end
+
+-- Files never shipped: editor and OS junk.
+local ZIP_EXCLUDE = "-x '*.DS_Store' -x '*.swp' -x '*/.*'"
+
+local function zipFolders(dir, zip, folders)
+    local quoted = {}
+    for i, f in ipairs(folders) do quoted[i] = quote(f) end
+    sh(("cd %s && rm -f %s && zip -qr %s %s %s"):format(quote(dir), quote("../" .. zip), quote("../" .. zip),
+        table.concat(quoted, " "), ZIP_EXCLUDE))
 end
 
 local function buildFettle()
@@ -109,7 +134,7 @@ local function buildFettle()
         sh("cp -R " .. quote(folder) .. " " .. quote(stage .. "/" .. folder))
     end
     local zip = ("Fettle-%s.zip"):format(version)
-    sh(("cd %s && rm -f %s && zip -qr %s %s"):format(quote(stage), quote("../" .. zip), quote("../" .. zip), table.concat(folders, " ")))
+    zipFolders(stage, zip, folders)
     print(("Fettle %s: %s (%d folders)"):format(version, DIST .. "/" .. zip, #folders))
     return { stage = stage, folders = folders }
 end
@@ -119,7 +144,10 @@ local SKIP = { ["CURSEFORGE.md"] = true, ["DESCRIPTION.md"] = true }
 
 local function buildStandalone(spec)
     local name = spec.name
-    if not isDir(spec.module) then
+    if not isDir(name) or not exists(name .. "/" .. name .. ".toc") then
+        error(("%s: no %s/%s.toc in the repo"):format(name, name, name))
+    end
+    if spec.module and not isDir(spec.module) then
         print(("%s: %s/ not in the repo yet, skipped"):format(name, spec.module))
         return nil
     end
@@ -128,15 +156,16 @@ local function buildStandalone(spec)
     sh("mkdir -p " .. quote(stage))
     -- 1. The standalone's own folder: TOC, setup, docs, media.
     for _, entry in ipairs(lines("ls -A " .. quote(name))) do
-        if not SKIP[entry] then
+        if not SKIP[entry] and not entry:find("^%.") then
             sh("cp -R " .. quote(name .. "/" .. entry) .. " " .. quote(stage .. "/" .. entry))
         end
     end
-    -- 2. The module's code (not its TOC or its Fettle-only files).
+    -- 2. The module's code (not its TOC or its Fettle-only files). A spec
+    --    without a module ships its folder as it is (addons not ported yet).
     local moduleOnly = {}
     for _, f in ipairs(spec.fettleOnly or {}) do moduleOnly[f] = true end
-    for _, entry in ipairs(lines("ls -A " .. quote(spec.module))) do
-        local skip = moduleOnly[entry] or entry:find("%.toc$") or entry == "media"
+    for _, entry in ipairs(spec.module and lines("ls -A " .. quote(spec.module)) or {}) do
+        local skip = moduleOnly[entry] or entry:find("%.toc$") or entry == "media" or entry:find("^%.")
         if not skip then
             local target = stage .. "/" .. entry
             if exists(target) or isDir(target) then
@@ -147,16 +176,22 @@ local function buildStandalone(spec)
     end
     -- 3. Shared files (standalone host, widget kit), under Shared/.
     if spec.shared and #spec.shared > 0 then
+        if isDir(stage .. "/Shared") then
+            error(name .. ": Shared/ already exists; that name is reserved for shared files")
+        end
         sh("mkdir -p " .. quote(stage .. "/Shared"))
         for _, file in ipairs(spec.shared) do
             local base = file:match("([^/]+)$")
+            if exists(stage .. "/Shared/" .. base) then
+                error(name .. ": two shared files are both called " .. base)
+            end
             sh("cp " .. quote(file) .. " " .. quote(stage .. "/Shared/" .. base))
         end
     end
     checkToc(stage, name .. ".toc")
     local version = tocVersion(stage .. "/" .. name .. ".toc")
     local zip = ("%s-%s.zip"):format(name, version)
-    sh(("cd %s && rm -f %s && zip -qr %s %s"):format(quote(DIST .. "/standalone"), quote("../" .. zip), quote("../" .. zip), quote(name)))
+    zipFolders(DIST .. "/standalone", zip, { name })
     print(("%s %s: %s"):format(name, version, DIST .. "/" .. zip))
     return { stage = DIST .. "/standalone", folders = { name } }
 end
@@ -174,29 +209,46 @@ local function main(args)
     local installPath, only
     local i = 1
     while i <= #args do
-        if args[i] == "--install" then
-            installPath = args[i + 1]
-            i = i + 2
-        elseif args[i] == "--only" then
-            only = args[i + 1]
+        if args[i] == "--install" or args[i] == "--only" then
+            local value = args[i + 1]
+            if not value or value:find("^%-%-") then
+                error(args[i] .. " needs a value")
+            end
+            if args[i] == "--install" then installPath = value else only = value end
             i = i + 2
         else
             error("unknown argument: " .. tostring(args[i]))
         end
     end
-    if installPath and not isDir(installPath) then
-        error("AddOns folder not found: " .. installPath)
+    if installPath then
+        if not isDir(installPath) then
+            error("AddOns folder not found: " .. installPath)
+        end
+        local real = lines("cd " .. quote(installPath) .. " && pwd -P")[1]
+        local repo = lines("pwd -P")[1]
+        local dist = repo .. "/" .. DIST
+        if real == repo or real == dist or real:sub(1, #dist + 1) == dist .. "/" then
+            error("--install must point at an AddOns folder, not the repo root or dist/: " .. installPath)
+        end
     end
     sh("mkdir -p " .. quote(DIST))
+    if not only then
+        sh("rm -f " .. quote(DIST) .. "/*.zip")
+    end
 
-    local results = {}
+    local results, matched = {}, false
     if not only or only == "Fettle" then
+        matched = true
         results[#results + 1] = buildFettle()
     end
     for _, spec in ipairs(dofile("tools/standalones.lua")) do
         if not only or only == spec.name then
+            matched = true
             results[#results + 1] = buildStandalone(spec)
         end
+    end
+    if not matched then
+        error("--only " .. only .. " matches no build target")
     end
     if installPath then
         for _, r in pairs(results) do

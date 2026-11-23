@@ -30,7 +30,7 @@ Build the release zips into `dist/` (and optionally copy them into your AddOns f
 lua5.1 tools/build.lua [--install <path to Interface/AddOns>]
 ```
 
-CI attaches the zips to every pull request as the `addon-zips` artifact.
+CI attaches the zips to every pull request and tag build as the `addon-zips` artifact.
 
 ## License
 

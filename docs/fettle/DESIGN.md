@@ -352,8 +352,8 @@ Everything that carries the working name, to change in one PR when the final nam
 
 | Item | Status |
 | --- | --- |
-| Design doc and roadmap | In review |
-| Build script and CI zips | In review |
+| Design doc and roadmap | Merged |
+| Build script and CI zips | Merged |
 | Secret value test harness | Not started |
 | Aura and secrets probe (in-game) | Not started |
 | Core | Not started |
