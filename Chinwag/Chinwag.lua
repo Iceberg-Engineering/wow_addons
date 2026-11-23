@@ -95,7 +95,7 @@ Options.import = function()
 end
 Options.changed = rebuild
 applyButtons = function()
-    if started then Capture.SetGameButtonsShown(active().gameButtons) end
+    if started then Capture.SetGameButtonsShown(active().gameButtons, Windows.Frame(1)) end
 end
 
 Options.lookChanged = function()

@@ -433,18 +433,39 @@ function Core.WhisperTarget(profile, mode, key, display)
     return #profile.windows, 1, true
 end
 
--- Per-person whisper windows don't outlive the session; the combined one
--- (and its position) stays.
-function Core.DropPersonWhisperTabs(profile)
+-- Removes whisper tabs that `keep(t.whisper)` doesn't want, and any window
+-- left empty. Window 1 always stays, with a General tab if it lost them all.
+function Core.DropWhisperTabs(profile, keep)
     for wi = #profile.windows, 1, -1 do
         local w = profile.windows[wi]
         for ti = #w.tabs, 1, -1 do
             local t = w.tabs[ti]
-            if t.whisper and t.whisper ~= "*" then table.remove(w.tabs, ti) end
+            if t.whisper and not keep(t.whisper) then table.remove(w.tabs, ti) end
         end
-        if #w.tabs == 0 and wi ~= 1 then table.remove(profile.windows, wi) end
+        if #w.tabs == 0 then
+            if wi == 1 then
+                w.tabs[1] = Core.DefaultWindows()[1].tabs[1]
+            else
+                table.remove(profile.windows, wi)
+            end
+        end
         w.selected = math.min(math.max(w.selected or 1, 1), math.max(#w.tabs, 1))
     end
+end
+
+-- Per-person whisper windows don't outlive the session; the combined one
+-- (and its position) stays.
+function Core.DropPersonWhisperTabs(profile)
+    Core.DropWhisperTabs(profile, function(who) return who == "*" end)
+end
+
+-- After the whisper setting changes: keep only the whisper tabs it uses.
+function Core.TidyWhisperTabs(profile)
+    local mode = profile.whisperWindows
+    Core.DropWhisperTabs(profile, function(who)
+        if mode == "each" then return who ~= "*" end
+        return mode == "combined" and who == "*"
+    end)
 end
 
 function Core.DeleteTab(profile, wi, ti)

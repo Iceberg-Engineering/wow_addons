@@ -431,8 +431,11 @@ local function build()
         local chip = UI.chip(wRow, ({ "In tabs", "Own windows", "One window" })[i],
             function() return Options.profile().whisperWindows == mode end,
             function()
-                Options.profile().whisperWindows = mode
-                for _, w in ipairs(leftWidgets) do if w.refresh then w.refresh() end end
+                local p = Options.profile()
+                if p.whisperWindows == mode then return end
+                p.whisperWindows = mode
+                Core.TidyWhisperTabs(p)
+                Options.changed()
             end)
         if prev then chip:SetPoint("LEFT", prev, "RIGHT", 4, 0) else chip:SetPoint("BOTTOMLEFT") end
         prev = chip

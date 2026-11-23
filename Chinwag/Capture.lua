@@ -321,23 +321,36 @@ end
 ---------------------------------------------------------------------------
 
 -- The game's small chat buttons (chat menu, channels, voice, text to
--- speech). Shown or tucked into the hidden frame; their own parent is kept
--- so they can come back.
+-- speech). Their own home is inside the game's (hidden) chat window, so when
+-- shown they go in a column on the left of Chinwag's window 1 (`anchor`).
+-- The voice deafen/mute buttons hang under the channel button by themselves.
 local GAME_BUTTONS = { "ChatFrameMenuButton", "ChatFrameChannelButton", "ChatFrameToggleVoiceDeafenButton",
     "ChatFrameToggleVoiceMuteButton", "TextToSpeechButtonFrame" }
-local buttonParents = {}
 
-function Capture.SetGameButtonsShown(on)
+function Capture.SetGameButtonsShown(on, anchor)
     if not hidden then return end
+    on = on and anchor ~= nil
     for _, name in ipairs(GAME_BUTTONS) do
         local b = _G[name]
-        if b and b.SetParent then
-            if buttonParents[b] == nil then
-                local parent = b:GetParent()
-                buttonParents[b] = (parent ~= hidden and parent) or UIParent
-            end
-            b:SetParent(on and buttonParents[b] or hidden)
+        if b and b.SetParent then b:SetParent(on and UIParent or hidden) end
+    end
+    if not on then return end
+    local menu, channel, speech = _G.ChatFrameMenuButton, _G.ChatFrameChannelButton, _G.TextToSpeechButtonFrame
+    if menu and menu.SetPoint then
+        menu:ClearAllPoints()
+        menu:SetPoint("TOPRIGHT", anchor, "TOPLEFT", -2, 0)
+    end
+    if channel and channel.SetPoint then
+        channel:ClearAllPoints()
+        if menu and menu.SetPoint then
+            channel:SetPoint("TOP", menu, "BOTTOM", 0, -2)
+        else
+            channel:SetPoint("TOPRIGHT", anchor, "TOPLEFT", -2, 0)
         end
+    end
+    if speech and speech.SetPoint then
+        speech:ClearAllPoints()
+        speech:SetPoint("BOTTOMRIGHT", anchor, "BOTTOMLEFT", -4, 0)
     end
 end
 
