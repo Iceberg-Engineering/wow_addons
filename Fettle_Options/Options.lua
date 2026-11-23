@@ -84,9 +84,6 @@ local function generalEntries()
             set = function(on)
                 F.Modules.SetEnabled(m.key, on)
                 Options.Refresh()
-                if F.Modules.state[m.key] and F.Modules.state[m.key].status == "pending" then
-                    F.combat.Run(Options.Refresh, "options:refresh")
-                end
             end }
         entries[#entries + 1] = { type = "text", text = "", indent = 38, refresh = function(w) w:SetText(statusText(m)) end }
     end
@@ -253,6 +250,7 @@ local function createWindow()
         if window:IsShown() then Options.LayoutNav() end
     end)
     F.bus.On("PROFILE_CHANGED", function() Options.Refresh() end)
+    F.bus.On("MODULE_LOADED", function() Options.Refresh() end)
     F.bus.On("SETTINGS_PAGE_ADDED", function() if window:IsShown() then Options.Show(current) end end)
 end
 
