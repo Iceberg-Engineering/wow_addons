@@ -33,6 +33,9 @@ local SECRET_APIS = {
     ["C_UnitAuras.GetAuraDispelTypeColor"] = true, ["C_UnitAuras.GetAuraApplicationDisplayCount"] = true,
     ["C_Spell.GetSpellCooldown"] = "struct", ["C_Spell.GetSpellCharges"] = "struct",
     ["C_ActionBar.GetActionCooldown"] = "struct", GetActionCooldown = true,
+    -- Group finder results come back secret during chat lockdown.
+    ["C_LFGList.GetSearchResultInfo"] = "struct", ["C_LFGList.GetSearchResultPlayerInfo"] = "struct",
+    ["C_LFGList.GetSearchResultLeaderInfo"] = "struct", ["C_LFGList.GetSearchResultMemberCounts"] = "struct",
 }
 
 local function positionSecret(spec, i)

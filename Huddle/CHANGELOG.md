@@ -2,6 +2,10 @@
 
 All notable changes to Huddle. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.2.2 (unreleased)
+
+- Fixed a possible error in the group list or a member tooltip when the game hides some group details.
+
 ## 0.2.1 (2026-11-24)
 
 - On Russian, Korean and Chinese game clients Huddle's window now uses the game's own font, so text no longer shows as empty boxes.

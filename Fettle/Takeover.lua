@@ -26,20 +26,37 @@ local function playerName()
     return (UnitName("player"))
 end
 
+-- Can the module's own addon load on this character? Switched off in the
+-- AddOns list is fine (the takeover switches it on); missing, out of date
+-- or damaged is not. Returns true, or false and the reason code.
+function Takeover.ModuleLoadable(m)
+    if not C_AddOns.IsAddOnLoadable then return true end
+    local ok, why = C_AddOns.IsAddOnLoadable(m.addon, playerName())
+    if ok or why == "DISABLED" then return true end
+    return false, why
+end
+
 -- Modules whose standalone is running now with its settings loaded (the
 -- module itself is then off, whether kept off for the standalone or
 -- switched off by the player). all (for /fettle takeover): also ones the
 -- player said to keep, and ones taken over before whose standalone was
 -- switched on again.
+-- A module whose own addon can't load is never offered: taking over would
+-- leave the player with neither. It is returned second, with the reason.
 function Takeover.Candidates(all)
-    local out = {}
+    local out, blocked = {}, {}
     for _, m in ipairs(ns.Modules.list) do
         if m.savedVar and C_AddOns.IsAddOnLoaded(m.standalone)
             and (all or not (rawget(ns.DB.char.migrated, m.standalone) or rawget(ns.DB.char.declined, m.standalone))) then
-            out[#out + 1] = m
+            local ok, why = Takeover.ModuleLoadable(m)
+            if ok then
+                out[#out + 1] = m
+            else
+                blocked[#blocked + 1] = { module = m, why = why }
+            end
         end
     end
-    return out
+    return out, blocked
 end
 
 -- Copy a standalone's settings into Fettle. The standalone host keeps its
@@ -74,7 +91,11 @@ function Takeover.Run(list)
     if InCombatLockdown() then return 0 end
     local done = 0
     for _, m in ipairs(list) do
-        if Takeover.Copy(m) then
+        if Takeover.ModuleLoadable(m) and Takeover.Copy(m) then
+            -- Switch the module's addon on first, so it loads after the reload.
+            if (C_AddOns.GetAddOnEnableState(m.addon, playerName()) or 0) == 0 then
+                C_AddOns.EnableAddOn(m.addon, playerName())
+            end
             C_AddOns.DisableAddOn(m.standalone, playerName())
             if not ns.Modules.IsEnabled(m.key) then ns.DB.char.modules[m.key] = true end
             ns.DB.char.migrated[m.standalone] = true
@@ -93,8 +114,14 @@ end
 
 -- Show the prompt (loads Fettle_Options). all: also ones declined before.
 function Takeover.Offer(all)
-    local list = Takeover.Candidates(all)
-    if #list == 0 then return false end
+    local list, blocked = Takeover.Candidates(all)
+    if all then
+        for _, b in ipairs(blocked) do
+            ns.Print(("can't take over %s yet: %s's %s part can't load (%s)."):format(b.module.standalone,
+                ns.NAME, b.module.title, ns.Modules.Reason(b.why)))
+        end
+    end
+    if #list == 0 then return #blocked > 0 end
     ns.combat.Run(function()
         if not ns.ShowTakeover then C_AddOns.LoadAddOn("Fettle_Options") end
         if ns.ShowTakeover then
