@@ -144,6 +144,24 @@ local function fallbackLine(event, ...)
     return text, r, g, b
 end
 
+-- Lines that belong to a whisper conversation, and who it is with (arg2).
+local WHISPER_EVENTS = {
+    CHAT_MSG_WHISPER = true, CHAT_MSG_WHISPER_INFORM = true, CHAT_MSG_BN_WHISPER = true,
+    CHAT_MSG_BN_WHISPER_INFORM = true, CHAT_MSG_AFK = true, CHAT_MSG_DND = true,
+}
+
+local function tagWhisper(rec, event, partner)
+    if not WHISPER_EVENTS[event] then return rec end
+    if isSecret(partner) then
+        rec.whisper = false -- a whisper, but we can't tell from whom
+    else
+        rec.whisper, rec.whisperName = Core.WhisperKey(partner)
+        if rec.whisper == nil then rec.whisper = false end
+    end
+    return rec
+end
+Capture.TagWhisper = tagWhisper
+
 local function onChatEvent(event, ...)
     local rec
     if event == "CHAT_MSG_CHANNEL" then
@@ -156,6 +174,7 @@ local function onChatEvent(event, ...)
     else
         rec = { groups = eventGroups[event] or { "SYSTEM" } }
     end
+    tagWhisper(rec, event, (select(2, ...)))
 
     -- The formatter only shows channel lines for channels this "window"
     -- listens to; give it exactly this line's channel.
@@ -240,11 +259,12 @@ end
 
 -- Lines the game's windows still print themselves: system events, slash
 -- command output, addons' print().
-local function onBlizzardAddMessage(frame, text, r, g, b, id, _, _, event)
+local function onBlizzardAddMessage(frame, text, r, g, b, id, _, _, event, eventArgs)
     if isCombatLog(frame) then return end -- the combat log isn't chat
     if type(event) == "string" and event:sub(1, 9) == "CHAT_MSG_" then
         if GAME_FORMATS[event] and frame == DEFAULT_CHAT_FRAME then
-            emit(text, r, g, b, { groups = eventGroups[event] or { "WHISPER" } })
+            local partner = type(eventArgs) == "table" and eventArgs[2] or nil
+            emit(text, r, g, b, tagWhisper({ groups = eventGroups[event] or { "WHISPER" } }, event, partner))
             return
         end
         -- Shouldn't happen (we silenced it), but if the game re-registered

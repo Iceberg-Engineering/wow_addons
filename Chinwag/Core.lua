@@ -120,6 +120,7 @@ function Core.DefaultProfile()
         timestamps = "none", -- "none", "%H:%M" or "%H:%M:%S"
         editBox = "below", -- where the input box goes: "below", "above" or "inside" window 1
         gameButtons = true, -- show the game's chat menu / channel / voice buttons
+        whisperWindows = "off", -- "off", "each" (a window per person) or "combined"
         keepHistory = true, -- keep chat lines between sessions (per character)
         historyHours = 24, -- ... for this long
         fade = false,
@@ -149,6 +150,7 @@ function Core.Sanitize(p)
                     if type(t.types) ~= "table" then t.types = {} end
                     if type(t.channels) ~= "table" then t.channels = {} end
                     t.allChannels = t.allChannels and true or false
+                    if type(t.whisper) ~= "string" then t.whisper = nil end
                     tabs[#tabs + 1] = t
                 end
             end
@@ -168,6 +170,7 @@ function Core.Sanitize(p)
     p.bgAlpha = math.min(math.max(p.bgAlpha, 0), 1)
     if p.timestamps ~= "none" and p.timestamps ~= "%H:%M" and p.timestamps ~= "%H:%M:%S" then p.timestamps = "none" end
     p.historyHours = Core.HistoryStep(p.historyHours, 0)
+    if p.whisperWindows ~= "each" and p.whisperWindows ~= "combined" then p.whisperWindows = "off" end
     if p.editBox ~= "below" and p.editBox ~= "above" and p.editBox ~= "inside" then p.editBox = "below" end
     p.version = Core.VERSION
     return p
@@ -277,6 +280,10 @@ end
 -- A record is { groups = { ... } } or { channel = key } (key false when the
 -- channel name could not be read).
 function Core.Matches(tab, rec)
+    if tab.whisper then
+        -- A whisper window: "*" takes every conversation, else one person.
+        return rec.whisper ~= nil and (tab.whisper == "*" or tab.whisper == rec.whisper)
+    end
     if rec.channel ~= nil then
         if tab.allChannels then return true end
         if rec.channel == false then return next(tab.channels) ~= nil end
@@ -386,7 +393,58 @@ end
 function Core.CloseWindow(profile, wi)
     if wi == 1 or not profile.windows[wi] then return end
     local w = table.remove(profile.windows, wi)
-    for _, tab in ipairs(w.tabs) do table.insert(profile.windows[1].tabs, tab) end
+    for _, tab in ipairs(w.tabs) do
+        -- Whisper tabs just close; they come back with the next whisper.
+        if not tab.whisper then table.insert(profile.windows[1].tabs, tab) end
+    end
+end
+
+---------------------------------------------------------------------------
+-- Whisper windows
+---------------------------------------------------------------------------
+
+-- "Name-Realm" -> key "name-realm", display "Name".
+function Core.WhisperKey(name)
+    if type(name) ~= "string" or name == "" then return nil end
+    return name:lower(), (name:match("^([^%-]+)%-.+$") or name)
+end
+
+-- The tab that should take a whisper line, as (wi, ti), creating its window
+-- when needed. mode: "each" (a window per person) or "combined".
+-- Returns nil when whisper windows are off.
+function Core.WhisperTarget(profile, mode, key, display)
+    if mode ~= "each" and mode ~= "combined" then return nil end
+    local want = (mode == "each" and key) or "*"
+    for wi, w in ipairs(profile.windows) do
+        for ti, t in ipairs(w.tabs) do
+            if t.whisper == want then return wi, ti, false end
+        end
+    end
+    local n = 0
+    for _, w in ipairs(profile.windows) do
+        for _, t in ipairs(w.tabs) do if t.whisper then n = n + 1 end end
+    end
+    local tab = Core.NewTab(want == "*" and "Whispers" or (display or key), {})
+    tab.whisper = want
+    table.insert(profile.windows, {
+        point = { "BOTTOMLEFT", "BOTTOMLEFT", 500 + n * 30, 95 + n * 30 },
+        width = 320, height = 160, selected = 1, tabs = { tab },
+    })
+    return #profile.windows, 1, true
+end
+
+-- Per-person whisper windows don't outlive the session; the combined one
+-- (and its position) stays.
+function Core.DropPersonWhisperTabs(profile)
+    for wi = #profile.windows, 1, -1 do
+        local w = profile.windows[wi]
+        for ti = #w.tabs, 1, -1 do
+            local t = w.tabs[ti]
+            if t.whisper and t.whisper ~= "*" then table.remove(w.tabs, ti) end
+        end
+        if #w.tabs == 0 and wi ~= 1 then table.remove(profile.windows, wi) end
+        w.selected = math.min(math.max(w.selected or 1, 1), math.max(#w.tabs, 1))
+    end
 end
 
 function Core.DeleteTab(profile, wi, ti)

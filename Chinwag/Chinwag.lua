@@ -162,6 +162,7 @@ events:SetScript("OnEvent", function(_, event, arg1, arg2)
         if db.enabled then
             started = true
             local p = active()
+            Core.DropPersonWhisperTabs(p)
             if p.keepHistory then
                 Windows.ImportHistory(char.history, p.historyHours * 3600)
             end
