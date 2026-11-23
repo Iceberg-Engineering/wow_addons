@@ -400,7 +400,7 @@ Everything that carries the working name, to change in one PR when the final nam
 | Aura and secrets probe (in-game) | Merged |
 | Core | Merged |
 | Options and wizard | In progress |
-| Edit Mode bridge | In progress |
+| Edit Mode bridge | Merged |
 | Chat (from Chinwag) | Not started (waits for Chinwag PR #12) |
 | LFG (from Huddle) | Not started |
 | Larder | Not started |
