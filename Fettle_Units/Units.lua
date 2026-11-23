@@ -66,7 +66,7 @@ end
 
 local options = {
     { type = "text", text = "Move the frames in Edit Mode (Esc > Edit Mode). Settings here follow your profile." },
-    { type = "text", text = "A game frame you hide comes back only after a reload. The game's player frame also carries your class resource, totem and pet bars, and its target frame the target's buffs and debuffs; Fettle doesn't have its own of those yet." },
+    { type = "text", text = "A game frame you hide comes back only after a reload. The game's player frame also carries your class resource, totem and pet bars, and its target frame the target's buffs and debuffs, cast bar and target of target; Fettle doesn't have all of those yet." },
     { type = "toggle", label = "Class and reaction colours", key = "classColours" },
 }
 for _, e in ipairs(frameEntries("player", "Player")) do options[#options + 1] = e end
