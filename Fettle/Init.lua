@@ -1,0 +1,39 @@
+-- Fettle core: namespace and a single event frame.
+--
+-- Fettle is a working name (docs/fettle/DESIGN.md, "Renaming"): display text
+-- uses ns.NAME, never the literal.
+
+local addonName, ns = ...
+
+_G.Fettle = ns -- the one global; modules reach the core through it
+ns.NAME = "Fettle"
+ns.ADDON = addonName
+ns.VERSION = C_AddOns.GetAddOnMetadata(addonName, "Version") or "dev"
+
+-- One frame for every core event. Handlers: ns.On(event, fn); fn(event, ...).
+local handlers = {}
+local frame = CreateFrame("Frame")
+ns.eventFrame = frame
+
+function ns.On(event, fn)
+    local list = handlers[event]
+    if not list then
+        list = {}
+        handlers[event] = list
+        frame:RegisterEvent(event)
+    end
+    list[#list + 1] = fn
+end
+
+frame:SetScript("OnEvent", function(_, event, ...)
+    local list = handlers[event]
+    if not list then return end
+    for i = 1, #list do
+        list[i](event, ...)
+    end
+end)
+
+-- Chat output with the addon's colour.
+function ns.Print(...)
+    print("|cffff8000" .. ns.NAME .. "|r:", ...)
+end

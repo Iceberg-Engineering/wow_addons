@@ -1,0 +1,135 @@
+-- Fettle core: the module registry and load-on-demand loader.
+--
+-- Every UI area is its own LoadOnDemand addon (Fettle_Chat, Fettle_Units,
+-- ...). The core knows them all up front, decides which are on (per account,
+-- or per character as an override; never per spec or role), and loads only
+-- those, from its own ADDON_LOADED so modules still see PLAYER_LOGIN.
+-- A module that is off is never loaded and costs nothing.
+
+local _, ns = ...
+
+local Modules = {}
+ns.Modules = Modules
+
+-- key, addon folder, title, settings scope, and the standalone addon that
+-- does the same job (kept off while that standalone is enabled).
+Modules.list = {
+    { key = "Chat", addon = "Fettle_Chat", title = "Chat", scope = "global", standalone = "Chinwag" },
+    { key = "LFG", addon = "Fettle_LFG", title = "Looking for Group", scope = "global", standalone = "Huddle" },
+    { key = "Larder", addon = "Fettle_Larder", title = "Larder (food and potion macros)", scope = "character", standalone = "Larder" },
+    { key = "Units", addon = "Fettle_Units", title = "Unit frames", scope = "profile" },
+    { key = "Group", addon = "Fettle_Group", title = "Party and raid frames", scope = "profile" },
+    { key = "ActionBars", addon = "Fettle_ActionBars", title = "Action bars", scope = "profile" },
+    { key = "Auras", addon = "Fettle_Auras", title = "Buffs and debuffs", scope = "profile" },
+    { key = "Bags", addon = "Fettle_Bags", title = "Bags", scope = "global" },
+    { key = "Minimap", addon = "Fettle_Minimap", title = "Minimap", scope = "profile" },
+    { key = "Tooltip", addon = "Fettle_Tooltip", title = "Tooltips", scope = "profile" },
+    { key = "DataBars", addon = "Fettle_DataBars", title = "XP, reputation and menu bars", scope = "profile" },
+    { key = "Skins", addon = "Fettle_Skins", title = "Blizzard panel styling", scope = "profile" },
+}
+Modules.byKey = {}
+for i, m in ipairs(Modules.list) do
+    m.order = i
+    Modules.byKey[m.key] = m
+end
+
+-- [key] = { status = "loaded" | "off" | "standalone" | "missing" | "failed", reason = string? }
+Modules.state = {}
+
+local function playerName()
+    return (UnitName("player"))
+end
+
+function Modules.IsStandaloneEnabled(m)
+    if not m.standalone then return false end
+    return (C_AddOns.GetAddOnEnableState(m.standalone, playerName()) or 0) > 0
+end
+
+-- Is the module switched on? Character override first, then account, then on.
+function Modules.IsEnabled(key)
+    local char = ns.DB.char and rawget(ns.DB.char.modules, key)
+    if char ~= nil then return char end
+    local account = ns.DB.account and rawget(ns.DB.account.modules, key)
+    if account ~= nil then return account end
+    return true
+end
+
+function Modules.IsLoaded(key)
+    local s = Modules.state[key]
+    return s ~= nil and s.status == "loaded"
+end
+
+local REASONS = {
+    MISSING = "not installed",
+    DISABLED = "switched off in the game's AddOns list",
+    INTERFACE_VERSION = "out of date for this game version",
+    DEP_MISSING = "needs an addon that is missing",
+    DEP_DISABLED = "needs an addon that is switched off",
+    CORRUPT = "damaged files; reinstall",
+    BANNED = "blocked by the game",
+}
+
+-- Try to load one module. Returns true when it is (now) loaded.
+function Modules.Load(key)
+    local m = Modules.byKey[key]
+    if not m then return false end
+    if Modules.IsLoaded(key) then return true end
+    if Modules.IsStandaloneEnabled(m) then
+        Modules.state[key] = { status = "standalone", reason = m.standalone .. " is installed and enabled" }
+        return false
+    end
+    local ok, why = C_AddOns.LoadAddOn(m.addon)
+    if ok then
+        Modules.state[key] = { status = "loaded" }
+        return true
+    end
+    if why == "MISSING" then
+        Modules.state[key] = { status = "missing", reason = REASONS.MISSING }
+    else
+        Modules.state[key] = { status = "failed", reason = REASONS[why] or tostring(why) }
+    end
+    return false
+end
+
+function Modules.LoadEnabled()
+    for _, m in ipairs(Modules.list) do
+        if Modules.IsEnabled(m.key) then
+            Modules.Load(m.key)
+        else
+            Modules.state[m.key] = { status = "off" }
+        end
+    end
+end
+
+-- Switch a module on or off, for the account or (forCharacter) just this
+-- character. Returns "loaded", "reload" (takes effect after /reload) or
+-- "unchanged".
+function Modules.SetEnabled(key, on, forCharacter)
+    local m = Modules.byKey[key]
+    if not m then return "unchanged" end
+    if forCharacter then
+        ns.DB.char.modules[key] = on
+    else
+        ns.DB.account.modules[key] = on
+        ns.DB.char.modules[key] = nil
+    end
+    if on then
+        if Modules.IsLoaded(key) then return "unchanged" end
+        if InCombatLockdown() then return "reload" end
+        return Modules.Load(key) and "loaded" or "unchanged"
+    end
+    if Modules.IsLoaded(key) then return "reload" end
+    Modules.state[key] = { status = "off" }
+    return "unchanged"
+end
+
+ns.On("ADDON_LOADED", function(_, name)
+    if name ~= ns.ADDON then return end
+    ns.DB.Init()
+    if ns.OnDBReady then ns.OnDBReady() end
+    Modules.LoadEnabled()
+end)
+
+ns.On("PLAYER_LOGOUT", function()
+    ns.DB.Prune()
+end)
