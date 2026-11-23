@@ -416,6 +416,7 @@ local function build()
     end
     toggle("Fade old lines after 2 minutes", "fade")
     toggle("Lock windows", "locked")
+    toggle("Show the game's chat buttons", "gameButtons")
     toggle("Join my channels on every character", "autoJoin", function() end)
     local tip = UI.text(left, "body", 11, UI.DIM)
     tip:SetWidth(LEFT_W)
