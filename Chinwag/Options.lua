@@ -1,0 +1,458 @@
+-- Chinwag settings window: shared or per-character settings, the look, and
+-- what each tab shows.
+
+local _, ns = ...
+local Core, UI = ns.Core, ns.UI
+
+local Options = {}
+ns.Options = Options
+
+-- Set by Chinwag.lua.
+Options.profile = function() end -- the active settings
+Options.charState = function() end -- returns useOwn
+Options.setUseOwn = function() end
+Options.shareOwn = function() end
+Options.import = function() end
+Options.changed = function() end -- rebuild everything
+Options.lookChanged = function() end
+
+local f -- the window
+local state = { wi = 1, ti = 1 }
+
+local LEFT_W, RIGHT_X, RIGHT_W = 250, 286, 318
+
+local function heading(parent, words)
+    local h = UI.text(parent, "head", 14, UI.INK)
+    h:SetText(words)
+    return h
+end
+
+local function currentTab()
+    local p = Options.profile()
+    local w = p.windows[state.wi]
+    return w and w.tabs[state.ti], w
+end
+
+-- Lays frames out left to right, wrapping at `width`. Returns the height used.
+local function flow(items, parent, x0, y0, width)
+    local x, y, rowH = 0, 0, 0
+    for _, item in ipairs(items) do
+        if item:IsShown() then
+            local w, h = item:GetWidth(), item:GetHeight()
+            if item.newRow and x > 0 then x, y, rowH = 0, y + rowH + 6, 0 end
+            if x > 0 and x + w > width then x, y, rowH = 0, y + rowH + 6, 0 end
+            item:ClearAllPoints()
+            item:SetPoint("TOPLEFT", parent, "TOPLEFT", x0 + x, -(y0 + y))
+            x = x + w + 6
+            rowH = math.max(rowH, h)
+        end
+    end
+    return y + rowH
+end
+
+---------------------------------------------------------------------------
+-- Colour swatches (the game's chat colours, kept for every character)
+---------------------------------------------------------------------------
+
+local function swatch(parent, key)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(14, 20)
+    b.tex = b:CreateTexture(nil, "ARTWORK")
+    b.tex:SetPoint("CENTER")
+    b.tex:SetSize(12, 12)
+    b.refresh = function()
+        local info = ChatTypeInfo and ChatTypeInfo[key]
+        if info then b.tex:SetColorTexture(info.r or 1, info.g or 1, info.b or 1) end
+    end
+    b:SetScript("OnClick", function()
+        local info = ChatTypeInfo and ChatTypeInfo[key]
+        if not (info and ColorPickerFrame and ColorPickerFrame.SetupColorPickerAndShow and ChangeChatColor) then return end
+        local r, g, bl = info.r, info.g, info.b
+        local function apply(nr, ng, nb)
+            ChangeChatColor(key, nr, ng, nb)
+            Options.profile().colors[key] = { nr, ng, nb }
+            b.tex:SetColorTexture(nr, ng, nb)
+        end
+        ColorPickerFrame:SetupColorPickerAndShow({
+            r = r, g = g, b = bl, hasOpacity = false,
+            swatchFunc = function() apply(ColorPickerFrame:GetColorRGB()) end,
+            cancelFunc = function() apply(r, g, bl) end,
+        })
+    end)
+    b:SetScript("OnEnter", function()
+        GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Colour (all characters)")
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    b.refresh()
+    return b
+end
+
+---------------------------------------------------------------------------
+-- Build
+---------------------------------------------------------------------------
+
+local leftWidgets = {}
+local typeItems = {}
+local channelPool = {}
+local tabPool = {}
+
+local function relabel(chip, words)
+    chip.label:SetText(words)
+    chip:SetWidth(math.max(20, 16 + chip.label:GetStringWidth()))
+end
+
+local function refreshLeft()
+    local p = Options.profile()
+    for _, w in ipairs(leftWidgets) do if w.refresh then w.refresh() end end
+    f.fontValue:SetText(tostring(p.fontSize))
+    f.alphaValue:SetText(math.floor(p.bgAlpha * 100 + 0.5) .. "%")
+    local own = Options.charState()
+    f.shareNote:SetText(own and "This character uses its own tabs and settings."
+        or "Every character on this account shares these tabs and settings.")
+    f.share:SetShown(own)
+end
+
+local refreshRight
+
+local function knownChannels(tab)
+    local list, seen = {}, {}
+    local function add(key, display)
+        if key and not seen[key] then
+            seen[key] = true
+            list[#list + 1] = { key = key, display = display }
+        end
+    end
+    if GetChannelList then
+        local raw = { GetChannelList() }
+        for i = 1, #raw, 3 do
+            local key, display = Core.ChannelKey(raw[i + 1])
+            add(key, display)
+        end
+    end
+    for key, display in pairs(tab.channels) do add(key, type(display) == "string" and display or key) end
+    table.sort(list, function(a, b) return a.key < b.key end)
+    return list
+end
+
+refreshRight = function()
+    local p = Options.profile()
+    if not p.windows[state.wi] then state.wi = 1 end
+    if not p.windows[state.wi].tabs[state.ti] then state.ti = 1 end
+    local tab = currentTab()
+
+    -- Tab picker.
+    local items, n = {}, 0
+    for wi, w in ipairs(p.windows) do
+        for ti, t in ipairs(w.tabs) do
+            n = n + 1
+            local chip = tabPool[n]
+            if not chip then
+                chip = UI.chip(f.right, "", function() return false end, function() end)
+                tabPool[n] = chip
+            end
+            local label = (#p.windows > 1 and (wi .. ": ") or "") .. t.name
+            relabel(chip, label)
+            chip.IsOn = function() return state.wi == wi and state.ti == ti end
+            chip:SetScript("OnClick", function()
+                state.wi, state.ti = wi, ti
+                refreshRight()
+            end)
+            chip.refresh()
+            chip:Show()
+            items[#items + 1] = chip
+        end
+    end
+    for i = n + 1, #tabPool do tabPool[i]:Hide() end
+    local h = flow(items, f.right, 0, 26, RIGHT_W)
+    f.nameLabel:ClearAllPoints()
+    f.nameLabel:SetPoint("TOPLEFT", f.right, "TOPLEFT", 0, -(26 + h + 14))
+    f.nameBox:SetText(tab.name)
+    f.deleteTab:SetEnabled(not (state.wi == 1 and #p.windows[1].tabs == 1))
+    f.deleteTab:SetAlpha(f.deleteTab:IsEnabled() and 1 or 0.4)
+
+    -- What it shows.
+    local list = {}
+    f.allChannels.refresh()
+    list[#list + 1] = f.channelsTitle
+    list[#list + 1] = f.allChannels
+    local chans = knownChannels(tab)
+    for i, c in ipairs(chans) do
+        local chip = channelPool[i]
+        if not chip then
+            chip = UI.chip(f.content, "", function() return false end, function() end)
+            channelPool[i] = chip
+        end
+        relabel(chip, c.display)
+        chip.IsOn = function() return tab.allChannels or tab.channels[c.key] ~= nil end
+        chip:SetScript("OnClick", function()
+            if tab.allChannels then return end
+            if tab.channels[c.key] then tab.channels[c.key] = nil else tab.channels[c.key] = c.display end
+            chip.refresh()
+            Options.tabChanged(state.wi, state.ti)
+        end)
+        chip:SetAlpha(tab.allChannels and 0.5 or 1)
+        chip.refresh()
+        chip:Show()
+        list[#list + 1] = chip
+    end
+    for i = #chans + 1, #channelPool do channelPool[i]:Hide() end
+    if #chans == 0 then list[#list + 1] = f.noChannels end
+    f.noChannels:SetShown(#chans == 0)
+    for _, item in ipairs(typeItems) do
+        if item.refresh then item.refresh() end
+        list[#list + 1] = item
+    end
+    local used = flow(list, f.content, 0, 0, RIGHT_W - 14)
+    f.content:SetHeight(used + 10)
+    f.scroll:SetVerticalScroll(math.min(f.scroll:GetVerticalScroll(), math.max(0, used + 10 - f.scroll:GetHeight())))
+end
+
+local function build()
+    f = UI.window("ChinwagOptions", 640, 580)
+    f:SetFrameStrata("DIALOG")
+
+    local logo = f:CreateTexture(nil, "ARTWORK")
+    logo:SetTexture(UI.LOGO)
+    logo:SetSize(26, 26)
+    logo:SetPoint("TOPLEFT", 14, -12)
+    local title = UI.text(f, "head", 20, UI.INK)
+    title:SetText("Chinwag")
+    title:SetPoint("LEFT", logo, "RIGHT", 8, 0)
+    local sub = UI.text(f, "body", 12, UI.MUTED)
+    sub:SetText("Settings")
+    sub:SetPoint("LEFT", title, "RIGHT", 10, -1)
+    local close = UI.glyphButton(f, "\195\151", 24, function() f:Hide() end)
+    close:SetPoint("TOPRIGHT", -8, -8)
+    local rule = UI.fill(f, "ARTWORK", UI.LINE)
+    rule:SetPoint("TOPLEFT", 1, -48)
+    rule:SetPoint("TOPRIGHT", -1, -48)
+    rule:SetHeight(1)
+
+    -- Left column.
+    local left = CreateFrame("Frame", nil, f)
+    left:SetPoint("TOPLEFT", 16, -62)
+    left:SetSize(LEFT_W, 500)
+    local y = 0
+    local function place(widget, gap)
+        widget:SetPoint("TOPLEFT", left, "TOPLEFT", 0, -y)
+        y = y + widget:GetHeight() + (gap or 8)
+    end
+
+    local h1 = heading(left, "Shared settings")
+    h1:SetHeight(18)
+    place(h1, 4)
+    f.shareNote = UI.text(left, "body", 12, UI.MUTED)
+    f.shareNote:SetWidth(LEFT_W)
+    f.shareNote:SetHeight(32)
+    f.shareNote:SetJustifyV("TOP")
+    place(f.shareNote, 4)
+    local own = UI.toggle(left, "Own settings for this character", LEFT_W,
+        function() return Options.charState() end,
+        function(on) Options.setUseOwn(on); refreshLeft(); refreshRight() end)
+    leftWidgets[#leftWidgets + 1] = own
+    place(own)
+    f.share = UI.button(left, "Share these with all characters", function()
+        Options.shareOwn()
+        refreshLeft()
+    end)
+    place(f.share)
+    local import = UI.button(left, "Take tabs from the game's chat", function()
+        Options.import()
+        state.wi, state.ti = 1, 1
+        refreshLeft(); refreshRight()
+    end)
+    place(import, 18)
+
+    local h2 = heading(left, "Look")
+    h2:SetHeight(18)
+    place(h2, 8)
+
+    local function stepper(label, onMinus, onPlus)
+        local row = CreateFrame("Frame", nil, left)
+        row:SetSize(LEFT_W, 22)
+        local l = UI.text(row, "body", 12.5, UI.INK)
+        l:SetPoint("LEFT")
+        l:SetText(label)
+        local plus = UI.glyphButton(row, "+", 20, onPlus, true)
+        plus:SetPoint("RIGHT")
+        local value = UI.text(row, "mono", 12, UI.INK, "CENTER")
+        value:SetWidth(44)
+        value:SetPoint("RIGHT", plus, "LEFT", -4, 0)
+        local minus = UI.glyphButton(row, "-", 20, onMinus, true)
+        minus:SetPoint("RIGHT", value, "LEFT", -4, 0)
+        place(row)
+        return value
+    end
+    f.fontValue = stepper("Text size", function()
+        local p = Options.profile(); p.fontSize = math.max(8, p.fontSize - 1); refreshLeft(); Options.lookChanged()
+    end, function()
+        local p = Options.profile(); p.fontSize = math.min(24, p.fontSize + 1); refreshLeft(); Options.lookChanged()
+    end)
+    f.alphaValue = stepper("Background", function()
+        local p = Options.profile(); p.bgAlpha = math.max(0, p.bgAlpha - 0.1); refreshLeft(); Options.lookChanged()
+    end, function()
+        local p = Options.profile(); p.bgAlpha = math.min(1, p.bgAlpha + 0.1); refreshLeft(); Options.lookChanged()
+    end)
+
+    local tsRow = CreateFrame("Frame", nil, left)
+    tsRow:SetSize(LEFT_W, 22)
+    local tsLabel = UI.text(tsRow, "body", 12.5, UI.INK)
+    tsLabel:SetPoint("LEFT")
+    tsLabel:SetText("Time")
+    local prev
+    for i = 3, 1, -1 do
+        local fmt = ({ "none", "%H:%M", "%H:%M:%S" })[i]
+        local chip = UI.chip(tsRow, ({ "Off", "12:34", "12:34:56" })[i],
+            function() return Options.profile().timestamps == fmt end,
+            function()
+                Options.profile().timestamps = fmt
+                for _, w in ipairs(leftWidgets) do if w.refresh then w.refresh() end end
+                Options.changed()
+            end)
+        if prev then chip:SetPoint("RIGHT", prev, "LEFT", -4, 0) else chip:SetPoint("RIGHT") end
+        prev = chip
+        leftWidgets[#leftWidgets + 1] = chip
+    end
+    place(tsRow)
+
+    local function toggle(label, key, after)
+        local t = UI.toggle(left, label, LEFT_W,
+            function() return Options.profile()[key] end,
+            function(on) Options.profile()[key] = on; (after or Options.lookChanged)() end)
+        leftWidgets[#leftWidgets + 1] = t
+        place(t)
+        return t
+    end
+    toggle("Fade old lines after 2 minutes", "fade")
+    toggle("Lock windows", "locked")
+    toggle("Join my channels on every character", "autoJoin", function() end)
+    local tip = UI.text(left, "body", 11, UI.DIM)
+    tip:SetWidth(LEFT_W)
+    tip:SetHeight(44)
+    tip:SetJustifyV("TOP")
+    tip:SetText("Turn off the game's own chat timestamps (Options > Social) if you use Chinwag's, or lines show the time twice.")
+    place(tip)
+    local reset = UI.button(left, "Reset window positions", function() ns.Windows.ResetPositions() end)
+    place(reset)
+
+    -- Right column.
+    local right = CreateFrame("Frame", nil, f)
+    f.right = right
+    right:SetPoint("TOPLEFT", RIGHT_X, -62)
+    right:SetSize(RIGHT_W, 500)
+    local h3 = heading(right, "Tabs")
+    h3:SetPoint("TOPLEFT")
+
+    f.nameLabel = UI.text(right, "body", 12.5, UI.INK)
+    f.nameLabel:SetText("Name")
+    f.nameBox = UI.textBox(right, RIGHT_W - 50)
+    f.nameBox:SetPoint("LEFT", f.nameLabel, "LEFT", 48, 0)
+    f.nameBox:SetMaxLetters(24)
+    f.nameBox:SetScript("OnTextChanged", function(self, user)
+        if not user then return end
+        local tab = currentTab()
+        local words = self:GetText():gsub("^%s+", ""):gsub("%s+$", "")
+        if tab and words ~= "" then
+            tab.name = words
+            Options.tabRenamed(state.wi)
+            refreshRight()
+        end
+    end)
+
+    f.scroll = CreateFrame("ScrollFrame", nil, right)
+    f.scroll:SetPoint("TOPLEFT", f.nameLabel, "BOTTOMLEFT", 0, -16)
+    f.scroll:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", 0, 36)
+    UI.fill(f.scroll, "BACKGROUND", UI.SURFACE, 0.6):SetAllPoints()
+    f.content = CreateFrame("Frame", nil, f.scroll)
+    f.content:SetSize(RIGHT_W - 14, 10)
+    f.scroll:SetScrollChild(f.content)
+    f.scroll:EnableMouseWheel(true)
+    f.scroll:SetScript("OnMouseWheel", function(self, delta)
+        local max = math.max(0, f.content:GetHeight() - self:GetHeight())
+        self:SetVerticalScroll(math.min(max, math.max(0, self:GetVerticalScroll() - delta * 40)))
+    end)
+
+    local function sectionTitle(words)
+        local holder = CreateFrame("Frame", nil, f.content)
+        holder:SetSize(RIGHT_W - 14, 20)
+        local t = UI.text(holder, "bodyBold", 12, UI.ACCENT)
+        t:SetPoint("BOTTOMLEFT", 0, 2)
+        t:SetText(words)
+        holder.newRow = true
+        return holder
+    end
+    f.channelsTitle = sectionTitle("Channels")
+    f.allChannels = UI.toggle(f.content, "All channels", 140,
+        function() local t = currentTab(); return t and t.allChannels end,
+        function(on)
+            local t = currentTab()
+            t.allChannels = on
+            refreshRight()
+            Options.tabChanged(state.wi, state.ti)
+        end)
+    f.allChannels.newRow = true
+    f.noChannels = UI.text(f.content, "body", 11.5, UI.DIM)
+    f.noChannels:SetText("You aren't in any channels.")
+    -- FontStrings in flow() need IsShown/GetWidth/GetHeight; they have them.
+
+    for _, section in ipairs(Core.SECTIONS) do
+        typeItems[#typeItems + 1] = sectionTitle(section.title)
+        for _, def in ipairs(section.types) do
+            local key = def.key
+            if ChatTypeInfo and ChatTypeInfo[key] and ChangeChatColor then
+                typeItems[#typeItems + 1] = swatch(f.content, key)
+            end
+            local chip = UI.chip(f.content, def.label,
+                function() local t = currentTab(); return t and t.types[key] end,
+                function(on)
+                    local t = currentTab()
+                    t.types[key] = on or nil
+                    Options.tabChanged(state.wi, state.ti)
+                end)
+            typeItems[#typeItems + 1] = chip
+        end
+    end
+
+    local newTab = UI.button(right, "New tab", function()
+        local p = Options.profile()
+        local w = p.windows[state.wi]
+        table.insert(w.tabs, Core.NewTab("New tab", { "SAY" }))
+        state.ti = #w.tabs
+        w.selected = state.ti
+        Options.changed()
+        refreshRight()
+    end)
+    newTab:SetPoint("BOTTOMLEFT", right, "BOTTOMLEFT", 0, 4)
+    f.deleteTab = UI.button(right, "Delete tab", function()
+        if Core.DeleteTab(Options.profile(), state.wi, state.ti) then
+            state.ti = math.max(1, state.ti - 1)
+            Options.changed()
+            refreshRight()
+        end
+    end)
+    f.deleteTab:SetPoint("LEFT", newTab, "RIGHT", 8, 0)
+    local hint = UI.text(right, "body", 11, UI.DIM, "RIGHT")
+    hint:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", 0, 10)
+    hint:SetText("Right-click a tab for more")
+
+    f:SetScript("OnShow", function() refreshLeft(); refreshRight() end)
+end
+
+Options.tabChanged = function() end -- (wi, ti), set by Chinwag.lua
+Options.tabRenamed = function() end -- (wi)
+
+function Options.Open(wi, ti)
+    if not f then build() end
+    if wi then state.wi, state.ti = wi, ti or 1 end
+    if f:IsShown() then refreshLeft(); refreshRight() else f:Show() end
+end
+
+function Options.Toggle()
+    if f and f:IsShown() then f:Hide() else Options.Open() end
+end
+
+function Options.Refresh()
+    if f and f:IsShown() then refreshLeft(); refreshRight() end
+end

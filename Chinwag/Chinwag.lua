@@ -1,0 +1,162 @@
+-- Chinwag: replaces the game's chat window with its own windows and tabs.
+-- Settings are account-wide (ChinwagDB), so every character gets the same
+-- tabs, channels, colours and window positions. A character can opt out and
+-- keep its own (ChinwagCharDB).
+
+local addonName, ns = ...
+local Core, Capture, Windows, Options, UI = ns.Core, ns.Capture, ns.Windows, ns.Options, ns.UI
+
+local db, char
+local started = false
+
+local function active() return Core.Active(db, char) end
+
+local function say(words)
+    DEFAULT_CHAT_FRAME:AddMessage("|cff" .. UI.ACCENT .. "Chinwag|r " .. words)
+end
+
+local function rebuild()
+    if started then Windows.Build(active()) end
+    Options.Refresh()
+end
+
+---------------------------------------------------------------------------
+-- The game's chat settings, colours and channels
+---------------------------------------------------------------------------
+
+local function maxWindows()
+    return (Constants and Constants.ChatFrameConstants and Constants.ChatFrameConstants.MaxChatWindows)
+        or NUM_CHAT_WINDOWS or 10
+end
+
+local function importFromGame()
+    if not (GetChatWindowInfo and GetChatWindowMessages and GetChatWindowChannels) then return false end
+    local p = active()
+    local windows, size = Core.ImportFromGame({
+        count = maxWindows(),
+        combatLog = (COMBATLOG and COMBATLOG.GetID and COMBATLOG:GetID()) or 2,
+        windowInfo = GetChatWindowInfo,
+        messages = GetChatWindowMessages,
+        channels = GetChatWindowChannels,
+    })
+    p.needsImport = false
+    if not windows then return false end
+    p.windows = windows
+    if size then p.fontSize = math.min(math.max(size, 8), 24) end
+    rebuild()
+    return true
+end
+
+local function applyColors()
+    if not (ChangeChatColor and ChatTypeInfo) then return end
+    for key, c in pairs(active().colors) do
+        if ChatTypeInfo[key] and type(c) == "table" and #c == 3 then
+            ChangeChatColor(key, c[1], c[2], c[3])
+        end
+    end
+end
+
+local function joinChannels()
+    local p = active()
+    if not (p.autoJoin and JoinPermanentChannel and GetChannelName) then return end
+    local server = EnumerateServerChannels and { EnumerateServerChannels() } or {}
+    for _, display in pairs(Core.WantedChannels(p, server)) do
+        local id = GetChannelName(display)
+        if not id or id == 0 then JoinPermanentChannel(display) end
+    end
+end
+
+---------------------------------------------------------------------------
+-- Wiring
+---------------------------------------------------------------------------
+
+Capture.sink = Windows.Add
+Capture.placeEditBox = Windows.PlaceEditBox
+Windows.onSettings = function(wi, ti) Options.Open(wi, ti) end
+Options.profile = active
+Options.charState = function() return char.useOwn and true or false end
+Options.setUseOwn = function(on)
+    Core.SetUseOwn(db, char, on)
+    rebuild()
+    applyColors()
+end
+Options.shareOwn = function()
+    Core.ShareOwn(db, char)
+    say("this character's tabs and settings are now shared by all your characters.")
+end
+Options.import = function()
+    if not importFromGame() then say("couldn't read the game's chat settings.") end
+end
+Options.changed = rebuild
+Options.lookChanged = function() if started then Windows.ApplyLook() end end
+Options.tabChanged = function(wi, ti) if started then Windows.RefreshTab(wi, ti) end end
+Options.tabRenamed = function(wi) if started then Windows.Relayout(wi) end end
+
+---------------------------------------------------------------------------
+-- Slash command
+---------------------------------------------------------------------------
+
+local HELP = {
+    "/chinwag - open or close the settings",
+    "/chinwag import - take the tabs from the game's chat settings (replaces Chinwag's)",
+    "/chinwag reset - move the windows back to the bottom left",
+    "/chinwag off - go back to the game's chat window (after /reload)",
+    "/chinwag on - use Chinwag again (after /reload)",
+}
+
+SLASH_CHINWAG1 = "/chinwag"
+SlashCmdList.CHINWAG = function(msg)
+    local cmd = (msg or ""):lower():match("^%s*(%S*)")
+    if cmd == "" or cmd == "options" or cmd == "settings" then
+        if started then Options.Toggle() else say("is off. Type /chinwag on, then /reload.") end
+    elseif cmd == "import" then
+        Options.import()
+    elseif cmd == "reset" then
+        if started then Windows.ResetPositions() end
+    elseif cmd == "off" then
+        db.enabled = false
+        say("is off from the next /reload. The game's chat window comes back.")
+    elseif cmd == "on" then
+        db.enabled = true
+        say("is on from the next /reload.")
+    else
+        for _, line in ipairs(HELP) do say(line) end
+    end
+end
+
+---------------------------------------------------------------------------
+-- Start
+---------------------------------------------------------------------------
+
+local events = CreateFrame("Frame")
+events:RegisterEvent("ADDON_LOADED")
+events:RegisterEvent("PLAYER_LOGIN")
+events:RegisterEvent("PLAYER_ENTERING_WORLD")
+events:RegisterEvent("UPDATE_CHAT_WINDOWS")
+events:SetScript("OnEvent", function(_, event, arg1, arg2)
+    if event == "ADDON_LOADED" and arg1 == addonName then
+        ChinwagDB, ChinwagCharDB = Core.InitDB(ChinwagDB, ChinwagCharDB)
+        db, char = ChinwagDB, ChinwagCharDB
+        if db.enabled then
+            started = true
+            Capture.Start()
+            Windows.Build(active())
+        end
+    elseif not started then
+        return
+    elseif event == "PLAYER_LOGIN" then
+        -- Labels made before our fonts loaded can come up blank; set them again.
+        C_Timer.After(1, UI.Refont)
+    elseif event == "UPDATE_CHAT_WINDOWS" then
+        if active().needsImport then C_Timer.After(0, importFromGame) end
+    elseif event == "PLAYER_ENTERING_WORLD" then
+        local isLogin, isReload = arg1, arg2
+        if isLogin or isReload then
+            C_Timer.After(2, applyColors)
+            C_Timer.After(5, function()
+                if active().needsImport then importFromGame() end
+                joinChannels()
+            end)
+        end
+    end
+end)

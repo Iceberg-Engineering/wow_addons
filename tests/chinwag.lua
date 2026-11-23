@@ -1,0 +1,400 @@
+-- Chinwag tests with a mocked WoW API. Run from the repo root:
+--   lua5.1 tests/chinwag.lua
+
+local failures, passes = 0, 0
+
+local function check(cond, msg)
+    if cond then
+        passes = passes + 1
+    else
+        failures = failures + 1
+        io.write("FAIL: " .. msg .. "\n" .. debug.traceback("", 2) .. "\n")
+    end
+end
+
+local function eq(a, b, msg)
+    check(a == b, ("%s (expected %s, got %s)"):format(msg, tostring(b), tostring(a)))
+end
+
+---------------------------------------------------------------------------
+-- Mock world
+---------------------------------------------------------------------------
+
+local function mockObject(extra)
+    local o = { shown = false, text = "", scripts = {}, hooks = {}, events = {}, lines = {}, alpha = 1 }
+    local methods = {
+        Show = function(self) self.shown = true end,
+        Hide = function(self) self.shown = false end,
+        SetShown = function(self, on) self.shown = on and true or false end,
+        IsShown = function(self) return self.shown end,
+        SetText = function(self, t) self.text = t end,
+        GetText = function(self) return self.text end,
+        GetStringWidth = function() return 40 end,
+        GetWidth = function(self) return rawget(self, "width") or 80 end,
+        SetWidth = function(self, w) self.width = w end,
+        GetHeight = function(self) return rawget(self, "height") or 20 end,
+        SetHeight = function(self, h) self.height = h end,
+        SetSize = function(self, w, h) self.width, self.height = w, h end,
+        GetFrameLevel = function() return 1 end,
+        GetFont = function() return "font" end,
+        SetScript = function(self, name, fn) self.scripts[name] = fn end,
+        GetScript = function(self, name) return self.scripts[name] end,
+        HookScript = function(self, name, fn)
+            self.hooks[name] = self.hooks[name] or {}
+            table.insert(self.hooks[name], fn)
+        end,
+        RegisterEvent = function(self, e) self.events[e] = true end,
+        UnregisterEvent = function(self, e) self.events[e] = nil end,
+        IsEventRegistered = function(self, e) return self.events[e] == true end,
+        SetParent = function(self, p) self.parent = p end,
+        GetParent = function(self) return self.parent end,
+        SetPoint = function(self, ...) self.point = { ... } end,
+        GetPoint = function(self) return unpack(rawget(self, "point") or { "CENTER", nil, "CENTER", 0, 0 }) end,
+        GetName = function(self) return self.name end,
+        IsEnabled = function(self) return self.enabled ~= false end,
+        SetEnabled = function(self, on) self.enabled = on end,
+        AddMessage = function(self, text, r, g, b, id) table.insert(self.lines, { text = text, r = r, g = g, b = b, id = id }) end,
+        Clear = function(self) self.lines = {} end,
+        GetNumMessages = function(self) return #self.lines end,
+        GetMessageInfo = function(self, i)
+            local l = self.lines[i]
+            return l.text, l.r, l.g, l.b, l.id
+        end,
+        AtBottom = function() return true end,
+    }
+    for k, v in pairs(extra or {}) do methods[k] = v end
+    return setmetatable(o, {
+        __index = function(_, k)
+            if methods[k] then return methods[k] end
+            return function() return mockObject() end
+        end,
+    })
+end
+
+local created = {}
+CreateFrame = function(kind)
+    local f = mockObject()
+    f.kind = kind
+    created[#created + 1] = f
+    return f
+end
+UIParent = mockObject()
+UISpecialFrames = {}
+GameTooltip = mockObject()
+STANDARD_TEXT_FONT = "font"
+SlashCmdList = {}
+C_Timer = { After = function(_, fn) fn() end }
+local now = 100
+function GetTime() return now end
+time, date = os.time, os.date
+function issecretvalue(v) return type(v) == "table" and v.secret == true end
+local SECRET = { secret = true }
+local cvars = { whisperMode = "popout_and_inline" }
+function GetCVar(k) return cvars[k] end
+function SetCVar(k, v) cvars[k] = v end
+function GetDefaultLanguage() return "Common" end
+function GetAlternativeDefaultLanguage() return nil end
+
+-- hooksecurefunc(obj, method, fn) / hooksecurefunc(globalName, fn)
+function hooksecurefunc(a, b, c)
+    if type(a) == "string" then
+        local orig = _G[a]
+        _G[a] = function(...) local r = { orig(...) }; b(...); return unpack(r) end
+    else
+        local orig = a[b]
+        rawset(a, b, function(...) local r = { orig(...) }; c(...); return unpack(r) end)
+    end
+end
+
+ChatTypeInfo = {
+    SAY = { r = 1, g = 1, b = 1, id = 1 },
+    SYSTEM = { r = 1, g = 1, b = 0, id = 2 },
+    GUILD = { r = 0.2, g = 1, b = 0.2, id = 3 },
+    CHANNEL = { r = 1, g = 0.75, b = 0.75, id = 4 },
+    LOOT = { r = 0, g = 0.66, b = 0, id = 5 },
+    WHISPER = { r = 1, g = 0.5, b = 1, id = 6 },
+}
+ChatTypeGroup = {
+    SAY = { "CHAT_MSG_SAY" },
+    SYSTEM = { "CHAT_MSG_SYSTEM", "PLAYER_LEVEL_UP" },
+    GUILD = { "CHAT_MSG_GUILD", "GUILD_MOTD" },
+    LOOT = { "CHAT_MSG_LOOT" },
+    WHISPER = { "CHAT_MSG_WHISPER", "CHAT_MSG_AFK" },
+    AFK = { "CHAT_MSG_AFK" },
+    CHANNEL = { "CHAT_MSG_CHANNEL_NOTICE" },
+}
+
+-- The game's formatter: "[sender]: text", or errors on demand.
+local formatterFails = false
+ChatFrameMixin = {
+    MessageEventHandler = function(self, event, text, sender, _, _, _, _, _, _, channelName)
+        if formatterFails then error("secret!") end
+        local chatType = event:sub(10)
+        if chatType == "CHANNEL" then
+            -- Like the game: only channels this window listens to.
+            local found = false
+            for _, v in pairs(self.channelList) do
+                if v:upper() == channelName:upper() then found = true end
+            end
+            if not found then return true end
+        end
+        local info = ChatTypeInfo[chatType] or ChatTypeInfo.SYSTEM
+        self:AddMessage("[" .. sender .. "]: " .. text, info.r, info.g, info.b, info.id)
+        return true
+    end,
+}
+
+-- Two game chat windows plus the combat log, and their input boxes.
+local function gameFrame(name, id)
+    local f = mockObject()
+    f.name, f.id = name, id
+    for _, e in ipairs({ "CHAT_MSG_SAY", "CHAT_MSG_GUILD", "GUILD_MOTD", "CHAT_MSG_CHANNEL", "UPDATE_CHAT_WINDOWS" }) do
+        f.events[e] = true
+    end
+    rawset(f, "RegisterForMessages", function(self) self.events.CHAT_MSG_SAY = true end)
+    local box = mockObject()
+    box.name = name .. "EditBox"
+    _G[name .. "EditBox"] = box
+    f.editBox = box
+    _G[name .. "Tab"] = mockObject()
+    _G[name] = f
+    return f
+end
+local cf1, cf2, cf3 = gameFrame("ChatFrame1", 1), gameFrame("ChatFrame2", 2), gameFrame("ChatFrame3", 3)
+COMBATLOG = cf2
+DEFAULT_CHAT_FRAME = cf1
+CHAT_FRAMES = { "ChatFrame1", "ChatFrame2", "ChatFrame3" }
+NUM_CHAT_WINDOWS = 3
+GeneralDockManager = mockObject()
+local opened = 0
+function FCF_OpenTemporaryWindow() opened = opened + 1 end
+cf1:AddMessage("Welcome to the game", 1, 1, 0, 2) -- printed before Chinwag loaded
+
+---------------------------------------------------------------------------
+-- Load the addon
+---------------------------------------------------------------------------
+
+local ns = {}
+for _, file in ipairs({ "UI.lua", "Core.lua", "Capture.lua", "Windows.lua", "Options.lua", "Chinwag.lua" }) do
+    assert(loadfile("Chinwag/" .. file))("Chinwag", ns)
+end
+local Core, Capture, Windows = ns.Core, ns.Capture, ns.Windows
+
+---------------------------------------------------------------------------
+-- Core
+---------------------------------------------------------------------------
+
+do
+    local a, b = Core.ChannelKey("General - Elwynn Forest")
+    eq(a, "general", "zone channel key")
+    eq(b, "General", "zone channel display name")
+    eq(Core.ChannelKey("2. Trade - City"), "trade", "numbered channel key")
+    eq(Core.ChannelKey("MyGuildAlts"), "myguildalts", "custom channel key")
+    eq(Core.ChannelKey(""), nil, "empty channel name")
+    eq(Core.ChannelKey(nil), nil, "missing channel name")
+end
+
+do
+    local p = Core.Sanitize({ windows = { { tabs = { { name = "", types = "bad" } } } }, fontSize = 99, timestamps = "x" })
+    eq(p.windows[1].tabs[1].name, "Tab", "blank tab name filled in")
+    eq(type(p.windows[1].tabs[1].types), "table", "broken types table replaced")
+    eq(p.fontSize, 24, "font size clamped")
+    eq(p.timestamps, "none", "unknown timestamp format reset")
+    eq(Core.Sanitize("junk").windows[1].tabs[1].name, "General", "junk settings give the defaults")
+    eq(#Core.Sanitize({ windows = { { tabs = {} } } }).windows, 1, "windows without tabs dropped, default kept")
+end
+
+do -- account-wide by default, per-character on request
+    local db, char = Core.InitDB(nil, nil)
+    eq(db.enabled, true, "enabled by default")
+    check(Core.Active(db, char) == db.profile, "shared profile by default")
+    Core.SetUseOwn(db, char, true)
+    check(Core.Active(db, char) == char.profile, "own profile when asked")
+    check(char.profile ~= db.profile, "own profile is a copy")
+    char.profile.windows[1].tabs[1].name = "Mine"
+    eq(db.profile.windows[1].tabs[1].name, "General", "own changes don't touch the shared settings")
+    Core.ShareOwn(db, char)
+    eq(db.profile.windows[1].tabs[1].name, "Mine", "share copies own settings to the account")
+    check(db.profile ~= char.profile, "shared copy is separate")
+    Core.SetUseOwn(db, char, false)
+    check(Core.Active(db, char) == db.profile, "back to shared")
+    -- A second character with nothing saved yet gets the shared settings.
+    local _, char2 = Core.InitDB(db, nil)
+    eq(Core.Active(db, char2).windows[1].tabs[1].name, "Mine", "another character sees the shared tabs")
+end
+
+do -- routing
+    local tab = Core.NewTab("T", { "SAY", "AFK" })
+    check(Core.Matches(tab, { groups = { "SAY" } }), "type match")
+    check(not Core.Matches(tab, { groups = { "GUILD" } }), "type mismatch")
+    check(Core.Matches(tab, { groups = { "AFK", "WHISPER" } }), "any of several groups")
+    check(not Core.Matches(tab, { channel = "trade" }), "channel not picked")
+    tab.channels.trade = "Trade"
+    check(Core.Matches(tab, { channel = "trade" }), "channel picked")
+    check(Core.Matches(tab, { channel = false }), "unreadable channel goes to tabs with channels")
+    check(not Core.Matches(Core.NewTab("x", {}), { channel = false }), "unreadable channel skips tabs without channels")
+    check(Core.Matches(Core.NewTab("x", {}, true), { channel = "anything" }), "all channels")
+    local map = Core.BuildEventGroups(ChatTypeGroup)
+    eq(#map.CHAT_MSG_AFK, 2, "AFK is in two groups")
+end
+
+do -- dedupe
+    local d = Core.NewDeduper()
+    eq(d(1, "a", "hello", 2), false, "first copy kept")
+    eq(d(1, "b", "hello", 2), true, "copy from another window dropped")
+    eq(d(1, "a", "hello", 2), false, "repeat in the same window kept")
+    eq(d(2, "b", "hello", 2), false, "same text later kept")
+    eq(d(2, "b", SECRET, 2), false, "secret text never compared")
+end
+
+do -- import
+    local windows, size = Core.ImportFromGame({
+        count = 4, combatLog = 2,
+        windowInfo = function(i)
+            if i == 1 then return "General", 14, 0, 0, 0, 1, true, false, true end
+            if i == 2 then return "Combat Log", 14, 0, 0, 0, 1, true, false, true end
+            if i == 3 then return "Trade", 0, 0, 0, 0, 1, false, false, true end
+            return "", 0, 0, 0, 0, 1, false, false, false
+        end,
+        messages = function(i)
+            if i == 1 then return "SAY", "GUILD" end
+            if i == 2 then return "COMBAT_XP_GAIN" end
+        end,
+        channels = function(i)
+            if i == 3 then return "Trade - City", 2, "LookingForGroup", 26 end
+        end,
+    })
+    eq(#windows[1].tabs, 2, "combat log and unused windows skipped")
+    eq(windows[1].tabs[1].name, "General", "tab name kept")
+    check(windows[1].tabs[1].types.GUILD and windows[1].tabs[1].types.ADDON, "types kept, addon lines in the first tab")
+    eq(windows[1].tabs[2].channels.trade, "Trade", "channel kept by plain name")
+    eq(windows[1].tabs[2].channels.lookingforgroup, "LookingForGroup", "custom channel kept")
+    eq(size, 14, "font size from the first window")
+    eq(Core.ImportFromGame({ count = 1, windowInfo = function() return nil end,
+        messages = function() end, channels = function() end }), nil, "nothing to import")
+end
+
+do -- tabs and windows
+    local p = Core.DefaultProfile()
+    eq(Core.MoveTab(p, 1, 2, nil), 2, "tab moved to a new window")
+    eq(#p.windows, 2, "new window made")
+    eq(#p.windows[1].tabs, 1, "tab left window 1")
+    eq(Core.MoveTab(p, 1, 1, 2), nil, "window 1 keeps its last tab")
+    eq(Core.MoveTab(p, 2, 1, 1), 1, "tab moved back")
+    eq(#p.windows, 1, "empty window removed")
+    eq(p.windows[1].selected, 2, "moved tab selected")
+    Core.MoveTab(p, 1, 2, nil)
+    Core.CloseWindow(p, 2)
+    eq(#p.windows, 1, "window closed")
+    eq(#p.windows[1].tabs, 2, "its tabs went to window 1")
+    eq(Core.DeleteTab(p, 1, 2), true, "tab deleted")
+    eq(Core.DeleteTab(p, 1, 1), false, "last tab of window 1 can't be deleted")
+    p.windows[1].tabs[1].channels = { trade = "Trade", myalts = "MyAlts" }
+    local wanted = Core.WantedChannels(p, { "General", "Trade", "LocalDefense" })
+    eq(wanted.myalts, "MyAlts", "custom channel wanted")
+    eq(wanted.trade, nil, "zone channel not joined by hand")
+end
+
+---------------------------------------------------------------------------
+-- Capture and windows (loaded via ADDON_LOADED)
+---------------------------------------------------------------------------
+
+local eventFrame
+for _, f in ipairs(created) do
+    if f.events.ADDON_LOADED then eventFrame = f end
+end
+eventFrame.scripts.OnEvent(eventFrame, "ADDON_LOADED", "Chinwag")
+local profile = Core.Active(ChinwagDB, ChinwagCharDB)
+check(ChinwagDB.profile ~= nil, "account settings created")
+eq(cvars.whisperMode, "inline", "whispers shown inline")
+
+-- The game's windows are hidden and no longer listen to chat lines.
+check(cf1.parent == Capture.hidden and cf3.parent == Capture.hidden, "game chat windows hidden")
+check(ChatFrame1Tab.parent == Capture.hidden, "game tabs hidden")
+check(GeneralDockManager.parent == Capture.hidden, "dock hidden")
+eq(cf1.events.CHAT_MSG_SAY, nil, "game window stops listening to say")
+eq(cf1.events.CHAT_MSG_CHANNEL, nil, "game window stops listening to channels")
+eq(cf1.events.GUILD_MOTD, true, "game window still gets the guild message of the day")
+cf1:RegisterForMessages("SAY")
+eq(cf1.events.CHAT_MSG_SAY, nil, "silenced again after the game registers")
+check(ChatFrame1EditBox.parent ~= nil and ChatFrame1EditBox.parent ~= Capture.hidden, "input box moved to Chinwag")
+
+local capture = Capture._capture()
+check(capture.events.CHAT_MSG_SAY and capture.events.CHAT_MSG_CHANNEL, "capture frame listens to chat")
+
+local general = Windows.Frame(1).views[1]
+local loot = Windows.Frame(1).views[2]
+local function last(view) return view.lines[#view.lines] and view.lines[#view.lines].text end
+
+eq(general.lines[1] and general.lines[1].text, "Welcome to the game", "lines from before Chinwag loaded")
+
+capture.scripts.OnEvent(capture, "CHAT_MSG_SAY", "hi", "Bob")
+eq(last(general), "[Bob]: hi", "say in General, formatted by the game's formatter")
+local lootBefore = #loot.lines
+capture.scripts.OnEvent(capture, "CHAT_MSG_LOOT", "You receive loot", "")
+eq(#loot.lines, lootBefore + 1, "loot in the Loot tab")
+check(Windows.Frame(1).unread[2], "unread mark on the Loot tab")
+Windows.Select(1, 2)
+check(not Windows.Frame(1).unread[2], "unread mark cleared on select")
+Windows.Select(1, 1)
+
+capture.scripts.OnEvent(capture, "CHAT_MSG_CHANNEL", "WTS stuff", "Al", "", "2. Trade - City", "", "", 2, 2, "Trade - City")
+eq(last(general), "[Al]: WTS stuff", "channel line shown (General shows all channels)")
+eq(#loot.lines, lootBefore + 1, "channel line not in Loot")
+
+formatterFails = true
+capture.scripts.OnEvent(capture, "CHAT_MSG_SAY", "plain", "Cy")
+eq(last(general), "[Cy]: plain", "fallback line when the formatter fails")
+capture.scripts.OnEvent(capture, "CHAT_MSG_SAY", SECRET, SECRET)
+check(last(general) == SECRET, "secret text shown as is, never read")
+formatterFails = false
+
+-- Lines the game windows print themselves.
+cf1:AddMessage("Interface action failed", 1, 0, 0, nil)
+eq(last(general), "Interface action failed", "addon print captured")
+cf1:AddMessage("Guild MOTD", 0.2, 1, 0.2, 3)
+cf3:AddMessage("Guild MOTD", 0.2, 1, 0.2, 3)
+local count = 0
+for _, l in ipairs(general.lines) do if l.text == "Guild MOTD" then count = count + 1 end end
+eq(count, 1, "same line from two game windows shown once")
+local before = #general.lines
+cf2:AddMessage("Bob hits you for 5", 1, 1, 1)
+eq(#general.lines, before, "combat log not captured")
+cf1:AddMessage("dup from event", 1, 1, 1, 1, nil, nil, "CHAT_MSG_SAY")
+eq(#general.lines, before, "game window chat-event line ignored (Chinwag has it already)")
+
+-- Changing a tab's filter rebuilds it from history.
+profile.windows[1].tabs[2].types.SAY = true
+Windows.RefreshTab(1, 2)
+local found = false
+for _, l in ipairs(loot.lines) do if l.text == "[Bob]: hi" then found = true end end
+check(found, "older say line appears in Loot after adding Say")
+
+-- Moving a tab to its own window.
+Core.MoveTab(profile, 1, 2, nil)
+Windows.Build(profile)
+check(Windows.Frame(2) and Windows.Frame(2).shown, "second window shown")
+capture.scripts.OnEvent(capture, "CHAT_MSG_LOOT", "More loot", "")
+eq(last(Windows.Frame(2).views[1]), "[]: More loot", "loot goes to the moved tab")
+
+-- Timestamps.
+profile.timestamps = "%H:%M"
+Windows.Build(profile)
+local stamped = last(general)
+check(type(stamped) == "string" and stamped:find("|r ", 1, true) ~= nil, "timestamp prefix added")
+
+-- Temporary whisper windows get the same treatment.
+local cf4 = gameFrame("ChatFrame4", 4)
+table.insert(CHAT_FRAMES, "ChatFrame4")
+FCF_OpenTemporaryWindow()
+check(cf4.parent == Capture.hidden, "new game window hidden")
+eq(cf4.events.CHAT_MSG_SAY, nil, "new game window silenced")
+
+-- Slash command.
+SlashCmdList.CHINWAG("off")
+eq(ChinwagDB.enabled, false, "/chinwag off")
+SlashCmdList.CHINWAG("on")
+eq(ChinwagDB.enabled, true, "/chinwag on")
+
+io.write(("%d passed, %d failed\n"):format(passes, failures))
+if failures > 0 then os.exit(1) end

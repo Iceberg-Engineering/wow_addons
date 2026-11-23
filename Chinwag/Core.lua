@@ -1,0 +1,392 @@
+-- Chinwag core: settings (account-wide, or this character's own), the list of
+-- message types, and which tab shows which message. No frames here, so it can
+-- be tested on its own.
+
+local _, ns = ...
+
+local Core = {}
+ns.Core = Core
+
+Core.VERSION = 1 -- settings layout version
+
+---------------------------------------------------------------------------
+-- Message types
+---------------------------------------------------------------------------
+
+-- What a tab can show, in the order the settings list them. `key` is the
+-- game's chat type group (ChatTypeGroup), so a tab filter means the same as
+-- the game's own chat settings. ADDON is Chinwag's: lines that addons and
+-- slash commands print straight to the chat window.
+Core.SECTIONS = {
+    { title = "Chat", types = {
+        { key = "SAY", label = "Say" },
+        { key = "EMOTE", label = "Emote" },
+        { key = "YELL", label = "Yell" },
+        { key = "WHISPER", label = "Whisper" },
+        { key = "BN_WHISPER", label = "Battle.net whisper" },
+        { key = "PARTY", label = "Party" },
+        { key = "PARTY_LEADER", label = "Party leader" },
+        { key = "RAID", label = "Raid" },
+        { key = "RAID_LEADER", label = "Raid leader" },
+        { key = "RAID_WARNING", label = "Raid warning" },
+        { key = "INSTANCE_CHAT", label = "Instance" },
+        { key = "INSTANCE_CHAT_LEADER", label = "Instance leader" },
+        { key = "GUILD", label = "Guild" },
+        { key = "OFFICER", label = "Officer" },
+        { key = "GUILD_ACHIEVEMENT", label = "Guild news" },
+        { key = "COMMUNITIES_CHANNEL", label = "Communities" },
+    } },
+    { title = "Creatures", types = {
+        { key = "MONSTER_SAY", label = "Say" },
+        { key = "MONSTER_EMOTE", label = "Emote" },
+        { key = "MONSTER_YELL", label = "Yell" },
+        { key = "MONSTER_WHISPER", label = "Whisper" },
+        { key = "MONSTER_BOSS_EMOTE", label = "Boss emote" },
+        { key = "MONSTER_BOSS_WHISPER", label = "Boss whisper" },
+    } },
+    { title = "Rewards", types = {
+        { key = "COMBAT_XP_GAIN", label = "Experience" },
+        { key = "COMBAT_HONOR_GAIN", label = "Honor" },
+        { key = "COMBAT_FACTION_CHANGE", label = "Reputation" },
+        { key = "SKILL", label = "Skill-ups" },
+        { key = "LOOT", label = "Loot" },
+        { key = "MONEY", label = "Money" },
+        { key = "CURRENCY", label = "Currency" },
+        { key = "TRADESKILLS", label = "Crafting" },
+        { key = "OPENING", label = "Opening" },
+        { key = "PET_INFO", label = "Pet info" },
+        { key = "COMBAT_MISC_INFO", label = "Durability" },
+        { key = "ACHIEVEMENT", label = "Achievements" },
+    } },
+    { title = "System", types = {
+        { key = "SYSTEM", label = "System" },
+        { key = "ADDON", label = "Addon messages" },
+        { key = "ERRORS", label = "Errors" },
+        { key = "CHANNEL", label = "Channel notices" },
+        { key = "AFK", label = "Away" },
+        { key = "DND", label = "Busy" },
+        { key = "IGNORED", label = "Ignored" },
+        { key = "BG_NEUTRAL", label = "Battleground" },
+        { key = "BG_ALLIANCE", label = "Battleground Alliance" },
+        { key = "BG_HORDE", label = "Battleground Horde" },
+        { key = "TARGETICONS", label = "Target icons" },
+        { key = "BN_INLINE_TOAST_ALERT", label = "Battle.net alerts" },
+        { key = "PING", label = "Pings" },
+    } },
+}
+
+-- The game's default "General" tab: everything except creature chatter in
+-- other tabs, plus every channel.
+local GENERAL = {
+    "SAY", "EMOTE", "YELL", "WHISPER", "BN_WHISPER", "PARTY", "PARTY_LEADER", "RAID", "RAID_LEADER",
+    "RAID_WARNING", "INSTANCE_CHAT", "INSTANCE_CHAT_LEADER", "GUILD", "OFFICER", "GUILD_ACHIEVEMENT",
+    "COMMUNITIES_CHANNEL", "MONSTER_SAY", "MONSTER_EMOTE", "MONSTER_YELL", "MONSTER_WHISPER",
+    "MONSTER_BOSS_EMOTE", "MONSTER_BOSS_WHISPER", "COMBAT_XP_GAIN", "COMBAT_HONOR_GAIN",
+    "COMBAT_FACTION_CHANGE", "SKILL", "LOOT", "MONEY", "CURRENCY", "TRADESKILLS", "OPENING", "PET_INFO",
+    "COMBAT_MISC_INFO", "ACHIEVEMENT", "SYSTEM", "ADDON", "ERRORS", "CHANNEL", "AFK", "DND", "IGNORED",
+    "BG_NEUTRAL", "BG_ALLIANCE", "BG_HORDE", "TARGETICONS", "BN_INLINE_TOAST_ALERT", "PING",
+}
+
+local function set(list)
+    local s = {}
+    for _, k in ipairs(list) do s[k] = true end
+    return s
+end
+
+function Core.NewTab(name, types, allChannels)
+    return { name = name or "New tab", types = set(types or {}), channels = {}, allChannels = allChannels and true or false }
+end
+
+function Core.DefaultWindows()
+    return {
+        {
+            point = { "BOTTOMLEFT", "BOTTOMLEFT", 32, 95 },
+            width = 440, height = 190, selected = 1,
+            tabs = {
+                Core.NewTab("General", GENERAL, true),
+                Core.NewTab("Loot", { "LOOT", "MONEY", "CURRENCY", "COMBAT_XP_GAIN", "COMBAT_HONOR_GAIN",
+                    "COMBAT_FACTION_CHANGE", "SKILL", "TRADESKILLS", "OPENING" }),
+            },
+        },
+    }
+end
+
+function Core.DefaultProfile()
+    return {
+        version = Core.VERSION,
+        windows = Core.DefaultWindows(),
+        fontSize = 13,
+        bgAlpha = 0.55,
+        timestamps = "none", -- "none", "%H:%M" or "%H:%M:%S"
+        fade = false,
+        fadeAfter = 120,
+        locked = false,
+        autoJoin = true,
+        colors = {}, -- [chat type] = { r, g, b }, applied on every character
+        needsImport = true, -- take the tabs from the game's chat on first login
+    }
+end
+
+-- Fills in anything missing (new settings in a later version, or a damaged
+-- saved file), so the rest of the code can trust the shape.
+function Core.Sanitize(p)
+    if type(p) ~= "table" then p = {} end
+    local d = Core.DefaultProfile()
+    for k, v in pairs(d) do
+        if p[k] == nil or type(p[k]) ~= type(v) then p[k] = v end
+    end
+    local windows = {}
+    for _, w in ipairs(p.windows) do
+        if type(w) == "table" and type(w.tabs) == "table" then
+            local tabs = {}
+            for _, t in ipairs(w.tabs) do
+                if type(t) == "table" then
+                    if type(t.name) ~= "string" or t.name == "" then t.name = "Tab" end
+                    if type(t.types) ~= "table" then t.types = {} end
+                    if type(t.channels) ~= "table" then t.channels = {} end
+                    t.allChannels = t.allChannels and true or false
+                    tabs[#tabs + 1] = t
+                end
+            end
+            if #tabs > 0 then
+                w.tabs = tabs
+                if type(w.point) ~= "table" or #w.point < 4 then w.point = { "CENTER", "CENTER", 0, 0 } end
+                w.width = tonumber(w.width) or 440
+                w.height = tonumber(w.height) or 190
+                w.selected = math.min(math.max(tonumber(w.selected) or 1, 1), #tabs)
+                windows[#windows + 1] = w
+            end
+        end
+    end
+    if #windows == 0 then windows = Core.DefaultWindows() end
+    p.windows = windows
+    p.fontSize = math.min(math.max(p.fontSize, 8), 24)
+    p.bgAlpha = math.min(math.max(p.bgAlpha, 0), 1)
+    if p.timestamps ~= "none" and p.timestamps ~= "%H:%M" and p.timestamps ~= "%H:%M:%S" then p.timestamps = "none" end
+    p.version = Core.VERSION
+    return p
+end
+
+function Core.CopyTable(t)
+    if type(t) ~= "table" then return t end
+    local c = {}
+    for k, v in pairs(t) do c[k] = Core.CopyTable(v) end
+    return c
+end
+
+---------------------------------------------------------------------------
+-- Profiles: account-wide by default, or this character's own
+---------------------------------------------------------------------------
+
+-- db = ChinwagDB (account), char = ChinwagCharDB (this character).
+function Core.InitDB(db, char)
+    db = type(db) == "table" and db or {}
+    char = type(char) == "table" and char or {}
+    if db.enabled == nil then db.enabled = true end
+    db.profile = Core.Sanitize(db.profile)
+    if char.useOwn then
+        char.profile = Core.Sanitize(char.profile or Core.CopyTable(db.profile))
+    end
+    return db, char
+end
+
+function Core.Active(db, char)
+    if char.useOwn and char.profile then return char.profile end
+    return db.profile
+end
+
+-- Turns "this character uses its own settings" on or off. Turning it on
+-- starts from a copy of the shared settings.
+function Core.SetUseOwn(db, char, on)
+    if on then
+        char.profile = Core.Sanitize(Core.CopyTable(char.profile or db.profile))
+        char.useOwn = true
+    else
+        char.useOwn = false
+    end
+    return Core.Active(db, char)
+end
+
+-- Makes this character's own settings the shared ones.
+function Core.ShareOwn(db, char)
+    if char.useOwn and char.profile then
+        db.profile = Core.Sanitize(Core.CopyTable(char.profile))
+    end
+end
+
+---------------------------------------------------------------------------
+-- Channels
+---------------------------------------------------------------------------
+
+-- "General - Elwynn Forest" and "general" both give "general": tabs keep
+-- zone channels by their plain name, so they follow you between zones.
+function Core.ChannelKey(name)
+    if type(name) ~= "string" or name == "" then return nil end
+    local base = name:match("^(.-)%s+%-%s+.+$") or name
+    base = base:gsub("^%d+%.%s*", "")
+    if base == "" then return nil end
+    return base:lower(), base
+end
+
+---------------------------------------------------------------------------
+-- Routing
+---------------------------------------------------------------------------
+
+-- From the game's ChatTypeGroup: event -> list of group keys.
+function Core.BuildEventGroups(chatTypeGroup)
+    local map = {}
+    for group, events in pairs(chatTypeGroup or {}) do
+        for _, ev in pairs(events) do
+            map[ev] = map[ev] or {}
+            table.insert(map[ev], group)
+        end
+    end
+    for _, list in pairs(map) do table.sort(list) end
+    return map
+end
+
+-- A record is { groups = { ... } } or { channel = key } (key false when the
+-- channel name could not be read).
+function Core.Matches(tab, rec)
+    if rec.channel ~= nil then
+        if tab.allChannels then return true end
+        if rec.channel == false then return next(tab.channels) ~= nil end
+        return tab.channels[rec.channel] ~= nil
+    end
+    for _, g in ipairs(rec.groups or {}) do
+        if tab.types[g] then return true end
+    end
+    return false
+end
+
+---------------------------------------------------------------------------
+-- Duplicate lines from the game's own (hidden) chat windows
+---------------------------------------------------------------------------
+
+-- The game prints some lines (level-up, guild message of the day, /played) in
+-- every chat window that is set to show them. Chinwag listens to all of them,
+-- so it keeps the first copy and drops copies from other windows that arrive
+-- at the same moment. Lines that repeat in the same window are kept.
+function Core.NewDeduper()
+    local seen, stamp = {}, nil
+    return function(now, source, text, id)
+        if type(text) ~= "string" then return false end
+        if stamp ~= now then seen, stamp = {}, now end
+        local key = tostring(id) .. "\1" .. text
+        local first = seen[key]
+        if first == nil then
+            seen[key] = source
+            return false
+        end
+        return first ~= source
+    end
+end
+
+---------------------------------------------------------------------------
+-- Import from the game's chat settings
+---------------------------------------------------------------------------
+
+-- api: { windowInfo(i) -> name, fontSize, r, g, b, a, shown, locked, docked;
+--        messages(i) -> group keys...; channels(i) -> name, zoneID, name, zoneID ... ;
+--        count = number of windows; combatLog = index to skip }
+-- Returns a window list (all imported tabs in one window) and the font size,
+-- or nil when nothing usable was found.
+function Core.ImportFromGame(api)
+    local tabs, fontSize = {}, nil
+    for i = 1, api.count do
+        if i ~= api.combatLog then
+            local name, size, _, _, _, _, shown, _, docked = api.windowInfo(i)
+            if name and (shown or docked) then
+                local types = { api.messages(i) }
+                local chans = { api.channels(i) }
+                if #types > 0 or #chans > 0 then
+                    local tab = Core.NewTab(name ~= "" and name or ("Tab " .. i), types)
+                    if i == 1 then tab.types.ADDON = true end
+                    for c = 1, #chans, 2 do
+                        local key, display = Core.ChannelKey(chans[c])
+                        if key then tab.channels[key] = display end
+                    end
+                    tabs[#tabs + 1] = tab
+                    if i == 1 and size and size > 0 then fontSize = size end
+                end
+            end
+        end
+    end
+    if #tabs == 0 then return nil end
+    local windows = Core.DefaultWindows()
+    windows[1].tabs = tabs
+    return windows, fontSize
+end
+
+---------------------------------------------------------------------------
+-- Tabs and windows
+---------------------------------------------------------------------------
+
+-- Moves tab `ti` of window `wi` to window `to` (a new window when `to` is
+-- nil). Empty windows other than the first are removed. Returns the window
+-- index the tab ended up in.
+function Core.MoveTab(profile, wi, ti, to)
+    local from = profile.windows[wi]
+    if not from or not from.tabs[ti] then return nil end
+    if wi == 1 and #from.tabs == 1 then return nil end -- the first window keeps a tab
+    local tab = table.remove(from.tabs, ti)
+    local target
+    if to == nil then
+        local p = from.point
+        target = {
+            point = { p[1], p[2], (p[3] or 0) + 40, (p[4] or 0) + 40 },
+            width = from.width, height = from.height, selected = 1, tabs = {},
+        }
+        table.insert(profile.windows, target)
+        to = #profile.windows
+    else
+        target = profile.windows[to]
+    end
+    table.insert(target.tabs, tab)
+    target.selected = #target.tabs
+    from.selected = math.min(math.max(from.selected, 1), math.max(#from.tabs, 1))
+    if #from.tabs == 0 and wi ~= 1 then
+        table.remove(profile.windows, wi)
+        if to > wi then to = to - 1 end
+    end
+    return to
+end
+
+-- Closes a window (not the first): its tabs move to the first window.
+function Core.CloseWindow(profile, wi)
+    if wi == 1 or not profile.windows[wi] then return end
+    local w = table.remove(profile.windows, wi)
+    for _, tab in ipairs(w.tabs) do table.insert(profile.windows[1].tabs, tab) end
+end
+
+function Core.DeleteTab(profile, wi, ti)
+    local w = profile.windows[wi]
+    if not w or not w.tabs[ti] then return false end
+    if wi == 1 and #w.tabs == 1 then return false end
+    table.remove(w.tabs, ti)
+    if #w.tabs == 0 then
+        table.remove(profile.windows, wi)
+    else
+        w.selected = math.min(w.selected, #w.tabs)
+    end
+    return true
+end
+
+-- Custom channels (not the game's zone channels) the tabs ask for, as
+-- { key = display name }.
+function Core.WantedChannels(profile, serverChannels)
+    local server = {}
+    for _, name in ipairs(serverChannels or {}) do
+        local key = Core.ChannelKey(name)
+        if key then server[key] = true end
+    end
+    local wanted = {}
+    for _, w in ipairs(profile.windows) do
+        for _, t in ipairs(w.tabs) do
+            for key, display in pairs(t.channels) do
+                if not server[key] and type(display) == "string" then wanted[key] = display end
+            end
+        end
+    end
+    return wanted
+end
