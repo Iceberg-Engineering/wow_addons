@@ -16,3 +16,4 @@ Host.lua
 Profiles.lua
 Theme.lua
 Slash.lua
+Perf.lua
