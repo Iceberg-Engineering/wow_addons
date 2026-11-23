@@ -3,20 +3,17 @@
 -- text, Familjen Grotesk for the wordmark, JetBrains Mono for numbers.
 -- Fonts are under the SIL Open Font License (media/fonts/OFL-*.txt).
 
-local _, ns = ...
+local addonName, ns = ...
 
 local UI = {}
 ns.UI = UI
 
-local MEDIA = "Interface\\AddOns\\Larder\\media\\"
+local MEDIA = "Interface\\AddOns\\" .. addonName .. "\\media\\"
 UI.LOGO = MEDIA .. "logo"
 UI.DOT = MEDIA .. "dot"
-UI.FONTS = {
-    body = MEDIA .. "fonts\\Figtree-Regular.ttf",
-    bodyBold = MEDIA .. "fonts\\Figtree-SemiBold.ttf",
-    head = MEDIA .. "fonts\\FamiljenGrotesk-SemiBold.ttf",
-    mono = MEDIA .. "fonts\\JetBrainsMono-Regular.ttf",
-}
+-- Fonts come from the host's theme: Fettle's (which switches to the game
+-- font on non-Latin clients) or the standalone's bundled copies.
+UI.FONTS = ns.host:Theme().fonts
 
 UI.BG, UI.SURFACE, UI.SURFACE2 = "15100B", "1D1610", "251C14"
 UI.LINE, UI.LINE2, UI.TINT = "33281C", "4A3A28", "3A2208"

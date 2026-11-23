@@ -230,6 +230,9 @@ local function Widget(kind)
 end
 UIParent = Widget("Frame")
 STANDARD_TEXT_FONT = "Fonts\\FRIZQT__.TTF"
+GetLocale = function() return "enUS" end
+IsLoggedIn = function() return true end
+geterrorhandler = function() return function(e) error(e, 0) end end
 C_AddOns = {
     GetAddOnMetadata = function(addon, field) if addon == "Larder" and field == "Version" then return "0.1.0" end end,
     DoesAddOnExist = function(folder) return W.installed and W.installed[folder] or false end,
@@ -286,7 +289,11 @@ local function bag(items)
     end
 end
 
-local FILES = { "Data.lua", "Core.lua", "Buff.lua", "Larder.lua", "UI.lua", "Config.lua", "Indicator.lua", "Minimap.lua" }
+-- The standalone build's load order (Larder/Larder.toc): the shared host,
+-- the module's defaults, the standalone setup, then the module code.
+local FILES = { "Standalone/Host.lua", "Fettle_Larder/Defaults.lua", "Larder/Setup.lua", "Fettle_Larder/Data.lua",
+    "Fettle_Larder/Core.lua", "Fettle_Larder/Buff.lua", "Fettle_Larder/Larder.lua", "Fettle_Larder/UI.lua",
+    "Fettle_Larder/Config.lua", "Fettle_Larder/Indicator.lua", "Fettle_Larder/Minimap.lua" }
 
 ---------------------------------------------------------------------------
 -- Load addon
@@ -294,7 +301,7 @@ local FILES = { "Data.lua", "Core.lua", "Buff.lua", "Larder.lua", "UI.lua", "Con
 
 local ns = {}
 for _, file in ipairs(FILES) do
-    local chunk = assert(loadfile("Larder/" .. file))
+    local chunk = assert(loadfile(file))
     chunk("Larder", ns)
 end
 local Core = ns.Core
@@ -628,7 +635,7 @@ do -- full character macro slots fall back to account
     LarderCharDB = nil
     ns = {}
     for _, file in ipairs(FILES) do
-        assert(loadfile("Larder/" .. file))("Larder", ns)
+        assert(loadfile(file))("Larder", ns)
     end
     frame = ns.frame
     fire("ADDON_LOADED", "Larder")
@@ -640,7 +647,7 @@ local function reload()
     LarderCharDB = nil
     ns = {}
     for _, file in ipairs(FILES) do
-        assert(loadfile("Larder/" .. file))("Larder", ns)
+        assert(loadfile(file))("Larder", ns)
     end
     frame = ns.frame
     fire("ADDON_LOADED", "Larder")

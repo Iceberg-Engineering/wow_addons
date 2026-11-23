@@ -7,6 +7,9 @@
 ## SavedVariablesPerCharacter: LarderCharDB
 ## Category: Inventory
 
+Shared\Host.lua
+Defaults.lua
+Setup.lua
 Data.lua
 Core.lua
 Buff.lua

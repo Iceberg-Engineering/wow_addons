@@ -403,7 +403,7 @@ Everything that carries the working name, to change in one PR when the final nam
 | Edit Mode bridge | Merged |
 | Chat (from Chinwag) | Not started (waits for Chinwag PR #12) |
 | LFG (from Huddle) | Not started |
-| Larder | Not started |
+| Larder | In review |
 | Units | Not started |
 | Group (party/raid, healer tools) | Not started |
 | ActionBars | Not started |

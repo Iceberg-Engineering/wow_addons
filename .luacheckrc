@@ -1,7 +1,7 @@
 std = "lua51"
 max_line_length = false
 exclude_files = { "tests/**", "dist/**" }
-globals = { "LarderCharDB", "SLASH_LARDER1", "SlashCmdList" }
+globals = { "LarderCharDB", "SlashCmdList" }
 read_globals = {
     "C_Container", "C_Item", "C_Spell", "C_Timer", "CreateFrame", "UnitLevel", "GetTime",
     "InCombatLockdown", "UnitPowerMax", "C_UnitAuras", "IsXPUserDisabled", "GetMacroIndexByName", "GetMacroBody", "GetMacroInfo",
@@ -53,3 +53,4 @@ files["Fettle_*/**"] = { globals = { "SlashCmdList" }, read_globals = FETTLE_API
 files["Fettle_Options/**"] = { globals = { "SlashCmdList", "Fettle" }, read_globals = FETTLE_API, ignore = { "212", "122" } }
 files["Fettle_Probe/**"] = { globals = { "FettleProbeDB", "SLASH_FETTLEPROBE1", "SlashCmdList" }, read_globals = FETTLE_API }
 files["tools/**"] = { globals = { "arg" } }
+files["Standalone/**"] = { read_globals = { "GetLocale", "geterrorhandler", "IsLoggedIn" } }
