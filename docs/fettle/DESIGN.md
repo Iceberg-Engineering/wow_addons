@@ -368,7 +368,7 @@ Everything that carries the working name, to change in one PR when the final nam
 | Build script and CI zips | Merged |
 | Secret value test harness | Merged |
 | Aura and secrets probe (in-game) | Merged |
-| Core | Not started |
+| Core | In review |
 | Options and wizard | Not started |
 | Edit Mode bridge | Not started |
 | Chat (from Chinwag) | Not started (waits for Chinwag PR #12) |

@@ -1,0 +1,12 @@
+## Interface: 16001, 120105
+## Title: Fettle
+## Notes: A lightweight, modular replacement for the whole game UI. Modules you switch off are never loaded.
+## Author: lisberg
+## Version: 0.1.0
+## SavedVariables: FettleDB
+## SavedVariablesPerCharacter: FettleCharDB
+## Category: User Interface
+
+Init.lua
+DB.lua
+Modules.lua

@@ -136,7 +136,8 @@ local function check(file)
     local n = 0
     for line in (src .. "\n"):gmatch("([^\n]*)\n") do
         n = n + 1
-        local code = line:gsub("%-%-.*$", "") .. " "
+        -- issecretvalue(x) is the safe way to test a secret: drop it first.
+        local code = line:gsub("%-%-.*$", ""):gsub("issecretvalue%s*%b()", "true") .. " "
         if not line:find("%-%-%s*secret%-ok") then
             local function flag(what, api, how)
                 problems[#problems + 1] = ("%s:%d: %s (from %s) %s"):format(file, n, what, api, how)
