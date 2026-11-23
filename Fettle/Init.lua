@@ -25,11 +25,14 @@ function ns.On(event, fn)
     list[#list + 1] = fn
 end
 
+-- Each handler runs protected: an error goes to the error handler and the
+-- other handlers for the event still run (as with bus subscribers).
 frame:SetScript("OnEvent", function(_, event, ...)
     local list = handlers[event]
     if not list then return end
     for i = 1, #list do
-        list[i](event, ...)
+        local ok, err = pcall(list[i], event, ...)
+        if not ok then geterrorhandler()(err) end
     end
 end)
 

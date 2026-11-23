@@ -112,7 +112,18 @@ local function attach(tbl, defaults)
 end
 DB.attach = attach
 
+local function strip(tbl)
+    setmetatable(tbl, nil)
+    attached[tbl] = nil
+    for _, v in pairs(tbl) do
+        if type(v) == "table" then strip(v) end
+    end
+end
+
 -- Remove values equal to their default and empty tables; strip metatables.
+-- A sub-table without defaults (a module that didn't load this session, so
+-- registered none) is kept as it is: without its defaults an emptied list
+-- can't be told from an unused table. Only a wholly empty one goes.
 local function prune(tbl, defaults)
     setmetatable(tbl, nil)
     attached[tbl] = nil
@@ -121,8 +132,11 @@ local function prune(tbl, defaults)
         if isList(d) then
             if type(v) == "table" then setmetatable(v, nil) end
             if equal(v, d) then tbl[k] = nil end
+        elseif type(v) == "table" and type(d) ~= "table" then
+            strip(v)
+            if next(v) == nil then tbl[k] = nil end
         elseif type(v) == "table" then
-            prune(v, type(d) == "table" and d or nil)
+            prune(v, d)
             local keep = defaults and rawget(defaults, k) == nil and rawget(defaults, "*") == nil
                 and rawget(defaults, "?") ~= nil
             if next(v) == nil and not keep then tbl[k] = nil end
@@ -150,9 +164,67 @@ function DB.RegisterDefaults(moduleKey, scope, defaults, dataDefaults)
     if dataDefaults then DB.CHARACTER.data[moduleKey] = dataDefaults end
 end
 
+-- Saved sections that must be tables (or, for a few fields, a given type).
+-- A damaged file, a hand edit or a downgrade can leave something else there,
+-- and then the first read would stop Fettle loading in every session.
+local ACCOUNT_TABLES = { "modules", "global", "profiles", "themes", "layouts", "assign" }
+local ASSIGN_TABLES = { "role", "spec" }
+local CHAR_TABLES = { "modules", "char", "data", "migrated", "declined" }
+
+local function repairTables(tbl, keys, path, fixed)
+    for _, k in ipairs(keys) do
+        local v = rawget(tbl, k)
+        if v ~= nil and type(v) ~= "table" then
+            rawset(tbl, k, nil)
+            fixed[#fixed + 1] = path .. k
+        end
+    end
+end
+
+-- Entries of a named collection (profiles, layouts, themes) must be tables.
+local function repairEntries(tbl, path, fixed)
+    if type(tbl) ~= "table" then return end
+    for k, v in pairs(tbl) do
+        if type(v) ~= "table" then
+            tbl[k] = nil
+            fixed[#fixed + 1] = path .. tostring(k)
+        end
+    end
+end
+
+-- Put wrong-typed sections back to their defaults. Returns the list of
+-- what was reset (empty when the files were fine).
+function DB.Repair(account, char)
+    local fixed = {}
+    repairTables(account, ACCOUNT_TABLES, "", fixed)
+    local assign = rawget(account, "assign")
+    if assign then
+        repairTables(assign, ASSIGN_TABLES, "assign.", fixed)
+        local a = rawget(assign, "account")
+        if a ~= nil and type(a) ~= "string" then
+            assign.account = nil
+            fixed[#fixed + 1] = "assign.account"
+        end
+    end
+    repairEntries(rawget(account, "profiles"), "profiles.", fixed)
+    repairEntries(rawget(account, "layouts"), "layouts.", fixed)
+    repairEntries(rawget(account, "themes"), "themes.", fixed)
+    repairTables(char, CHAR_TABLES, "character ", fixed)
+    local o = rawget(char, "override")
+    if o ~= nil and o ~= false and type(o) ~= "string" then
+        char.override = nil
+        fixed[#fixed + 1] = "character override"
+    end
+    return fixed
+end
+
 function DB.Init()
     if type(FettleDB) ~= "table" then FettleDB = {} end
     if type(FettleCharDB) ~= "table" then FettleCharDB = {} end
+    local fixed = DB.Repair(FettleDB, FettleCharDB)
+    if #fixed > 0 then
+        ns.Print("some saved settings were damaged and have been reset: " .. table.concat(fixed, ", "))
+    end
     local stored = rawget(FettleDB, "version")
     if type(stored) == "number" and stored > DB.SCHEMA then
         -- Keep the newer number so the warning shows every session until

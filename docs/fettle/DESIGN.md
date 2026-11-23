@@ -151,7 +151,7 @@ FettleCharDB = { modules = nil, override = nil, larder = {...}, chat = { history
 
 **Module scope.** Each module declares whether its settings follow the active profile, are global (account-wide), or are per character. Chat, LFG and Bags are global, so a spec swap never rebuilds chat windows, LFG filters or bag categories. Larder is per character, as it is today (`LarderCharDB`, with spec and stat weights). Units, Group, ActionBars, Auras and the rest follow the profile. Scope is part of the core from round 1 (roadmap 1.5), because the ports need it.
 
-**Which profile is active**, first match wins: character override, then spec, then role, then the account default. The spec comes from `GetSpecialization()` once it is known (it can be nil at login; the profile is resolved again on the first spec event). Role-based switching is opt-in per role; the role is the spec's role, or the assigned group role only when the player ticks "switch on group role", so a queue pop doesn't flip layouts unexpectedly. Reading roles goes through the secret checks below.
+**Which profile is active**, first match wins: character override, then spec, then role, then the account default. The spec comes from `GetSpecialization()` once it is known (it can be nil at login; the profile is resolved again on the first `PLAYER_ENTERING_WORLD` and on every spec event). Role-based switching is opt-in per role; the role is the spec's role, or the assigned group role only when the player ticks "switch on group role", so a queue pop doesn't flip layouts unexpectedly. Reading roles goes through the secret checks below.
 
 **Switching** happens on login, spec or talent group change, and (if opted in) `PLAYER_ROLES_ASSIGNED`. A switch in combat waits for `PLAYER_REGEN_ENABLED`. Because the enabled module set is not part of a profile, switches always apply live.
 
@@ -175,6 +175,8 @@ Rules modules follow (from the core review):
 - Fetch settings through the host (`GetDB`) each time rather than keeping the table: the active profile can change.
 - A default that is a list (has `[1]`) is one value: a changed or emptied list is saved whole, never merged entry by entry.
 - Profiles and layouts are named collections: reading a name that does not exist gives nil and never creates it (`DB.GetProfile`, `DB.CreateProfile`), and an empty profile is kept at logout.
+- The settings of a module that didn't load this session (switched off, standalone on, out of date) are kept as they are at logout: without its defaults an emptied list can't be told from an unused table. Only a wholly empty table goes.
+- `DB.Init` resets saved sections of the wrong type (a damaged file, a hand edit, a downgrade) to their defaults and prints one line naming them, so a bad file never stops Fettle loading. The core's own event handlers run protected, like module callbacks.
 - Anything a module saves at logout (positions, history) goes in a `DB.OnShutdown` callback, which runs before the prune. Never write settings from a module's own `PLAYER_LOGOUT` handler.
 
 ### Themes

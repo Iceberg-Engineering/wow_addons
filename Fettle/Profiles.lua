@@ -28,6 +28,14 @@ function ns.OnDBReady()
 end
 
 ns.On("PLAYER_LOGIN", ns.SetProfileChanged)
+-- The spec can still be unknown at login, and a plain login fires no spec
+-- event afterwards: look again once the world is entered.
+local entered = false
+ns.On("PLAYER_ENTERING_WORLD", function()
+    if entered then return end
+    entered = true
+    ns.SetProfileChanged()
+end)
 ns.On("ACTIVE_TALENT_GROUP_CHANGED", ns.SetProfileChanged)
 ns.On("PLAYER_SPECIALIZATION_CHANGED", function(_, unit)
     if unit == nil or unit == "player" then ns.SetProfileChanged() end
