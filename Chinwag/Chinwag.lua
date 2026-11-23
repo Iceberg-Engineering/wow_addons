@@ -115,6 +115,7 @@ local HELP = {
     "/chinwag - open or close the settings",
     "/chinwag import - take the tabs from the game's chat settings (replaces Chinwag's)",
     "/chinwag reset - move the windows back to the bottom left",
+    "/chinwag copy - copy the text of the tab you're looking at",
     "/chinwag off - go back to the game's chat window (after /reload)",
     "/chinwag on - use Chinwag again (after /reload)",
 }
@@ -126,6 +127,11 @@ SlashCmdList.CHINWAG = function(msg)
         if started then Options.Toggle() else say("is off. Type /chinwag on, then /reload.") end
     elseif cmd == "import" then
         Options.import()
+    elseif cmd == "copy" then
+        if started then
+            local w = active().windows[1]
+            Windows.CopyTab(1, w.selected)
+        end
     elseif cmd == "reset" then
         if started then Windows.ResetPositions() end
     elseif cmd == "off" then

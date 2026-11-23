@@ -212,7 +212,7 @@ cf1:AddMessage("Welcome to the game", 1, 1, 0, 2) -- printed before Chinwag load
 ---------------------------------------------------------------------------
 
 local ns = {}
-for _, file in ipairs({ "UI.lua", "Core.lua", "Capture.lua", "Windows.lua", "Options.lua", "Chinwag.lua" }) do
+for _, file in ipairs({ "UI.lua", "Core.lua", "Copy.lua", "Capture.lua", "Windows.lua", "Options.lua", "Chinwag.lua" }) do
     assert(loadfile("Chinwag/" .. file))("Chinwag", ns)
 end
 local Core, Capture, Windows = ns.Core, ns.Capture, ns.Windows
@@ -553,6 +553,47 @@ do
     Windows.Add("|cffffffffhi|r", 1, 1, 1, { groups = { "SAY" } })
     eq(#general.lines, before + 1, "coloured text still shown")
     check(not Windows.IsBlank(SECRET), "secret text never treated as blank")
+end
+
+-- Web addresses, copying and link clicks.
+do
+    eq(Core.Linkify("see https://wowhead.com/item=1, ok"),
+        "see |cff66bbff|Haddon:chinwag:url:https://wowhead.com/item=1|hhttps://wowhead.com/item=1|h|r, ok", "https link")
+    eq(Core.Linkify("www.example.org."),
+        "|cff66bbff|Haddon:chinwag:url:www.example.org|hwww.example.org|h|r.", "www link at line start, dot left out")
+    eq(Core.Linkify("no links here"), "no links here", "plain text untouched")
+    local item = "|cff9d9d9d|Hitem:1:0|h[Rag]|h|r"
+    eq(Core.Linkify(item), item, "game links untouched")
+    eq(Core.PlainText("|cff40ff40[Guild] |Hplayer:Zin-X:3:GUILD|h[Zin]|h: hi|r |TInterface\\x:0|t"),
+        "[Guild] [Zin]: hi ", "plain text for copying")
+    eq(Core.PlainText("a || b"), "a | b", "escaped bar")
+
+    local view = Windows.Frame(1).views[1]
+    local refs = {}
+    SetItemRef = function(link, text, button, frame) refs[#refs + 1] = { link = link, button = button, frame = frame } end
+    view.scripts.OnHyperlinkClick(view, "addon:chinwag:url:https://x.org", "x", "LeftButton")
+    eq(#refs, 0, "web link not sent to the game")
+    eq(ns.Copy.Frame().box.text, "https://x.org", "web link opens in the copy box")
+    view.scripts.OnHyperlinkClick(view, "player:Zed:1:SAY", "[Zed]", "LeftButton")
+    eq(refs[1].frame, DEFAULT_CHAT_FRAME, "left-click: as in the game's main window")
+    view.scripts.OnHyperlinkClick(view, "player:Zed:1:SAY", "[Zed]", "RightButton")
+    eq(refs[2].frame, view, "right-click menu goes on the visible view")
+    eq(view.editBox, DEFAULT_CHAT_FRAME.editBox, "view lends the game's input box for Whisper")
+
+    profile.timestamps = "%H:%M"
+    Windows.Build(profile)
+    Windows.Add("|Hplayer:Amy:9:SAY|h[Amy]|h says: copy me", 1, 1, 1, { groups = { "SAY" } })
+    local shown = last(Windows.Frame(1).views[1])
+    local n = shown:match("|Haddon:chinwag:line:(%d+)|h")
+    check(n ~= nil, "timestamp is a link")
+    view.scripts.OnHyperlinkClick(view, "addon:chinwag:line:" .. tostring(n), "", "LeftButton")
+    eq(ns.Copy.Frame().box.text, "[Amy] says: copy me", "clicking a timestamp copies the line")
+    local all = Windows.TabText(1, 1)
+    check(all:find("[Amy] says: copy me", 1, true) ~= nil, "tab text has the line")
+    check(not all:find(SECRET, 1, true), "tab text leaves secret lines out")
+    check(not all:find("|H", 1, true), "tab text has no link codes")
+    SlashCmdList.CHINWAG("copy")
+    check(ns.Copy.Frame().title.text:find("General", 1, true) ~= nil, "/chinwag copy opens the selected tab")
 end
 
 -- Whisper windows.

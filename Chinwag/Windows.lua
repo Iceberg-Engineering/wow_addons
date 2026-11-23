@@ -30,7 +30,11 @@ local function blank(text)
 end
 Windows.IsBlank = blank
 
+local seq = 0 -- numbers each line, so a click on its timestamp finds it
+
 local function remember(entry)
+    seq = seq + 1
+    entry.seq = seq
     head = head % HISTORY + 1
     history[head] = entry
     if count < HISTORY then count = count + 1 end
@@ -85,11 +89,61 @@ end
 
 local function display(view, e)
     local text = e.text
-    if profile.timestamps ~= "none" and not ns.Capture.IsSecret(text) and type(text) == "string" then
-        text = "|cff" .. UI.DIM .. date(profile.timestamps, e.time) .. "|r " .. text
+    if type(text) == "string" and not ns.Capture.IsSecret(text) then
+        text = Core.Linkify(text)
+        if profile.timestamps ~= "none" then
+            -- The timestamp is a link: click it to copy the line.
+            text = "|cff" .. UI.DIM .. "|H" .. Core.LINE_LINK .. e.seq .. "|h"
+                .. date(profile.timestamps, e.time) .. "|h|r " .. text
+        end
     end
     view:AddMessage(text, e.r, e.g, e.b)
 end
+
+local function findLine(n)
+    local found
+    eachHistory(function(e) if e.seq == n then found = e end end)
+    return found
+end
+
+-- A tab's lines as plain text (secret lines can't be read, so they're left out).
+function Windows.TabText(wi, ti)
+    local w = profile and profile.windows[wi]
+    local tab = w and w.tabs[ti]
+    if not tab then return "" end
+    local lines = {}
+    local secret = ns.Capture.IsSecret
+    eachHistory(function(e)
+        if type(e.text) == "string" and not secret(e.text) and Core.Matches(tab, e.rec) then
+            local stamp = profile.timestamps ~= "none" and (date(profile.timestamps, e.time) .. " ") or ""
+            lines[#lines + 1] = stamp .. Core.PlainText(e.text)
+        end
+    end)
+    return table.concat(lines, "\n")
+end
+
+function Windows.CopyTab(wi, ti)
+    local tab = profile.windows[wi] and profile.windows[wi].tabs[ti]
+    if tab then ns.Copy.Show("Copy: " .. tab.name, Windows.TabText(wi, ti), true) end
+end
+
+-- Chinwag's own links: web addresses and timestamps. True when handled.
+local function ownLink(link)
+    if type(link) ~= "string" or ns.Capture.IsSecret(link) then return false end
+    local url = link:sub(1, #Core.URL_LINK) == Core.URL_LINK and link:sub(#Core.URL_LINK + 1)
+    if url then
+        ns.Copy.Show("Web link", url)
+        return true
+    end
+    local n = link:sub(1, #Core.LINE_LINK) == Core.LINE_LINK and tonumber(link:sub(#Core.LINE_LINK + 1))
+    if n then
+        local e = findLine(n)
+        if e and type(e.text) == "string" then ns.Copy.Show("Copy line", Core.PlainText(e.text)) end
+        return true
+    end
+    return false
+end
+Windows.OwnLink = ownLink
 
 local function safeDisplay(view, e)
     local ok = pcall(display, view, e)
@@ -155,9 +209,18 @@ local function makeView(f)
         end
         f.updateEnd()
     end)
-    v:SetScript("OnHyperlinkClick", function(_, link, text, button)
-        -- As if the link had been clicked in the game's main chat window.
-        SetItemRef(link, text, button, DEFAULT_CHAT_FRAME)
+    v:SetScript("OnHyperlinkClick", function(self, link, text, button)
+        if ownLink(link) then return end
+        -- As if the link had been clicked in the game's main chat window. A
+        -- right-click opens a menu on the frame it's given, and the game's
+        -- window is hidden, so the menu goes on this view; the view lends the
+        -- game's input box for "Whisper" (a field on Chinwag's own frame).
+        local frame = DEFAULT_CHAT_FRAME
+        if button == "RightButton" then
+            self.editBox = DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.editBox
+            frame = self
+        end
+        SetItemRef(link, text, button, frame)
     end)
     v:SetScript("OnHyperlinkEnter", function(self, link)
         if ns.Capture.IsSecret(link) or type(link) ~= "string" then return end
@@ -181,6 +244,7 @@ local function tabMenu(f, wi, ti)
         local tab = profile.windows[wi].tabs[ti]
         root:CreateTitle(tab.name)
         root:CreateButton("Settings...", function() Windows.onSettings(wi, ti) end)
+        root:CreateButton("Copy text...", function() Windows.CopyTab(wi, ti) end)
         root:CreateButton("New tab", function()
             table.insert(profile.windows[wi].tabs, Core.NewTab("New tab", { "SAY" }))
             profile.windows[wi].selected = #profile.windows[wi].tabs
