@@ -175,6 +175,7 @@ events:SetScript("OnEvent", function(_, event, arg1, arg2)
             end
             char.history = nil
             Capture.Start()
+            if FCF_OpenTemporaryWindow then hooksecurefunc("FCF_OpenTemporaryWindow", Windows.PopOutWhisper) end
             if Capture.oldWhisperMode then db.oldWhisperMode = Capture.oldWhisperMode end
             Windows.Build(active())
             applyButtons()

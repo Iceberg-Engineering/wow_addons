@@ -579,6 +579,17 @@ do
     view.scripts.OnHyperlinkClick(view, "player:Zed:1:SAY", "[Zed]", "RightButton")
     eq(refs[2].frame, view, "right-click menu goes on the visible view")
     eq(view.editBox, DEFAULT_CHAT_FRAME.editBox, "view lends the game's input box for Whisper")
+    view.scripts.OnHyperlinkClick(view, "channel:CHANNEL:2", "[2. Trade]", "RightButton")
+    eq(#refs, 2, "channel right-click: no game menu (it only makes hidden game windows)")
+    check(pcall(view.ExcludePrivateMessageTarget, view, "Zed"), "view takes the game's whisper-window call")
+    local nWin = #profile.windows
+    Windows.PopOutWhisper("WHISPER", "Zed-Firemaw", view)
+    eq(#profile.windows, nWin + 1, "Move to whisper window: a Chinwag window")
+    eq(profile.windows[#profile.windows].tabs[1].whisper, "zed-firemaw", "for that person")
+    Windows.PopOutWhisper("WHISPER", "Amy", cf1)
+    eq(#profile.windows, nWin + 1, "game windows' pop-outs left alone")
+    Core.CloseWindow(profile, #profile.windows)
+    Windows.Build(profile)
 
     profile.timestamps = "%H:%M"
     Windows.Build(profile)
