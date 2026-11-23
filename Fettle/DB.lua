@@ -120,9 +120,13 @@ local function strip(tbl)
     end
 end
 
+-- Defaults tables whose keys are module keys. A module that didn't load
+-- this session registered no defaults there.
+local MODULE_PARENTS = {}
+
 -- Remove values equal to their default and empty tables; strip metatables.
--- A sub-table without defaults (a module that didn't load this session, so
--- registered none) is kept as it is: without its defaults an emptied list
+-- The settings of a module that registered no defaults this session (it
+-- didn't load) are kept as they are: without its defaults an emptied list
 -- can't be told from an unused table. Only a wholly empty one goes.
 local function prune(tbl, defaults)
     setmetatable(tbl, nil)
@@ -132,11 +136,11 @@ local function prune(tbl, defaults)
         if isList(d) then
             if type(v) == "table" then setmetatable(v, nil) end
             if equal(v, d) then tbl[k] = nil end
-        elseif type(v) == "table" and type(d) ~= "table" then
+        elseif type(v) == "table" and type(d) ~= "table" and MODULE_PARENTS[defaults] then
             strip(v)
             if next(v) == nil then tbl[k] = nil end
         elseif type(v) == "table" then
-            prune(v, d)
+            prune(v, type(d) == "table" and d or nil)
             local keep = defaults and rawget(defaults, k) == nil and rawget(defaults, "*") == nil
                 and rawget(defaults, "?") ~= nil
             if next(v) == nil and not keep then tbl[k] = nil end
@@ -147,6 +151,11 @@ local function prune(tbl, defaults)
     return tbl
 end
 DB.prune = prune
+
+MODULE_PARENTS[DB.ACCOUNT.global] = true
+MODULE_PARENTS[DB.ACCOUNT.profiles["?"]] = true
+MODULE_PARENTS[DB.CHARACTER.char] = true
+MODULE_PARENTS[DB.CHARACTER.data] = true
 
 -- Register a module's defaults under its scope, so reads fall back to them
 -- and logout prunes against them. dataDefaults (optional) are for the
@@ -161,7 +170,8 @@ function DB.RegisterDefaults(moduleKey, scope, defaults, dataDefaults)
     else
         DB.ACCOUNT.profiles["?"][moduleKey] = defaults
     end
-    if dataDefaults then DB.CHARACTER.data[moduleKey] = dataDefaults end
+    -- Always registered, so a loaded module's data is pruned too.
+    DB.CHARACTER.data[moduleKey] = dataDefaults or {}
 end
 
 -- Saved sections that must be tables (or, for a few fields, a given type).
@@ -192,7 +202,9 @@ local function repairEntries(tbl, path, fixed)
     end
 end
 
--- Put wrong-typed sections back to their defaults. Returns the list of
+-- Put wrong-typed sections back to their defaults. This also runs on a
+-- file from a newer version (a downgrade): a section whose type a later
+-- schema changed is reset, which beats not loading at all. Returns the list of
 -- what was reset (empty when the files were fine).
 function DB.Repair(account, char)
     local fixed = {}
@@ -208,6 +220,15 @@ function DB.Repair(account, char)
     end
     repairEntries(rawget(account, "profiles"), "profiles.", fixed)
     repairEntries(rawget(account, "layouts"), "layouts.", fixed)
+    -- A saved frame position is { point, x, y, scale }.
+    local layouts = rawget(account, "layouts")
+    if type(layouts) == "table" then
+        for name, layout in pairs(layouts) do
+            if type(layout) == "table" then
+                repairEntries(layout, "layouts." .. tostring(name) .. ".", fixed)
+            end
+        end
+    end
     repairEntries(rawget(account, "themes"), "themes.", fixed)
     repairTables(char, CHAR_TABLES, "character ", fixed)
     local o = rawget(char, "override")

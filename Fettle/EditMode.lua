@@ -75,7 +75,8 @@ end
 local function stored(key)
     if not layoutKey then return nil end
     local layout = rawget(ns.DB.account.layouts, layoutKey)
-    return layout and rawget(layout, key)
+    local p = type(layout) == "table" and rawget(layout, key)
+    return type(p) == "table" and p or nil
 end
 
 -- Where a frame should be now: pending move, saved position, or default.

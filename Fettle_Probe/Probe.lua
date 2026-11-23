@@ -345,6 +345,7 @@ end
 -- Blocked actions are not caught by pcall; record them.
 local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
+events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("PLAYER_REGEN_DISABLED")
 events:RegisterEvent("ADDON_ACTION_BLOCKED")
 events:RegisterEvent("ADDON_ACTION_FORBIDDEN")
@@ -359,6 +360,10 @@ events:SetScript("OnEvent", function(_, event, a1, a2)
             FettleProbeDB.build = build
         end
         FettleProbeDB.results = FettleProbeDB.results or {}
+    elseif event == "PLAYER_LOGIN" then
+        -- Is the spec known yet at login? (Fettle re-resolves the profile at
+        -- the first PLAYER_ENTERING_WORLD in case it isn't.)
+        try("GetSpecialization() at PLAYER_LOGIN", GetSpecialization)
     elseif event == "PLAYER_REGEN_DISABLED" then
         if autoNext or FettleProbeDB.auto then
             autoNext = false

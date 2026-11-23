@@ -44,6 +44,7 @@ T.check(printedMatching("damaged") == nil, "no notice for a clean file")
 
 -- SR-2: a failing core handler doesn't stop the others for that event.
 local errors = {}
+local realHandler = _G.geterrorhandler
 _G.geterrorhandler = function() return function(e) errors[#errors + 1] = e end end
 local ran = false
 ns.On("TEST_EVENT", function() error("boom") end)
@@ -52,6 +53,7 @@ T.fire("TEST_EVENT")
 T.check(ran, "the next handler still runs")
 T.eq(#errors, 1, "the error goes to the error handler")
 T.check(errors[1] and errors[1]:find("boom"), "with its message")
+_G.geterrorhandler = realHandler
 
 -- SR-3: settings of a module that didn't load this session survive logout,
 -- emptied lists included.
@@ -87,5 +89,58 @@ T.eq(ns.DB.activeName, "Shadow", "spec profile once the world is entered")
 T.world.player.spec = nil
 T.fire("PLAYER_ENTERING_WORLD", false, false)
 T.eq(ns.DB.activeName, "Shadow", "later loading screens don't re-resolve")
+
+-- Damaged positions, layout entries and module switches.
+ns = boot({
+    FettleDB = { layouts = { Mine = { ["Units.player"] = 5, ["Units.target"] = { "CENTER", 1, 2, 1 } } }, modules = { LFG = "x" } },
+})
+T.check(rawget(ns.DB.account.layouts.Mine, "Units.player") == nil, "non-table position dropped")
+T.check(rawget(ns.DB.account.layouts.Mine, "Units.target") ~= nil, "good position kept")
+T.eq(ns.Modules.IsEnabled("LFG"), true, "a non-boolean switch reads as the default")
+
+-- SR-3, the real case: a module with a list default empties it, then a
+-- session where it doesn't load, then the list is still empty.
+local tmp = os.tmpname(); os.remove(tmp)
+local function write(path, text)
+    os.execute("mkdir -p '" .. path:match("^(.*)/") .. "'")
+    local h = assert(io.open(path, "w")); h:write(text); h:close()
+end
+local folder = tmp .. "/Fettle_Chat"
+write(folder .. "/Fettle_Chat.toc", "## LoadOnDemand: 1\n## Dependencies: Fettle\nM.lua\n")
+write(folder .. "/M.lua", [[Fettle.DB.RegisterDefaults("Chat", "global", { channels = { "General", "Trade" }, extra = {} })]])
+local function session(sv, loadChat)
+    T.reset()
+    T.world.sv = sv
+    T.addon("Fettle_Chat", { folder = folder, enabled = loadChat })
+    return T.loadAddon("Fettle")
+end
+ns = session({}, true)
+T.eq(#ns.DB.ModuleDB("Chat", "global").channels, 2, "session 1: default list")
+ns.DB.ModuleDB("Chat", "global").channels = {}
+ns.DB.ModuleDB("Chat", "global").extra.a = { b = {} } -- nested empties under a loaded module
+T.fire("PLAYER_LOGOUT")
+T.saveVariables("FettleDB", "FettleCharDB")
+T.check(T.world.sv.FettleDB.global.Chat.extra == nil, "a loaded module's nested empty tables are still pruned")
+ns = session(T.world.sv, false)
+T.check(ns.Modules.state.Chat.status ~= "loaded", "session 2: Chat didn't load")
+T.fire("PLAYER_LOGOUT")
+T.saveVariables("FettleDB", "FettleCharDB")
+ns = session(T.world.sv, true)
+T.eq(#ns.DB.ModuleDB("Chat", "global").channels, 0, "session 3: the emptied list is still empty")
+os.execute("rm -rf '" .. tmp .. "'")
+
+-- SR-7 in combat (a /reload in combat): the switch waits for combat to end.
+T.reset()
+T.world.sv = { FettleDB = { profiles = { Default = {}, Shadow = {} }, assign = { spec = { ["PRIEST:3"] = "Shadow" } } } }
+T.world.player.spec = nil
+ns = T.loadAddon("Fettle")
+T.world.loggedIn = true
+T.fire("PLAYER_LOGIN")
+T.world.player.spec = 3
+T.enterCombat()
+T.fire("PLAYER_ENTERING_WORLD", false, true)
+T.eq(ns.DB.activeName, "Default", "no switch in combat")
+T.leaveCombat()
+T.eq(ns.DB.activeName, "Shadow", "switched once combat ends")
 
 T.done("robustness")
