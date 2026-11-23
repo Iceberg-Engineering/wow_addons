@@ -31,10 +31,6 @@ T.eq(F.Modules.state.Larder.status, "standalone", "standalone Larder keeps the m
 -- Switched on after login: starts without waiting for login events.
 T.reset()
 T.addon("Fettle_Larder")
-F = T.loadAddon("Fettle")
-F.Modules.SetEnabled("Larder", false)
-T.reset()
-T.addon("Fettle_Larder")
 T.world.sv.FettleDB = { modules = { Larder = false } }
 F = T.loadAddon("Fettle")
 T.login()
