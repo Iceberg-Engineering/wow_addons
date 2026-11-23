@@ -2,7 +2,7 @@
 -- (UI.lua) and three tabs: Settings, Buff food and About. Built on first
 -- open so it costs nothing until it is used.
 
-local _, ns = ...
+local addonName, ns = ...
 
 local WIDTH, HEIGHT, PAD = 440, 560, 14
 local UI = ns.UI
@@ -107,7 +107,9 @@ local OTHER_ADDONS = {
 
 local function AddonVersion()
     local get = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
-    return get and get("Larder", "Version") or "?"
+    -- This build's own folder: Larder standalone, or Fettle_Larder (whose
+    -- version is Fettle's; tools/build.lua keeps them equal).
+    return get and get(addonName, "Version") or "?"
 end
 
 local function IsInstalled(folder)
@@ -349,7 +351,11 @@ local function BuildAbout(f, page)
     name:SetText("larder")
     f.version = UI.text(page, "mono", 11, UI.ACCENT)
     f.version:SetPoint("LEFT", name, "RIGHT", 8, -1)
-    f.version:SetText("v" .. AddonVersion())
+    if ns.host and ns.host.isFettle then
+        f.version:SetText(("v%s (in %s)"):format(AddonVersion(), Fettle.NAME))
+    else
+        f.version:SetText("v" .. AddonVersion())
+    end
     local by = Help(page, WIDTH - PAD * 2 - 68)
     by:SetPoint("TOPLEFT", PAD + 68, -46)
     by:SetText("Made by Iceberg Engineering AB. Free and open source (MIT licence).")

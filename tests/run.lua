@@ -53,6 +53,8 @@ local function resetWorld()
         dead = false,
         prices = {},        -- [itemID] = vendor sell price
         wellFedSpell = nil, -- spellId of the Well Fed aura
+        spellNames = {},    -- [spellID] = name in the client's language (C_Spell.GetSpellName)
+        wellFedName = "Well Fed", wellRestedName = "Well-Rested", -- buff names in the client's language
     }
 end
 resetWorld()
@@ -95,6 +97,7 @@ C_Item = {
 
 C_Spell = {
     GetSpellDescription = function(spellID) return W.descs[spellID] end,
+    GetSpellName = function(spellID) return W.spellNames[spellID] end,
     RequestLoadSpellData = function() end,
 }
 
@@ -110,8 +113,8 @@ function IsXPUserDisabled() return W.xpDisabled end
 -- player's buffs by index.
 local function playerBuffs()
     local list = { { name = "Power Word: Fortitude", spellId = 1243 } }
-    if W.wellRested then table.insert(list, { name = "Well-Rested", spellId = 429959 }) end
-    if W.wellFed then table.insert(list, { name = "Well Fed", spellId = W.wellFedSpell }) end
+    if W.wellRested then table.insert(list, { name = W.wellRestedName, spellId = 429959 }) end
+    if W.wellFed then table.insert(list, { name = W.wellFedName, spellId = W.wellFedSpell }) end
     return list
 end
 C_UnitAuras = {
@@ -1165,6 +1168,16 @@ do -- missing-XP-buff reminder
     W.descs[70] = nil
     ns.RefreshReminder()
     eq(r:IsShown(), false, "buff text not loaded yet: still counts")
+    -- A German client: the buff is "Satt", found by its spell ID's name.
+    W.spellNames[19705], W.wellFedName = "Satt", "Satt"
+    ns.RefreshReminder()
+    eq(r:IsShown(), false, "German client: Well Fed found by spell ID")
+    eq(ns.Core.AuraName("wellFed"), "Satt", "the client's own name is used")
+    W.wellFed = false; ns.RefreshReminder()
+    eq(r:IsShown(), true, "German client: shows again without the buff")
+    W.wellFed = true
+    W.spellNames[19705], W.wellFedName = nil, "Well Fed"
+    for k in pairs(ns.Core.auraNames) do ns.Core.auraNames[k] = nil end
     W.wellFed = false; ns.RefreshReminder()
     W.combat = true; W.wellFed = true; ns.RefreshReminder()
     eq(r:IsShown(), true, "kept as it is in combat")

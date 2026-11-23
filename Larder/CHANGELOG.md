@@ -2,6 +2,10 @@
 
 All notable changes to Larder. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.2.2 (unreleased)
+
+- The "No XP buff" reminder now spots Well Fed on every game language, not only English. `/larder status` shows the buff names it looks for.
+
 ## 0.2.1 (2026-11-24)
 
 - On Russian, Korean and Chinese game clients Larder's window now uses the game's own font, so text no longer shows as empty boxes.

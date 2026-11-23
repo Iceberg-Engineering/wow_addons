@@ -17,12 +17,13 @@ local WELL_RESTED_ID = 429959
 function ns.FindXpBuff()
     local buffs = ns.Core.PlayerBuffs()
     if not buffs then return nil, "unknown" end
+    local wellFed, wellRestedName = ns.Core.AuraName("wellFed"), ns.Core.AuraName("wellRested")
     for _, aura in ipairs(buffs) do
         local name = type(aura.name) == "string" and aura.name or ""
-        if name:find("Well Fed", 1, true) then
+        if name:find(wellFed, 1, true) then
             return aura, "Well Fed"
         end
-        if aura.spellId ~= WELL_RESTED_ID and name ~= "Well-Rested" and aura.spellId then
+        if aura.spellId ~= WELL_RESTED_ID and name ~= wellRestedName and aura.spellId then
             local ok, found = pcall(function()
                 local desc = C_Spell.GetSpellDescription(aura.spellId)
                 return type(desc) == "string" and desc:lower():find("experience gained", 1, true) ~= nil
@@ -55,7 +56,7 @@ local function HasWellRested()
         local ok, aura = pcall(A.GetPlayerAuraBySpellID, WELL_RESTED)
         if ok and aura then wellRested = true; return true end
     end
-    local aura = ns.Core.FindPlayerAura("Well-Rested")
+    local aura = ns.Core.FindPlayerAura(ns.Core.AuraName("wellRested"))
     if aura ~= nil then wellRested = aura ~= false end
     return wellRested
 end

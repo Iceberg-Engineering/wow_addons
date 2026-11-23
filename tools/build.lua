@@ -131,6 +131,12 @@ local function buildFettle()
     sh("mkdir -p " .. quote(stage))
     for _, folder in ipairs(folders) do
         checkToc(folder, folder .. ".toc")
+        -- A module's version (shown in its own About text) is Fettle's.
+        local own = "\n" .. readFile(folder .. "/" .. folder .. ".toc")
+        local v = own:match("\n## Version:%s*([^\r\n]+)")
+        if v and v:gsub("%s+$", "") ~= version then
+            error(("%s/%s.toc has version %s but Fettle is %s"):format(folder, folder, v, version))
+        end
         sh("cp -R " .. quote(folder) .. " " .. quote(stage .. "/" .. folder))
     end
     local zip = ("Fettle-%s.zip"):format(version)
