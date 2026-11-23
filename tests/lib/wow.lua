@@ -448,11 +448,17 @@ function T.reset()
     _G.GetAddOnMemoryUsage = function(name) return (W.memory or {})[name] or 0 end
     _G.UpdateAddOnMemoryUsage = function() W.memoryUpdates = (W.memoryUpdates or 0) + 1 end
     _G.C_AddOnProfiler = {
-        GetAddOnMetric = function(name) return (W.cpu or {})[name] or 0 end,
+        -- W.cpu[name] is a number (every metric) or { [metric id] = ms }.
+        GetAddOnMetric = function(name, metric)
+            local v = (W.cpu or {})[name] or 0
+            if type(v) == "table" then return v[metric] or 0 end
+            return v
+        end,
+        GetApplicationMetric = function(metric) return (W.appCpu or {})[metric] or 0 end,
         IsEnabled = function() return true end,
     }
     _G.Enum = setmetatable({
-        AddOnProfilerMetric = { RecentAverageTime = 1, SessionAverageTime = 2, PeakTime = 3, EncounterAverageTime = 4 },
+        AddOnProfilerMetric = { SessionAverageTime = 0, RecentAverageTime = 1, EncounterAverageTime = 2, LastTime = 3, PeakTime = 4 },
         PowerType = { Mana = 0, Rage = 1, Energy = 3, ComboPoints = 4 },
     }, { __index = function() return setmetatable({}, { __index = function() return 0 end }) end })
 
