@@ -16,7 +16,11 @@ local done = {}
 
 local FRAMES = {
     player = { "PlayerFrame" },
+    -- The game's target-of-target lives inside its target frame and is
+    -- driven by it, so it only goes together with that frame.
     target = { "TargetFrame", "TargetFrameToT" },
+    focus = { "FocusFrame", "FocusFrameToT" },
+    pet = { "PetFrame" },
 }
 -- Bars inside a unit frame that register their own events.
 local CHILDREN = { "healthbar", "manabar", "spellbar", "powerBarAlt" }
@@ -45,6 +49,11 @@ function Hide.Apply(units)
             end
         end
     end, "hideBlizzard")
+end
+
+-- Does Fettle hide a game frame for this key?
+function Hide.CanHide(key)
+    return FRAMES[key] ~= nil
 end
 
 -- True once a game frame was hidden this session (showing it again needs a

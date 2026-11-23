@@ -339,7 +339,7 @@ Measured in-game with `C_AddOnProfiler` and `GetAddOnMemoryUsage` after `/reload
 
 How the code stays inside it:
 
-- **Event-driven only.** No polling. `OnUpdate` only for cast bar fill and short animations, removed when idle. Timers via `C_Timer` with throttles.
+- **Event-driven only.** No polling, with one exception: the target-of-target frame, for which the game sends no unit events (Blizzard polls it every frame); Fettle polls bars and status four times a second, only while that frame is shown. `OnUpdate` otherwise only for cast bar fill and short animations, removed when idle. Timers via `C_Timer` with throttles.
 - **Unit events registered per unit** (`RegisterUnitEvent`) so a raid frame never wakes for other units.
 - **Aura updates use `UNIT_AURA`'s `updateInfo`** when it is readable, a full redraw when it isn't.
 - **Frame pools** for list rows, aura icons and bag slots; nothing created per event.

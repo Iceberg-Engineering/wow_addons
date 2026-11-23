@@ -1,5 +1,6 @@
--- Fettle_Units: player and target frames (roadmap 2.1). Settings follow the
--- active profile; positions follow the Edit Mode layout (core bridge).
+-- Fettle_Units: player, target, target-of-target, focus and pet frames
+-- (roadmap 2.1, 2.2). Settings follow the active profile; positions follow
+-- the Edit Mode layout (core bridge).
 
 local _, ns = ...
 
@@ -9,10 +10,10 @@ local _, ns = ...
 -- the player and target frames: the game's player frame carries the class
 -- resource, totem and pet bars and its target frame the target's buffs and
 -- debuffs, which Fettle doesn't replace yet (ROADMAP 2.4 and 2.14).
-local function frameDefaults(width, healthText, hideGame)
+local function frameDefaults(width, healthText, hideGame, height, small)
     return {
-        enabled = true, width = width, height = 40, powerHeight = 8,
-        showPower = true, showName = true, showLevel = true, healthText = healthText,
+        enabled = true, width = width, height = height or 40, powerHeight = small and 4 or 8,
+        showPower = true, showName = true, showLevel = not small, healthText = healthText,
         hideGame = hideGame,
     }
 end
@@ -20,6 +21,9 @@ end
 ns.DEFAULTS = {
     player = frameDefaults(220, "percent", false),
     target = frameDefaults(220, "both", false),
+    targettarget = frameDefaults(120, "none", false, 24, true), -- the game's goes with its target frame
+    focus = frameDefaults(160, "percent", true, 32),
+    pet = frameDefaults(120, "none", true, 24, true),
     classColours = true,    -- health in class colour (players) or reaction colour (NPCs)
 }
 

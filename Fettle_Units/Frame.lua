@@ -45,7 +45,7 @@ local function bar(parent)
     return b
 end
 
--- key: "player" or "target"; settings(): this frame's settings table.
+-- key: the settings key ("player", "target", "focus", ...).
 function ns.NewUnitFrame(key, unit, label)
     local f = CreateFrame("Button", "FettleUnits_" .. key, UIParent, "SecureUnitButtonTemplate")
     local self = setmetatable({ key = key, unit = unit, frame = f, label = label }, UnitFrame)
@@ -141,13 +141,46 @@ local UNIT_EVENTS = {
     "UNIT_NAME_UPDATE", "UNIT_LEVEL", "UNIT_CONNECTION", "UNIT_FACTION", "UNIT_FLAGS",
 }
 
+-- Events that mean "a different unit now": a full update.
+local CHANGED = {
+    target = { "PLAYER_TARGET_CHANGED" },
+    focus = { "PLAYER_FOCUS_CHANGED" },
+    pet = { "UNIT_PET", "UNIT_ENTERED_VEHICLE", "UNIT_EXITED_VEHICLE", "PET_UI_UPDATE" }, -- UNIT_* for the player
+    targettarget = { "PLAYER_TARGET_CHANGED", "UNIT_TARGET" }, -- UNIT_TARGET for "target"
+}
+-- Units the game sends no unit events for: polled while shown.
+local POLLED = { targettarget = 0.25 }
+
 function UnitFrame:Enable(on)
     local e = self.events
     e:UnregisterAllEvents()
+    e:SetScript("OnUpdate", nil)
     if on then
-        for _, event in ipairs(UNIT_EVENTS) do e:RegisterUnitEvent(event, self.unit) end
+        if not POLLED[self.unit] then
+            for _, event in ipairs(UNIT_EVENTS) do e:RegisterUnitEvent(event, self.unit) end
+        end
         e:RegisterEvent("PLAYER_ENTERING_WORLD")
-        if self.unit == "target" then e:RegisterEvent("PLAYER_TARGET_CHANGED") end
+        for _, event in ipairs(CHANGED[self.unit] or {}) do
+            if event == "UNIT_PET" or event == "UNIT_ENTERED_VEHICLE" or event == "UNIT_EXITED_VEHICLE" then
+                e:RegisterUnitEvent(event, "player")
+            elseif event == "UNIT_TARGET" then
+                e:RegisterUnitEvent(event, "target")
+            else
+                e:RegisterEvent(event)
+            end
+        end
+        local every = POLLED[self.unit]
+        if every then
+            -- Only while the frame is shown (the unit exists): the events
+            -- frame is its child, so OnUpdate stops when the frame hides.
+            local wait = 0
+            e:SetScript("OnUpdate", function(_, elapsed)
+                wait = wait - elapsed
+                if wait > 0 then return end
+                wait = every
+                self:Poll()
+            end)
+        end
     end
     ns.host:RunOutOfCombat(function()
         if on then
@@ -180,6 +213,15 @@ function UnitFrame:OnEvent(event)
     else
         self:Update()
     end
+end
+
+-- The polled update (target of target): bars and status only; name,
+-- level and colours change with the unit, on PLAYER_TARGET_CHANGED and
+-- UNIT_TARGET.
+function UnitFrame:Poll()
+    if not UnitExists(self.unit) then return end
+    self:UpdateHealth()
+    self:UpdatePower()
 end
 
 function UnitFrame:Update()
