@@ -7,7 +7,7 @@
 
 local _, ns = ...
 
-ns.commands = {}
+ns.commands = ns.commands or {}
 
 local function openOptions(page)
     local ok, why = C_AddOns.LoadAddOn("Fettle_Options")
@@ -52,7 +52,7 @@ ns.commands.profile = function(name)
 end
 
 ns.commands.help = function()
-    ns.Print("/fettle (settings), /fettle modules, /fettle profile <name> (- to clear)")
+    ns.Print("/fettle (settings), /fettle modules, /fettle profile <name> (- to clear), /fettle theme <name>")
 end
 
 SLASH_FETTLE1 = "/fettle"

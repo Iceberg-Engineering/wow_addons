@@ -46,7 +46,7 @@ units:GetDB().scale = 1.2
 T.eq(rawget(FettleDB.profiles.Default, "Units").scale, 1.2, "profile settings stored in the active profile")
 T.check(units:Theme().accent ~= nil, "theme available")
 local r, g, b, a = units:Color("accent")
-T.check(r == 1 and g == 0.5 and b == 0 and a == 1, "theme colour as r, g, b, a")
+T.check(r == 1 and math.abs(g - 128 / 255) < 1e-9 and b == 0 and a == 1, "theme colour as r, g, b, a")
 
 local readyCount = 0
 chat:OnReady(function() readyCount = readyCount + 1 end)

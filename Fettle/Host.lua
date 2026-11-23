@@ -44,7 +44,7 @@ end
 
 -- The active theme table (docs/fettle/DESIGN.md, "Themes"). Read-only.
 function Host:Theme() -- luacheck: ignore 212
-    return ns.theme or ns.FALLBACK_THEME
+    return ns.theme or ns.FALLBACK_THEME_GET()
 end
 
 -- Register a settings page; Fettle_Options renders it.
@@ -81,6 +81,11 @@ function Host:RunOutOfCombat(fn, key)
     return ns.combat.Run(fn, key and (self.key .. ":" .. key))
 end
 
+-- Set a font string's font from the theme ("body", "bodyBold", "head", "mono").
+function Host:SetFont(fs, which, size, flags) -- luacheck: ignore 212
+    ns.Themes.SetFont(fs, which, size, flags)
+end
+
 function Host:Print(...) -- luacheck: ignore 212
     ns.Print(...)
 end
@@ -98,16 +103,7 @@ ns.On("PLAYER_LOGIN", function()
     ns.bus.Fire("READY")
 end)
 
--- Until the theme system lands (roadmap 1.7), modules get this.
-ns.FALLBACK_THEME = {
-    name = "RaidSage",
-    bg = { 0.082, 0.063, 0.043, 0.92 },
-    panel = { 0.12, 0.094, 0.067, 0.95 },
-    border = { 0.25, 0.2, 0.15, 1 },
-    text = { 0.953, 0.914, 0.847, 1 },
-    muted = { 0.65, 0.6, 0.53, 1 },
-    accent = { 1, 0.5, 0, 1 },
-    font = "Fonts\\FRIZQT__.TTF",
-    fontSize = 12,
-    edge = 1,
-}
+-- Before the first Themes.Apply (only during the core's own load).
+function ns.FALLBACK_THEME_GET()
+    return ns.Themes.builtin.raidsage
+end

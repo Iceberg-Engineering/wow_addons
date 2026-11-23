@@ -22,7 +22,8 @@ DB.ACCOUNT = {
     version = DB.SCHEMA,
     modules = {},        -- [moduleKey] = true/false (account-wide on/off)
     global = {},         -- [moduleKey] = settings, for global-scope modules
-    profiles = { ["?"] = {} }, -- [profileName][moduleKey] = settings
+    profiles = { ["?"] = { theme = "raidsage" } }, -- [profileName][moduleKey] = settings; .theme = theme name
+    themes = { ["?"] = {} }, -- [custom theme name] = { base = "raidsage", <token> = value, ... }
     layouts = { ["?"] = {} },  -- [Edit Mode layout name][frameKey] = position
     assign = {
         account = "Default",
