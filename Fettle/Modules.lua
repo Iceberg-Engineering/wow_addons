@@ -57,9 +57,9 @@ end
 -- Is the module switched on? Character override first, then account, then on.
 function Modules.IsEnabled(key)
     local char = ns.DB.char and rawget(ns.DB.char.modules, key)
-    if char ~= nil then return char end
+    if type(char) == "boolean" then return char end
     local account = ns.DB.account and rawget(ns.DB.account.modules, key)
-    if account ~= nil then return account end
+    if type(account) == "boolean" then return account end
     return true
 end
 
