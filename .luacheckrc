@@ -22,3 +22,27 @@ files["Huddle/**"] = {
         "LE_PARTY_CATEGORY_HOME",
     },
 }
+
+-- Fettle: the core defines the global Fettle table; modules only read it.
+-- Client APIs every Fettle folder may use. Extend this list as modules need
+-- more; module-specific globals go in that module's own files[] entry.
+local FETTLE_API = {
+    "Fettle", "CreateFrame", "UIParent", "WorldFrame", "C_Timer", "C_AddOns", "C_AddOnProfiler", "C_Secrets",
+    "C_EncodingUtil", "C_EditMode", "C_UnitAuras", "C_Spell", "C_Item", "C_Container", "C_ActionBar", "C_Map",
+    "EventRegistry", "EditModeManagerFrame", "Enum", "Mixin", "CreateFromMixins", "hooksecurefunc",
+    "issecretvalue", "InCombatLockdown", "IsLoggedIn", "GetTime", "GetBuildInfo", "GetLocale", "ReloadUI",
+    "GetAddOnMemoryUsage", "UpdateAddOnMemoryUsage", "SlashCmdList", "UISpecialFrames", "STANDARD_TEXT_FONT",
+    "RAID_CLASS_COLORS", "GameTooltip", "PlaySound", "SOUNDKIT", "GetCVar", "GetCVarBool", "SetCVar",
+    "RegisterStateDriver", "UnregisterStateDriver", "RegisterUnitWatch", "UnregisterUnitWatch",
+    "RegisterAttributeDriver", "SecureHandlerWrapScript", "SecureHandlerSetFrameRef",
+    "UnitExists", "UnitName", "UnitFullName", "UnitClass", "UnitLevel", "UnitHealth", "UnitHealthMax", "UnitPower",
+    "UnitPowerMax", "UnitPowerType", "UnitInRange", "UnitIsDeadOrGhost", "UnitIsConnected", "UnitIsUnit",
+    "UnitIsPlayer", "UnitGroupRolesAssigned", "UnitCastingInfo", "UnitChannelInfo", "UnitReaction",
+    "UnitIsEnemy", "UnitIsFriend", "UnitCanAttack", "UnitAffectingCombat", "UnitGUID", "UnitRace", "UnitSex",
+    "GetSpecialization", "GetSpecializationInfo", "GetSpecializationRole", "IsInGroup", "IsInRaid",
+    "GetNumGroupMembers", "wipe", "strsplit", "strtrim", "tinsert", "tremove", "date", "time", "securecallfunction",
+    "geterrorhandler", "CopyTable", "format",
+}
+files["Fettle/**"] = { globals = { "Fettle", "FettleDB", "FettleCharDB", "SlashCmdList" }, read_globals = FETTLE_API }
+files["Fettle_*/**"] = { read_globals = FETTLE_API }
+files["tools/**"] = { globals = { "arg" } }
