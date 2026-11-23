@@ -158,6 +158,25 @@ T.eq(stored, 3, "snapped from the minimum")
 sl = opts.Kit.Slider(UIParent, "S", function() return stored end, function(v) stored = v end, { min = 0, max = 1, step = 0.1 })
 sl.slider.scripts.OnValueChanged(sl.slider, 0.7000001)
 T.eq(stored, 0.7, "no float noise")
+sl = opts.Kit.Slider(UIParent, "S", function() return stored end, function(v) stored = v end, { min = 0.25, max = 2, step = 0.5 })
+sl.slider.scripts.OnValueChanged(sl.slider, 0.8)
+T.eq(stored, 0.75, "decimals of the minimum kept")
+-- Switching a module on in combat says so and loads after combat.
+F.Modules.state.Units = { status = "off" }
+F.DB.account.modules.Units = false
+T.enterCombat()
+F.OpenOptions("general")
+local function findToggle(frame, words)
+    for _, child in ipairs(frame.children) do
+        if rawget(child, "Refresh") and child.label and child.label.text == words then return child end
+        local found = findToggle(child, words)
+        if found then return found end
+    end
+end
+findToggle(win, "Unit frames"):Click()
+T.check(findText(win, "on after combat"), "status says on after combat")
+T.leaveCombat()
+T.check(F.Modules.state.Units.status ~= "pending", "load attempted after combat")
 -- Input: Enter commits, Escape restores and commits nothing.
 local committed
 local input = opts.Kit.Input(UIParent, 100, { onCommit = function(t) committed = t end })

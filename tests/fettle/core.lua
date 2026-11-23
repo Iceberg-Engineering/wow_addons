@@ -117,10 +117,13 @@ ns = boot({ modules = { { "Chat", "global", enabled = false } } })
 T.eq(ns.Modules.state.Chat.status, "failed", "disabled in the AddOns list")
 T.eq(ns.Modules.state.Chat.reason, "switched off in the game's AddOns list", "reason in words")
 
--- Switching on in combat waits for a reload.
+-- Switching on in combat loads when combat ends.
 ns = boot({ modules = { { "Units", "profile" } }, sv = { FettleDB = { modules = { Units = false } } } })
 T.world.combat = true
-T.eq(ns.Modules.SetEnabled("Units", true), "reload", "no loading in combat")
+T.eq(ns.Modules.SetEnabled("Units", true), "after combat", "no loading in combat")
+T.eq(ns.Modules.state.Units.status, "pending", "pending until combat ends")
+T.leaveCombat()
+T.check(ns.Modules.IsLoaded("Units"), "loads when combat ends")
 
 -- Modules see PLAYER_LOGIN because they load before it.
 ns = boot({ modules = { { "Chat", "global" } } })

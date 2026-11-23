@@ -267,8 +267,10 @@ function Kit.Slider(parent, label, get, set, opts)
     local fmt = opts.format or "%s"
     local min, step = opts.min, opts.step or 1
     local decimals = 0
-    local frac = tostring(step):match("%.(%d+)$")
-    if frac then decimals = #frac end
+    for _, n in ipairs({ step, min }) do
+        local frac = tostring(n):match("%.(%d+)$")
+        if frac and #frac > decimals then decimals = #frac end
+    end
     local function snap(v)
         v = min + math.floor((v - min) / step + 0.5) * step
         v = tonumber(("%." .. decimals .. "f"):format(v))

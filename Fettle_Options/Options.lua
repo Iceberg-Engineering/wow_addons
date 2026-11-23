@@ -30,7 +30,7 @@ local needsReload = false
 local function statusText(m)
     local s = F.Modules.state[m.key] or { status = "off" }
     local words = {
-        loaded = "on", off = "off", standalone = "kept off", missing = "not installed", failed = "can't load",
+        loaded = "on", off = "off", pending = "on after combat", standalone = "kept off", missing = "not installed", failed = "can't load",
     }
     local text = words[s.status] or s.status
     if s.reason then text = text .. ": " .. s.reason end
@@ -84,6 +84,9 @@ local function generalEntries()
             set = function(on)
                 F.Modules.SetEnabled(m.key, on)
                 Options.Refresh()
+                if F.Modules.state[m.key] and F.Modules.state[m.key].status == "pending" then
+                    F.combat.Run(Options.Refresh, "options:refresh")
+                end
             end }
         entries[#entries + 1] = { type = "text", text = "", indent = 38, refresh = function(w) w:SetText(statusText(m)) end }
     end

@@ -109,7 +109,8 @@ function Modules.LoadEnabled()
 end
 
 -- Switch a module on or off, for the account or (forCharacter) just this
--- character. Returns "loaded", "reload" (takes effect after /reload),
+-- character. Returns "loaded", "after combat" (loads when combat ends),
+-- "reload" (switching off takes effect after /reload),
 -- "unchanged", or the module's status ("standalone", "missing", "failed")
 -- when switching on did not load it; Modules.state[key].reason says why.
 function Modules.SetEnabled(key, on, forCharacter)
@@ -123,7 +124,18 @@ function Modules.SetEnabled(key, on, forCharacter)
     end
     if on then
         if Modules.IsLoaded(key) then return "unchanged" end
-        if InCombatLockdown() then return "reload" end
+        if InCombatLockdown() then
+            -- Loading can create secure frames: wait for combat to end.
+            Modules.state[key] = { status = "pending", reason = "loads when combat ends" }
+            ns.combat.Run(function()
+                if Modules.IsEnabled(key) then
+                    Modules.Load(key)
+                elseif Modules.state[key] and Modules.state[key].status == "pending" then
+                    Modules.state[key] = { status = "off" }
+                end
+            end, "load:" .. key)
+            return "after combat"
+        end
         if Modules.Load(key) then return "loaded" end
         return Modules.state[key] and Modules.state[key].status or "unchanged"
     end
