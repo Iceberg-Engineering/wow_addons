@@ -97,6 +97,15 @@ check(code ~= 0 and out:find("matches no build target", 1, true), "--only typo f
 out, code = run("cd '" .. root .. "' && lua5.1 tools/build.lua --install .")
 check(code ~= 0 and out:find("not the repo root", 1, true), "--install into the repo root fails")
 
+-- A module TOC whose version differs from Fettle's fails the build.
+fixture()
+write(root .. "/Fettle_Demo/Fettle_Demo.toc", "## Interface: 16001\n## Version: 1.0.0\nHost.lua\nDemo.lua\n")
+out, code = run("cd '" .. root .. "' && lua5.1 tools/build.lua")
+check(code ~= 0 and out:find("version 1.0.0 but Fettle is 1.2.3", 1, true), "module version drift fails: " .. out)
+write(root .. "/Fettle_Demo/Fettle_Demo.toc", "## Interface: 16001\n## Version: 1.2.3\nHost.lua\nDemo.lua\n")
+out, code = run("cd '" .. root .. "' && lua5.1 tools/build.lua")
+check(code == 0, "matching module version builds: " .. out)
+
 os.execute("rm -rf '" .. root .. "'")
 print(("%d passed, %d failed"):format(passes, failures))
 os.exit(failures == 0 and 0 or 1)

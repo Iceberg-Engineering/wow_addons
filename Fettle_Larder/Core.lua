@@ -344,9 +344,35 @@ function Core.PlayerBuffs()
     return list
 end
 
--- Finds a buff on the player by (English) name. Returns the aura
--- ({ name =, spellId = }) or false when it is not there, or nil when the
--- buffs can't be read right now.
+-- Buff names in the client's language, read from the game by spell ID, so
+-- the checks work on every client language. English is the fallback when
+-- none of the IDs is known. Spell names are never secret.
+local AURA_NAMES = {
+    wellFed = { ids = { 19705, 24799, 33254 }, english = "Well Fed" },
+    wellRested = { ids = { 429959 }, english = "Well-Rested" },
+}
+local auraNames = {}
+Core.auraNames = auraNames -- (tests reset it)
+function Core.AuraName(key)
+    local cached = auraNames[key]
+    if cached then return cached end
+    local def = AURA_NAMES[key]
+    local get = C_Spell and C_Spell.GetSpellName
+    if get then
+        for _, id in ipairs(def.ids) do
+            local ok, name = pcall(get, id)
+            if ok and type(name) == "string" and name ~= "" then
+                auraNames[key] = name
+                return name
+            end
+        end
+    end
+    return def.english -- not cached: spell data may arrive later
+end
+
+-- Finds a buff on the player by name (Core.AuraName for a known one).
+-- Returns the aura ({ name =, spellId = }) or false when it is not there,
+-- or nil when the buffs can't be read right now.
 function Core.FindPlayerAura(name)
     local buffs = Core.PlayerBuffs()
     if not buffs then return nil end

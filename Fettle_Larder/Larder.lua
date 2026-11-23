@@ -120,13 +120,13 @@ local function IsLeveling(level)
     return level < LEVEL_CAP
 end
 
--- English aura name; on other locales this is false and Larder simply
--- keeps preferring XP food while levelling. When buffs can't be read right
+-- Well Fed by its name in the client's language (Core.AuraName). When
+-- buffs can't be read right
 -- now (combat, secret auras), the last known answer stands.
 local recheckQueued = false
 local HasWellFed
 function HasWellFed()
-    local aura = Core.FindPlayerAura and Core.FindPlayerAura("Well Fed")
+    local aura = Core.FindPlayerAura and Core.FindPlayerAura(Core.AuraName("wellFed"))
     if aura == nil then
         -- Unreadable outside combat (restricted content): look again later,
         -- since no aura event may come once the restriction lifts.
@@ -135,7 +135,7 @@ function HasWellFed()
             C_Timer.After(10, function()
                 recheckQueued = false
                 if InCombatLockdown() then return end -- combat end rechecks anyway
-                local now = Core.FindPlayerAura("Well Fed")
+                local now = Core.FindPlayerAura(Core.AuraName("wellFed"))
                 if now == nil then
                     HasWellFed() -- still unreadable: queue another look
                 elseif (now ~= false) ~= wellFed then
@@ -482,6 +482,7 @@ local function ReminderStatus()
         return
     end
     local box = ns.GetReminderFrame and ns.GetReminderFrame()
+    Print(("buffs looked for: %s, %s."):format(Core.AuraName("wellFed"), Core.AuraName("wellRested")))
     Print("No XP buff reminder: " .. (why and ("hidden, " .. why) or
         ((box and box:IsShown()) and "showing" or "should show; it updates within a second")) .. ".")
 end

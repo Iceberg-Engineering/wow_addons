@@ -18,6 +18,18 @@ T.eq(rawget(FettleCharDB.char, "Larder").order, "potion", "settings stored per c
 T.check(LarderCharDB == nil, "standalone saved variable untouched")
 T.check(ns.UI.FONTS.body:find("Fettle\\media", 1, true), "fonts from Fettle's theme")
 T.check(ns.UI.LOGO:find("Fettle_Larder\\media", 1, true), "logo from the module folder")
+-- About shows this build's version (Fettle's), not standalone Larder's.
+T.world.addons.Fettle_Larder.meta = T.world.addons.Fettle_Larder.meta or {}
+T.world.addons.Fettle_Larder.meta.Version = "0.1.0"
+T.world.addons.Larder = { meta = { Version = "0.2.1" }, enabled = false }
+local opened = pcall(ns.ToggleConfig)
+T.check(opened, "config window opens")
+local version
+for _, f in ipairs(T.frames) do
+    if f.text and type(f.text) == "string" and f.text:find("^v%d") then version = f.text end
+end
+T.eq(version, "v0.1.0 (in Fettle)", "About shows Fettle's build version")
+T.world.addons.Larder = nil
 T.fire("PLAYER_LOGOUT")
 T.saveVariables("FettleDB", "FettleCharDB")
 T.eq(T.world.sv.FettleCharDB.char.Larder.order, "potion", "changed value saved")
