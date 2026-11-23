@@ -119,5 +119,47 @@ EventRegistry:TriggerEvent("EditMode.SavedLayouts")
 T.check(rawget(FettleDB.layouts.Mine, "Units.player") == nil, "default position not stored")
 EventRegistry:TriggerEvent("EditMode.Exit")
 
+-- Moves made in Edit Mode stay with the layout they were made in when the
+-- layout changes while Edit Mode is open.
+T.world.layoutName = "Mine"
+T.fire("EDIT_MODE_LAYOUTS_UPDATED"); T.advance(0.01)
+EventRegistry:TriggerEvent("EditMode.Enter")
+E.Move("Units.player", "TOPLEFT", 40, -40)
+T.world.layoutName = "Healer"
+T.fire("EDIT_MODE_LAYOUTS_UPDATED"); T.advance(0.01)
+T.eq(FettleDB.layouts.Mine["Units.player"][2], 40, "pending move saved into the old layout")
+T.check(FettleDB.layouts.Healer["Units.player"][2] ~= 40, "not into the new one")
+T.check(not E.HasPending(), "nothing pending after the switch")
+
+-- Blizzard's Revert All Changes undoes Fettle moves too.
+E.Move("Units.player", "TOPLEFT", 77, -77)
+EditModeManagerFrame.RevertAllChangesButton.scripts.OnClick(EditModeManagerFrame.RevertAllChangesButton)
+T.check(not E.HasPending(), "revert button drops pending moves")
+T.check(select(2, pos(frame)) ~= 77, "frame back where it was")
+
+-- Edit Mode window hidden while locked: overlays hide and come back.
+EditModeManagerFrame.scripts.OnHide(EditModeManagerFrame)
+T.check(not overlay:IsShown(), "overlay hidden with the Edit Mode window")
+EditModeManagerFrame.scripts.OnShow(EditModeManagerFrame)
+T.check(overlay:IsShown(), "overlay back with the window")
+EventRegistry:TriggerEvent("EditMode.Exit")
+
+-- Character layouts carry the character.
+T.world.layoutCharacter = true
+T.check(E.ActiveLayoutKey():find("^char:") ~= nil, "character layouts prefixed")
+T.world.layoutCharacter = nil
+
+-- Scale is clamped and rounded.
+T.eq(E.ClampScale(3), 2, "scale clamped")
+T.eq(E.ClampScale(1.234), 1.23, "scale rounded")
+
+-- No layout info yet: no key, nothing stored under a made-up name.
+local saved = EditModeManagerFrame.GetActiveLayoutInfo
+EditModeManagerFrame.GetActiveLayoutInfo = function() return nil end
+T.eq(E.ActiveLayoutKey(), nil, "no key before Blizzard loads layouts")
+E.Refresh()
+T.check(rawget(FettleDB.layouts, "Default") == nil, "no Default layout invented")
+EditModeManagerFrame.GetActiveLayoutInfo = saved
+
 T.check(not pcall(host.AddMovable, host, frame, "player"), "duplicate key refused")
 T.done("editmode")
