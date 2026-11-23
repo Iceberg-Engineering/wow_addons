@@ -407,7 +407,7 @@ Everything that carries the working name, to change in one PR when the final nam
 | Chat (from Chinwag) | Not started (waits for Chinwag PR #12) |
 | LFG (from Huddle) | Merged |
 | Larder | Merged |
-| Units | In review |
+| Units | In progress (2.1 merged) |
 | Group (party/raid, healer tools) | Not started |
 | ActionBars | Not started |
 | Bags | Not started |
