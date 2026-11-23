@@ -53,10 +53,14 @@ local HEALTH_TEXT = {
 }
 
 local function frameEntries(key, title)
-    return {
+    local list = {
         { type = "header", text = title },
         { type = "toggle", label = "Show", key = key .. ".enabled" },
-        ns.Hide.CanHide(key) and { type = "toggle", label = "Hide the game's own " .. title:lower() .. " frame", key = key .. ".hideGame" } or nil,
+    }
+    if ns.Hide.CanHide(key) then
+        list[#list + 1] = { type = "toggle", label = "Hide the game's own " .. title:lower() .. " frame", key = key .. ".hideGame" }
+    end
+    for _, e in ipairs({
         { type = "slider", label = "Width", key = key .. ".width", min = 100, max = 400, step = 2 },
         { type = "slider", label = "Height", key = key .. ".height", min = 20, max = 100, step = 1 },
         { type = "toggle", label = "Power bar", key = key .. ".showPower" },
@@ -64,7 +68,8 @@ local function frameEntries(key, title)
         { type = "toggle", label = "Name", key = key .. ".showName" },
         { type = "toggle", label = "Level", key = key .. ".showLevel" },
         { type = "dropdown", label = "Health text", key = key .. ".healthText", choices = HEALTH_TEXT },
-    }
+    }) do list[#list + 1] = e end
+    return list
 end
 
 local options = {
@@ -73,10 +78,7 @@ local options = {
     { type = "toggle", label = "Class and reaction colours", key = "classColours" },
 }
 for _, def in ipairs(LIST) do
-    local entries = frameEntries(def.key, def.label)
-    for i = 1, 20 do
-        if entries[i] then options[#options + 1] = entries[i] end
-    end
+    for _, e in ipairs(frameEntries(def.key, def.label)) do options[#options + 1] = e end
 end
 
 host:AddSettingsPage({
