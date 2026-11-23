@@ -1,5 +1,6 @@
 ## Interface: 16001, 120105
 ## Title: Fettle Larder
+## IconTexture: Interface\AddOns\Fettle_Larder\media\logo
 ## Notes: Keeps macros (Larder HP, Larder MP, Larder Buff) on your best food, water, buff food, healthstone, mana gem and potion.
 ## Author: lisberg
 ## Version: 0.1.0

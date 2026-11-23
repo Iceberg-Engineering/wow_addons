@@ -28,4 +28,20 @@ T.addon("Fettle_Larder")
 T.world.addons.Larder = { meta = {}, enabled = true }
 F = T.loadAddon("Fettle")
 T.eq(F.Modules.state.Larder.status, "standalone", "standalone Larder keeps the module off")
+-- Switched on after login: starts without waiting for login events.
+T.reset()
+T.addon("Fettle_Larder")
+F = T.loadAddon("Fettle")
+F.Modules.SetEnabled("Larder", false)
+T.reset()
+T.addon("Fettle_Larder")
+T.world.sv.FettleDB = { modules = { Larder = false } }
+F = T.loadAddon("Fettle")
+T.login()
+T.check(F.Modules.state.Larder.status ~= "loaded", "Larder off at login")
+T.eq(F.Modules.SetEnabled("Larder", true), "loaded", "switched on mid-session")
+local computed = 0
+T.world.addons.Fettle_Larder.ns.Core.Compute = function() computed = computed + 1 return {} end
+T.advance(1)
+T.check(computed > 0, "macros updated without another loading screen")
 T.done("larder")

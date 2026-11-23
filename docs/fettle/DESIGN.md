@@ -115,7 +115,7 @@ Both hosts follow the same rules:
 - At login `READY` (and `OnReady`) comes before any `PROFILE_CHANGED`. Anything that deletes or renames a profile calls `SetProfileChanged()`.
 
 - In Fettle, the core provides the host.
-- For standalone builds there is **one** shared `Standalone/Host.lua`, set up by a few lines per addon (addon name, saved variable names, slash command), plus **one** shared widget kit file (`Fettle_Options/Kit.lua`, copied into each standalone as `Shared/Kit.lua`; it only reaches the outside through `Kit.theme` and `Kit.setFont`). The build copies both into each standalone zip, so there is no per-addon copy of the host or UI code. The standalone keeps its existing SavedVariables (`ChinwagDB` and `ChinwagCharDB`, `HuddleDB`, `LarderCharDB`), so existing users keep their settings.
+- For standalone builds there is **one** shared `Standalone/Host.lua`, set up by a few lines per addon (addon name, saved variable names, slash command), plus **one** shared widget kit file (`Fettle_Options/Kit.lua`, copied into each standalone as `Shared/Kit.lua`; it only reaches the outside through `Kit.theme` and `Kit.setFont`). Larder and Huddle keep their own window code for now and ship only the host; the kit goes into a standalone with the first module that uses it (Chinwag, 1.12). Their windows take theme fonts when built and keep RaidSage colours; following Fettle theme changes live comes with their restyle in round 2. The build copies these shared files into each standalone zip, so there is no per-addon copy of the host or UI code. The standalone keeps its existing SavedVariables (`ChinwagDB` and `ChinwagCharDB`, `HuddleDB`, `LarderCharDB`), so existing users keep their settings.
 
 `tools/build.lua` assembles the zips into `dist/`:
 
