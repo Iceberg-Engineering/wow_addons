@@ -63,8 +63,11 @@ function Edit.ActiveLayoutKey()
         if issecretvalue and (issecretvalue(name) or issecretvalue(realm)) then -- secret-ok
             name, realm = nil, nil
         end
-        if type(realm) ~= "string" or #realm == 0 then realm = GetNormalizedRealmName and GetNormalizedRealmName() end -- secret-ok (checked above)
-        return "char:" .. tostring(name) .. "-" .. tostring(realm) .. ":" .. info.layoutName
+        if type(realm) ~= "string" or #realm == 0 then -- secret-ok (checked above)
+            realm = GetNormalizedRealmName and GetNormalizedRealmName()
+            if issecretvalue and issecretvalue(realm) then realm = nil end -- secret-ok
+        end
+        return "char:" .. (name or "?") .. "-" .. (realm or "?") .. ":" .. info.layoutName -- secret-ok (checked above)
     end
     return info.layoutName
 end
@@ -323,7 +326,7 @@ end
 function Edit.ShowOverlay(m)
     local o = m.overlay or makeOverlay(m)
     styleOverlay(o, selected == m.key)
-    o.label:SetText(m.label)
+    o.label:SetText(locked() and (m.label .. " (locked in combat)") or m.label)
     o.label:SetTextColor(unpack(ns.theme.text))
     Edit.SyncOverlay(m)
     o:EnableMouse(not locked())
@@ -392,6 +395,7 @@ if EditModeManagerFrame and EditModeManagerFrame.HookScript then
                     o:Hide()
                 end
             end
+            if ns.HideEditPanel then ns.HideEditPanel() end
         end
     end)
     EditModeManagerFrame:HookScript("OnShow", function()
