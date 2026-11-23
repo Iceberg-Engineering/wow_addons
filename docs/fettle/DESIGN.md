@@ -214,9 +214,9 @@ Known secret sources this design has to live with:
 | Health | `UnitHealth` always; `UnitHealthMax` when restricted | combat, restricted content |
 | Power, combo points | `UnitPower`, `UnitPowerMax` | per power type, see `C_Secrets.GetPowerTypeSecrecy` |
 | Auras | `C_UnitAuras.*`, `UNIT_AURA` payload | when auras are restricted; some calls error instead |
-| Casts | `UnitCastingInfo` / `UnitChannelInfo` times and `notInterruptible`, `UnitCastingDuration` | when casts are restricted |
+| Casts | `UnitCastingInfo` / `UnitChannelInfo`: every return except the never-secret ones (`isTradeskill`, `castBarID`, `delayTimeMs`, empower info), so "is casting?" is checked with those; `UnitCastingDuration` | when casts are restricted |
 | Range | `UnitInRange` | always |
-| Identity | `UnitName`, `UnitClass`, `UnitGroupRolesAssigned` | when unit identity is restricted |
+| Identity | `UnitName`, `UnitClass`, `UnitGUID`, `UnitGroupRolesAssigned`, `UnitIsUnit` | when unit identity or comparison is restricted |
 | Cooldowns | spell and action cooldown getters | when cooldowns are restricted |
 
 Rules every module follows (enforced in review and by the checks in [Testing](#testing)):

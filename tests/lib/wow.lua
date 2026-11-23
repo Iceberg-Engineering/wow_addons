@@ -27,14 +27,20 @@ function T.check(cond, msg)
     end
 end
 
+local function show(v)
+    if Secret.is(v) then return "<secret>" end
+    return tostring(v)
+end
+T.show = show
+
 function T.eq(a, b, msg)
-    T.check(a == b, ("%s (expected %s, got %s)"):format(msg, tostring(b), tostring(a)))
+    T.check(a == b, ("%s (expected %s, got %s)"):format(msg, show(b), show(a)))
 end
 
 -- Asserts fn raises an error whose message contains `pattern` (plain).
 function T.raises(fn, pattern, msg)
     local ok, err = pcall(fn)
-    T.check(not ok and (not pattern or tostring(err):find(pattern, 1, true)), msg .. " (got " .. tostring(err) .. ")")
+    T.check(not ok and (not pattern or show(err):find(pattern, 1, true)), msg .. " (got " .. show(err) .. ")")
 end
 
 function T.done(name)
@@ -48,11 +54,48 @@ end
 
 local allFrames
 local Frame = {}
+-- Methods that accept secret arguments from addon (tainted) code, per the
+-- client's API docs (SecretArguments = "AllowedWhenTainted"). Every other
+-- method errors on a secret argument, as the client does.
+local SECRET_OK = {
+    any = {
+        SetAlpha = true, SetAlphaFromBoolean = true, SetVertexColor = true, SetVertexColorFromBoolean = true,
+        SetColorTexture = true, SetDesaturated = true, SetDesaturation = true, SetTexture = true, SetAtlas = true,
+        SetTexCoord = true, SetRotation = true,
+    },
+    FontString = { SetText = true, SetFormattedText = true, SetTextColor = true },
+    StatusBar = { SetValue = true, SetMinMaxValues = true },
+    Cooldown = { SetCooldown = true, SetCooldownDuration = true, SetCooldownFromExpirationTime = true },
+}
+local function secretAllowed(kind, method)
+    return SECRET_OK.any[method] or (SECRET_OK[kind] and SECRET_OK[kind][method]) or false
+end
+
+local wrapped = {} -- [kind][method] = function
+local function guard(kind, method, fn)
+    wrapped[kind] = wrapped[kind] or {}
+    local w = wrapped[kind][method]
+    if not w then
+        w = function(self, ...)
+            if not secretAllowed(kind, method) then
+                for i = 1, select("#", ...) do
+                    if Secret.is((select(i, ...))) then
+                        error(("%s:%s() does not accept secret values from addon code"):format(kind, method), 2)
+                    end
+                end
+            end
+            return fn(self, ...)
+        end
+        wrapped[kind][method] = w
+    end
+    return w
+end
+local function noop() return nil end
+
 local frameMT = {
-    __index = function(_, k)
-        local m = Frame[k]
-        if m then return m end
-        return function() return nil end
+    __index = function(self, k)
+        local kind = rawget(self, "kind") or "Frame"
+        return guard(kind, k, Frame[k] or noop)
     end,
 }
 
@@ -71,8 +114,16 @@ local function newObject(kind, name, parent)
 end
 T.newObject = newObject
 
-function Frame:Show() self.shown = true; if self.scripts.OnShow then self.scripts.OnShow(self) end end
-function Frame:Hide() self.shown = false; if self.scripts.OnHide then self.scripts.OnHide(self) end end
+function Frame:Show()
+    if self.shown then return end
+    self.shown = true
+    if self.scripts.OnShow then self.scripts.OnShow(self) end
+end
+function Frame:Hide()
+    if not self.shown then return end
+    self.shown = false
+    if self.scripts.OnHide then self.scripts.OnHide(self) end
+end
 function Frame:SetShown(on) if on then self:Show() else self:Hide() end end
 function Frame:IsShown() return self.shown end
 function Frame:IsVisible()
@@ -125,9 +176,24 @@ function Frame:UnregisterAllEvents() self.events = {} end
 function Frame:IsEventRegistered(e) return self.events[e] ~= nil end
 function Frame:SetAttribute(k, v) self.attributes[k] = v end
 function Frame:GetAttribute(k) return self.attributes[k] end
-function Frame:SetText(t) self.text = t end
-function Frame:GetText() return self.text end
-function Frame:SetFormattedText(fmt, ...) self.text = fmt:format(...) end
+function Frame:SetText(t)
+    self.secretAspects.Text = Secret.is(t) or nil
+    self.text = Secret.reveal(t)
+end
+function Frame:GetText()
+    if self.secretAspects.Text then return Secret.new(self.text) end
+    return self.text
+end
+function Frame:SetFormattedText(fmt, ...)
+    local args, secret = {}, false
+    for i = 1, select("#", ...) do
+        local v = select(i, ...)
+        if Secret.is(v) then secret = true end
+        args[i] = Secret.reveal(v)
+    end
+    self.secretAspects.Text = secret or nil
+    self.text = fmt:format(unpack(args, 1, select("#", ...)))
+end
 function Frame:GetStringWidth() return #(tostring(self.text or "")) * 6 end
 function Frame:SetFont(font, size, flags) self.font = { font, size, flags } end
 function Frame:GetFont() local f = self.font or {} return f[1] or "font", f[2] or 12, f[3] end
@@ -194,8 +260,15 @@ function Frame:SetBackdropBorderColor(...) self.backdropBorderColor = { ... } en
 function Frame:SetStatusBarTexture(t) self.statusBarTexture = t end
 function Frame:GetStatusBarTexture() self.barTexture = self.barTexture or newObject("Texture", nil, self) return self.barTexture end
 function Frame:SetStatusBarColor(...) self.barColor = { ... } end
-function Frame:SetCooldown(start, duration) self.cooldown = { start, duration } end
-function Frame:SetTimerDuration() error("SetTimerDuration only accepts secrets from Blizzard code", 2) end
+function Frame:SetCooldown(start, duration)
+    if Secret.is(start) or Secret.is(duration) then self.secretAspects.Cooldown = true end
+    self.cooldown = { Secret.reveal(start), Secret.reveal(duration) }
+end
+function Frame:SetTimerDuration(d) self.timerDuration = d end -- secrets refused by the guard above
+function Frame:SetCooldownFromExpirationTime(expiration, duration)
+    if Secret.is(expiration) or Secret.is(duration) then self.secretAspects.Cooldown = true end
+    self.cooldown = { Secret.reveal(expiration) - Secret.reveal(duration), Secret.reveal(duration) }
+end
 
 -- Build a frame from a template name: SecureUnitButtonTemplate and friends
 -- are marked protected so tests can assert combat rules.
@@ -208,7 +281,17 @@ local SECURE = {
 -- World and globals
 ---------------------------------------------------------------------------
 
+local baseGlobals -- globals that existed before any test code ran
+
 function T.reset()
+    if not baseGlobals then
+        baseGlobals = {}
+        for k in pairs(_G) do baseGlobals[k] = true end
+    else
+        for k in pairs(_G) do
+            if not baseGlobals[k] then _G[k] = nil end
+        end
+    end
     allFrames = {}
     T.frames = allFrames
     local W = {
@@ -324,18 +407,13 @@ function T.reset()
         LoadAddOn = function(name)
             local a = W.addons[name]
             if not a then return false, "MISSING" end
-            if a.enabled == false then return false, "DISABLED" end
-            if a.outOfDate then return false, "INTERFACE_VERSION" end
-            if not W.loaded[name] then
-                W.loaded[name] = true
-                if a.load then a.load() end
-                T.fire("ADDON_LOADED", name)
-            end
-            return true
+            if W.loaded[name] then return true end
+            if not a.loadOnDemand then return false, "NOT_DEMAND_LOADED" end
+            return T.doLoad(name)
         end,
         IsAddOnLoaded = function(name) return W.loaded[name] == true, W.loaded[name] == true end,
         IsAddOnLoadOnDemand = function(name) local a = W.addons[name] return a and a.loadOnDemand or false end,
-        GetAddOnEnableState = function(name)
+        GetAddOnEnableState = function(name, character)
             local a = W.addons[name]
             if not a or a.enabled == false then return 0 end
             return 2
@@ -401,7 +479,13 @@ function T.reset()
     _G.UnitName = function(u)
         local d = unit(u) or (u == "player" and W.player)
         if not d then return nil end
-        return Secret.maybe(W.identitySecret and u ~= "player", d.name), d.realm
+        local secret = W.identitySecret and u ~= "player"
+        return Secret.maybe(secret, d.name), Secret.maybe(secret, d.realm)
+    end
+    _G.UnitGUID = function(u)
+        local d = unit(u) or (u == "player" and W.player)
+        if not d then return nil end
+        return Secret.maybe(W.identitySecret and u ~= "player", "Player-1-" .. tostring(d.name))
     end
     _G.UnitFullName = function(u) local n, r = _G.UnitName(u) return n, r or W.player.realm end
     _G.UnitClass = function(u)
@@ -416,10 +500,10 @@ function T.reset()
     _G.UnitPower = function(u, pt) local d = unit(u) return Secret.maybe(W.powerSecret, d and d.power or 0) end
     _G.UnitPowerMax = function(u, pt) local d = unit(u) return Secret.maybe(W.powerSecret, d and d.maxPower or 0) end
     _G.UnitPowerType = function(u) local d = unit(u) return d and d.powerType or 0, "MANA" end
-    _G.UnitInRange = function(u) local d = unit(u) return Secret.new(not d or d.inRange ~= false), true end
+    _G.UnitInRange = function(u) local d = unit(u) return Secret.new(not d or d.inRange ~= false), Secret.new(true) end
     _G.UnitIsDeadOrGhost = function(u) local d = unit(u) return d and d.dead or false end
     _G.UnitIsConnected = function(u) local d = unit(u) return not (d and d.offline) end
-    _G.UnitIsUnit = function(a, b) return a == b end
+    _G.UnitIsUnit = function(a, b) return Secret.maybe(W.identitySecret and a ~= b, a == b) end
     _G.UnitIsPlayer = function(u) return u == "player" or (unit(u) and unit(u).isPlayer) or false end
     _G.UnitGroupRolesAssigned = function(u)
         local d = unit(u) or (u == "player" and W.player)
@@ -429,15 +513,21 @@ function T.reset()
         local d = unit(u)
         local c = d and d.cast
         if not c then return nil end
-        local s = W.castsSecret
-        return c.name, c.name, c.icon, Secret.maybe(s, c.startMs), Secret.maybe(s, c.endMs), false, c.id, Secret.maybe(s, c.notInterruptible), c.spellID
+        local m = function(v) return Secret.maybe(W.castsSecret, v) end
+        -- name, displayName, textureID, startTimeMs, endTimeMs, isTradeskill (never secret),
+        -- castID, notInterruptible, spellID, castBarID (never secret), delayTimeMs (never secret)
+        return m(c.name), m(c.name), m(c.icon), m(c.startMs), m(c.endMs), false, m(c.id or 1),
+            m(c.notInterruptible or false), m(c.spellID or 1), 1, 0
     end
     _G.UnitChannelInfo = function(u)
         local d = unit(u)
         local c = d and d.channel
         if not c then return nil end
-        local s = W.castsSecret
-        return c.name, c.name, c.icon, Secret.maybe(s, c.startMs), Secret.maybe(s, c.endMs), false, Secret.maybe(s, c.notInterruptible), c.spellID
+        local m = function(v) return Secret.maybe(W.castsSecret, v) end
+        -- name, displayName, textureID, startTimeMs, endTimeMs, isTradeskill (never secret),
+        -- notInterruptible, spellID, isEmpowered (never secret), numEmpowerStages (never secret), castBarID (never secret)
+        return m(c.name), m(c.name), m(c.icon), m(c.startMs), m(c.endMs), false,
+            m(c.notInterruptible or false), m(c.spellID or 1), c.empowered or false, c.stages or 0, 1
     end
     _G.GetSpecialization = function() return W.player.spec end
     _G.GetSpecializationInfo = function(i) return i, "Spec" .. tostring(i), "", 0, W.player.role end
@@ -488,7 +578,15 @@ function T.reset()
         GetAuraDuration = function(u, id)
             restricted("GetAuraDuration")
             for _, a in ipairs(auraList(u)) do
-                if a.auraInstanceID == id then return Secret.maybe(W.aurasSecret, { a.duration, a.expirationTime }) end
+                if a.auraInstanceID == id then
+                    -- A LuaDurationObject: only methods, no fields.
+                    local secret = W.aurasSecret
+                    return setmetatable({}, { __index = {
+                        GetTotalDuration = function() return Secret.maybe(secret, a.duration) end,
+                        GetRemainingDuration = function() return Secret.maybe(secret, a.expirationTime - W.now) end,
+                        GetEndTime = function() return Secret.maybe(secret, a.expirationTime) end,
+                    }, __newindex = function() error("duration objects are read-only", 2) end })
+                end
             end
         end,
         GetAuraDispelTypeColor = function(u, id, curve)
@@ -504,7 +602,10 @@ function T.reset()
             restricted("IsAuraFilteredOutByInstanceID")
             return false
         end,
-        GetAuraApplicationDisplayCount = function(u, id) return Secret.maybe(W.aurasSecret, "") end,
+        GetAuraApplicationDisplayCount = function(u, id)
+            restricted("GetAuraApplicationDisplayCount")
+            return Secret.maybe(W.aurasSecret, "")
+        end,
     }
 
     -- Saved variables are restored by loadAddon from W.sv.
@@ -516,33 +617,41 @@ end
 ---------------------------------------------------------------------------
 
 function T.fire(event, ...)
+    local unit = ...
     for _, f in ipairs(allFrames) do
-        if f.events and f.events[event] and f.scripts.OnEvent then
-            f.scripts.OnEvent(f, event, ...)
+        local reg = f.events and f.events[event]
+        if reg and f.scripts.OnEvent then
+            local pass = true
+            if type(reg) == "table" and #reg > 0 then
+                pass = false
+                for _, u in ipairs(reg) do if u == unit then pass = true end end
+            end
+            if pass then f.scripts.OnEvent(f, event, ...) end
         end
     end
 end
 
+-- Move time forward, running due timers in due-time order with GetTime()
+-- set to each timer's due time.
 function T.advance(seconds)
     local W = T.world
-    W.now = W.now + seconds
-    local ran = true
-    while ran do
-        ran = false
+    local target = W.now + seconds
+    for _ = 1, 10000 do
+        local best, bestIndex
         for i, t in ipairs(W.timers) do
-            if t.at <= W.now and not t.cancelled then
-                if t.every and (not t.left or t.left > 1) then
-                    t.at = t.at + t.every
-                    if t.left then t.left = t.left - 1 end
-                else
-                    table.remove(W.timers, i)
-                end
-                t.fn(t)
-                ran = true
-                break
-            end
+            if not t.cancelled and t.at <= target and (not best or t.at < best.at) then best, bestIndex = t, i end
         end
+        if not best then break end
+        W.now = math.max(W.now, best.at)
+        if best.every and (not best.left or best.left > 1) then
+            best.at = best.at + math.max(best.every, 0.001)
+            if best.left then best.left = best.left - 1 end
+        else
+            table.remove(W.timers, bestIndex)
+        end
+        best.fn(best)
     end
+    W.now = target
 end
 
 function T.enterCombat()
@@ -584,12 +693,13 @@ function T.addon(name, opts)
         meta = meta, files = files, ns = ns, enabled = opts.enabled ~= false,
         loadOnDemand = meta.LoadOnDemand == "1", folder = folder, outOfDate = opts.outOfDate,
     }
+    a.deps = {}
+    for _, key in ipairs({ "Dependencies", "RequiredDeps", "Dep" }) do
+        for dep in tostring(meta[key] or ""):gmatch("[%w_]+") do a.deps[#a.deps + 1] = dep end
+    end
+    -- Like the client: run the files, then restore saved variables, then
+    -- the caller fires ADDON_LOADED.
     a.load = function()
-        for _, sv in ipairs({ meta.SavedVariables, meta.SavedVariablesPerCharacter }) do
-            for var in tostring(sv or ""):gmatch("[%w_]+") do
-                _G[var] = T.world.sv[var]
-            end
-        end
         for _, file in ipairs(files) do
             if file:match("%.lua$") then
                 local chunk = assert(loadfile(folder .. "/" .. file))
@@ -597,15 +707,43 @@ function T.addon(name, opts)
                 T.loadedFiles[#T.loadedFiles + 1] = folder .. "/" .. file
             end
         end
+        for _, sv in ipairs({ meta.SavedVariables, meta.SavedVariablesPerCharacter }) do
+            for var in tostring(sv or ""):gmatch("[%w_]+") do
+                if T.world.sv[var] ~= nil then _G[var] = T.world.sv[var] end
+            end
+        end
     end
     T.world.addons[name] = a
     return a
 end
 
--- Register and load a normal (not load-on-demand) addon, then fire its ADDON_LOADED.
+-- Load an addon the way the client does: dependencies first, fail when one
+-- is missing or disabled, then its files, saved variables and ADDON_LOADED.
+function T.doLoad(name)
+    local W = T.world
+    local a = W.addons[name]
+    if not a then return false, "MISSING" end
+    if W.loaded[name] then return true end
+    if a.enabled == false then return false, "DISABLED" end
+    if a.outOfDate then return false, "INTERFACE_VERSION" end
+    for _, dep in ipairs(a.deps or {}) do
+        local d = W.addons[dep]
+        if not d then return false, "DEP_MISSING" end
+        if d.enabled == false then return false, "DEP_DISABLED" end
+        local ok = W.loaded[dep] or T.doLoad(dep)
+        if not ok then return false, "DEP_MISSING" end
+    end
+    W.loaded[name] = true
+    a.load()
+    T.fire("ADDON_LOADED", name)
+    return true
+end
+
+-- Register and load a normal (not load-on-demand) addon at startup.
 function T.loadAddon(name, opts)
     local a = T.addon(name, opts)
-    C_AddOns.LoadAddOn(name)
+    local ok, why = T.doLoad(name)
+    assert(ok, "could not load " .. name .. ": " .. tostring(why))
     return a.ns
 end
 
@@ -616,11 +754,29 @@ function T.login()
     T.fire("PLAYER_ENTERING_WORLD", true, false)
 end
 
--- Snapshot saved variables as the client would write them at logout.
+-- Snapshot saved variables as the client would write them at logout: a deep
+-- copy of strings, numbers, booleans and tables only.
+local function serialise(v, seen)
+    local t = type(v)
+    if t == "string" or t == "number" or t == "boolean" then return v end
+    if t ~= "table" or Secret.is(v) then return nil end
+    seen = seen or {}
+    if seen[v] then error("saved variable has a cycle") end
+    seen[v] = true
+    local out = {}
+    for k, val in pairs(v) do
+        local kt = type(k)
+        if kt == "string" or kt == "number" then out[k] = serialise(val, seen) end
+    end
+    seen[v] = nil
+    return out
+end
+T.serialise = serialise
+
 function T.saveVariables(...)
     for i = 1, select("#", ...) do
         local var = select(i, ...)
-        T.world.sv[var] = _G[var]
+        T.world.sv[var] = serialise(_G[var])
     end
 end
 

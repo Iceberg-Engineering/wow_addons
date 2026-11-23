@@ -13,22 +13,36 @@
 -- assignments by name. When a use is safe (for example after an
 -- issecretvalue() check), end the line with `-- secret-ok` and say why.
 
--- API -> which return positions are (or can be) secret. true = all.
+-- API -> which returns are (or can be) secret:
+--   true                 every return
+--   { [i] = true }       only these positions
+--   { except = {...} }   every return except these (the API docs' NeverSecret ones)
+--   "struct"             returns a table that may be nil but whose fields are secret
 local SECRET_APIS = {
     UnitHealth = true, UnitHealthMax = true, UnitPower = true, UnitPowerMax = true,
     UnitInRange = true, UnitGetIncomingHeals = true, UnitGetTotalAbsorbs = true,
     UnitGetTotalHealAbsorbs = true, UnitHealthPercent = true, UnitPowerPercent = true,
-    UnitCastingInfo = { [4] = true, [5] = true, [8] = true },
-    UnitChannelInfo = { [4] = true, [5] = true, [7] = true },
+    UnitCastingInfo = { except = { [6] = true, [10] = true, [11] = true } },
+    UnitChannelInfo = { except = { [6] = true, [9] = true, [10] = true, [11] = true } },
     UnitCastingDuration = true, UnitChannelDuration = true,
-    UnitName = { [1] = true }, UnitClass = { [1] = true, [2] = true }, UnitGroupRolesAssigned = true,
+    UnitName = true, UnitFullName = true, UnitClass = { [1] = true, [2] = true }, UnitGroupRolesAssigned = true,
+    UnitGUID = true, UnitIsUnit = true,
     UnitThreatSituation = true, UnitDetailedThreatSituation = true,
-    ["C_UnitAuras.GetAuraDataByIndex"] = true, ["C_UnitAuras.GetAuraDataByAuraInstanceID"] = true,
-    ["C_UnitAuras.GetAuraDuration"] = true, ["C_UnitAuras.GetAuraDispelTypeColor"] = true,
-    ["C_UnitAuras.GetAuraApplicationDisplayCount"] = true, ["C_UnitAuras.GetPlayerAuraBySpellID"] = true,
-    ["C_Spell.GetSpellCooldown"] = true, ["C_ActionBar.GetActionCooldown"] = true,
-    GetActionCooldown = true, ["C_Spell.GetSpellCharges"] = true,
+    ["C_UnitAuras.GetAuraDataByIndex"] = "struct", ["C_UnitAuras.GetAuraDataByAuraInstanceID"] = "struct",
+    ["C_UnitAuras.GetPlayerAuraBySpellID"] = "struct", ["C_UnitAuras.GetAuraDataBySlot"] = "struct",
+    ["C_UnitAuras.GetAuraDispelTypeColor"] = true, ["C_UnitAuras.GetAuraApplicationDisplayCount"] = true,
+    ["C_Spell.GetSpellCooldown"] = "struct", ["C_Spell.GetSpellCharges"] = "struct",
+    ["C_ActionBar.GetActionCooldown"] = "struct", GetActionCooldown = true,
 }
+
+local function positionSecret(spec, i)
+    if spec == true then return true end
+    if type(spec) ~= "table" then return false end
+    if spec.except then return not spec.except[i] end
+    return spec[i] == true
+end
+
+local KEYWORDS = { "if", "elseif", "while", "until", "and", "or", "not", "return" }
 
 local function lines(cmd)
     local out = {}
@@ -62,55 +76,91 @@ local function escape(s)
     return (s:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0"))
 end
 
--- Names assigned from secret APIs: `local a, b = Api(` or `a, b = Api(`.
-local function secretNames(src)
-    local names = {}
+-- Tracked expressions assigned from secret APIs:
+--   values[expr]  = api   (the expression itself is secret)
+--   structs[expr] = api   (its fields are secret; the table is nil-checkable)
+local function tracked(src)
+    local values, structs = {}, {}
     for line in src:gmatch("[^\n]+") do
         local lhs, api = line:match("^%s*local%s+([%w_,%s]+)=%s*([%w_%.]+)%s*%(")
         if not lhs then
-            lhs, api = line:match("^%s*([%w_,%s]+)=%s*([%w_%.]+)%s*%(")
+            lhs, api = line:match("^%s*([%w_%.,%s]+)=%s*([%w_%.]+)%s*%(")
         end
         local spec = api and SECRET_APIS[api]
         if spec then
             local i = 0
-            for name in lhs:gmatch("[%w_]+") do
+            for expr in lhs:gmatch("[%w_%.]+") do
                 i = i + 1
-                if name ~= "local" and name ~= "_" and (spec == true or spec[i]) then
-                    names[name] = api
+                if expr ~= "_" then
+                    if spec == "struct" then
+                        if i == 1 then structs[expr] = api end
+                    elseif positionSecret(spec, i) then
+                        values[expr] = api
+                    end
                 end
             end
         end
     end
-    return names
+    return values, structs
+end
+
+-- What a line does with operand pattern p (already escaped, no anchors).
+local function misuse(code, p, allowCondition, isCall)
+    local tail = isCall and "" or "%f[^%w_]"
+    local b = "%f[%w_%.]" .. p .. tail
+    if code:find(b .. "%s*[=~]=") or code:find("[=~]=%s*" .. b) or code:find(b .. "%s*[<>]") or code:find("[<>]=?%s*" .. b) then
+        return "compared"
+    end
+    if code:find("%[%s*" .. p .. "%s*%]") then
+        return "used as a table key"
+    end
+    if not allowCondition then
+        for _, kw in ipairs(KEYWORDS) do
+            if kw ~= "return" and code:find("%f[%w_]" .. kw .. "%s*%(*%s*" .. p .. (isCall and "%s*[%)%s]" or "%f[^%w_%.%(]")) then
+                return "used as a condition"
+            end
+        end
+        if code:find(b .. "%s*%)*%s*then%f[^%w_]") or code:find(b .. "%s*%)*%s*do%f[^%w_]")
+            or code:find(b .. "%s+and%f[^%w_]") or code:find(b .. "%s+or%f[^%w_]") then
+            return "used as a condition"
+        end
+    end
 end
 
 local function check(file)
     local f = assert(io.open(file, "r"))
     local src = f:read("*a")
     f:close()
-    local names = secretNames(src)
+    local values, structs = tracked(src)
     local problems = {}
     local n = 0
     for line in (src .. "\n"):gmatch("([^\n]*)\n") do
         n = n + 1
         local code = line:gsub("%-%-.*$", "")
         if not line:find("%-%-%s*secret%-ok") then
-            for name, api in pairs(names) do
-                local e = escape(name)
-                local b = "%f[%w_]" .. e .. "%f[^%w_]"
-                local hit
-                if code:find(b .. "%s*[=~]=") or code:find("[=~]=%s*" .. b) then
-                    hit = "compared with == or ~="
-                elseif code:find("%f[%w_]if%s+" .. e .. "%s+then") or code:find("%f[%w_]if%s+not%s+" .. e .. "%s+then")
-                    or code:find("%f[%w_]and%s+" .. e .. "%f[^%w_]") or code:find(b .. "%s+and%f[^%w_]")
-                    or code:find("%f[%w_]or%s+" .. e .. "%f[^%w_]") or code:find(b .. "%s+or%f[^%w_]")
-                    or code:find("%f[%w_]not%s+" .. e .. "%f[^%w_]") then
-                    hit = "used as a condition"
-                elseif code:find("%[%s*" .. e .. "%s*%]") then
-                    hit = "used as a table key"
-                end
-                if hit then
-                    problems[#problems + 1] = ("%s:%d: %s (from %s) %s"):format(file, n, name, api, hit)
+            local function flag(what, api, how)
+                problems[#problems + 1] = ("%s:%d: %s (from %s) %s"):format(file, n, what, api, how)
+            end
+            for expr, api in pairs(values) do
+                local how = misuse(code, escape(expr), false)
+                if how then flag(expr, api, how) end
+            end
+            for expr, api in pairs(structs) do
+                local how = misuse(code, escape(expr) .. "%.[%w_]+", false)
+                if how then flag(expr .. ".<field>", api, how) end
+            end
+            -- Direct calls: `if UnitInRange(u) then`, `UnitHealth(u) == 0`,
+            -- `C_Spell.GetSpellCooldown(id).duration > 0`.
+            for api, spec in pairs(SECRET_APIS) do
+                local p = escape(api) .. "%s*%b()"
+                if code:find(escape(api) .. "%s*%(") then
+                    local how
+                    if spec == "struct" then
+                        how = misuse(code, p .. "%.[%w_]+", false)
+                    elseif positionSecret(spec, 1) then
+                        how = misuse(code, p, false, true)
+                    end
+                    if how then flag(api .. "(...)", api, how) end
                 end
             end
         end
