@@ -163,6 +163,7 @@ events:SetScript("OnEvent", function(_, event, arg1, arg2)
             started = true
             local p = active()
             Core.DropPersonWhisperTabs(p)
+            Core.SelectGeneral(p)
             if p.keepHistory then
                 Windows.ImportHistory(char.history, p.historyHours * 3600)
             end
