@@ -141,7 +141,10 @@ local function listRow(parent, label, get, set, colorKey)
         b.refresh()
     end)
     b:SetScript("OnEnter", function() hover:Show() end)
-    b:SetScript("OnLeave", function() hover:Hide() end)
+    b:SetScript("OnLeave", function()
+        if not b:IsMouseOver() then hover:Hide() end -- still on the row's swatch
+    end)
+    if sw then sw:HookScript("OnLeave", function() if not b:IsMouseOver() then hover:Hide() end end) end
     b.refresh()
     return b
 end
