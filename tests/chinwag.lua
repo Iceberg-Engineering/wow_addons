@@ -458,6 +458,9 @@ eq(ChatFrame1EditBox.point[3], "TOPRIGHT", "input box above: to the window's top
 profile.editBox = "below"
 Windows.ApplyLook()
 eq(ChatFrame1EditBox.point[3], "BOTTOMRIGHT", "input box below the window")
+ChatFrame1EditBox:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 0, 0) -- something else moves it
+eq(ChatFrame1EditBox.point[3], "BOTTOMRIGHT", "input box put back when moved by someone else")
+ChatFrame1EditBox:Hide(); ChatFrame1EditBox:Show()
 
 -- The game's chat buttons.
 check(ChatFrameMenuButton.parent == menuParent, "chat menu button shown by default")

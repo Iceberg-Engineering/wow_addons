@@ -463,9 +463,12 @@ local function boxSpot(f)
 end
 Windows.BoxSpot = boxSpot
 
+local placing = false -- true while Chinwag itself anchors a box
+
 local function placeBox(box)
     local f = frames[1]
     if not f then return end
+    placing = true
     local spot = boxSpot(f)
     box:SetParent(f)
     box:ClearAllPoints()
@@ -479,6 +482,7 @@ local function placeBox(box)
         box:SetPoint("TOPLEFT", f, "BOTTOMLEFT", -4, 0)
         box:SetPoint("TOPRIGHT", f, "BOTTOMRIGHT", 4, 0)
     end
+    placing = false
     -- Our flat look in place of the game's border art (alpha only; the game
     -- still shows and hides those textures as it likes).
     local name = box:GetName()
@@ -496,8 +500,16 @@ local function placeBox(box)
         UI.border(bg, UI.LINE2)
         bg:SetHeight(26)
         bg:SetShown(box:IsShown())
-        box:HookScript("OnShow", function() bg:Show() end)
+        box:HookScript("OnShow", function()
+            bg:Show()
+            placeBox(box) -- the game may have moved it while hidden
+        end)
         box:HookScript("OnHide", function() bg:Hide() end)
+        -- If anything else anchors the box (the game's layout after a
+        -- reload, another addon), put it back where Chinwag keeps it.
+        hooksecurefunc(box, "SetPoint", function()
+            if not placing then C_Timer.After(0, function() placeBox(box) end) end
+        end)
     end
     local bg = boxes[box]
     bg:ClearAllPoints()
