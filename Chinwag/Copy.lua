@@ -72,6 +72,12 @@ function Copy.Show(title, text, atEnd)
     f.box:HighlightText()
     f.box:SetCursorPosition(atEnd and #f.content or 0)
     f.box:HighlightText()
+    -- The box only knows its height after a frame; then show the newest lines.
+    if atEnd and C_Timer then
+        C_Timer.After(0, function()
+            f.scroll:SetVerticalScroll(f.scroll:GetVerticalScrollRange() or 0)
+        end)
+    end
 end
 
 function Copy.Frame() return f end

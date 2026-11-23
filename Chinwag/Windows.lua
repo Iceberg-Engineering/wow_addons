@@ -12,6 +12,7 @@ ns.Windows = Windows
 local HISTORY = 1000 -- lines kept for rebuilding tabs when their filters change
 local history, head, count = {}, 0, 0
 local frames = {} -- window frames by index
+local ownViews = {} -- [view] = true, every Chinwag message view
 local profile -- the active settings (set by Windows.Build)
 
 Windows.onSettings = function() end -- (wi, ti) set by Chinwag.lua
@@ -122,6 +123,18 @@ function Windows.TabText(wi, ti)
     return table.concat(lines, "\n")
 end
 
+-- "Move to whisper window" from a name's menu in Chinwag: a Chinwag
+-- window for that person (the game's own one is hidden).
+function Windows.PopOutWhisper(chatType, target, source)
+    if not (profile and ownViews[source]) then return end
+    if chatType ~= "WHISPER" and chatType ~= "BN_WHISPER" then return end
+    if type(target) ~= "string" or ns.Capture.IsSecret(target) then return end
+    local key, display = Core.WhisperKey(target)
+    if not key then return end
+    local _, _, made = Core.WhisperTarget(profile, "each", key, display)
+    if made then Windows.Build(profile, true) end
+end
+
 function Windows.CopyTab(wi, ti)
     local tab = profile.windows[wi] and profile.windows[wi].tabs[ti]
     if tab then ns.Copy.Show("Copy: " .. tab.name, Windows.TabText(wi, ti), true) end
@@ -217,11 +230,20 @@ local function makeView(f)
         -- game's input box for "Whisper" (a field on Chinwag's own frame).
         local frame = DEFAULT_CHAT_FRAME
         if button == "RightButton" then
+            -- The game's channel menu only offers to move the channel into
+            -- new game windows, which Chinwag hides: nothing to show.
+            if type(link) == "string" and not ns.Capture.IsSecret(link) and link:sub(1, 8) == "channel:" then return end
             self.editBox = DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.editBox
             frame = self
         end
         SetItemRef(link, text, button, frame)
     end)
+    -- The player menu's "Move to whisper window" treats this view as a game
+    -- chat window: give it window 1's id and the one method it calls
+    -- (Chinwag opens its own whisper window, see Windows.PopOutWhisper).
+    v:SetID(1)
+    ownViews[v] = true
+    v.ExcludePrivateMessageTarget = function() end
     v:SetScript("OnHyperlinkEnter", function(self, link)
         if ns.Capture.IsSecret(link) or type(link) ~= "string" then return end
         local kind = link:match("^([^:]+)")
