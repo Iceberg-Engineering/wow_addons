@@ -213,8 +213,11 @@ local function Toggle()
 end
 ns.Toggle = Toggle
 _G[PREFIX .. "_Toggle"] = Toggle
-_G["BINDING_HEADER_" .. PREFIX:upper()] = "Huddle"
-_G["BINDING_NAME_" .. PREFIX:upper() .. "_TOGGLE"] = "Open or close Huddle"
+-- Fettle's core names its own binding (Fettle/Init.lua).
+if not ns.host.isFettle then
+    _G["BINDING_HEADER_" .. PREFIX:upper()] = "Huddle"
+    _G["BINDING_NAME_" .. PREFIX:upper() .. "_TOGGLE"] = "Open or close Huddle"
+end
 
 ---------------------------------------------------------------------------
 -- /huddle
@@ -292,6 +295,8 @@ events:SetScript("OnEvent", function(_, event, arg1)
     if event == "ADDON_LOADED" then
         if arg1 == addonName then
             ns.GetDB()
+            -- Switched on in Fettle after login: PLAYER_LOGIN has been.
+            if IsLoggedIn() then ns.HookBlizzard() end
         elseif arg1 == "Blizzard_GroupFinder_VanillaStyle" then
             Core.ClearCache() -- its level-filtered activity list is there now
             ns.HookBlizzard()

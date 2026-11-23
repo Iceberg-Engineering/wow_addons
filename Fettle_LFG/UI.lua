@@ -249,6 +249,4 @@ function UI.WarmFonts()
     end
 end
 
-local warm = CreateFrame("Frame")
-warm:RegisterEvent("PLAYER_LOGIN")
-warm:SetScript("OnEvent", function() UI.WarmFonts() end)
+ns.host:OnReady(function() UI.WarmFonts() end) -- at login, or at once when loaded later
