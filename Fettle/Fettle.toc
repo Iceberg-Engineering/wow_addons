@@ -15,6 +15,7 @@ Combat.lua
 Host.lua
 Profiles.lua
 Theme.lua
+EditMode.lua
 Slash.lua
 Perf.lua
 AddOnsList.lua
