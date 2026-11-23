@@ -445,9 +445,19 @@ local function layoutTabs(f, w)
     f.add:SetPoint("LEFT", f.bar, "BOTTOMLEFT", x + 2, 11)
 end
 
-local function applyLook(f)
-    -- Room at the bottom of window 1 for the input box when it sits inside.
-    local inset = (f.index == 1 and profile.editBox == "inside") and 32 or 6
+local boxes = {} -- [game input box] = Chinwag's background frame behind it
+
+local function boxShown()
+    for box in pairs(boxes) do
+        if box.IsShown and box:IsShown() then return true end
+    end
+    return false
+end
+
+-- Room at the bottom of window 1 for the input box while it's open inside.
+local function setInset(f)
+    if not (f and profile) then return end
+    local inset = (f.index == 1 and profile.editBox == "inside" and boxShown()) and 32 or 6
     for _, v in ipairs(f.views) do
         v:ClearAllPoints()
         v:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -28)
@@ -455,6 +465,10 @@ local function applyLook(f)
     end
     f.toEnd:ClearAllPoints()
     f.toEnd:SetPoint("BOTTOMRIGHT", -16, inset - 2)
+end
+
+local function applyLook(f)
+    setInset(f)
     -- Lines use the game's chat font: it has every alphabet players type in.
     local fontPath = (ChatFontNormal and ChatFontNormal:GetFont()) or STANDARD_TEXT_FONT
     for _, v in ipairs(f.views) do
@@ -561,8 +575,6 @@ function Windows.Frame(wi) return frames[wi] end
 -- The game's input box, under window 1
 ---------------------------------------------------------------------------
 
-local boxes = {}
-
 -- Where the box goes (profile.editBox): "below" window 1, "above" it, or
 -- "inside" its bottom edge. Below and above swap when there is no room on
 -- screen for the box.
@@ -618,6 +630,13 @@ local function placeBox(box)
         end
     end
     if not boxes[box] then
+        -- In the game's "IM" chat style an idle box stays on screen, faded.
+        -- Chinwag hides it whenever the game closes it; Enter (or any way
+        -- of starting to type) shows it again, as the game does.
+        if type(box.Deactivate) == "function" then
+            hooksecurefunc(box, "Deactivate", function(self) self:Hide() end)
+        end
+        if box.HasFocus and not box:HasFocus() then box:Hide() end
         -- A separate frame of ours behind the box (fields on our own frame only).
         local bg = CreateFrame("Frame", nil, f)
         boxes[box] = bg
@@ -628,8 +647,12 @@ local function placeBox(box)
         box:HookScript("OnShow", function()
             bg:Show()
             placeBox(box) -- the game may have moved it while hidden
+            setInset(frames[1])
         end)
-        box:HookScript("OnHide", function() bg:Hide() end)
+        box:HookScript("OnHide", function()
+            bg:Hide()
+            setInset(frames[1])
+        end)
         -- If anything else anchors the box (the game's layout after a
         -- reload, another addon), put it back where Chinwag keeps it.
         hooksecurefunc(box, "SetPoint", function()

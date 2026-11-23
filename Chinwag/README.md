@@ -12,7 +12,7 @@ A chat window for **WoW Forever** whose tabs and settings are the same on every 
 - **Several windows.** Right-click a tab to move it to a new window (a separate loot window, say), or back. Drag a window by its tab bar, resize it from the corner, or lock them all.
 - **Colours for every character.** Click the swatch next to a message type in Settings to change its colour; Chinwag sets it on every character you log in with.
 - **Your channels on every character.** Custom channels your tabs show are joined on every character (Settings > **Join my channels on every character**).
-- **Input box where you want it:** Settings > **Input box**: below the main window (default), above it, or inside it at the bottom. Below and above swap by themselves when the window is at the edge of the screen.
+- **Input box where you want it:** Settings > **Input box**: below the main window (default), above it, or inside it at the bottom. Below and above swap by themselves when the window is at the edge of the screen. The box only shows while you type (press Enter to start).
 - **Hide the game's chat buttons** (the yellow chat menu bubble, channels, voice and text-to-speech buttons): Settings > **Show the game's chat buttons**. When shown, they sit in a column on the left of the main Chinwag window.
 - **Copy from chat:** right-click a tab and pick **Copy text...** (or type `/chinwag copy`) to get the tab's lines as plain text, selected and ready for Ctrl+C. With timestamps on, click a line's timestamp to copy just that line.
 - **Web addresses** typed in chat (`https://...`, `www....`) show as blue links. The game can't open a browser, so a click opens the address in a copy box.
