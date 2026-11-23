@@ -23,6 +23,9 @@ jobs:
           lua5.1 tests/run.lua
           lua5.1 tests/huddle.lua
           lua5.1 tests/build.lua
+          for f in tests/fettle/*.lua; do lua5.1 "$f" || exit 1; done
+      - name: Secrets lint
+        run: lua5.1 tools/check_secrets.lua
       - name: Build zips
         run: lua5.1 tools/build.lua
       - name: Upload zips
