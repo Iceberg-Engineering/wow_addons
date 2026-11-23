@@ -33,7 +33,7 @@ local FETTLE_API = {
     "geterrorhandler", "CopyTable", "format", "C_ChatInfo", "C_CurveUtil", "ClickCastFrames", "CreateColor",
     "CreateUnitHealPredictionCalculator", "UnitGetIncomingHeals", "UnitGetTotalAbsorbs", "UnitGetTotalHealAbsorbs",
     "UnitThreatSituation", "IsInInstance", "IsEncounterInProgress", "C_ChallengeMode", "issecrettable",
-    "canaccesstable", "AbbreviateNumbers", "UnitHealthPercent", "CurveConstants", "UnitGetDetailedHealPrediction",
+    "canaccesstable", "AbbreviateNumbers", "UnitHealthPercent", "CurveConstants", "GetUnitEmpowerHoldAtMaxTime", "UnitGetDetailedHealPrediction",
 }
 files["Fettle/**"] = { globals = { "Fettle", "FettleDB", "FettleCharDB", "SlashCmdList", "SLASH_FETTLE1", "BINDING_HEADER_FETTLE", "BINDING_NAME_FETTLE_LFG_TOGGLE" }, read_globals = FETTLE_API }
 files["Fettle_*/**"] = { globals = { "SlashCmdList" }, read_globals = FETTLE_API }

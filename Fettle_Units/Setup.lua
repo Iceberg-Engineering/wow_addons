@@ -24,6 +24,13 @@ ns.DEFAULTS = {
     targettarget = frameDefaults(120, "none", false, 24, true), -- the game's goes with its target frame
     focus = frameDefaults(160, "percent", true, 32),
     pet = frameDefaults(120, "none", true, 24, true),
+    -- Cast bars (own frames, moved in Edit Mode). hideGame: hide the game's
+    -- cast bar for this unit.
+    cast = {
+        player = { enabled = true, width = 240, height = 20, showIcon = true, showTime = true, hideGame = true },
+        target = { enabled = true, width = 220, height = 18, showIcon = true, showTime = true, hideGame = true },
+        focus = { enabled = true, width = 160, height = 16, showIcon = true, showTime = false, hideGame = true },
+    },
     classColours = true,    -- health in class colour (players) or reaction colour (NPCs)
 }
 

@@ -33,7 +33,7 @@ Goal: the core exists, the three addons we already have run as modules, existing
 | --- | --- | --- | --- |
 | 2.1 | `Fettle_Units`: player and target frames (secret-safe bars), hiding Blizzard's | 1.3, 1.4, 1.9 | Merged |
 | 2.2 | Units: target-of-target, focus, pet | 2.1 | Merged |
-| 2.3 | Cast bars (player, target, focus) | 2.1 | Not started |
+| 2.3 | Cast bars (player, target, focus) | 2.1 | In review |
 | 2.4 | Class power and combo points (pips or segmented bar by secrecy) | 2.1 | Not started |
 | 2.5 | `Fettle_ActionBars`: main and extra bars, paging (stance, form, vehicle), hiding Blizzard's | 1.3, 1.9 | Not started |
 | 2.6 | ActionBars: pet and stance bars | 2.5 | Not started |
@@ -46,6 +46,7 @@ Goal: the core exists, the three addons we already have run as modules, existing
 | 2.13 | Release 0.2.0 | 2.1 to 2.12, 2.14, 2.15 | Not started |
 | 2.14 | Units: target and focus buffs and debuffs (display-only in combat); then hiding the game's player and target frames can default to on | 2.1, 2.4, 1.4 | Not started |
 | 2.15 | Units: vehicle swap (player frame shows the vehicle, `toggleForVehicle`), pet frame follows vehicle changes | 2.2 | Not started |
+| 2.16 | Cast bars: "Interrupted" and "Failed" with a short fade, empower stage markers | 2.3 | Not started |
 
 ## Round 3: group frames and bags (Fettle 0.3.0)
 

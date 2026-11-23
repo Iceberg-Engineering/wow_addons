@@ -21,7 +21,15 @@ local FRAMES = {
     target = { "TargetFrame", "TargetFrameToT" },
     focus = { "FocusFrame", "FocusFrameToT" },
     pet = { "PetFrame" },
+    ["cast.player"] = { "PlayerCastingBarFrame" },
+    ["cast.target"] = { "TargetFrameSpellBar" },
+    ["cast.focus"] = { "FocusFrameSpellBar" },
 }
+-- Frames that stay with their parent and only stop listening: the game's
+-- target and focus frames call methods on their cast bar's parent
+-- (ShouldAnchorSpellBarToAuraContainer), so moving those bars would error.
+-- Without events they never show again, and they hide with their parent.
+local KEEP_PARENT = { TargetFrameSpellBar = true, FocusFrameSpellBar = true }
 -- Bars inside a unit frame that register their own events.
 local CHILDREN = { "healthbar", "manabar", "spellbar", "powerBarAlt" }
 
@@ -36,7 +44,7 @@ local function hideFrame(name)
         if type(c) == "table" and c.UnregisterAllEvents then c:UnregisterAllEvents() end
     end
     f:Hide()
-    f:SetParent(hidden)
+    if not KEEP_PARENT[name] then f:SetParent(hidden) end
     done[name] = true
 end
 
