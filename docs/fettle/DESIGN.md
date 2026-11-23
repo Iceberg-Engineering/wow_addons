@@ -101,7 +101,7 @@ host:On(event, fn)           -- fn(host, ...): READY, PROFILE_CHANGED (name), TH
 host:Off(event)              -- drop this module's subscriptions to event
 host:OnReady(fn)             -- runs after login, or at once if already logged in
 host:RunOutOfCombat(fn, key) -- combat queue; a repeated key replaces the queued call
-host:SetFont(fs, which)      -- (1.7) theme font ("body", "bodyBold", "head", "mono")
+host:SetFont(fs, which)      -- theme font ("body", "bodyBold", "head", "mono")
 host:Color(name)             -- theme colour as r, g, b, a
 host:Print(...)
 host.prefix, host.key        -- prefix for global names; module key
@@ -175,15 +175,24 @@ Rules modules follow (from the core review):
 
 ### Themes
 
-A theme is a plain table:
+A theme is a plain, flat table of colour tokens (`{ r, g, b, a }`), font files and a few numbers (`Fettle/Theme.lua`):
 
 ```lua
 { name = "RaidSage",
-  bg = {0.082, 0.063, 0.043, 0.92}, panel = ..., border = ..., text = {0.953, 0.914, 0.847}, accent = {1, 0.5, 0},
-  font = "Interface\\AddOns\\Fettle\\media\\fonts\\...", fontSize = 12, edge = 1, useClassColours = true }
+  bg, surface, surface2, line, line2, tint,   -- backgrounds and borders
+  text, muted, dim,                           -- text
+  accent, accentHi, onAccent,                 -- highlights and text on them
+  warn, bad, good, health, mana,              -- states and bars
+  fonts = { body, bodyBold, head, mono }, fontSize = 12, edge = 1, useClassColours = true }
 ```
 
-Two themes ship: **RaidSage** (default; dark `#15100B`, cream `#F3E9D8`, orange `#FF8000`, thin line icons, matching the other addons) and **Neutral** (flat dark grey, class colours, few accents). Users can copy a theme and change colours, fonts and border width in settings. No textures beyond a 1x1 white texture and the bundled font, so themes cost almost no memory.
+Two themes ship: **RaidSage** (default; dark `#15100B`, cream `#F3E9D8`, orange `#FF8000`, Figtree / Familjen Grotesk / JetBrains Mono, matching the other addons) and **Neutral** (flat dark grey, blue accent, the game's own font). Every theme defines every token, so modules never check.
+
+- The active profile stores the theme by name (`profile.theme`); switching profile switches theme. `/fettle theme <name>` switches from chat.
+- Players copy a theme into a custom one (`Themes.Copy`) and change tokens (`Themes.SetValue`); custom themes are account-wide (`FettleDB.themes`) and only store what they set. Deleting a theme in use falls back to RaidSage.
+- Any change fires `THEME_CHANGED (theme)`; modules restyle then. `ns.theme` and `host:Theme()` are copies, read-only to modules.
+- Fonts are bundled (SIL Open Font License, about 140 KB on disk; fonts are not held in Lua memory) and warmed at login so the first window draws with them; a refused font file falls back to the game font.
+- No textures beyond a 1x1 white texture, so themes cost almost no memory.
 
 ### Edit Mode bridge
 
