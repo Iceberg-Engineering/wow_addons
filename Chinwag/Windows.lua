@@ -129,9 +129,9 @@ function Windows.PopOutWhisper(chatType, target, source)
     if not (profile and ownViews[source]) then return end
     if chatType ~= "WHISPER" and chatType ~= "BN_WHISPER" then return end
     if type(target) ~= "string" or ns.Capture.IsSecret(target) then return end
-    local key, display = Core.WhisperKey(target)
+    local key, shown = Core.WhisperKey(target)
     if not key then return end
-    local _, _, made = Core.WhisperTarget(profile, "each", key, display)
+    local _, _, made = Core.WhisperTarget(profile, "each", key, shown)
     if made then Windows.Build(profile, true) end
 end
 
