@@ -309,6 +309,9 @@ local Core = ns.Core
 local frame = ns.frame
 local function fire(event, ...)
     if event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_LOGIN" then loggedIn = true end
+    -- Every load in these tests is a login or /reload, which load addons
+    -- before the login events.
+    if event == "ADDON_LOADED" and ... == "Larder" then loggedIn = false end
     frame.onEvent(frame, event, ...)
 end
 
