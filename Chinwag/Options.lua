@@ -68,15 +68,23 @@ local function swatch(parent, key)
         local info = ChatTypeInfo and ChatTypeInfo[key]
         if not (info and ColorPickerFrame and ColorPickerFrame.SetupColorPickerAndShow and ChangeChatColor) then return end
         local r, g, bl = info.r, info.g, info.b
+        local colors = Options.profile().colors
+        local saved = colors[key]
         local function apply(nr, ng, nb)
             ChangeChatColor(key, nr, ng, nb)
-            Options.profile().colors[key] = { nr, ng, nb }
             b.tex:SetColorTexture(nr, ng, nb)
         end
         ColorPickerFrame:SetupColorPickerAndShow({
             r = r, g = g, b = bl, hasOpacity = false,
-            swatchFunc = function() apply(ColorPickerFrame:GetColorRGB()) end,
-            cancelFunc = function() apply(r, g, bl) end,
+            swatchFunc = function()
+                local nr, ng, nb = ColorPickerFrame:GetColorRGB()
+                apply(nr, ng, nb)
+                colors[key] = { nr, ng, nb }
+            end,
+            cancelFunc = function()
+                apply(r, g, bl)
+                colors[key] = saved
+            end,
         })
     end)
     b:SetScript("OnEnter", function()
@@ -136,13 +144,9 @@ local function knownChannels(tab)
     return list
 end
 
-refreshRight = function()
+-- The row of tab chips at the top of the right column. Returns its height.
+local function refreshTabPicker()
     local p = Options.profile()
-    if not p.windows[state.wi] then state.wi = 1 end
-    if not p.windows[state.wi].tabs[state.ti] then state.ti = 1 end
-    local tab = currentTab()
-
-    -- Tab picker.
     local items, n = {}, 0
     for wi, w in ipairs(p.windows) do
         for ti, t in ipairs(w.tabs) do
@@ -168,7 +172,15 @@ refreshRight = function()
     local h = flow(items, f.right, 0, 26, RIGHT_W)
     f.nameLabel:ClearAllPoints()
     f.nameLabel:SetPoint("TOPLEFT", f.right, "TOPLEFT", 0, -(26 + h + 14))
-    f.nameBox:SetText(tab.name)
+end
+
+refreshRight = function()
+    local p = Options.profile()
+    if not p.windows[state.wi] then state.wi = 1 end
+    if not p.windows[state.wi].tabs[state.ti] then state.ti = 1 end
+    local tab = currentTab()
+    refreshTabPicker()
+    if not f.nameBox:HasFocus() then f.nameBox:SetText(tab.name) end
     f.deleteTab:SetEnabled(not (state.wi == 1 and #p.windows[1].tabs == 1))
     f.deleteTab:SetAlpha(f.deleteTab:IsEnabled() and 1 or 0.4)
 
@@ -353,11 +365,21 @@ local function build()
     f.nameBox:SetScript("OnTextChanged", function(self, user)
         if not user then return end
         local tab = currentTab()
-        local words = self:GetText():gsub("^%s+", ""):gsub("%s+$", "")
-        if tab and words ~= "" then
+        local words = self:GetText()
+        if tab and words:find("%S") then
             tab.name = words
             Options.tabRenamed(state.wi)
-            refreshRight()
+            refreshTabPicker()
+        end
+    end)
+    f.nameBox:SetScript("OnEditFocusLost", function(self)
+        local tab = currentTab()
+        if tab then
+            tab.name = tab.name:gsub("^%s+", ""):gsub("%s+$", "")
+            if tab.name == "" then tab.name = "Tab" end
+            self:SetText(tab.name)
+            Options.tabRenamed(state.wi)
+            refreshTabPicker()
         end
     end)
 

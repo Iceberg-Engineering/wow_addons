@@ -29,7 +29,7 @@ A chat window for **WoW Forever** whose tabs and settings are the same on every 
 ## Good to know
 
 - **Timestamps:** use either Chinwag's (Settings > Time) or the game's (Options > Social), not both, or chat lines show the time twice.
-- **Whispers** show in your tabs. Chinwag sets the game's "New whispers" option to "In-line" so whispers don't open hidden windows of the game's chat.
+- **Whispers** show in your tabs. Chinwag sets the game's "New whispers" option to "In-line" so whispers don't open hidden windows of the game's chat, and puts your old setting back on `/chinwag off`.
 - **The combat log** tab of the game's chat is hidden with the rest. Chinwag is for chat, not combat text.
 - **History** is kept while you play (the last 1000 lines, for rebuilding a tab when you change what it shows). Like the game's chat, it starts empty after logging in or `/reload`.
 
@@ -37,9 +37,11 @@ A chat window for **WoW Forever** whose tabs and settings are the same on every 
 
 - **Formatting:** Chinwag listens to the chat events itself and passes each one to the game's own chat formatter (`ChatFrameMixin.MessageEventHandler`), with Chinwag's own hidden frame as the "window". So names, class colours, links, language tags, AFK/DND flags and other addons' chat filters all look and work the same as in the game's chat. The formatter only ever writes to Chinwag's frame.
 - **The game's chat windows** are moved into a hidden frame and stop listening to chat events (`UnregisterEvent`). Chinwag never writes fields on them. They still print lines that come from elsewhere (level-up, the guild message of the day, slash command output, addons' `print()`), and a `hooksecurefunc` on their `AddMessage` passes those to Chinwag. A hook can't change or taint the game's own code.
+- **Whispers** are the one exception: the game's (hidden) main chat window still formats them, so the `/r` reply target, the whisper sound and the taskbar flash stay in the game's own code. Chinwag takes the finished line from that window.
 - **The input box** is the game's own. Chinwag only moves it under its window (`SetParent`, `SetPoint`) and hides its border art, so sending chat and running slash commands and macros happen exactly as before.
 - **Secret values:** the formatter runs in a `pcall`. If it fails, for example on text the game has made secret, Chinwag shows the bare text without reading it. Channel names are checked with `issecretvalue` before Chinwag does anything with them.
-- **Links:** clicks go to the game's `SetItemRef`, as if you had clicked in the game's main chat window.
+- **Links:** clicks go to the game's `SetItemRef`, as if you had clicked in the game's main chat window. (Like any addon chat window, a click on a player's name opens a whisper from addon code. If the game ever refuses that, type `/w name` instead.)
+- **Window positions** are Chinwag's own (account-wide), not the game's per-character layout cache.
 
 ## License
 

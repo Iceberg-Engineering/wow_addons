@@ -206,6 +206,8 @@ local function makeWindow(i)
     f:SetMovable(true)
     f:SetResizable(true)
     f:SetClampedToScreen(true)
+    -- Positions are Chinwag's (account-wide), not the game's per-character layout cache.
+    if f.SetDontSavePosition then f:SetDontSavePosition(true) end
     if f.SetResizeBounds then f:SetResizeBounds(220, 90) end
     f.bg = UI.fill(f, "BACKGROUND", UI.BG, 0.55)
     f.bg:SetAllPoints()
@@ -225,7 +227,9 @@ local function makeWindow(i)
     end
     f.stopMove = function()
         f:StopMovingOrSizing()
+        if f.SetUserPlaced then f:SetUserPlaced(false) end
         savePosition(f)
+        if f.index == 1 then Windows.PlaceEditBoxes() end
     end
     f.bar:SetScript("OnDragStart", f.startMove)
     f.bar:SetScript("OnDragStop", f.stopMove)
@@ -404,13 +408,25 @@ function Windows.Frame(wi) return frames[wi] end
 
 local boxes = {}
 
+-- Under window 1, or above it when the window sits at the bottom of the screen.
+local function boxAbove(f)
+    local bottom = f:GetBottom()
+    return type(bottom) == "number" and bottom < 34
+end
+
 local function placeBox(box)
     local f = frames[1]
     if not f then return end
+    local above = boxAbove(f)
     box:SetParent(f)
     box:ClearAllPoints()
-    box:SetPoint("TOPLEFT", f, "BOTTOMLEFT", -4, 0)
-    box:SetPoint("TOPRIGHT", f, "BOTTOMRIGHT", 4, 0)
+    if above then
+        box:SetPoint("BOTTOMLEFT", f, "TOPLEFT", -4, 0)
+        box:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", 4, 0)
+    else
+        box:SetPoint("TOPLEFT", f, "BOTTOMLEFT", -4, 0)
+        box:SetPoint("TOPRIGHT", f, "BOTTOMRIGHT", 4, 0)
+    end
     -- Our flat look in place of the game's border art (alpha only; the game
     -- still shows and hides those textures as it likes).
     local name = box:GetName()
@@ -426,12 +442,19 @@ local function placeBox(box)
         boxes[box] = bg
         UI.fill(bg, "BACKGROUND", UI.SURFACE, 0.92):SetAllPoints()
         UI.border(bg, UI.LINE2)
-        bg:SetPoint("TOPLEFT", f, "BOTTOMLEFT", 0, -2)
-        bg:SetPoint("TOPRIGHT", f, "BOTTOMRIGHT", 0, -2)
         bg:SetHeight(26)
         bg:SetShown(box:IsShown())
         box:HookScript("OnShow", function() bg:Show() end)
         box:HookScript("OnHide", function() bg:Hide() end)
+    end
+    local bg = boxes[box]
+    bg:ClearAllPoints()
+    if above then
+        bg:SetPoint("BOTTOMLEFT", f, "TOPLEFT", 0, 2)
+        bg:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", 0, 2)
+    else
+        bg:SetPoint("TOPLEFT", f, "BOTTOMLEFT", 0, -2)
+        bg:SetPoint("TOPRIGHT", f, "BOTTOMRIGHT", 0, -2)
     end
 end
 

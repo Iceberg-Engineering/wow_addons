@@ -39,8 +39,8 @@ local function importFromGame()
         messages = GetChatWindowMessages,
         channels = GetChatWindowChannels,
     })
-    p.needsImport = false
     if not windows then return false end
+    p.needsImport = false
     p.windows = windows
     if size then p.fontSize = math.min(math.max(size, 8), 24) end
     rebuild()
@@ -82,7 +82,8 @@ Options.setUseOwn = function(on)
 end
 Options.shareOwn = function()
     Core.ShareOwn(db, char)
-    say("this character's tabs and settings are now shared by all your characters.")
+    rebuild()
+    say("this character's tabs and settings are now shared by all your characters, this one included.")
 end
 Options.import = function()
     if not importFromGame() then say("couldn't read the game's chat settings.") end
@@ -115,6 +116,10 @@ SlashCmdList.CHINWAG = function(msg)
         if started then Windows.ResetPositions() end
     elseif cmd == "off" then
         db.enabled = false
+        if db.oldWhisperMode and SetCVar then
+            SetCVar("whisperMode", db.oldWhisperMode)
+            db.oldWhisperMode = nil
+        end
         say("is off from the next /reload. The game's chat window comes back.")
     elseif cmd == "on" then
         db.enabled = true
@@ -132,7 +137,6 @@ local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
-events:RegisterEvent("UPDATE_CHAT_WINDOWS")
 events:SetScript("OnEvent", function(_, event, arg1, arg2)
     if event == "ADDON_LOADED" and arg1 == addonName then
         ChinwagDB, ChinwagCharDB = Core.InitDB(ChinwagDB, ChinwagCharDB)
@@ -140,6 +144,7 @@ events:SetScript("OnEvent", function(_, event, arg1, arg2)
         if db.enabled then
             started = true
             Capture.Start()
+            if Capture.oldWhisperMode then db.oldWhisperMode = Capture.oldWhisperMode end
             Windows.Build(active())
         end
     elseif not started then
@@ -147,12 +152,11 @@ events:SetScript("OnEvent", function(_, event, arg1, arg2)
     elseif event == "PLAYER_LOGIN" then
         -- Labels made before our fonts loaded can come up blank; set them again.
         C_Timer.After(1, UI.Refont)
-    elseif event == "UPDATE_CHAT_WINDOWS" then
-        if active().needsImport then C_Timer.After(0, importFromGame) end
     elseif event == "PLAYER_ENTERING_WORLD" then
         local isLogin, isReload = arg1, arg2
         if isLogin or isReload then
             C_Timer.After(2, applyColors)
+            -- Late, so the game's synced chat settings have arrived.
             C_Timer.After(5, function()
                 if active().needsImport then importFromGame() end
                 joinChannels()

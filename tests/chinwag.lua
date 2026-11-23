@@ -87,8 +87,9 @@ C_Timer = { After = function(_, fn) fn() end }
 local now = 100
 function GetTime() return now end
 time, date = os.time, os.date
-function issecretvalue(v) return type(v) == "table" and v.secret == true end
-local SECRET = { secret = true }
+-- A real secret is still a string; this one is a marked string.
+local SECRET = "<secret text>"
+function issecretvalue(v) return v == SECRET end
 local cvars = { whisperMode = "popout_and_inline" }
 function GetCVar(k) return cvars[k] end
 function SetCVar(k, v) cvars[k] = v end
@@ -113,6 +114,7 @@ ChatTypeInfo = {
     CHANNEL = { r = 1, g = 0.75, b = 0.75, id = 4 },
     LOOT = { r = 0, g = 0.66, b = 0, id = 5 },
     WHISPER = { r = 1, g = 0.5, b = 1, id = 6 },
+    BN_INLINE_TOAST_ALERT = { r = 0, g = 0.7, b = 1, id = 7 },
 }
 ChatTypeGroup = {
     SAY = { "CHAT_MSG_SAY" },
@@ -122,14 +124,27 @@ ChatTypeGroup = {
     WHISPER = { "CHAT_MSG_WHISPER", "CHAT_MSG_AFK" },
     AFK = { "CHAT_MSG_AFK" },
     CHANNEL = { "CHAT_MSG_CHANNEL_NOTICE" },
+    BN_INLINE_TOAST_ALERT = { "CHAT_MSG_BN_INLINE_TOAST_ALERT" },
 }
 
 -- The game's formatter: "[sender]: text", or errors on demand.
 local formatterFails = false
+local lateMessage
 ChatFrameMixin = {
     MessageEventHandler = function(self, event, text, sender, _, _, _, _, _, _, channelName)
         if formatterFails then error("secret!") end
         local chatType = event:sub(10)
+        if chatType == "CHANNEL_NOTICE" and text == "YOU_LEFT" then
+            self.editBox:UpdateNewcomerEditBoxHint(8) -- as the game does
+            self:AddMessage("Left Channel: [" .. channelName .. "]", 1, 0.75, 0.75, 4)
+            return true
+        end
+        if chatType == "BN_INLINE_TOAST_ALERT" then
+            -- The game formats this one later, after loading an icon.
+            local frame = self
+            lateMessage = function() frame:AddMessage("Friend online", 0, 0.7, 1, 7) end
+            return true
+        end
         if chatType == "CHANNEL" then
             -- Like the game: only channels this window listens to.
             local found = false
@@ -216,11 +231,15 @@ do -- account-wide by default, per-character on request
     Core.ShareOwn(db, char)
     eq(db.profile.windows[1].tabs[1].name, "Mine", "share copies own settings to the account")
     check(db.profile ~= char.profile, "shared copy is separate")
-    Core.SetUseOwn(db, char, false)
+    eq(char.useOwn, false, "sharing puts the character back on the shared settings")
     check(Core.Active(db, char) == db.profile, "back to shared")
+    db.profile.windows[1].tabs[1].name = "Shared"
+    Core.SetUseOwn(db, char, true)
+    eq(Core.Active(db, char).windows[1].tabs[1].name, "Shared", "own settings start from the shared ones again")
+    Core.SetUseOwn(db, char, false)
     -- A second character with nothing saved yet gets the shared settings.
     local _, char2 = Core.InitDB(db, nil)
-    eq(Core.Active(db, char2).windows[1].tabs[1].name, "Mine", "another character sees the shared tabs")
+    eq(Core.Active(db, char2).windows[1].tabs[1].name, "Shared", "another character sees the shared tabs")
 end
 
 do -- routing
@@ -244,7 +263,8 @@ do -- dedupe
     eq(d(1, "b", "hello", 2), true, "copy from another window dropped")
     eq(d(1, "a", "hello", 2), false, "repeat in the same window kept")
     eq(d(2, "b", "hello", 2), false, "same text later kept")
-    eq(d(2, "b", SECRET, 2), false, "secret text never compared")
+    eq(d(2, "a", SECRET, 2), false, "secret text never compared")
+    eq(d(2, "b", SECRET, 2), false, "secret text never deduped")
 end
 
 do -- import
@@ -283,6 +303,11 @@ do -- tabs and windows
     eq(Core.MoveTab(p, 2, 1, 1), 1, "tab moved back")
     eq(#p.windows, 1, "empty window removed")
     eq(p.windows[1].selected, 2, "moved tab selected")
+    p.windows[1].selected = 2
+    Core.MoveTab(p, 1, 1, nil)
+    eq(p.windows[1].selected, 1, "selected tab stays selected when an earlier tab moves away")
+    Core.MoveTab(p, 2, 1, 1)
+    p.windows[1].selected = 2
     Core.MoveTab(p, 1, 2, nil)
     Core.CloseWindow(p, 2)
     eq(#p.windows, 1, "window closed")
@@ -307,6 +332,7 @@ eventFrame.scripts.OnEvent(eventFrame, "ADDON_LOADED", "Chinwag")
 local profile = Core.Active(ChinwagDB, ChinwagCharDB)
 check(ChinwagDB.profile ~= nil, "account settings created")
 eq(cvars.whisperMode, "inline", "whispers shown inline")
+eq(ChinwagDB.oldWhisperMode, "popout_and_inline", "old whisper setting kept")
 
 -- The game's windows are hidden and no longer listen to chat lines.
 check(cf1.parent == Capture.hidden and cf3.parent == Capture.hidden, "game chat windows hidden")
@@ -315,12 +341,15 @@ check(GeneralDockManager.parent == Capture.hidden, "dock hidden")
 eq(cf1.events.CHAT_MSG_SAY, nil, "game window stops listening to say")
 eq(cf1.events.CHAT_MSG_CHANNEL, nil, "game window stops listening to channels")
 eq(cf1.events.GUILD_MOTD, true, "game window still gets the guild message of the day")
+eq(cf1.events.CHAT_MSG_WHISPER, true, "main game window keeps whispers (reply target, sound)")
+eq(cf3.events.CHAT_MSG_WHISPER, nil, "other game windows don't")
 cf1:RegisterForMessages("SAY")
 eq(cf1.events.CHAT_MSG_SAY, nil, "silenced again after the game registers")
 check(ChatFrame1EditBox.parent ~= nil and ChatFrame1EditBox.parent ~= Capture.hidden, "input box moved to Chinwag")
 
 local capture = Capture._capture()
 check(capture.events.CHAT_MSG_SAY and capture.events.CHAT_MSG_CHANNEL, "capture frame listens to chat")
+eq(capture.events.CHAT_MSG_WHISPER, nil, "capture frame leaves whispers to the game")
 
 local general = Windows.Frame(1).views[1]
 local loot = Windows.Frame(1).views[2]
@@ -348,6 +377,26 @@ eq(last(general), "[Cy]: plain", "fallback line when the formatter fails")
 capture.scripts.OnEvent(capture, "CHAT_MSG_SAY", SECRET, SECRET)
 check(last(general) == SECRET, "secret text shown as is, never read")
 formatterFails = false
+
+-- Channel notices use the formatter's input box: a stand-in, not the game's.
+capture.scripts.OnEvent(capture, "CHAT_MSG_CHANNEL_NOTICE", "YOU_LEFT", "", "", "5. Trade - City", "", "", 2, 5, "Trade - City")
+eq(last(general), "Left Channel: [Trade - City]", "left-channel notice formatted, not a raw token")
+formatterFails = true
+local n0 = #general.lines
+capture.scripts.OnEvent(capture, "CHAT_MSG_CHANNEL_NOTICE", "YOU_JOINED", "", "", "5. Trade - City", "", "", 2, 5, "Trade - City")
+eq(#general.lines, n0, "no raw token line when a notice can't be formatted")
+formatterFails = false
+
+-- A line the formatter adds after the event.
+capture.scripts.OnEvent(capture, "CHAT_MSG_BN_INLINE_TOAST_ALERT", "FRIEND_ONLINE", "Pal")
+lateMessage()
+eq(last(general), "Friend online", "late line routed by its chat type")
+
+-- Whispers come from the game's main window.
+cf1:AddMessage("[Zed] whispers: hey", 1, 0.5, 1, 6, nil, nil, "CHAT_MSG_WHISPER")
+eq(last(general), "[Zed] whispers: hey", "whisper from the game's main window shown")
+cf3:AddMessage("[Zed] whispers: dup", 1, 0.5, 1, 6, nil, nil, "CHAT_MSG_WHISPER")
+check(last(general) ~= "[Zed] whispers: dup", "whisper from another game window ignored")
 
 -- Lines the game windows print themselves.
 cf1:AddMessage("Interface action failed", 1, 0, 0, nil)
@@ -393,6 +442,7 @@ eq(cf4.events.CHAT_MSG_SAY, nil, "new game window silenced")
 -- Slash command.
 SlashCmdList.CHINWAG("off")
 eq(ChinwagDB.enabled, false, "/chinwag off")
+eq(cvars.whisperMode, "popout_and_inline", "/chinwag off puts the whisper setting back")
 SlashCmdList.CHINWAG("on")
 eq(ChinwagDB.enabled, true, "/chinwag on")
 
