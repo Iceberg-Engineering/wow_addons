@@ -85,6 +85,7 @@ end
 -- has these defaults attached is returned at once, so calling this on every
 -- read costs nothing.
 local attached = setmetatable({}, { __mode = "k" }) -- [tbl] = defaults
+local NONE = {} -- the defaults of a module that registered none
 local function attach(tbl, defaults)
     if type(defaults) ~= "table" or attached[tbl] == defaults then return tbl end
     attached[tbl] = defaults
@@ -212,6 +213,8 @@ function DB.CreateProfile(name)
     return p
 end
 
+-- The positions saved for an Edit Mode layout, created when first used
+-- (layout names come from the game, never from typing).
 function DB.GetLayout(name)
     local l = type(name) == "string" and rawget(DB.account.layouts, name)
     if type(l) ~= "table" then
@@ -290,7 +293,7 @@ function DB.ModuleDB(moduleKey, scope)
         t = {}
         rawset(parent, moduleKey, t)
     end
-    return attach(t, defaults or {})
+    return attach(t, defaults or NONE)
 end
 
 -- A module's per-character data (history, caches): not settings, never
@@ -301,5 +304,5 @@ function DB.ModuleData(moduleKey)
         t = {}
         rawset(DB.char.data, moduleKey, t)
     end
-    return attach(t, DB.CHARACTER.data[moduleKey] or {})
+    return attach(t, DB.CHARACTER.data[moduleKey] or NONE)
 end
