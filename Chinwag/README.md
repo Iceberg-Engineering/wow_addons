@@ -33,7 +33,7 @@ A chat window for **WoW Forever** whose tabs and settings are the same on every 
 - **Timestamps:** use either Chinwag's (Settings > Time) or the game's (Options > Social), not both, or chat lines show the time twice.
 - **Whispers** show in your tabs. Chinwag sets the game's "New whispers" option to "In-line" so whispers don't open hidden windows of the game's chat, and puts your old setting back when you turn Chinwag off (`/chinwag off`, then `/reload`).
 - **The combat log** tab of the game's chat is hidden with the rest. Chinwag is for chat, not combat text.
-- **History** is kept while you play (the last 1000 lines, for rebuilding a tab when you change what it shows). Like the game's chat, it starts empty after logging in or `/reload`.
+- **History:** Chinwag keeps the last 1000 lines. With **Keep chat history between sessions** on (the default), they come back after `/reload` or your next login, for as long as **Keep it for** says (1 hour to 7 days, default 1 day). History is saved per character, so each character sees its own chat. Text the game has made secret is never saved.
 
 ## Under the hood (and why it stays out of trouble)
 
