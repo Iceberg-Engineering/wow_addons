@@ -1,6 +1,6 @@
 std = "lua51"
 max_line_length = false
-exclude_files = { "tests/**" }
+exclude_files = { "tests/**", "dist/**" }
 globals = { "LarderCharDB", "SLASH_LARDER1", "SlashCmdList" }
 read_globals = {
     "C_Container", "C_Item", "C_Spell", "C_Timer", "CreateFrame", "UnitLevel", "GetTime",
