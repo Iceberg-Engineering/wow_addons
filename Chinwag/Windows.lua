@@ -35,6 +35,35 @@ function Windows.ClearHistory()
     history, head, count = {}, 0, 0
 end
 
+-- Lines to save for next time: no older than maxAge seconds, never secret
+-- text (the game won't let that be saved, and Chinwag never reads it).
+function Windows.ExportHistory(maxAge, now)
+    local out, cutoff = {}, (now or time()) - maxAge
+    local secret = ns.Capture.IsSecret
+    eachHistory(function(e)
+        if e.time >= cutoff and type(e.text) == "string" and not secret(e.text) then
+            local rec = e.rec or {}
+            out[#out + 1] = { e.text, e.r, e.g, e.b, e.time, rec.groups, rec.channel }
+        end
+    end)
+    return out
+end
+
+-- Lines saved last time, put back before any new line arrives.
+function Windows.ImportHistory(list, maxAge, now)
+    if type(list) ~= "table" then return 0 end
+    local cutoff, n = (now or time()) - maxAge, 0
+    for _, s in ipairs(list) do
+        if type(s) == "table" and type(s[1]) == "string" and tonumber(s[5]) and s[5] >= cutoff then
+            local rec
+            if s[7] ~= nil then rec = { channel = s[7] } else rec = { groups = type(s[6]) == "table" and s[6] or { "SYSTEM" } } end
+            remember({ text = s[1], r = s[2] or 1, g = s[3] or 1, b = s[4] or 1, time = s[5], rec = rec })
+            n = n + 1
+        end
+    end
+    return n
+end
+
 ---------------------------------------------------------------------------
 -- Lines
 ---------------------------------------------------------------------------

@@ -147,6 +147,7 @@ local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
+events:RegisterEvent("PLAYER_LOGOUT")
 events:SetScript("OnEvent", function(_, event, arg1, arg2)
     if event == "ADDON_LOADED" and arg1 == addonName then
         ChinwagDB, ChinwagCharDB = Core.InitDB(ChinwagDB, ChinwagCharDB)
@@ -158,6 +159,11 @@ events:SetScript("OnEvent", function(_, event, arg1, arg2)
         end
         if db.enabled then
             started = true
+            local p = active()
+            if p.keepHistory then
+                Windows.ImportHistory(char.history, p.historyHours * 3600)
+            end
+            char.history = nil
             Capture.Start()
             if Capture.oldWhisperMode then db.oldWhisperMode = Capture.oldWhisperMode end
             Windows.Build(active())
@@ -165,6 +171,10 @@ events:SetScript("OnEvent", function(_, event, arg1, arg2)
         end
     elseif not started then
         return
+    elseif event == "PLAYER_LOGOUT" then
+        -- Saved per character: each character keeps its own chat.
+        local p = active()
+        char.history = p.keepHistory and Windows.ExportHistory(p.historyHours * 3600) or nil
     elseif event == "PLAYER_LOGIN" then
         -- Labels made before our fonts loaded can come up blank; set them again.
         C_Timer.After(1, UI.Refont)

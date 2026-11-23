@@ -120,6 +120,8 @@ function Core.DefaultProfile()
         timestamps = "none", -- "none", "%H:%M" or "%H:%M:%S"
         editBox = "below", -- where the input box goes: "below", "above" or "inside" window 1
         gameButtons = true, -- show the game's chat menu / channel / voice buttons
+        keepHistory = true, -- keep chat lines between sessions (per character)
+        historyHours = 24, -- ... for this long
         fade = false,
         fadeAfter = 120,
         locked = false,
@@ -165,9 +167,30 @@ function Core.Sanitize(p)
     p.fontSize = math.min(math.max(p.fontSize, 8), 24)
     p.bgAlpha = math.min(math.max(p.bgAlpha, 0), 1)
     if p.timestamps ~= "none" and p.timestamps ~= "%H:%M" and p.timestamps ~= "%H:%M:%S" then p.timestamps = "none" end
+    p.historyHours = Core.HistoryStep(p.historyHours, 0)
     if p.editBox ~= "below" and p.editBox ~= "above" and p.editBox ~= "inside" then p.editBox = "below" end
     p.version = Core.VERSION
     return p
+end
+
+-- How long chat history is kept: 1 hour to 7 days.
+Core.HISTORY_STEPS = { 1, 3, 6, 12, 24, 72, 168 }
+
+-- The step nearest `hours`, moved `dir` steps (-1, 0, 1).
+function Core.HistoryStep(hours, dir)
+    local steps, at = Core.HISTORY_STEPS, 1
+    hours = tonumber(hours) or 24
+    for i, h in ipairs(steps) do
+        if math.abs(h - hours) < math.abs(steps[at] - hours) then at = i end
+    end
+    at = math.min(math.max(at + (dir or 0), 1), #steps)
+    return steps[at]
+end
+
+function Core.HistoryLabel(hours)
+    if hours < 24 then return hours .. " h" end
+    local days = math.floor(hours / 24 + 0.5)
+    return days == 1 and "1 day" or (days .. " days")
 end
 
 function Core.CopyTable(t)

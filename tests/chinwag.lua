@@ -468,6 +468,39 @@ profile.gameButtons = true
 ns.Options.lookChanged()
 check(ChatFrameMenuButton.parent == menuParent, "chat menu button back where it was")
 
+-- Chat history between sessions.
+eq(Core.HistoryStep(24, 1), 72, "history step up")
+eq(Core.HistoryStep(1, -1), 1, "history step floor")
+eq(Core.HistoryStep(500, 0), 168, "history step ceiling")
+eq(Core.HistoryStep(20, 0), 24, "nearest step")
+eq(Core.HistoryLabel(6), "6 h", "hours label")
+eq(Core.HistoryLabel(24), "1 day", "one day label")
+eq(Core.HistoryLabel(168), "7 days", "days label")
+do
+    local nowT = time()
+    local saved = Windows.ExportHistory(3600, nowT)
+    check(#saved > 0, "history exported")
+    local hasSecret = false
+    for _, l in ipairs(saved) do if l[1] == SECRET then hasSecret = true end end
+    check(not hasSecret, "secret lines never saved")
+    Windows.ClearHistory()
+    saved[#saved + 1] = { "ancient line", 1, 1, 1, nowT - 7200, { "SAY" } }
+    saved[#saved + 1] = { "old channel line", 1, 1, 1, nowT - 10, nil, "trade" }
+    saved[#saved + 1] = "junk"
+    local n = Windows.ImportHistory(saved, 3600, nowT)
+    eq(n, #saved - 2, "too-old and broken lines skipped on import")
+    Windows.Build(profile)
+    local seen = false
+    for _, l in ipairs(general.lines) do if l.text:find("old channel line", 1, true) then seen = true end end
+    check(seen, "restored channel line shown in a tab with that channel")
+    eventFrame.scripts.OnEvent(eventFrame, "PLAYER_LOGOUT")
+    check(type(ChinwagCharDB.history) == "table" and #ChinwagCharDB.history > 0, "history saved per character on logout")
+    profile.keepHistory = false
+    eventFrame.scripts.OnEvent(eventFrame, "PLAYER_LOGOUT")
+    eq(ChinwagCharDB.history, nil, "nothing saved when history is off")
+    profile.keepHistory = true
+end
+
 -- Settings window builds and lists every message type as a row.
 function GetChannelList() return 1, "General", false, 2, "Trade", false end
 ns.Options.Open(1, 1) -- builds and shows (the mock runs no OnShow)
