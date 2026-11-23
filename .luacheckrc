@@ -7,7 +7,7 @@ read_globals = {
     "InCombatLockdown", "UnitPowerMax", "C_UnitAuras", "IsXPUserDisabled", "GetMacroIndexByName", "GetMacroBody", "GetMacroInfo",
     "GetNumMacros", "CreateMacro", "EditMacro", "MacroFrame", "NUM_BAG_SLOTS",
     "NUM_TOTAL_EQUIPPED_BAG_SLOTS", "MAX_ACCOUNT_MACROS", "MAX_CHARACTER_MACROS",
-    "UIParent", "UISpecialFrames", "UnitClass", "GetSpecialization", "C_SpecializationInfo", "GetSpecializationInfo",
+    "UIParent", "UISpecialFrames", "UnitClass", "GetSpecialization", "C_SpecializationInfo", "Settings", "SettingsPanel", "HideUIPanel", "GetSpecializationInfo",
     "GetTalentTabInfo", "GetNumTalentTabs", "IsResting", "UnitIsDeadOrGhost", "UnitOnTaxi", "GetProfessions", "GetProfessionInfo", "GetNumSkillLines", "GetSkillLineInfo", "issecretvalue", "C_Secrets", "GameTooltip", "Minimap", "GetCursorPosition", "C_Map", "UnitBuff", "STANDARD_TEXT_FONT", "C_AddOns", "GetAddOnMetadata", "GetAddOnInfo", "GetRealZoneText",
 }
 files["Huddle/**"] = {
@@ -48,5 +48,6 @@ local FETTLE_API = {
 }
 files["Fettle/**"] = { globals = { "Fettle", "FettleDB", "FettleCharDB", "SlashCmdList", "SLASH_FETTLE1" }, read_globals = FETTLE_API }
 files["Fettle_*/**"] = { globals = { "SlashCmdList" }, read_globals = FETTLE_API }
+files["Fettle_Options/**"] = { globals = { "SlashCmdList", "Fettle" }, read_globals = FETTLE_API, ignore = { "212" } }
 files["Fettle_Probe/**"] = { globals = { "FettleProbeDB", "SLASH_FETTLEPROBE1", "SlashCmdList" }, read_globals = FETTLE_API }
 files["tools/**"] = { globals = { "arg" } }

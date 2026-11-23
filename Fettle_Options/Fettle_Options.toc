@@ -1,0 +1,11 @@
+## Interface: 16001, 120105
+## Title: Fettle Options
+## Notes: Settings window for Fettle. Loads only when you open settings.
+## Author: lisberg
+## Version: 0.1.0
+## Dependencies: Fettle
+## LoadOnDemand: 1
+## Category: User Interface
+
+Kit.lua
+Options.lua
