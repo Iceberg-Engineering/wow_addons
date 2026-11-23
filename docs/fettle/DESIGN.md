@@ -156,6 +156,12 @@ This ships in round 1 with the coexistence checks, so 0.1.0 is useful to existin
 
 Settings stay small: only values that differ from defaults are stored (defaults live in code and are applied through metatables), so SavedVariables files stay tiny and load fast.
 
+Rules modules follow (from the core review):
+- Fetch settings through the host (`GetDB`) each time rather than keeping the table: the active profile can change.
+- A default that is a list (has `[1]`) is one value: a changed or emptied list is saved whole, never merged entry by entry.
+- Profiles and layouts are named collections: reading a name that does not exist gives nil and never creates it (`DB.GetProfile`, `DB.CreateProfile`), and an empty profile is kept at logout.
+- Anything a module saves at logout (positions, history) goes in a `DB.OnShutdown` callback, which runs before the prune. Never write settings from a module's own `PLAYER_LOGOUT` handler.
+
 ### Themes
 
 A theme is a plain table:

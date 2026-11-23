@@ -426,6 +426,15 @@ function T.reset()
             if not a or a.enabled == false then return 0 end
             return 2
         end,
+        -- a.loadable = false (with a.why) models an addon that is enabled
+        -- but can't load (out of date, missing dependency).
+        IsAddOnLoadable = function(name)
+            local a = W.addons[name]
+            if not a then return false, "MISSING" end
+            if a.enabled == false then return false, "DISABLED" end
+            if a.loadable == false then return false, a.why or "INTERFACE_VERSION" end
+            return true
+        end,
         EnableAddOn = function(name) if W.addons[name] then W.addons[name].enabled = true end end,
         DisableAddOn = function(name, character)
             if W.addons[name] then W.addons[name].enabled = false; W.addons[name].disabledFor = character end
@@ -546,9 +555,13 @@ function T.reset()
         return { r = r, g = g, b = b, a = a, GetRGBA = function(c) return c.r, c.g, c.b, c.a end, GetRGB = function(c) return c.r, c.g, c.b end }
     end
     _G.C_CurveUtil = { CreateColorCurve = function() return { points = {}, AddPoint = function(c, x, col) c.points[#c.points + 1] = { x, col } end } end }
-    _G.GetSpecialization = function() return W.player.spec end
+    -- Like the real call, never nil: 0 while no spec is known.
+    _G.GetSpecialization = function() return W.player.spec or 0 end
     _G.GetSpecializationInfo = function(i) return i, "Spec" .. tostring(i), "", 0, W.player.role end
-    _G.GetSpecializationRole = function() return W.player.role end
+    _G.C_SpecializationInfo = {
+        GetSpecialization = function() return W.player.spec or 0 end,
+        GetSpecializationInfo = function(i) return i, "Spec" .. tostring(i), "", 0, W.player.role end,
+    }
 
     -- Auras: every call errors while auras are restricted *and* the caller
     -- reads data for logic; display helpers return secrets instead.
