@@ -25,7 +25,24 @@ Goal: the core exists, the three addons we already have run as modules, existing
 | 1.13 | Coexistence and takeover: detect enabled standalones, keep overlapping modules off, offer migration (copy settings, disable standalone, reload) | 1.11 (Chat joins with 1.12) | Merged |
 | 1.14 | `/fettle perf`: per-module memory and CPU readout | 1.5 | Merged |
 | 1.15 | Rename to the final name (see [Renaming](DESIGN.md#renaming)), before the first public release so no player settings need migrating | **(Linus)** final name picked | Not started |
-| 1.16 | Release 0.1.0 under the final name (CurseForge Beta: icon, description, screenshots) | 1.2 to 1.15 | Not started |
+| 1.16 | Release 0.1.0 under the final name (CurseForge Beta: icon, description, screenshots) | 1.2 to 1.15, R1.1 to R1.10 | Not started |
+
+## Round 1 review follow-ups (before release 0.1.0)
+
+From the round 1 project review (2026-11-24; reports in the project files under `fettle/reviews/`: security and reliability, performance and cost, code quality and ops, accessibility and UX). These come before 1.16, since they fix what 0.1.0 would otherwise ship. Ids in brackets point into the reports.
+
+| # | Item | Depends on | Status |
+| --- | --- | --- | --- |
+| R1.1 | Core robustness: core event handlers run protected; `DB.Init` repairs saved sections of the wrong shape; logout keeps settings of modules that didn't load this session; a schema-migration hook; spec re-read when it becomes known after login [SR-1, SR-2, SR-3, SR-6, SR-7] | | Not started |
+| R1.2 | Takeover only offers what Fettle can actually load; LFG secret checks on search results, and the secrets lint learns `C_LFGList` [SR-4, SR-5] | | Not started |
+| R1.3 | First run: a one-line welcome pointing at `/fettle`; modules that change how the game behaves (LFG replacing the game's panel, Larder's macros, unit frames) wait for an opt-in until the wizard (2.12) exists [UX-01] | | Not started |
+| R1.4 | Settings window: only installed modules listed, status words fixed, a visible scrollbar, Huddle and Larder pages in Fettle's window, consistent names for the group finder, clearer combat messages [UX-04, UX-05, UX-06, UX-11, low UX items] | | Not started |
+| R1.5 | Larder: XP buff found by spell ID (works on every client language); About shows the right version inside Fettle; faster rebuilds (usable check only for consumables, aura walk once, spell-data events filtered, item cache bounded) [UX-02, Q7, PERF-04 to PERF-08] | | Not started |
+| R1.6 | LFG: cache rows and repaint only what is visible; a ticker instead of a per-frame `OnUpdate`; load the module when first opened instead of at login [PERF-01, PERF-03, PERF-10] | | Not started |
+| R1.7 | One widget kit shared by Options, Larder, LFG (and Chat next), following the theme, with a text size setting; before 1.12 [PERF-07, PERF-12, UX-07, UX-08, Q9] | | Not started |
+| R1.8 | Tests: one host contract suite run against both the Fettle and standalone hosts; one strict mock client for every suite; a headless memory budget test per module; one `tools/check.lua` used by CI and by hand [Q1, Q8, Q10, Q14, PERF-02] | | Not started |
+| R1.9 | Releases: a tag builds a GitHub Release with the zip, after checking that tag, TOC version and changelog heading agree; reproducible zips without unused files; CI permissions and pinned tools [Q2, Q3, Q11, Q12, Q15, SR-9] | | Not started |
+| R1.10 | Docs match the code: changelog only promises what ships, DESIGN host interface and status tables, README, probe status (1.4 needs Linus's in-game runs), string table plan moved to round 2 [UX-03, Q4, Q5, Q6, UX-12] | | Not started |
 
 ## Round 2: unit frames, action bars, auras, profiles (Fettle 0.2.0)
 
