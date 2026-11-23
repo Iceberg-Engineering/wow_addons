@@ -63,9 +63,14 @@ local SECRET_OK = {
         SetColorTexture = true, SetDesaturated = true, SetDesaturation = true, SetTexture = true, SetAtlas = true,
         SetTexCoord = true, SetRotation = true,
     },
-    FontString = { SetText = true, SetFormattedText = true, SetTextColor = true },
-    StatusBar = { SetValue = true, SetMinMaxValues = true },
-    Cooldown = { SetCooldown = true, SetCooldownDuration = true, SetCooldownFromExpirationTime = true },
+    FontString = { SetText = true, SetFormattedText = true, SetTextColor = true, SetTextToFit = true },
+    StatusBar = { SetValue = true, SetMinMaxValues = true, SetStatusBarColor = true, SetStatusBarDesaturated = true,
+        SetStatusBarDesaturation = true },
+    Texture = { SetSVG = true, SetSpriteSheetCell = true, SetRadialProgressBarPercent = true },
+    -- Cooldown setters that take times (SetCooldown, SetCooldownFromExpirationTime,
+    -- SetCooldownFromDurationObject, ...) refuse secrets from addon code.
+    Cooldown = { SetDrawSwipe = true, SetDrawEdge = true, SetDrawBling = true },
+    Frame = { SetID = true },
 }
 local function secretAllowed(kind, method)
     return SECRET_OK.any[method] or (SECRET_OK[kind] and SECRET_OK[kind][method]) or false
@@ -92,8 +97,11 @@ local function guard(kind, method, fn)
 end
 local function noop() return nil end
 
+-- Methods start with a capital letter; any other missing key is a missing
+-- data field and reads as nil.
 local frameMT = {
     __index = function(self, k)
+        if type(k) ~= "string" or not k:find("^%u") then return nil end
         local kind = rawget(self, "kind") or "Frame"
         return guard(kind, k, Frame[k] or noop)
     end,
@@ -733,8 +741,11 @@ function T.doLoad(name)
         local ok = W.loaded[dep] or T.doLoad(dep)
         if not ok then return false, "DEP_MISSING" end
     end
-    W.loaded[name] = true
+    if a.loading then return false, "DEP_MISSING" end -- dependency cycle
+    a.loading = true
     a.load()
+    a.loading = nil
+    W.loaded[name] = true
     T.fire("ADDON_LOADED", name)
     return true
 end
@@ -766,7 +777,7 @@ local function serialise(v, seen)
     local out = {}
     for k, val in pairs(v) do
         local kt = type(k)
-        if kt == "string" or kt == "number" then out[k] = serialise(val, seen) end
+        if kt == "string" or kt == "number" or kt == "boolean" then out[k] = serialise(val, seen) end
     end
     seen[v] = nil
     return out

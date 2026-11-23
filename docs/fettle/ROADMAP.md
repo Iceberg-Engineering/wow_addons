@@ -12,7 +12,7 @@ Goal: the core exists, the three addons we already have run as modules, existing
 | --- | --- | --- | --- |
 | 1.1 | Design doc and roadmap | | Merged |
 | 1.2 | Build script `tools/build.lua` (Fettle zip, standalone zips, `--install`) and a GitHub Actions job that attaches the zips to PRs and tags | | Merged |
-| 1.3 | Test harness: secret value mock (opaque values, erroring aura calls), `tools/check_secrets.lua` lint, luacheck rules for Fettle folders | | In review |
+| 1.3 | Test harness: secret value mock (opaque values, erroring aura calls), `tools/check_secrets.lua` lint, luacheck rules for Fettle folders | | Merged |
 | 1.4 | Aura and secrets probe: a ready-made test addon with a `/probe` command that records which aura, range, cast, identity and Edit Mode calls error or return secrets, and dumps the results for pasting back. Linus runs it in open-world combat, a dungeon and a raid. Findings go into DESIGN.md. Not shipped | 1.3, **(Linus)** in-game runs | Not started |
 | 1.5 | Core: module registry, load-on-demand loader (from `ADDON_LOADED`, failure reasons), `FettleDB`/`FettleCharDB` with defaults via metatables, module scope (profile / global / character) | 1.2 | Not started |
 | 1.6 | Core: callback bus, combat queue, `/fettle`, host interface including `OnReady` | 1.5 | Not started |
