@@ -33,7 +33,6 @@ local function build()
     window.note = Kit.Text(window, "body", 11, "muted")
     window.note:SetPoint("BOTTOMLEFT", 16, 50)
     window.note:SetPoint("RIGHT", -16, 0)
-    window.note:SetText("Takes effect after a reload. /fettle takeover asks again.")
     window.go = Kit.Button(window, "Move and reload", function()
         local list = selected()
         if #list == 0 then window:Hide() return end
@@ -52,13 +51,14 @@ local function build()
     end, { tooltip = "Don't ask again on this character." })
     window.keep:SetPoint("RIGHT", window.go, "LEFT", -8, 0)
     window.later = Kit.Button(window, "Not now", function() window:Hide() end,
-        { tooltip = "Ask again next time you log in." })
+        { tooltip = "Ask again after the next reload or login." })
     window.later:SetPoint("RIGHT", window.keep, "LEFT", -8, 0)
     F.bus.On("THEME_CHANGED", function() Kit.Restyle() end)
 end
 
 function F.ShowTakeover(list)
     if not window then build() end
+    window.note:SetText("Takes effect after a reload. /fettle takeover asks again.")
     offered = list
     for _, r in ipairs(rows) do r:Hide() end
     for i, m in ipairs(list) do

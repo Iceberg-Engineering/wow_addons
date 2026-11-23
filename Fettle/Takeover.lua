@@ -26,23 +26,27 @@ local function playerName()
     return (UnitName("player"))
 end
 
--- Modules whose standalone is running now with its settings loaded.
--- all: include ones the player said to keep (for /fettle takeover).
+-- Modules whose standalone is running now with its settings loaded (the
+-- module itself is then off, whether kept off for the standalone or
+-- switched off by the player). all (for /fettle takeover): also ones the
+-- player said to keep, and ones taken over before whose standalone was
+-- switched on again.
 function Takeover.Candidates(all)
     local out = {}
     for _, m in ipairs(ns.Modules.list) do
-        local state = ns.Modules.state[m.key]
-        if m.savedVar and state and state.status == "standalone" and C_AddOns.IsAddOnLoaded(m.standalone)
-            and not rawget(ns.DB.char.migrated, m.standalone)
-            and (all or not rawget(ns.DB.char.declined, m.standalone)) then
+        if m.savedVar and C_AddOns.IsAddOnLoaded(m.standalone)
+            and (all or not (rawget(ns.DB.char.migrated, m.standalone) or rawget(ns.DB.char.declined, m.standalone))) then
             out[#out + 1] = m
         end
     end
     return out
 end
 
--- Copy a standalone's settings into Fettle. The standalone host keeps
--- per-character data under "data"; that goes to the module's data table.
+-- Copy a standalone's settings into Fettle. The standalone host keeps its
+-- data (history, caches) under "data" in the character table, or in the
+-- account table when there is none. Character data goes to the module's
+-- data table; account-wide data has no place in Fettle (no module uses it
+-- today) and is left behind.
 -- Account-wide settings that Fettle already has (another character took
 -- over first) are kept. Returns true, or false and a reason.
 function Takeover.Copy(m)
@@ -57,7 +61,9 @@ function Takeover.Copy(m)
         end
         rawset(parent, m.key, settings)
     end
-    if type(source.data) == "table" then rawset(ns.DB.char.data, m.key, copy(source.data)) end
+    if m.scope == "character" and type(source.data) == "table" then
+        rawset(ns.DB.char.data, m.key, copy(source.data))
+    end
     return true
 end
 
@@ -91,7 +97,11 @@ function Takeover.Offer(all)
     if #list == 0 then return false end
     ns.combat.Run(function()
         if not ns.ShowTakeover then C_AddOns.LoadAddOn("Fettle_Options") end
-        if ns.ShowTakeover then ns.ShowTakeover(list) end
+        if ns.ShowTakeover then
+            ns.ShowTakeover(list)
+        else
+            ns.Print("can't show the takeover prompt: Fettle Options is switched off or missing in the AddOns list.")
+        end
     end, "takeover")
     return true
 end
@@ -105,6 +115,6 @@ end)
 ns.commands = ns.commands or {}
 ns.commands.takeover = function()
     if not Takeover.Offer(true) then
-        ns.Print("nothing to take over: no standalone Huddle or Larder is running on this character.")
+        ns.Print("nothing to take over: standalone Huddle and Larder aren't running on this character.")
     end
 end
