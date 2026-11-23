@@ -4,6 +4,8 @@ _G.GameTooltip = T.newObject("GameTooltip", "GameTooltip")
 _G.PlayerFrame = T.newObject("Frame", "PlayerFrame", UIParent)
 _G.TargetFrame = T.newObject("Frame", "TargetFrame", UIParent)
 _G.TargetFrameToT = T.newObject("Frame", "TargetFrameToT", UIParent)
+_G.FocusFrame = T.newObject("Frame", "FocusFrame", UIParent)
+_G.PetFrame = T.newObject("Frame", "PetFrame", UIParent)
 T.world.units.player = { name = "Tester", class = "PRIEST", isPlayer = true, health = 800, maxHealth = 1000,
     power = 500, maxPower = 1000, powerType = 0, level = 60 }
 T.addon("Fettle_Units")
@@ -101,6 +103,44 @@ T.check(_G.PlayerFrame.parent == UIParent, "not hidden in combat")
 T.leaveCombat()
 T.check(_G.PlayerFrame.parent ~= UIParent and not _G.PlayerFrame:IsShown(), "hidden after combat")
 T.check(not _G.PlayerFrame.healthbar:IsEventRegistered("UNIT_HEALTH"), "its bars stop listening too")
+
+-- Target of target, focus and pet (roadmap 2.2).
+local tot, focus, pet = ns.frames.targettarget, ns.frames.focus, ns.frames.pet
+T.check(_G.FettleUnits_targettarget.unitWatch and _G.FettleUnits_focus.unitWatch and _G.FettleUnits_pet.unitWatch,
+    "shown by unit watch")
+T.check(tot.events.scripts.OnUpdate ~= nil, "target of target polled (no unit events exist for it)")
+T.check(tot.events.events.UNIT_HEALTH == nil, "and registers no unit events")
+T.check(focus.events.scripts.OnUpdate == nil, "focus not polled")
+T.world.units.targettarget = { name = "Tank", health = 90, maxHealth = 100, level = 60 }
+tot.events.scripts.OnUpdate(tot.events, 0.1)
+T.eq(tot.health.value, 90, "first poll updates the bars")
+T.world.units.targettarget.health = 40
+tot.events.scripts.OnUpdate(tot.events, 0.1)
+T.eq(tot.health.value, 90, "throttled between polls")
+tot.events.scripts.OnUpdate(tot.events, 0.2)
+T.eq(tot.health.value, 40, "polled again after a quarter second")
+T.world.units.focus = { name = "Boss", health = 5, maxHealth = 10, level = -1 }
+T.fire("PLAYER_FOCUS_CHANGED")
+T.eq(focus.name.text, "Boss", "focus updated on change")
+T.eq(focus.level.text, "??", "boss level")
+T.world.units.pet = { name = "Shadowfiend", health = 10, maxHealth = 10, level = 60 }
+T.fire("UNIT_PET", "player")
+T.eq(pet.name.text, "Shadowfiend", "pet updated on UNIT_PET")
+T.check(_G.FocusFrame.parent ~= UIParent and _G.PetFrame.parent ~= UIParent, "game focus and pet frames hidden")
+T.check(_G.TargetFrameToT.parent == UIParent, "game target of target stays with the game's target frame")
+T.check(ns.Hide.CanHide("target") and not ns.Hide.CanHide("targettarget"), "no separate hide switch for target of target")
+T.world.units.targettarget = { name = "Rogue", health = 1, maxHealth = 1, level = 60 }
+T.fire("UNIT_TARGET", "target")
+T.eq(tot.name.text, "Rogue", "UNIT_TARGET on the target updates target of target")
+T.world.units.pet.name = "Mechano-Hog"
+T.fire("UNIT_EXITED_VEHICLE", "player")
+T.eq(pet.name.text, "Mechano-Hog", "pet frame follows vehicle changes")
+ns.host:GetDB().targettarget.enabled = false
+ns.Apply()
+T.check(tot.events.scripts.OnUpdate == nil, "switching target of target off stops the poll")
+ns.host:GetDB().targettarget.enabled = true
+ns.Apply()
+T.eq(_G.FettleUnits_targettarget.width, 120, "small frame defaults")
 
 -- Settings changes in combat wait for combat to end.
 T.enterCombat()

@@ -10,6 +10,9 @@ ns.frames = frames
 local LIST = {
     { key = "player", unit = "player", label = "Player", x = -260, y = -180 },
     { key = "target", unit = "target", label = "Target", x = 260, y = -180 },
+    { key = "targettarget", unit = "targettarget", label = "Target of target", x = 440, y = -180 },
+    { key = "focus", unit = "focus", label = "Focus", x = 260, y = -60 },
+    { key = "pet", unit = "pet", label = "Pet", x = -340, y = -230 },
 }
 
 local function apply()
@@ -53,7 +56,7 @@ local function frameEntries(key, title)
     return {
         { type = "header", text = title },
         { type = "toggle", label = "Show", key = key .. ".enabled" },
-        { type = "toggle", label = "Hide the game's own " .. title:lower() .. " frame", key = key .. ".hideGame" },
+        ns.Hide.CanHide(key) and { type = "toggle", label = "Hide the game's own " .. title:lower() .. " frame", key = key .. ".hideGame" } or nil,
         { type = "slider", label = "Width", key = key .. ".width", min = 100, max = 400, step = 2 },
         { type = "slider", label = "Height", key = key .. ".height", min = 20, max = 100, step = 1 },
         { type = "toggle", label = "Power bar", key = key .. ".showPower" },
@@ -69,8 +72,12 @@ local options = {
     { type = "text", text = "A game frame you hide comes back only after a reload. The game's player frame also carries your class resource, totem and pet bars, and its target frame the target's buffs and debuffs, cast bar and target of target; Fettle doesn't have all of those yet." },
     { type = "toggle", label = "Class and reaction colours", key = "classColours" },
 }
-for _, e in ipairs(frameEntries("player", "Player")) do options[#options + 1] = e end
-for _, e in ipairs(frameEntries("target", "Target")) do options[#options + 1] = e end
+for _, def in ipairs(LIST) do
+    local entries = frameEntries(def.key, def.label)
+    for i = 1, 20 do
+        if entries[i] then options[#options + 1] = entries[i] end
+    end
+end
 
 host:AddSettingsPage({
     title = "Unit frames",
