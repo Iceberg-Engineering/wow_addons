@@ -20,6 +20,16 @@ Windows.onSettings = function() end -- (wi, ti) set by Chinwag.lua
 -- History
 ---------------------------------------------------------------------------
 
+-- True for text that would show as nothing: empty, spaces, or only colour
+-- codes (some addons and game notices print those). Secret text counts as
+-- something; Chinwag can't look inside it.
+local function blank(text)
+    if type(text) ~= "string" or ns.Capture.IsSecret(text) then return false end
+    local bare = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cn[^:|]*:", ""):gsub("|r", "")
+    return not bare:find("%S")
+end
+Windows.IsBlank = blank
+
 local function remember(entry)
     head = head % HISTORY + 1
     history[head] = entry
@@ -58,7 +68,7 @@ function Windows.ImportHistory(list, maxAge, now)
     if type(list) ~= "table" then return 0 end
     local cutoff, n = (now or time()) - maxAge, 0
     for _, s in ipairs(list) do
-        if type(s) == "table" and type(s[1]) == "string" and tonumber(s[5]) and s[5] >= cutoff then
+        if type(s) == "table" and type(s[1]) == "string" and tonumber(s[5]) and s[5] >= cutoff and not blank(s[1]) then
             local rec
             if s[7] ~= nil then rec = { channel = s[7] } else rec = { groups = type(s[6]) == "table" and s[6] or { "SYSTEM" } } end
             if s[8] ~= nil then rec.whisper, rec.whisperName = s[8], s[9] end
@@ -88,7 +98,7 @@ end
 
 -- A new chat line, from Capture.
 function Windows.Add(text, r, g, b, rec)
-    if text == nil then return end
+    if text == nil or blank(text) then return end
     local e = { text = text, r = r or 1, g = g or 1, b = b or 1, rec = rec, time = time() }
     remember(e)
     if not profile then return end
