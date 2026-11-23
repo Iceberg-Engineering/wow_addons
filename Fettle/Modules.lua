@@ -40,9 +40,16 @@ local function playerName()
     return (UnitName("player"))
 end
 
+-- Is the standalone version of this module going to run? Enabled for this
+-- character and able to load (not out of date, no missing dependency).
 function Modules.IsStandaloneEnabled(m)
     if not m.standalone then return false end
-    return (C_AddOns.GetAddOnEnableState(m.standalone, playerName()) or 0) > 0
+    if C_AddOns.IsAddOnLoaded(m.standalone) then return true end
+    if (C_AddOns.GetAddOnEnableState(m.standalone, playerName()) or 0) == 0 then return false end
+    if C_AddOns.IsAddOnLoadable then
+        return (C_AddOns.IsAddOnLoadable(m.standalone, playerName())) and true or false
+    end
+    return true
 end
 
 -- Is the module switched on? Character override first, then account, then on.
@@ -102,8 +109,9 @@ function Modules.LoadEnabled()
 end
 
 -- Switch a module on or off, for the account or (forCharacter) just this
--- character. Returns "loaded", "reload" (takes effect after /reload) or
--- "unchanged".
+-- character. Returns "loaded", "reload" (takes effect after /reload),
+-- "unchanged", or the module's status ("standalone", "missing", "failed")
+-- when switching on did not load it; Modules.state[key].reason says why.
 function Modules.SetEnabled(key, on, forCharacter)
     local m = Modules.byKey[key]
     if not m then return "unchanged" end
@@ -116,7 +124,8 @@ function Modules.SetEnabled(key, on, forCharacter)
     if on then
         if Modules.IsLoaded(key) then return "unchanged" end
         if InCombatLockdown() then return "reload" end
-        return Modules.Load(key) and "loaded" or "unchanged"
+        if Modules.Load(key) then return "loaded" end
+        return Modules.state[key] and Modules.state[key].status or "unchanged"
     end
     if Modules.IsLoaded(key) then return "reload" end
     Modules.state[key] = { status = "off" }

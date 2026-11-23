@@ -81,9 +81,9 @@ T.eq(ns.DB.ModuleDB("Chat", "global").size, 10, "defaults attach to tables saved
 -- Profiles: character override > spec > role > account.
 ns = boot({ spec = 3 })
 local db = ns.DB
-rawset(FettleDB.profiles, "Shadow", {})
-rawset(FettleDB.profiles, "Dps", {})
-rawset(FettleDB.profiles, "Mine", {})
+db.CreateProfile("Shadow")
+db.CreateProfile("Dps")
+db.CreateProfile("Mine")
 T.eq(db.ActiveProfileName(), "Default", "account default")
 FettleDB.assign.role.DAMAGER = "Dps"
 T.eq(db.ActiveProfileName(), "Dps", "role profile")
@@ -125,6 +125,97 @@ T.eq(ns.Modules.SetEnabled("Units", true), "reload", "no loading in combat")
 -- Modules see PLAYER_LOGIN because they load before it.
 ns = boot({ modules = { { "Chat", "global" } } })
 T.check(ns.Modules.IsLoaded("Chat") and not T.world.loggedIn, "modules load before login")
+
+-- Review fixes (#17).
+-- An empty profile the player created survives logout, and so does its
+-- assignment.
+ns = boot()
+ns.DB.CreateProfile("Healer")
+FettleDB.assign.role.HEALER = "Healer"
+T.fire("PLAYER_LOGOUT")
+T.saveVariables("FettleDB", "FettleCharDB")
+T.check(T.world.sv.FettleDB.profiles.Healer ~= nil, "empty profile kept at logout")
+ns = boot({ sv = T.world.sv })
+T.check(ns.DB.ProfileExists("Healer"), "empty profile exists after reload")
+
+-- Reading a profile that does not exist never creates it.
+T.check(FettleDB.profiles.Typo == nil, "plain read gives nil")
+T.check(not ns.DB.ProfileExists("Typo"), "plain read creates nothing")
+T.check(ns.DB.GetProfile("Typo") == nil, "GetProfile never creates")
+
+-- Lists in defaults are one value.
+ns = boot()
+ns.DB.RegisterDefaults("ListMod", "global", { channels = { "General", "Trade" } })
+local lm = ns.DB.ModuleDB("ListMod", "global")
+T.eq(#lm.channels, 2, "list default readable with #")
+lm.channels[2] = "LFG"
+local emptied = ns.DB.ModuleDB("ListMod", "global")
+T.eq(emptied.channels[1], "General", "list default copied, not shared")
+ns.DB.RegisterDefaults("ListMod2", "global", { channels = { "General" } })
+ns.DB.ModuleDB("ListMod2", "global").channels = {}
+T.fire("PLAYER_LOGOUT")
+T.saveVariables("FettleDB", "FettleCharDB")
+T.eq(#T.world.sv.FettleDB.global.ListMod.channels, 2, "changed list saved whole")
+T.eq(T.world.sv.FettleDB.global.ListMod.channels[2], "LFG", "changed list entry saved")
+T.check(T.world.sv.FettleDB.global.ListMod2.channels ~= nil and #T.world.sv.FettleDB.global.ListMod2.channels == 0,
+    "emptied list kept")
+ns = boot({ sv = T.world.sv })
+ns.DB.RegisterDefaults("ListMod", "global", { channels = { "General", "Trade" } })
+local reloaded = ns.DB.ModuleDB("ListMod", "global").channels
+local seen = {}
+for _, c in ipairs(reloaded) do seen[#seen + 1] = c end
+T.eq(table.concat(seen, ","), "General,LFG", "list iterates after reload")
+
+-- Modules save at logout through OnShutdown, before the prune.
+ns = boot()
+ns.DB.RegisterDefaults("Pos", "global", { x = 0 })
+ns.DB.OnShutdown(function() ns.DB.ModuleDB("Pos", "global").x = 42 end)
+ns.DB.OnShutdown(function() error("boom") end)
+T.fire("PLAYER_LOGOUT")
+T.saveVariables("FettleDB", "FettleCharDB")
+T.eq(T.world.sv.FettleDB.global.Pos.x, 42, "shutdown write saved")
+
+-- A module that never registered defaults still gets a table.
+ns = boot()
+local none = ns.DB.ModuleDB("Unregistered", "profile")
+none.a = 1
+T.eq(ns.DB.ModuleDB("Unregistered", "profile").a, 1, "unregistered module table kept")
+T.check(ns.DB.ModuleDB("Unregistered2", "global") ~= nil, "unregistered global module table")
+T.check(ns.DB.ModuleData("Anything") ~= nil, "module data table")
+
+-- Spec 0 (not chosen yet) is unknown.
+ns = boot()
+T.world.player.spec = 0
+T.check(ns.DB.SpecKey() == nil, "spec 0 is unknown")
+
+-- A newer saved version warns every time and is not overwritten.
+T.reset()
+ns = boot({ sv = { FettleDB = { version = 99 } } })
+T.eq(rawget(FettleDB, "version"), 99, "newer version kept")
+T.fire("PLAYER_LOGOUT")
+T.saveVariables("FettleDB", "FettleCharDB")
+T.eq(T.world.sv.FettleDB.version, 99, "newer version kept at logout")
+ns = boot({ sv = { FettleDB = { version = "junk" } } })
+T.eq(FettleDB.version, 1, "junk version replaced")
+
+-- Group role, when opted in, beats the spec's role.
+ns = boot({ spec = 3 })
+ns.DB.CreateProfile("Tanky")
+FettleDB.assign.role.TANK = "Tanky"
+FettleDB.assign.useGroupRole = true
+T.world.groupSize = 5
+T.world.player.groupRole = "TANK"
+_G.UnitGroupRolesAssigned = function() return T.world.player.groupRole end
+T.eq(ns.DB.ActiveProfileName(), "Tanky", "assigned group role used when opted in")
+
+-- A standalone that is enabled but cannot load doesn't block the module.
+ns = boot({ modules = { { "Chat", "global" } }, standalones = { "Chinwag" } })
+T.world.addons.Chinwag.loadable = false
+ns.Modules.state.Chat = nil
+T.check(not ns.Modules.IsStandaloneEnabled(ns.Modules.byKey.Chat), "unloadable standalone doesn't count")
+T.eq(ns.Modules.SetEnabled("Chat", true), "loaded", "module loads instead")
+ns = boot({ modules = { { "Chat", "global" } }, standalones = { "Chinwag" } })
+T.eq(ns.Modules.SetEnabled("Chat", true), "standalone", "SetEnabled says why it didn't load")
 
 os.execute("rm -rf '" .. tmp .. "'")
 T.done("core")

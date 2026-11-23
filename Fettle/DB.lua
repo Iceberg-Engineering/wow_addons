@@ -22,8 +22,8 @@ DB.ACCOUNT = {
     version = DB.SCHEMA,
     modules = {},        -- [moduleKey] = true/false (account-wide on/off)
     global = {},         -- [moduleKey] = settings, for global-scope modules
-    profiles = { ["*"] = {} }, -- [profileName][moduleKey] = settings
-    layouts = { ["*"] = {} },  -- [Edit Mode layout name][frameKey] = position
+    profiles = { ["?"] = {} }, -- [profileName][moduleKey] = settings
+    layouts = { ["?"] = {} },  -- [Edit Mode layout name][frameKey] = position
     assign = {
         account = "Default",
         role = {},       -- [ROLE] = profile name (opt-in per role)
@@ -36,26 +36,63 @@ DB.CHARACTER = {
     modules = {},        -- [moduleKey] = true/false, overrides the account setting
     override = false,    -- profile name, or false
     char = {},           -- [moduleKey] = settings, for character-scope modules
+    data = {},           -- [moduleKey] = module data (history, caches), not settings
     migrated = {},       -- [standalone name] = true
 }
 
-local function defaultFor(defaults, k)
+-- Defaults tables may hold two wildcard entries:
+--   ["*"]  applies to any key; reading a missing key creates it.
+--   ["?"]  applies to keys that already exist; reading a missing key gives
+--          nil, and the entry is kept at logout even when empty. Used for
+--          named collections (profiles, layouts) so a typo never creates one.
+-- A default that is a list (has [1]) is one value: the saved list replaces
+-- it whole, an emptied list is kept, and it is never merged entry by entry.
+
+local function isList(d)
+    return type(d) == "table" and rawget(d, 1) ~= nil
+end
+
+local function defaultFor(defaults, k, existing)
     if not defaults then return nil end
-    local d = defaults[k]
-    if d == nil then d = defaults["*"] end
+    local d = rawget(defaults, k)
+    if d == nil then d = rawget(defaults, "*") end
+    if d == nil and existing then d = rawget(defaults, "?") end
     return d
 end
 
+local function copy(v)
+    if type(v) ~= "table" then return v end
+    local out = {}
+    for k, x in pairs(v) do out[k] = copy(x) end
+    return out
+end
+DB.copy = copy
+
+local function equal(a, b)
+    if type(a) ~= "table" or type(b) ~= "table" then return a == b end
+    for k, v in pairs(a) do
+        if not equal(v, b[k]) then return false end
+    end
+    for k in pairs(b) do
+        if a[k] == nil then return false end
+    end
+    return true
+end
+
 -- Give tbl (and its existing sub-tables) default values from `defaults`.
--- Reading a missing key whose default is a table creates that sub-table, so
--- writes into it are saved.
+-- Reading a missing key whose default is a table creates that sub-table (a
+-- list default is copied), so writes into it are saved. A table that already
+-- has these defaults attached is returned at once, so calling this on every
+-- read costs nothing.
+local attached = setmetatable({}, { __mode = "k" }) -- [tbl] = defaults
 local function attach(tbl, defaults)
-    if type(defaults) ~= "table" then return tbl end
+    if type(defaults) ~= "table" or attached[tbl] == defaults then return tbl end
+    attached[tbl] = defaults
     setmetatable(tbl, {
         __index = function(t, k)
-            local d = defaultFor(defaults, k)
+            local d = defaultFor(defaults, k, false)
             if type(d) == "table" then
-                local sub = attach({}, d)
+                local sub = isList(d) and copy(d) or attach({}, d)
                 rawset(t, k, sub)
                 return sub
             end
@@ -64,8 +101,8 @@ local function attach(tbl, defaults)
     })
     for k, v in pairs(tbl) do
         if type(v) == "table" then
-            local d = defaultFor(defaults, k)
-            if type(d) == "table" then attach(v, d) end
+            local d = defaultFor(defaults, k, true)
+            if type(d) == "table" and not isList(d) then attach(v, d) end
         end
     end
     return tbl
@@ -75,11 +112,17 @@ DB.attach = attach
 -- Remove values equal to their default and empty tables; strip metatables.
 local function prune(tbl, defaults)
     setmetatable(tbl, nil)
+    attached[tbl] = nil
     for k, v in pairs(tbl) do
-        local d = defaultFor(defaults, k)
-        if type(v) == "table" then
+        local d = defaultFor(defaults, k, true)
+        if isList(d) then
+            if type(v) == "table" then setmetatable(v, nil) end
+            if equal(v, d) then tbl[k] = nil end
+        elseif type(v) == "table" then
             prune(v, type(d) == "table" and d or nil)
-            if next(v) == nil then tbl[k] = nil end
+            local keep = defaults and rawget(defaults, k) == nil and rawget(defaults, "*") == nil
+                and rawget(defaults, "?") ~= nil
+            if next(v) == nil and not keep then tbl[k] = nil end
         elseif v == d then
             tbl[k] = nil
         end
@@ -89,39 +132,55 @@ end
 DB.prune = prune
 
 -- Register a module's defaults under its scope, so reads fall back to them
--- and logout prunes against them.
-function DB.RegisterDefaults(moduleKey, scope, defaults)
+-- and logout prunes against them. dataDefaults (optional) are for the
+-- module's per-character data table.
+function DB.RegisterDefaults(moduleKey, scope, defaults, dataDefaults)
     defaults = defaults or {}
     if scope == "global" then
         DB.ACCOUNT.global[moduleKey] = defaults
     elseif scope == "character" then
         DB.CHARACTER.char[moduleKey] = defaults
     else
-        DB.ACCOUNT.profiles["*"][moduleKey] = defaults
+        DB.ACCOUNT.profiles["?"][moduleKey] = defaults
     end
+    if dataDefaults then DB.CHARACTER.data[moduleKey] = dataDefaults end
 end
 
 function DB.Init()
     if type(FettleDB) ~= "table" then FettleDB = {} end
     if type(FettleCharDB) ~= "table" then FettleCharDB = {} end
     local stored = rawget(FettleDB, "version")
-    if stored and stored > DB.SCHEMA then
+    if type(stored) == "number" and stored > DB.SCHEMA then
+        -- Keep the newer number so the warning shows every session until
+        -- the player updates.
         ns.Print("saved settings are from a newer version; some may be ignored.")
+    else
+        FettleDB.version = DB.SCHEMA
     end
-    FettleDB.version = DB.SCHEMA
     attach(FettleDB, DB.ACCOUNT)
     attach(FettleCharDB, DB.CHARACTER)
-    if rawget(FettleDB.profiles, "Default") == nil then
-        rawset(FettleDB.profiles, "Default", attach({}, DB.ACCOUNT.profiles["*"]))
-    end
     DB.account, DB.char = FettleDB, FettleCharDB
+    DB.CreateProfile("Default")
+end
+
+-- Functions to run at logout before settings are pruned (modules saving
+-- positions or history). Never write to settings from your own
+-- PLAYER_LOGOUT handler: the core's runs first and the tables may already be
+-- pruned.
+DB.shutdown = {}
+function DB.OnShutdown(fn)
+    DB.shutdown[#DB.shutdown + 1] = fn
 end
 
 function DB.Prune()
+    for _, fn in ipairs(DB.shutdown) do
+        local ok, err = pcall(fn)
+        if not ok then ns.Print("error while saving: " .. tostring(err)) end
+    end
     if DB.account then
+        local newer = rawget(DB.account, "version")
         prune(DB.account, DB.ACCOUNT)
-        DB.account.version = DB.SCHEMA
-        -- Keep the Default profile entry even when empty.
+        DB.account.version = (type(newer) == "number" and newer > DB.SCHEMA) and newer or DB.SCHEMA
         DB.account.profiles = DB.account.profiles or {}
         DB.account.profiles.Default = DB.account.profiles.Default or {}
     end
@@ -137,6 +196,40 @@ local function exists(name)
 end
 DB.ProfileExists = exists
 
+-- A profile by name, or nil. Never creates one.
+function DB.GetProfile(name)
+    local p = type(name) == "string" and rawget(DB.account.profiles, name)
+    if type(p) ~= "table" then return nil end
+    return attach(p, DB.ACCOUNT.profiles["?"])
+end
+
+-- Create an empty profile (all defaults). Returns it, or the existing one.
+function DB.CreateProfile(name)
+    local p = DB.GetProfile(name)
+    if p then return p end
+    p = attach({}, DB.ACCOUNT.profiles["?"])
+    rawset(DB.account.profiles, name, p)
+    return p
+end
+
+function DB.GetLayout(name)
+    local l = type(name) == "string" and rawget(DB.account.layouts, name)
+    if type(l) ~= "table" then
+        l = {}
+        rawset(DB.account.layouts, name, l)
+    end
+    return attach(l, DB.ACCOUNT.layouts["?"])
+end
+
+-- The player's spec index, or nil while it is not known (at login, or a
+-- character below the level that picks one).
+function DB.SpecIndex()
+    local get = C_SpecializationInfo and C_SpecializationInfo.GetSpecialization or GetSpecialization
+    local spec = get and get()
+    if issecretvalue(spec) or type(spec) ~= "number" or spec < 1 then return nil end -- secret-ok: checked first
+    return spec
+end
+
 -- The player's role from their spec, or their assigned group role when the
 -- player opted in. Secret-safe: unknown roles read as nil.
 function DB.PlayerRole()
@@ -145,15 +238,16 @@ function DB.PlayerRole()
         local role = UnitGroupRolesAssigned("player")
         if not issecretvalue(role) and role ~= "NONE" then return role end -- secret-ok: checked first
     end
-    local spec = GetSpecialization()
+    local spec = DB.SpecIndex()
     if spec then
-        local role = GetSpecializationRole(spec)
-        if not issecretvalue(role) then return role end
+        local info = C_SpecializationInfo and C_SpecializationInfo.GetSpecializationInfo or GetSpecializationInfo
+        local role = select(5, info(spec))
+        if not issecretvalue(role) and type(role) == "string" then return role end -- secret-ok: checked first
     end
 end
 
 function DB.SpecKey()
-    local spec = GetSpecialization()
+    local spec = DB.SpecIndex()
     if not spec then return nil end
     local _, class = UnitClass("player")
     if issecretvalue(class) then return nil end
@@ -176,31 +270,36 @@ function DB.ActiveProfileName()
 end
 
 function DB.ActiveProfile()
-    return DB.account.profiles[(DB.ActiveProfileName())]
+    return DB.GetProfile((DB.ActiveProfileName())) or DB.CreateProfile("Default")
 end
 
 -- A module's settings table for its scope, with its defaults attached.
+-- Fetch it each time you need it rather than keeping it: the active
+-- profile can change.
 function DB.ModuleDB(moduleKey, scope)
-    local t
+    local parent, defaults
     if scope == "global" then
-        t = DB.account.global[moduleKey]
+        parent, defaults = DB.account.global, DB.ACCOUNT.global[moduleKey]
     elseif scope == "character" then
-        t = DB.char.char[moduleKey]
+        parent, defaults = DB.char.char, DB.CHARACTER.char[moduleKey]
     else
-        t = DB.ActiveProfile()[moduleKey]
+        parent, defaults = DB.ActiveProfile(), DB.ACCOUNT.profiles["?"][moduleKey]
     end
-    -- Stored tables loaded before the module registered its defaults get
-    -- them now.
-    do
-        local defaults
-        if scope == "global" then
-            defaults = DB.ACCOUNT.global[moduleKey]
-        elseif scope == "character" then
-            defaults = DB.CHARACTER.char[moduleKey]
-        else
-            defaults = DB.ACCOUNT.profiles["*"][moduleKey]
-        end
-        attach(t, defaults)
+    local t = rawget(parent, moduleKey)
+    if type(t) ~= "table" then
+        t = {}
+        rawset(parent, moduleKey, t)
     end
-    return t
+    return attach(t, defaults or {})
+end
+
+-- A module's per-character data (history, caches): not settings, never
+-- part of a profile.
+function DB.ModuleData(moduleKey)
+    local t = rawget(DB.char.data, moduleKey)
+    if type(t) ~= "table" then
+        t = {}
+        rawset(DB.char.data, moduleKey, t)
+    end
+    return attach(t, DB.CHARACTER.data[moduleKey] or {})
 end
