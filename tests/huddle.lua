@@ -113,6 +113,9 @@ UIParent = mockObject()
 UISpecialFrames = {}
 GameTooltip = mockObject()
 STANDARD_TEXT_FONT = "font"
+GetLocale = GetLocale or function() return "enUS" end
+IsLoggedIn = IsLoggedIn or function() return false end
+geterrorhandler = geterrorhandler or function() return function(e) error(e, 0) end end
 SlashCmdList = {}
 RAID_CLASS_COLORS = { PRIEST = { r = 1, g = 1, b = 1 }, WARRIOR = { r = 0.78, g = 0.61, b = 0.43 }, MAGE = { r = 0.25, g = 0.78, b = 0.92 } }
 LOCALIZED_CLASS_NAMES_MALE = { PRIEST = "Priest", WARRIOR = "Warrior", MAGE = "Mage", HUNTER = "Hunter" }
@@ -222,8 +225,10 @@ end
 ---------------------------------------------------------------------------
 
 local ns = {}
-for _, file in ipairs({ "UI.lua", "Core.lua", "Huddle.lua", "Browser.lua", "Listing.lua" }) do
-    local chunk = assert(loadfile("Huddle/" .. file))
+-- The standalone build's load order (Huddle/Huddle.toc).
+for _, file in ipairs({ "Standalone/Host.lua", "Fettle_LFG/Defaults.lua", "Huddle/Setup.lua", "Fettle_LFG/UI.lua",
+    "Fettle_LFG/Core.lua", "Fettle_LFG/Huddle.lua", "Fettle_LFG/Browser.lua", "Fettle_LFG/Listing.lua" }) do
+    local chunk = assert(loadfile(file))
     chunk("Huddle", ns)
 end
 Core = ns.Core
@@ -453,7 +458,7 @@ do
     local saved = HuddleDB
     ns.GetDB = nil
     -- reload Huddle.lua's settings by rerunning the file
-    assert(loadfile("Huddle/Huddle.lua"))("Huddle", ns)
+    assert(loadfile("Fettle_LFG/Huddle.lua"))("Huddle", ns)
     local db = ns.GetDB()
     eq(db, saved, "keeps the saved table")
     eq(db.mode, "replace", "bad mode repaired")

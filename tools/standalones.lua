@@ -10,6 +10,6 @@
 --   shared     files copied into the standalone's Shared/ folder (their
 --              file names must differ)
 return {
-    { name = "Huddle" },
+    { name = "Huddle", module = "Fettle_LFG", fettleOnly = { "FettleSetup.lua" }, shared = { "Standalone/Host.lua" } },
     { name = "Larder", module = "Fettle_Larder", fettleOnly = { "FettleSetup.lua" }, shared = { "Standalone/Host.lua" } },
 }

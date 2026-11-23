@@ -7,10 +7,10 @@ ns.VERSION = (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetada
     or (GetAddOnMetadata and GetAddOnMetadata(addonName, "Version")) or "dev"
 
 local Core = ns.Core
-local PREFIX = "|cffff8000Huddle|r: "
+local CHAT_PREFIX = "|cffff8000Huddle|r: "
 
 function ns.Print(msg)
-    print(PREFIX .. msg)
+    print(CHAT_PREFIX .. msg)
 end
 
 ---------------------------------------------------------------------------
@@ -23,34 +23,14 @@ end
 --   off:     only /huddle, the key binding, or the Huddle flag on the game's browse tab
 ns.MODES = { "replace", "beside", "off" }
 
-local function defaultFilters()
-    return {
-        show = "all",
-        minLevel = nil,
-        maxLevel = nil,
-        roles = {},
-        moods = {},
-        classes = {},
-        activities = {},
-        text = "",
-        hideDelisted = true,
-    }
-end
-ns.DefaultFilters = defaultFilters
-
-local DEFAULTS = {
-    mode = "replace",
-    sortKey = "age",
-    sortDesc = false,
-    categoryID = nil,
-}
+local defaultFilters = ns.DefaultFilters
+local DEFAULTS = ns.DEFAULTS
 
 local db
 
 function ns.GetDB()
     if not db then
-        HuddleDB = type(HuddleDB) == "table" and HuddleDB or {}
-        db = HuddleDB
+        db = ns.host:GetDB()
         for k, v in pairs(DEFAULTS) do
             if db[k] == nil then db[k] = v end
         end
@@ -220,16 +200,21 @@ end
 -- Opening and closing
 ---------------------------------------------------------------------------
 
-function Huddle_Toggle()
+-- Global names come from the build's prefix (Huddle or Fettle_LFG), so the
+-- two builds never share a global: <prefix>_Toggle for the key binding
+-- (each build's Bindings.xml calls its own), SLASH_<PREFIX>1 for /huddle.
+local PREFIX = ns.host.prefix
+local function Toggle()
     if ns.Browser.IsShown() then
         ns.Browser.Hide()
     else
         ns.Browser.Show()
     end
 end
-
-BINDING_HEADER_HUDDLE = "Huddle"
-BINDING_NAME_HUDDLE_TOGGLE = "Open or close Huddle"
+ns.Toggle = Toggle
+_G[PREFIX .. "_Toggle"] = Toggle
+_G["BINDING_HEADER_" .. PREFIX:upper()] = "Huddle"
+_G["BINDING_NAME_" .. PREFIX:upper() .. "_TOGGLE"] = "Open or close Huddle"
 
 ---------------------------------------------------------------------------
 -- /huddle
@@ -256,11 +241,11 @@ local HELP = {
     "/huddle reset - move the window back to the middle of the screen",
 }
 
-SLASH_HUDDLE1 = "/huddle"
-SlashCmdList.HUDDLE = function(msg)
+_G["SLASH_" .. PREFIX:upper() .. "1"] = "/huddle"
+SlashCmdList[PREFIX:upper()] = function(msg)
     local cmd, arg = (msg or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
     if cmd == "" or cmd == "show" or cmd == "toggle" then
-        Huddle_Toggle()
+        Toggle()
     elseif cmd == "help" then
         for _, line in ipairs(HELP) do ns.Print(line) end
     elseif cmd == "mode" then

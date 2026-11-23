@@ -10,18 +10,7 @@ read_globals = {
     "UIParent", "UISpecialFrames", "UnitClass", "GetSpecialization", "C_SpecializationInfo", "Settings", "SettingsPanel", "HideUIPanel", "GetSpecializationInfo",
     "GetTalentTabInfo", "GetNumTalentTabs", "IsResting", "UnitIsDeadOrGhost", "UnitOnTaxi", "GetProfessions", "GetProfessionInfo", "GetNumSkillLines", "GetSkillLineInfo", "issecretvalue", "C_Secrets", "GameTooltip", "Minimap", "GetCursorPosition", "C_Map", "UnitBuff", "STANDARD_TEXT_FONT", "C_AddOns", "GetAddOnMetadata", "GetAddOnInfo", "GetRealZoneText",
 }
-files["Huddle/**"] = {
-    globals = { "HuddleDB", "SLASH_HUDDLE1", "SlashCmdList", "Huddle_Toggle", "BINDING_HEADER_HUDDLE", "BINDING_NAME_HUDDLE_TOGGLE" },
-    read_globals = {
-        "C_LFGList", "C_ChatInfo", "C_PartyInfo", "C_Timer", "C_AddOns", "GetAddOnMetadata", "CreateFrame", "UIParent",
-        "UISpecialFrames", "GameTooltip", "STANDARD_TEXT_FONT", "InCombatLockdown", "IsInGroup", "UnitIsGroupLeader",
-        "UnitIsGroupAssistant", "UnitLevel", "InviteUnit", "ChatFrameUtil", "ChatFrame_SendTell", "MenuUtil",
-        "RAID_CLASS_COLORS", "LOCALIZED_CLASS_NAMES_MALE", "LFGUtil_GetFilteredActivities", "LFGBrowseFrame",
-        "LFGParentFrame", "LFGVanilla_ShowFrame", "HideUIPanel", "GetCVarBool", "SetCVar", "issecretvalue",
-        "C_LFGListRoles", "Constants", "Enum", "GetNumGroupMembers", "LFGListingComment", "LFGListingFrame",
-        "LE_PARTY_CATEGORY_HOME",
-    },
-}
+files["Huddle/**"] = { globals = { "HuddleDB" } }
 
 -- Fettle: the core defines the global Fettle table; modules only read it.
 -- Client APIs every Fettle folder may use. Extend this list as modules need
@@ -46,8 +35,19 @@ local FETTLE_API = {
     "UnitThreatSituation", "IsInInstance", "IsEncounterInProgress", "C_ChallengeMode", "issecrettable",
     "canaccesstable", "AbbreviateNumbers", "UnitGetDetailedHealPrediction",
 }
-files["Fettle/**"] = { globals = { "Fettle", "FettleDB", "FettleCharDB", "SlashCmdList", "SLASH_FETTLE1" }, read_globals = FETTLE_API }
+files["Fettle/**"] = { globals = { "Fettle", "FettleDB", "FettleCharDB", "SlashCmdList", "SLASH_FETTLE1", "BINDING_HEADER_FETTLE", "BINDING_NAME_FETTLE_LFG_TOGGLE" }, read_globals = FETTLE_API }
 files["Fettle_*/**"] = { globals = { "SlashCmdList" }, read_globals = FETTLE_API }
+local LFG_API = {
+        "C_LFGList", "C_ChatInfo", "C_PartyInfo", "C_Timer", "C_AddOns", "GetAddOnMetadata", "CreateFrame", "UIParent",
+        "UISpecialFrames", "GameTooltip", "STANDARD_TEXT_FONT", "InCombatLockdown", "IsInGroup", "UnitIsGroupLeader",
+        "UnitIsGroupAssistant", "UnitLevel", "InviteUnit", "ChatFrameUtil", "ChatFrame_SendTell", "MenuUtil",
+        "RAID_CLASS_COLORS", "LOCALIZED_CLASS_NAMES_MALE", "LFGUtil_GetFilteredActivities", "LFGBrowseFrame",
+        "LFGParentFrame", "LFGVanilla_ShowFrame", "HideUIPanel", "GetCVarBool", "SetCVar", "issecretvalue",
+        "C_LFGListRoles", "Constants", "Enum", "GetNumGroupMembers", "LFGListingComment", "LFGListingFrame",
+        "LE_PARTY_CATEGORY_HOME"
+}
+for _, name in ipairs(FETTLE_API) do LFG_API[#LFG_API + 1] = name end
+files["Fettle_LFG/**"] = { globals = { "SlashCmdList" }, read_globals = LFG_API }
 -- Both Fettle_* and this entry match Fettle_Options; which applies last
 -- depends on table order, so the write to Fettle is allowed by code too.
 files["Fettle_Options/**"] = { globals = { "SlashCmdList", "Fettle" }, read_globals = FETTLE_API, ignore = { "212", "122" } }
