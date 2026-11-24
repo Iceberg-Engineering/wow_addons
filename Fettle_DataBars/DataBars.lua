@@ -118,7 +118,14 @@ function ns.UpdateRep()
     if s.text ~= "none" then
         -- The standing in words before the numbers ("Friendly 27%"), so
         -- the colour is never the only sign of it (R4.4).
-        text = d.full and d.standing or L["%s %s"]:format(d.standing, Data.Text(s.text, d.value, d.max))
+        local numbers = Data.Text(s.text, d.value, d.max)
+        if d.full then
+            text = d.standing
+        elseif d.standing ~= "" then
+            text = L["%s %s"]:format(d.standing, numbers)
+        else
+            text = numbers
+        end
         if s.showName then text = L["%s: %s"]:format(d.name, text) end
     end
     repColour[1], repColour[2], repColour[3] = d.r, d.g, d.b
@@ -136,7 +143,7 @@ repBar.Tip = function(tip)
     local d = Data.Rep()
     if not d then return end
     tip:SetText(d.name)
-    tip:AddLine(d.standing, d.r, d.g, d.b)
+    if d.standing ~= "" then tip:AddLine(d.standing, d.r, d.g, d.b) end
     if not d.full then
         tip:AddLine(L["%s / %s (%d%%)"]:format(Data.Number(d.value), Data.Number(d.max), Data.Percent(d.value, d.max)), 1, 1, 1)
         tip:AddLine(L["%s to go"]:format(Data.Number(d.max - d.value)), 1, 1, 1)

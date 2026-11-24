@@ -52,6 +52,7 @@ function ns.NewBar(key)
     self.text = self.fill:CreateFontString(nil, "OVERLAY")
     self.text:SetPoint("CENTER", body, "CENTER", 0, 0)
     self.text:SetWordWrap(false)
+    self.text:SetMaxLines(1)
     body:SetScript("OnEnter", function()
         self.hovered = true
         self:ShowTip()
@@ -88,10 +89,14 @@ end
 function Bar:Style()
     local s = self.settings
     -- The text follows the frame text size all the way (R4.4), and the bar
-    -- grows by as much as the text grows past its normal size, downwards
-    -- from its top. Smaller text leaves the bar as set.
+    -- is at least as tall as the text, growing down from its top. The
+    -- text is as wide as the bar, on one line, cut with "..." where it
+    -- doesn't fit, so a long faction name never runs onto the other bar.
     local size = ns.BarTextSize()
-    if s then self.frame:SetSize(s.width, s.height + math.max(0, size - TEXT_SIZE)) end
+    if s then
+        self.frame:SetSize(s.width, math.max(s.height, size))
+        self.text:SetWidth(math.max(1, s.width - 4))
+    end
     self.body.bg:SetVertexColor(host:Color("surface"))
     host:SetFont(self.text, "body", TEXT_SIZE, "OUTLINE")
     self.text:SetTextColor(host:Color("text"))

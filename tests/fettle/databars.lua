@@ -297,6 +297,22 @@ T.fire("UPDATE_FACTION")
 T.eq(colour(rep.fill), "0.9,0.7,0", "Neutral in yellow")
 T.eq(rep.text.text, "Stormwind: Neutral 30%", "and in words")
 W.watched.reaction = 5
+-- A friendship faction: its rank in words (C_GossipInfo), never the
+-- reaction's word, and no word when the rank can't be read.
+W.friendship[72] = { reaction = "Good Friend" }
+T.fire("UPDATE_FACTION")
+T.eq(rep.text.text, "Stormwind: Good Friend 30%", "a friendship: its rank")
+W.friendship[72].reaction = Secret.new("Good Friend")
+T.fire("UPDATE_FACTION")
+T.eq(rep.text.text, "Stormwind: 30%", "a secret rank: no word, not the reaction's")
+local gossip = C_GossipInfo.GetFriendshipReputation
+C_GossipInfo.GetFriendshipReputation = function() error("no") end
+T.fire("UPDATE_FACTION")
+T.eq(rep.text.text, "Stormwind: Friendly 30%", "the call failing: read as no friendship")
+C_GossipInfo.GetFriendshipReputation = gossip
+W.friendship[72] = nil
+T.fire("UPDATE_FACTION")
+T.eq(rep.text.text, "Stormwind: Friendly 30%", "not a friendship: the standing")
 -- Text modes and the name.
 db.rep.text = "remaining"
 ns.Apply()
@@ -528,6 +544,27 @@ T.eq(xp.frame.points[1][1] .. "," .. xp.frame.points[1][5], "TOP,-2", "from the 
 F.Themes.SetFrameText(0.8)
 T.eq(xp.text.font[2], 8, "80%: smaller text")
 T.eq(xp.frame.height, 10, "the bar keeps the height set")
+db.xp.height = 20
+ns.Apply()
+F.Themes.SetFrameText(1.5)
+T.eq(xp.frame.height, 20, "a bar taller than the text keeps its height")
+F.Themes.SetFrameText(1)
+db.xp.height = 4
+ns.Apply()
+T.eq(xp.frame.height, 10, "a bar thinner than the text is as tall as it")
+db.xp.height = 10
+ns.Apply()
+-- The text is as wide as the bar, on one line, cut where it doesn't fit,
+-- so a long faction name never runs onto the XP bar beside it.
+T.eq(rep.text:GetWidth(), 232, "the text as wide as the bar")
+T.eq(rep.text.wordWrap, false, "on one line")
+T.eq(rep.text.maxLines, 1, "one line at most")
+W.watched.name = "The Very Long Name Of A Faction Somewhere Far Away"
+T.fire("UPDATE_FACTION")
+T.check(rep.text:IsTruncated(), "a long name is cut, not spilled")
+W.watched.name = "Stormwind"
+T.fire("UPDATE_FACTION")
+T.check(not rep.text:IsTruncated(), "a short one is whole")
 F.Themes.SetFrameText(1)
 T.eq(xp.text.font[2] .. "," .. xp.frame.height, "10,10", "100%: as set")
 -- Resizing in combat is fine: the bars are not protected.
