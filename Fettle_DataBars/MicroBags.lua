@@ -159,7 +159,43 @@ local editing = Fettle.EditMode and Fettle.EditMode.IsActive and Fettle.EditMode
 local function inEditMode() return editing end
 
 local micro = ns.NewButtonBar("micro", ns.MicroButtons, microHome, { petBattle = "empty" })
-local bags = ns.NewButtonBar("bags", ns.BagButtons, bagHome, { box = bagBox, boxWhen = inEditMode })
+-- The game's bag bar's own art, left behind when its buttons leave it
+-- (Linus, 2026-11-24, /fstack: BagsBar.BorderArt): WoW Forever's bag bar
+-- (Camelot MainMenuBarBagButtons.xml) has a border (BorderArt) and
+-- dividers between the bags (Shared BagsBar.lua, UpdateDividers: frames
+-- from two pools, children of BagsBar anchored to the bag buttons wherever
+-- they are, made again on every layout). They are made see-through while
+-- the buttons are away (the whole bar can't be held then: the game parents
+-- more than its buttons to it). SetAlpha only, on art and plain frames;
+-- after every UpdateDividers (a secure post-hook) again.
+local artAway = false
+local function dividersAlpha(box, a)
+    for _, key in ipairs({ "HorizontalDividersPool", "VerticalDividersPool" }) do
+        local pool = box[key]
+        if type(pool) == "table" and type(pool.EnumerateActive) == "function" then
+            for d in pool:EnumerateActive() do
+                if type(d) == "table" and type(d.SetAlpha) == "function" then d:SetAlpha(a) end
+            end
+        end
+    end
+end
+local artHooked = false
+local function boxArt(box, away)
+    artAway = away
+    local a = away and 0 or 1
+    if type(box.BorderArt) == "table" and type(box.BorderArt.SetAlpha) == "function" then box.BorderArt:SetAlpha(a) end
+    dividersAlpha(box, a)
+    if not artHooked and type(box.UpdateDividers) == "function" then
+        artHooked = true
+        hooksecurefunc(box, "UpdateDividers", function(self)
+            if artAway then
+                local ok, err = pcall(dividersAlpha, self, 0)
+                if not ok then geterrorhandler()(err) end
+            end
+        end)
+    end
+end
+local bags = ns.NewButtonBar("bags", ns.BagButtons, bagHome, { box = bagBox, boxWhen = inEditMode, boxArt = boxArt })
 ns.microBar, ns.bagBar = micro, bags
 -- Edit Mode opening or closing: one pass holds or releases BagsBar.
 host:On("EDIT_MODE", function(_, on)

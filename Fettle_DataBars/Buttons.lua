@@ -97,6 +97,8 @@ end
 -- opts.petBattle: "empty" hides the bar in a pet battle only while it
 -- holds no buttons (the micro menu: never leave the player without one);
 -- otherwise it hides in every pet battle.
+-- opts.boxArt(box, away): the box's own art drawn (away false) or not
+-- (true: the buttons are in Fettle's bar or hidden), on every pass.
 -- opts.box(): the game's frame that shows these buttons (see the header),
 -- or nil. opts.boxWhen(): true while it should be held (when the choice
 -- isn't the game's); always, if not given.
@@ -369,6 +371,8 @@ function ButtonBar:Sync()
         end
         -- Fettle's or hidden: the game's bar, empty now, goes.
         if holdBox then ns.Hide.Hold(box) end
+        -- Its own art (border, dividers) shows only with its buttons in it.
+        if box and self.opts.boxArt then self.opts.boxArt(box, target ~= nil) end
         self:Layout()
     end)
     if self.frame:IsShown() ~= self:ShouldShow() then self.frame:SetShown(self:ShouldShow()) end

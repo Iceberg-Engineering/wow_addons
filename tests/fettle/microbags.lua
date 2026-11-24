@@ -422,6 +422,16 @@ for _, b in ipairs(game.bags) do
     T.gameScript(b, "OnHide", function() flips = flips + 1 end)
 end
 T.check(bagsBarFree(), "Fettle's, Edit Mode closed: the game's BagsBar left where it is")
+-- Its own art (WoW Forever: border and dividers) isn't left behind.
+local function dividersAlpha()
+    local out
+    for d in BagsBar.HorizontalDividersPool:EnumerateActive() do out = out or d:GetAlpha(); if d:GetAlpha() ~= out then return "mixed" end end
+    return out
+end
+T.eq(BagsBar.BorderArt:GetAlpha(), 0, "Fettle's: the game's bag bar border not drawn")
+T.eq(dividersAlpha(), 0, "nor its dividers")
+T.secure(function() BagsBar:Layout() end)
+T.eq(dividersAlpha(), 0, "nor dividers the game makes again")
 T.check(allIn(game.bags, bags.inner), "its buttons in Fettle's bar")
 editMode(true)
 T.check(bagsBarHeld(), "Edit Mode open: the game's empty BagsBar held, out of sight (and its Edit Mode box)")
@@ -433,6 +443,9 @@ T.eq(hookCount[BagsBar] and hookCount[BagsBar].SetParent, 1, "held once: one Set
 ns.SetBagsWhich("game")
 T.check(bagsBarFree(), "the game's: BagsBar back under UIParent, shown, no reload")
 T.check(allIn(game.bags, BagsBar), "with its buttons")
+T.eq(BagsBar.BorderArt:GetAlpha(), 1, "the game's: its border drawn again")
+T.secure(function() BagsBar:Layout() end)
+T.eq(dividersAlpha(), 1, "and its dividers")
 ns.SetBagsWhich("none")
 T.check(bagsBarHeld(), "hidden: held again")
 T.check(allIn(game.bags, Hidden), "its buttons in Fettle's off-screen frame")
