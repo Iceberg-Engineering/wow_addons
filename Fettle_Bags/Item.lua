@@ -92,11 +92,12 @@ end
 -- UpdateNewItem and OnUpdate hide or show it. The game never hides
 -- `flash`: it stays shown at alpha 0, and only flashAnim (played by
 -- UpdateNewItem) changes its alpha. Fettle doesn't call UpdateNewItem (it
--- shows its own glow, p.glow). The owner's client showed `flash` lit on
--- every slot, a copy of the template we can't read, so whatever shows or
--- fades them in, they stay hidden: a hidden texture draws at no alpha and
--- under any animation, and a secure hook on each texture's Show and
--- SetShown hides it again. Hiding a texture writes no field on the button
+-- shows its own glow, p.glow). The glow players saw on every slot was
+-- BattlepayItemTexture (gone once pointed at, as OnUpdate hides it). All
+-- three stay hidden: a hidden texture draws at no alpha and under any
+-- animation, and, as a guard only (no game code shows them on Fettle's
+-- buttons), a secure hook on each texture's Show and SetShown hides it
+-- again. Hiding a texture writes no field on the button
 -- and calls nothing of the template's; the hooks are on the textures, and
 -- hiding a texture is allowed in combat.
 local GAME_GLOWS = { "BattlepayItemTexture", "NewItemTexture", "flash" }
