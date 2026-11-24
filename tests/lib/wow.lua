@@ -78,6 +78,29 @@ function T.storedInflate(s)
     end
 end
 
+-- WCAG 2 relative luminance of { r, g, b } (0..1 each), and the contrast
+-- ratio of two colours (1 to 21).
+function T.luminance(col)
+    local sum = 0
+    for i, w in ipairs({ 0.2126, 0.7152, 0.0722 }) do
+        local x = col[i]
+        x = x <= 0.03928 and x / 12.92 or ((x + 0.055) / 1.055) ^ 2.4
+        sum = sum + w * x
+    end
+    return sum
+end
+function T.contrast(a, b)
+    local la, lb = T.luminance(a), T.luminance(b)
+    if la < lb then la, lb = lb, la end
+    return (la + 0.05) / (lb + 0.05)
+end
+-- fore drawn at alpha over back, as one opaque colour.
+function T.over(fore, alpha, back)
+    local out = {}
+    for i = 1, 3 do out[i] = fore[i] * alpha + back[i] * (1 - alpha) end
+    return out
+end
+
 function T.done(name)
     io.write(("%s%d passed, %d failed\n"):format(name and (name .. ": ") or "", passes, failures))
     os.exit(failures == 0 and 0 or 1)
