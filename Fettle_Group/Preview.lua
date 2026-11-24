@@ -58,6 +58,9 @@ end
 local function build()
     frame = CreateFrame("Frame", "FettleGroup_RaidPreview", ns.raidAnchor)
     frame:SetAllPoints(ns.raidAnchor)
+    -- Under the party frames (MEDIUM), which may sit in the same place
+    -- (the Healer layout puts both low in the middle).
+    frame:SetFrameStrata("LOW")
     frame:Hide()
     title = frame:CreateFontString(nil, "OVERLAY")
     title:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", 0, 4)
@@ -137,14 +140,18 @@ local function draw()
     end
 end
 
--- Turn the preview on or off. Turning it on needs Fettle's raid frames
--- and no combat (it says so); returns whether it is now as asked.
+-- Turn the preview on or off. Turning it on needs Fettle's raid frames,
+-- no combat and no raid (it says why); returns whether it is now as asked.
 function Preview.Set(on)
     on = on and true or false
     if on == Preview.on then return true end
     if on then
         if InCombatLockdown() then
             host:Print(L["The raid frames preview can't start in combat. Try again once the fight is over."])
+            return false
+        end
+        if IsInRaid() then
+            host:Print(L["The raid frames preview is for outside a raid: in one, your real raid frames show."])
             return false
         end
         if not host:GetDB().raid.enabled then return false end
