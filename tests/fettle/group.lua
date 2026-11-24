@@ -304,10 +304,11 @@ do
 end
 T.eq(f1.width, 120, "no resize in combat")
 T.check(late.clicks == nil, "clicks wait for combat to end")
-T.check(ClickCastFrames[late], "but click-casting knows it at once")
+T.check(not (ClickCastFrames and ClickCastFrames[late]), "ClickCastFrames waits too (Clique's header takes it in combat: clickcast.lua)")
 T.leaveCombat()
 T.eq(f1.width, 150, "resized after combat")
 T.eq(late.clicks and late.clicks[1], "AnyUp", "clicks registered after combat")
+T.check(ClickCastFrames[late], "and ClickCastFrames knows it")
 T.eq(header.stateDrivers.visibility, "[group:party,nogroup:raid] show; [nogroup] show; hide", "visibility changed after combat")
 db.party.width, db.party.showSolo = 120, false
 ns.Apply()
@@ -377,7 +378,7 @@ for _, e in ipairs(page.options) do
     if e.label == "Party frames shown" then partyWhich = e end
     if e.label == "Raid frames shown" then raidWhich = e end
 end
-T.eq(table.concat(tabs, ","), "Party,Party size,Raid,Raid layout,Raid size", "tabs")
+T.eq(table.concat(tabs, ","), "Party,Party size,Raid,Raid layout,Raid size,Clicks", "tabs")
 T.eq(#partyWhich.choices, 4, "party frames: four choices")
 T.eq(#raidWhich.choices, 4, "raid frames: four choices too, now Fettle has its own")
 partyWhich.set("both")

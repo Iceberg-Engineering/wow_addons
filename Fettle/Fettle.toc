@@ -20,6 +20,7 @@ Host.lua
 Profiles.lua
 Theme.lua
 UnitBars.lua
+ClickCast.lua
 Kit.lua
 EditMode.lua
 Which.lua

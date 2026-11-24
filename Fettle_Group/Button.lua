@@ -14,7 +14,6 @@
 -- size them out of combat.
 
 local _, ns = ...
--- luacheck: globals ClickCastFrames
 
 local host = ns.host
 local L = host.L
@@ -40,8 +39,10 @@ local RAID_ICONS = "Interface\\TargetingFrame\\UI-RaidTargetingIcons"
 local LEADER_ICON = "Interface\\GroupFrame\\UI-Group-LeaderIcon"
 
 -- Run by the game's secure code on each button a header makes, in combat
--- too: size, clicks (left targets, right opens the unit menu), then
--- Fettle's own drawing (NewButton) through the header's InitButton.
+-- too: size, clicks (left targets, right opens the unit menu, as wildcards
+-- so click-casting bindings win), then Fettle's own drawing (NewButton)
+-- through the header's InitButton, and last the button goes to the
+-- click-casting addon's header, if there is one (the core's ClickCast).
 ns.INIT = [[
     local header = self:GetParent()
     self:SetWidth(header:GetAttribute("buttonWidth"))
@@ -49,7 +50,7 @@ ns.INIT = [[
     self:SetAttribute("*type1", "target")
     self:SetAttribute("*type2", "togglemenu")
     header:CallMethod("InitButton", self:GetName())
-]]
+]] .. Fettle.ClickCast.HEADER_SNIPPET
 
 -- Events for the button's unit only; the power ones only while the power
 -- bar shows (raid buttons have none by default).
@@ -105,10 +106,10 @@ function ns.NewButton(f, kind)
     -- hidden); it catches up in full when it shows.
     f:HookScript("OnShow", function() self:Update() end)
 
-    -- Clique and other click-casting addons look here.
-    ClickCastFrames = ClickCastFrames or {}
-    ClickCastFrames[f] = true
-    host:RunOutOfCombat(function() f:RegisterForClicks("AnyUp") end, "clicks:" .. tostring(f:GetName()))
+    -- Clicks, then ClickCastFrames (Clique and other click-casting
+    -- addons), once out of combat. A button made in combat already went
+    -- to the click-casting header in the INIT snippet.
+    Fettle.ClickCast.Register(f)
 
     self:Layout()
     self:SetUnit(f:GetAttribute("unit"))
