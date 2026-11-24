@@ -124,6 +124,12 @@ local function profilesEntries()
             return ok, why
         end)
     end }
+    entries[#entries + 1] = { type = "button", label = "Export this profile", onClick = function()
+        Options.ShowExport(managed or "Default")
+    end }
+    entries[#entries + 1] = { type = "button", label = "Import a profile", onClick = function()
+        Options.ShowImport()
+    end }
     entries[#entries + 1] = { type = "button", label = "Delete this profile", onClick = function()
         local name = managed or "Default"
         Options.Prompt(("Delete %s? Anything set to use it goes back to the next rule. Type its name to confirm."):format(name), "", function(typed)
@@ -582,6 +588,114 @@ function Options.Prompt(question, initial, onOK)
     p.input:SetText(initial or "")
     p:Show()
     p.input:SetFocus()
+end
+
+-- A box for a profile string: export shows one to copy, import takes one
+-- pasted, says what it holds, then asks for a name (roadmap 2.11).
+local function textPanel()
+    if window.textPanel then return window.textPanel end
+    local p = CreateFrame("Frame", nil, window)
+    p:SetSize(460, 300)
+    p:SetPoint("CENTER")
+    p:SetFrameLevel(window:GetFrameLevel() + 18)
+    p:EnableMouse(true)
+    Kit.Fill(p, "surface2"):SetAllPoints()
+    Kit.Border(p, "accent")
+    p.label = Kit.Text(p, "body", 12, "text")
+    p.label:SetPoint("TOPLEFT", 12, -10)
+    p.label:SetWidth(436)
+    local well = CreateFrame("Frame", nil, p)
+    well:SetPoint("TOPLEFT", 12, -52)
+    well:SetPoint("BOTTOMRIGHT", -12, 76)
+    well:SetClipsChildren(true)
+    Kit.Fill(well, "surface"):SetAllPoints()
+    Kit.Border(well, "control")
+    local box = CreateFrame("EditBox", nil, well)
+    box:SetMultiLine(true)
+    box:SetAutoFocus(false)
+    box:SetMaxLetters(F.Share.MAX_INPUT)
+    box:SetPoint("TOPLEFT", 6, -6)
+    box:SetWidth(424)
+    box:SetHeight(160)
+    Kit.setFont(box, "mono", 10)
+    box:SetTextColor(Kit.color("text"))
+    box:SetScript("OnEscapePressed", function() p:Hide() end)
+    box:SetScript("OnTextChanged", function(self, user)
+        if p.readOnly and user then self:SetText(p.fixed or "") self:HighlightText() end
+        if not p.readOnly and user then p.decoded = nil; p:Status() end
+    end)
+    well:EnableMouse(true)
+    well:SetScript("OnMouseDown", function() box:SetFocus() end)
+    p.box = box
+    p.status = Kit.Text(p, "body", 12, "muted")
+    p.status:SetPoint("TOPLEFT", well, "BOTTOMLEFT", 0, -6)
+    p.status:SetWidth(436)
+    p.layout = Kit.Toggle(p, "Also use its frame positions (in your current Edit Mode layout)",
+        function() return p.withLayout end, function(on) p.withLayout = on end, 436)
+    p.layout:SetPoint("BOTTOMLEFT", 12, 40)
+    p.close = Kit.Button(p, "Close", function() p:Hide() end)
+    p.close:SetPoint("BOTTOMRIGHT", -12, 8)
+    p.go = Kit.Button(p, "Import", function() p:Go() end, { primary = true })
+    p.go:SetPoint("RIGHT", p.close, "LEFT", -8, 0)
+    function p:Status()
+        local d = self.decoded
+        if self.readOnly then
+            self.status:SetText("")
+        elseif d then
+            self.status:SetText(F.Share.Describe(d))
+        else
+            self.status:SetText(self.why and ("|cffff6b6b" .. self.why .. "|r") or "")
+        end
+        self.layout:SetShown(not self.readOnly and d ~= nil and d.layout ~= nil)
+        self.go:SetShown(not self.readOnly)
+        self.go:SetLabel(d and "Import" or "Check")
+    end
+    function p:Go()
+        if not self.decoded then
+            local d, why = F.Share.Decode(self.box:GetText() or "")
+            self.decoded, self.why = d, why
+            return self:Status()
+        end
+        local d, withLayout = self.decoded, self.withLayout
+        local suggested = F.DB.ProfileExists(d.name) and (d.name .. " (imported)") or d.name
+        self:Hide()
+        Options.Prompt(("Name for the imported profile (%s)"):format(F.Share.Describe(d)), suggested, function(name)
+            local made, why = F.Share.Import(d, name, { layout = withLayout })
+            if not made then return false, why end
+            managed = made
+            F.Print(("imported %s. Pick it on the Profiles page to use it."):format(made))
+            return true
+        end)
+    end
+    window.textPanel = p
+    window:HookScript("OnHide", function() p:Hide() end)
+    return p
+end
+
+function Options.ShowExport(name)
+    local str, why = F.Share.Export(name, { layout = true })
+    if not str then
+        F.Print(why .. ".")
+        return
+    end
+    local p = textPanel()
+    p.readOnly, p.fixed, p.decoded, p.why = true, str, nil, nil
+    p.label:SetText(("%s, with your theme and frame positions. Press Ctrl+C to copy it, then share it anywhere."):format(name))
+    p.box:SetText(str)
+    p:Status()
+    p:Show()
+    p.box:SetFocus()
+    p.box:HighlightText()
+end
+
+function Options.ShowImport()
+    local p = textPanel()
+    p.readOnly, p.fixed, p.decoded, p.why, p.withLayout = false, nil, nil, nil, false
+    p.label:SetText("Paste a Fettle profile string (Ctrl+V), then Check. Nothing changes until you import it as a new profile.")
+    p.box:SetText("")
+    p:Status()
+    p:Show()
+    p.box:SetFocus()
 end
 
 function Options.PromptNewProfile()

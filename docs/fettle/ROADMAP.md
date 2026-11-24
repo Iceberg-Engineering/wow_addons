@@ -76,7 +76,7 @@ Items in the first table block release 0.1.0 (1.16). The second table can follow
 | 2.8 | ActionBars: keybind mode | 2.5 | Not started |
 | 2.9 | `Fettle_Auras`: player buffs and debuffs on the secure aura header, weapon enchants | 1.4b, 1.9 | Not started |
 | 2.10 | Profiles: per-character override, per-spec and opt-in per-role switching; new, copy, rename and delete [UX-22] | 1.8, R1.17 | Merged |
-| 2.11 | Profiles: import/export strings with preview, validation and size cap | 2.10 | Not started |
+| 2.11 | Profiles: import/export strings with preview, validation and size cap | 2.10 | In review |
 | 2.12 | Full first-run wizard (theme, modules, layout preset, profiles, takeover) | 1.13, 2.10 | Not started |
 | 2.13 | Release 0.2.0 | 2.1 to 2.12, 2.14, 2.15, 2.17 | Not started |
 | 2.14 | Units: target and focus buffs and debuffs (display-only in combat); then hiding the game's player and target frames can default to on | 2.1, 2.4, 1.4b | Not started |
