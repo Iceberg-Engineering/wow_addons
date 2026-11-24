@@ -419,8 +419,29 @@ function Frame:IsEnabled() return self.enabled ~= false end
 function Frame:Click(button)
     if self.scripts.OnClick then self.scripts.OnClick(self, button or "LeftButton", true) end
 end
-function Frame:GetChildren() return unpack(self.children) end
-function Frame:GetRegions() return end
+-- Like the client: GetChildren gives the child frames, GetRegions the
+-- textures and font strings (animation groups are neither).
+local REGION_KINDS = { Texture = true, FontString = true, MaskTexture = true, Line = true }
+local function childrenOf(self, regions)
+    local out = {}
+    for _, c in ipairs(self.children) do
+        local kind = rawget(c, "kind")
+        if kind ~= "AnimationGroup" and (REGION_KINDS[kind] or false) == regions then out[#out + 1] = c end
+    end
+    return unpack(out)
+end
+function Frame:GetChildren() return childrenOf(self, false) end
+function Frame:GetRegions() return childrenOf(self, true) end
+function Frame:GetNumChildren() return select("#", childrenOf(self, false)) end
+function Frame:GetDrawLayer() return self.layer, self.sublevel or 0 end
+function Frame:GetTextColor()
+    local c = self.textColor or { 1, 1, 1, 1 }
+    return c[1], c[2], c[3], c[4] or 1
+end
+function Frame:GetStatusBarColor()
+    local c = self.barColor or { 1, 1, 1, 1 }
+    return c[1], c[2], c[3], c[4] or 1
+end
 function Frame:IsProtected() return self.protected == true end
 function Frame:IsForbidden() return false end
 function Frame:CreateTexture(name, layer) local t = newObject("Texture", name, self); t.layer = layer; return t end
@@ -437,7 +458,10 @@ function Frame:StopMovingOrSizing() self.moving = false end
 function Frame:SetBackdrop(b) self.backdrop = b end
 function Frame:SetBackdropColor(...) self.backdropColor = { ... } end
 function Frame:SetBackdropBorderColor(...) self.backdropBorderColor = { ... } end
-function Frame:SetStatusBarTexture(t) self.statusBarTexture = t end
+function Frame:SetStatusBarTexture(t)
+    self.statusBarTexture = t
+    Frame.GetStatusBarTexture(self).texture = t
+end
 function Frame:GetStatusBarTexture() self.barTexture = self.barTexture or newObject("Texture", nil, self) return self.barTexture end
 function Frame:SetStatusBarColor(...) self.barColor = { ... } end
 function Frame:GetStatusBarColor() local c = self.barColor or { 1, 1, 1, 1 } return c[1], c[2], c[3], c[4] or 1 end
@@ -2140,6 +2164,198 @@ function T.installDataBars(opts)
         GetMajorFactionData = function(id) return W.renown[id] end,
         HasMaximumRenown = function(id) return W.renown[id] ~= nil and W.renown[id].maxed == true end,
     }
+end
+
+-- The game's quest tracker (Fettle_Skins), built as the game's templates
+-- build it. Modern (the default): ObjectiveTrackerFrame (level 5) with a
+-- Header and two modules in .modules, QuestObjectiveTracker and
+-- BonusObjectiveTracker; each module has a Header (Background, Text,
+-- MinimizeButton, AddAnim) and a ContentsFrame. tracker:Update() lays out
+-- T.world.quests[moduleKey] ("quest", "bonus") as the game's own code does
+-- (inside T.secure): per quest { id, title, objectives = { text, ... },
+-- progress = percent?, timer = true?, item = true? } a block with
+-- HeaderText and a line (Text, Dash) per objective, a progress bar
+-- (Bar: BorderLeft, BorderRight, BorderMid, an unnamed dark BACKGROUND
+-- backing, Label), a timer bar (Label, Bar) and a quest item button (a
+-- protected frame, placed and shown by the game in combat too). Frames
+-- are pooled per quest. T.tracker.frames lists every frame and region the
+-- game made, and T.tracker.keys[f] the fields it gave each one.
+-- opts.classic: QuestWatchFrame, QuestWatchLine1 to 30 and the global
+-- QuestWatch_Update instead. opts.noList: the tracker has no .modules
+-- (the skin finds the modules by name).
+function T.installObjectiveTracker(opts)
+    opts = opts or {}
+    local W = T.world
+    W.quests = W.quests or { quest = {}, bonus = {} }
+    local GAME_FONT = "Fonts\\FRIZQT__.TTF"
+    local made = { frames = {}, keys = {} }
+    T.tracker = made
+    local function game(f)
+        made.frames[#made.frames + 1] = f
+        return f
+    end
+    -- Call once the game's code has given f its fields.
+    local function sealed(f)
+        local keys = {}
+        for k in pairs(f) do keys[k] = true end
+        made.keys[f] = keys
+        return f
+    end
+    local function text(parent, size, name)
+        local fs = game(newObject("FontString", name, parent))
+        fs.font, fs.textColor, fs.layer = { GAME_FONT, size, "" }, { 1, 0.82, 0, 1 }, "ARTWORK"
+        return sealed(fs)
+    end
+    local function texture(parent, layer)
+        local t = game(newObject("Texture", nil, parent))
+        t.layer = layer
+        return sealed(t)
+    end
+    if opts.classic then
+        local f = game(newObject("Frame", "QuestWatchFrame", UIParent))
+        sealed(f)
+        _G.MAX_QUESTWATCH_LINES = 30
+        for i = 1, 30 do text(f, 12, "QuestWatchLine" .. i) end
+        _G.QuestWatch_Update = function()
+            T.secure(function()
+                local i = 0
+                for _, q in ipairs(W.quests.quest) do
+                    i = i + 1
+                    _G["QuestWatchLine" .. i]:SetText(q.title)
+                    for _, o in ipairs(q.objectives or {}) do
+                        i = i + 1
+                        _G["QuestWatchLine" .. i]:SetText(" - " .. o)
+                    end
+                end
+            end)
+        end
+        made.tracker = f
+        return f
+    end
+
+    local function header(parent, level)
+        local h = game(newObject("Frame", nil, parent))
+        h.level = level
+        h.Background = texture(h, "BACKGROUND")
+        h.Background.atlas = "ui-questtracker-primary-objective-header"
+        h.Text = text(h, 14)
+        h.MinimizeButton = sealed(game(newObject("Button", nil, h)))
+        h.AddAnim = sealed(game(newObject("AnimationGroup", nil, h)))
+        return sealed(h)
+    end
+    local function newBar(holder, level, labelOnHolder)
+        local b = game(newObject("StatusBar", nil, holder))
+        b.level = level
+        b:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
+        b:SetStatusBarColor(0.26, 0.42, 1)
+        game(b:GetStatusBarTexture()).layer = "BACKGROUND"
+        sealed(b:GetStatusBarTexture())
+        local backing = texture(b, "BACKGROUND")
+        backing:SetColorTexture(0.04, 0.07, 0.18)
+        made.backings = made.backings or {}
+        made.backings[b] = backing
+        for _, k in ipairs({ "BorderLeft", "BorderRight", "BorderMid" }) do b[k] = texture(b, "ARTWORK") end
+        if labelOnHolder then
+            holder.Label = text(holder, 12)
+        else
+            b.Label = text(b, 12)
+        end
+        holder.Bar = sealed(b)
+        return b
+    end
+
+    local tracker = game(newObject("Frame", "ObjectiveTrackerFrame", UIParent))
+    tracker.level = 5
+    tracker.Header = header(tracker, 6)
+    tracker.NineSlice = sealed(game(newObject("Frame", nil, tracker)))
+    local modules = {}
+    for _, spec in ipairs({ { "quest", "QuestObjectiveTracker", "Quests" }, { "bonus", "BonusObjectiveTracker", "Bonus Objectives" } }) do
+        local m = game(newObject("Frame", spec[2], tracker))
+        m.level = 6
+        m.Header = header(m, 7)
+        m.Header.Text:SetText(spec[3])
+        m.ContentsFrame = game(newObject("Frame", nil, m))
+        m.ContentsFrame.level = 7
+        sealed(m.ContentsFrame)
+        local pool = {} -- [quest id] = { block, lines = {}, bar, timer, item }
+        m.Update = function(self)
+            for _, p in pairs(pool) do
+                p.block:Hide()
+                if p.bar then p.bar:Hide() end
+                if p.timer then p.timer:Hide() end
+            end
+            for _, q in ipairs(W.quests[spec[1]] or {}) do
+                local p = pool[q.id]
+                if not p then
+                    local block = game(newObject("Frame", nil, self.ContentsFrame))
+                    block.level = 8
+                    block.HeaderText = text(block, 12)
+                    sealed(block)
+                    p = { block = block, lines = {} }
+                    pool[q.id] = p
+                end
+                p.block:Show()
+                p.block.HeaderText:SetText(q.title)
+                for i, o in ipairs(q.objectives or {}) do
+                    local line = p.lines[i]
+                    if not line then
+                        line = game(newObject("Frame", nil, p.block))
+                        line.Dash = text(line, 12)
+                        line.Text = text(line, 12)
+                        sealed(line)
+                        p.lines[i] = line
+                    end
+                    line.Dash:SetText("-")
+                    line.Text:SetText(o)
+                end
+                if q.progress then
+                    if not p.bar then
+                        p.bar = game(newObject("Frame", nil, self.ContentsFrame))
+                        p.bar.level = 8
+                        newBar(p.bar, 9, false)
+                        sealed(p.bar)
+                    end
+                    p.bar:Show()
+                    p.bar.Bar:SetValue(q.progress)
+                    p.bar.Bar.Label:SetText(q.progress .. "%")
+                end
+                if q.timer then
+                    if not p.timer then
+                        p.timer = game(newObject("Frame", nil, self.ContentsFrame))
+                        p.timer.level = 8
+                        newBar(p.timer, 9, true)
+                        sealed(p.timer)
+                    end
+                    p.timer:Show()
+                end
+                if q.item then
+                    if not p.item then
+                        p.item = game(newObject("Button", nil, p.block))
+                        p.item.protected = true
+                        p.item.template = "QuestObjectiveItemButtonTemplate"
+                        p.item.Text = text(p.item, 10) -- a count, on a protected frame
+                        sealed(p.item)
+                    end
+                    p.item:ClearAllPoints()
+                    p.item:SetPoint("TOPRIGHT", p.block, "TOPRIGHT")
+                    p.item:Show()
+                end
+            end
+        end
+        sealed(m)
+        modules[#modules + 1] = m
+    end
+    if not opts.noList then tracker.modules = modules end
+    tracker.Update = function(self)
+        T.secure(function()
+            for _, m in ipairs(modules) do m:Update() end
+        end)
+        return self
+    end
+    sealed(tracker)
+    made.tracker = tracker
+    made.modules = modules
+    return tracker
 end
 
 -- A MenuUtil that records each menu built, so tests can find entries and
