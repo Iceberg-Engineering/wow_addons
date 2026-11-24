@@ -2,8 +2,9 @@
 
 All notable changes to Huddle. Versions follow [Semantic Versioning](https://semver.org/).
 
-## 0.2.2 (unreleased)
+## 0.3.0 (unreleased)
 
+- A **Role Check** button, like the one on the game's own listing tab. It shows at the bottom left of Huddle's window while you're in a group, on the list and on your listing page. The group leader or an assistant presses it to ask everyone to pick their role; for anyone else it is greyed out and says why.
 - A fourth way to meet the game's Looking For Group panel: **Options > Close it and open nothing** (or `/huddle mode hide`) closes the panel as it opens, so its key opens nothing. `/huddle` and Huddle's key binding still open Huddle, and the Who list from `/who` still shows.
 - A damaged or hand-edited settings file no longer stops Huddle loading: a setting of the wrong kind goes back to its default, a saved window position that doesn't make sense puts the window at its default place, and one line in chat names what was reset.
 - A mistyped command now says so ("Unknown command 'xyz'. Type /huddle help.") instead of a shorter note.

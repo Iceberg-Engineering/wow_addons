@@ -2304,10 +2304,17 @@ function T.reset()
         local d = unit(u)
         return Secret.maybe(W.identitySecret, d and d.leader == true or false)
     end
-    -- A raid assistant: W.units[u].assist, secret when identity is.
+    -- A raid assistant: W.units[u].assist, secret when identity is; you
+    -- with W.assistant.
     _G.UnitIsGroupAssistant = function(u)
-        local d = unit(u)
+        if (u == nil or u == "player") and W.assistant ~= nil then return W.assistant == true end
+        local d = unit(u or "player")
         return Secret.maybe(W.identitySecret and u ~= "player", d and d.assist == true or false)
+    end
+    -- A role check: counted in W.rolePolls.
+    _G.InitiateRolePoll = function()
+        W.rolePolls = (W.rolePolls or 0) + 1
+        return true
     end
     _G.IsInRaid = function() return W.raid == true end
     _G.GetNumGroupMembers = function() return W.groupSize or 0 end

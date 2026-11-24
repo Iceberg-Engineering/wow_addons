@@ -454,6 +454,35 @@ local function suite(build)
         end
         W.inGroup, W.leader = false, false
 
+        -- Role Check: shown in a group, usable by the leader or an assistant.
+        ns.Refresh()
+        eq(f.roleCheck:IsShown(), false, "no Role Check when solo")
+        eq(Core.RoleCheck(), false, "no role check when solo")
+        W.inGroup = true
+        ns.Refresh()
+        eq(f.roleCheck:IsShown(), true, "Role Check shows in a group")
+        eq(f.roleCheck.enabled, false, "greyed out unless leading")
+        eq(rawget(f.roleCheck, "tip"), "Only the group leader or an assistant can start a role check.", "and says why")
+        f.roleCheck.scripts.OnClick(f.roleCheck)
+        eq(W.rolePolls, nil, "a greyed-out Role Check starts nothing")
+        W.assistant = true
+        ns.Refresh()
+        eq(f.roleCheck.enabled, true, "an assistant can start one")
+        W.assistant, W.leader = false, true
+        ns.Refresh()
+        eq(f.roleCheck.enabled, true, "the leader can start one")
+        eq(rawget(f.roleCheck, "tip"), "Ask everyone in your group to pick their role.", "and it says what it does")
+        f.roleCheck.scripts.OnClick(f.roleCheck)
+        eq(W.rolePolls, 1, "Role Check starts the game's role check")
+        for _, grouped in ipairs({ false, true }) do
+            for _, lead in ipairs({ false, true }) do
+                W.inGroup, W.leader = grouped, lead
+                eq(Core.RoleCheckWhyNot() == nil, Core.CanRoleCheck(), "role check reason agrees")
+            end
+        end
+        W.inGroup, W.leader, W.rolePolls = false, false, nil
+        ns.Refresh()
+
         -- Role chip filters.
         local tankChip
         for _, c in ipairs(f.chips) do if c.label:GetText() == "Tank" then tankChip = c end end
@@ -1065,6 +1094,9 @@ local function suite(build)
         eq(page.post.enabled, false, "not the leader, can't list")
         check(page.status:GetText():find("leader"), "says only the leader can")
         eq(page.roleChips[1]:IsShown(), false, "no role chips in a group")
+        eq(f.roleCheck:IsShown(), true, "Role Check shows on the listing page in a group")
+        local _, statusX = page.status:GetPoint(1)
+        check(statusX > f.roleCheck:GetWidth(), "the status line moves over for Role Check")
         eq(f.listButton.label:GetText(), "Back to list", "header button while open")
         W.leader = true
         W.groupSize = 5
@@ -1076,6 +1108,9 @@ local function suite(build)
         eq(page.post.enabled, true, "leader of three can list")
         eq(page.post.label:GetText(), "List your group", "button says List your group")
         W.inGroup, W.leader, W.groupSize = false, false, 1
+        ns.Refresh()
+        local _, soloX = page.status:GetPoint(1)
+        eq(soloX, ns.Browser.kit.PAD, "solo: the status line is back at the edge")
 
         -- Lockdown: nothing changes.
         W.lockdown = true

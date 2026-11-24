@@ -352,6 +352,7 @@ events:RegisterEvent("LFG_LIST_SEARCH_FAILED")
 events:RegisterEvent("LFG_LIST_AVAILABILITY_UPDATE")
 events:RegisterEvent("LFG_LIST_ACTIVE_ENTRY_UPDATE")
 events:RegisterEvent("GROUP_ROSTER_UPDATE")
+events:RegisterEvent("PARTY_LEADER_CHANGED") -- who may start a role check
 events:RegisterEvent("PLAYER_LEVEL_UP")
 events:RegisterEvent("CVAR_UPDATE")
 events:RegisterEvent("PLAYER_REGEN_ENABLED") -- the listing page can borrow the note box again

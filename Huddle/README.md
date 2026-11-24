@@ -17,6 +17,7 @@ A better **Looking For Group** list for WoW Forever. Huddle shows the same peopl
 - **Category and dungeons** at the top choose what to search for. Leave dungeons on "Any dungeon" to get everything in the category, then narrow it down.
 - **Sorting:** click a column (Name, Lvl, Class, Roles, Dungeon, Mood, Size, Listed). Click it again to flip the order. Your own listing stays at the top and unlisted ones at the bottom.
 - **Send Message** and **Group Invite** work like the game's buttons. For a group, the invite button becomes **Ask to join**. Double-click a row to whisper, right-click for a menu, hover for the details (all dungeons, note, members).
+- **Role Check** at the bottom left while you're in a group: as leader or assistant, ask everyone to pick their role, like the button on the game's own listing tab.
 - Filters, sorting and the window position are saved.
 - **List yourself** (or **List your group** as its leader) from the title bar, without leaving Huddle. Pick the dungeons, a mood, your roles and "new player friendly", write a note, and press the button. Your search's dungeons are picked to start with. Once you're listed the button says **Your listing**, where you can update or remove it.
 
