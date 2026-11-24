@@ -148,5 +148,9 @@ b:SetEnabled(false)
 T.hover(b)
 Kit.ShowTip = realShowTip
 T.eq(shownTip, "Only the leader can invite.", "a greyed-out button still shows why")
+-- Refont measures buttons again (a font that loaded late is wider).
+b.label:SetText("A much longer label")
+Kit.Refont()
+T.eq(b:GetWidth(), 24 + #"A much longer label" * 6, "Refont measures buttons again")
 
 T.done("settings_pages")
