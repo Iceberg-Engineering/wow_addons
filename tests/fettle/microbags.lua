@@ -298,6 +298,7 @@ T.eq(micro.frame.alpha, 0.25, "a lent button doesn't light Fettle's bar")
 game.micro[3].scripts.OnLeave(game.micro[3])
 db.micro.fade = false
 ns.Apply()
+T.eq(MicroMenu.BorderArt:GetAlpha(), 1, "still drawn after a pass while lent")
 T.leaveVehicle()
 T.check(allIn(game.micro, micro.inner), "out of the vehicle they come back")
 T.eq(MicroMenu.BorderArt:GetAlpha(), 0, "and the empty menu's art goes again")
