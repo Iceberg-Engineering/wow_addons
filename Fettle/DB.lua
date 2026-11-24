@@ -37,6 +37,7 @@ DB.ACCOUNT = {
 }
 
 DB.CHARACTER = {
+    version = DB.SCHEMA, -- this file's schema (migrated on its own character's login)
     modules = {},        -- [moduleKey] = true/false, overrides the account setting
     override = false,    -- profile name, or false
     char = {},           -- [moduleKey] = settings, for character-scope modules
@@ -243,20 +244,56 @@ function DB.Repair(account, char)
     return fixed
 end
 
+-- Schema migrations: DB.MIGRATIONS[n] = { account = fn(FettleDB),
+-- char = fn(FettleCharDB) } turns schema n - 1 into n. Change DB.SCHEMA
+-- and add a step whenever the saved layout changes shape. Each file runs
+-- the steps it is missing, in order, before anything reads it; the
+-- character file carries its own version because other characters' files
+-- only load on their own login. A step that errors is reported and the
+-- file carries on (Repair then resets what is still the wrong shape).
+DB.MIGRATIONS = {}
+
+-- The schema a saved table is at: its version, else 1 for a file from
+-- before versions were stored, else (a new, empty file) the current one.
+local function storedVersion(tbl)
+    local v = rawget(tbl, "version")
+    if type(v) == "number" then return v end
+    return next(tbl) ~= nil and 1 or DB.SCHEMA
+end
+
+-- Run the missing steps on one file. Returns false when the file is from a
+-- newer version (left as it is).
+local function migrate(tbl, which)
+    local stored = storedVersion(tbl)
+    if stored > DB.SCHEMA then return false end
+    for n = stored + 1, DB.SCHEMA do
+        local step = DB.MIGRATIONS[n] and DB.MIGRATIONS[n][which]
+        if step then
+            local ok, err = pcall(step, tbl)
+            if not ok then
+                geterrorhandler()(err)
+                ns.Print(("couldn't update some saved settings to version %d; they may be reset."):format(n))
+            end
+        end
+    end
+    tbl.version = DB.SCHEMA
+    return true
+end
+DB.Migrate = migrate
+
 function DB.Init()
     if type(FettleDB) ~= "table" then FettleDB = {} end
     if type(FettleCharDB) ~= "table" then FettleCharDB = {} end
+    -- A file from a newer version is read but never pruned or rewritten,
+    -- so it passes through an older Fettle unchanged.
+    DB.newerAccount = not migrate(FettleDB, "account")
+    DB.newerChar = not migrate(FettleCharDB, "char")
+    if DB.newerAccount or DB.newerChar then
+        ns.Print("saved settings are from a newer version of " .. ns.NAME .. "; settings this version doesn't know are kept, and some may be ignored.")
+    end
     local fixed = DB.Repair(FettleDB, FettleCharDB)
     if #fixed > 0 then
         ns.Print("some saved settings were damaged and have been reset: " .. table.concat(fixed, ", "))
-    end
-    local stored = rawget(FettleDB, "version")
-    if type(stored) == "number" and stored > DB.SCHEMA then
-        -- Keep the newer number so the warning shows every session until
-        -- the player updates.
-        ns.Print("saved settings are from a newer version; some may be ignored.")
-    else
-        FettleDB.version = DB.SCHEMA
     end
     attach(FettleDB, DB.ACCOUNT)
     attach(FettleCharDB, DB.CHARACTER)
@@ -279,13 +316,23 @@ function DB.Prune()
         if not ok then ns.Print("error while saving: " .. tostring(err)) end
     end
     if DB.account then
-        local newer = rawget(DB.account, "version")
-        prune(DB.account, DB.ACCOUNT)
-        DB.account.version = (type(newer) == "number" and newer > DB.SCHEMA) and newer or DB.SCHEMA
-        DB.account.profiles = DB.account.profiles or {}
-        DB.account.profiles.Default = DB.account.profiles.Default or {}
+        if DB.newerAccount then
+            strip(DB.account) -- leave a newer version's file as it is
+        else
+            prune(DB.account, DB.ACCOUNT)
+            DB.account.version = DB.SCHEMA
+            DB.account.profiles = DB.account.profiles or {}
+            DB.account.profiles.Default = DB.account.profiles.Default or {}
+        end
     end
-    if DB.char then prune(DB.char, DB.CHARACTER) end
+    if DB.char then
+        if DB.newerChar then
+            strip(DB.char)
+        else
+            prune(DB.char, DB.CHARACTER)
+            DB.char.version = DB.SCHEMA
+        end
+    end
 end
 
 ---------------------------------------------------------------------------
