@@ -28,6 +28,22 @@ local Button = {}
 Button.__index = Button
 ns.Button = Button
 
+-- Take a header's buttons off their anchors (out of combat, with the
+-- header hidden). The game's header (SecureGroupHeaders.lua,
+-- configureChildren) calls SetPoint on each shown button without
+-- ClearAllPoints first, so after the point attribute changes a button
+-- would keep its old anchor too (TOP and BOTTOM, or TOP and LEFT) and
+-- stretch. The header sets them again when it next shows.
+function ns.ClearButtonPoints(hd)
+    local i = 1
+    local b = hd:GetAttribute("child1")
+    while b do
+        b:ClearAllPoints()
+        i = i + 1
+        b = hd:GetAttribute("child" .. i)
+    end
+end
+
 ns.buttons = {} -- every button the headers made, party and raid, in order
 ns.kindButtons = { party = {}, raid = {} } -- the same, by kind
 local byFrame = {}
