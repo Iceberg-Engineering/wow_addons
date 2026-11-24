@@ -171,4 +171,20 @@ T.check(ns.DB.char == FettleCharDB, "the current file is used directly")
 T.fire("PLAYER_LOGOUT")
 T.eq(FettleCharDB.version, 3, "the current file is saved")
 
+-- While a file is held, no takeover (it would switch the standalone off
+-- for good and lose the copied settings) and no welcome.
+T.reset()
+T.world.sv.FettleDB = { version = 9, profiles = { Default = {} } }
+ns = loadAt(3)
+T.check(ns.DB.Held(), "held")
+local disabled = false
+_G.C_AddOns.DisableAddOn = function() disabled = true end
+ns.Takeover.ReadyModule = function() return true end -- as if Huddle could be taken over
+ns.Takeover.Copy = function() return true end
+T.eq(ns.Takeover.Run({ ns.Modules.byKey.LFG }), 0, "no takeover while held")
+T.check(not disabled, "no standalone switched off")
+T.check(ns.Takeover.Offer(true), "the takeover command answers")
+T.check(said("can't take over this session"), "and says why")
+T.check(not ns.Takeover.Offer(false), "no automatic offer")
+
 T.done("migrations")

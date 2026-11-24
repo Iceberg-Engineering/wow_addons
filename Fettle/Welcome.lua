@@ -91,6 +91,7 @@ end
 -- the account, or later just the parts no welcome offered yet (a module
 -- that was covered by a standalone on the first character, say).
 function Welcome.Maybe()
+    if ns.DB.Held() then return end -- its choices couldn't be saved
     if #ns.Takeover.Candidates(false) > 0 then return end -- next login
     if not ns.DB.account.welcomed then
         -- After a blocked prompt the welcome line was already said.

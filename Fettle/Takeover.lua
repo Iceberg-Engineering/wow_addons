@@ -105,6 +105,9 @@ end
 -- many were taken over; a reload finishes the job.
 function Takeover.Run(list)
     if InCombatLockdown() then return 0 end
+    -- Saved settings held (see DB migrations): the standalone would be
+    -- switched off for good while the copied settings were thrown away.
+    if ns.DB.Held() then return 0 end
     local done = 0
     for _, m in ipairs(list) do
         if Takeover.ReadyModule(m) and Takeover.Copy(m) then
@@ -126,6 +129,12 @@ end
 
 -- Show the prompt (loads Fettle_Options). all: also ones declined before.
 function Takeover.Offer(all)
+    if ns.DB.Held() then
+        if all then
+            ns.Print("can't take over this session: saved settings can't be saved right now (see the message at login).")
+        end
+        return all
+    end
     local list, blocked = Takeover.Candidates(all)
     if all then
         for _, b in ipairs(blocked) do
