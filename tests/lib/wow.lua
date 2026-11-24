@@ -198,8 +198,32 @@ function T.insecure(fn, ...)
     secureDepth = depth
     if not ok then error(err, 0) end
 end
+-- Implicit protection (T.implicitProtection = true, for suites that model
+-- it): like the client, a frame that holds a protected frame (at any depth)
+-- or has one anchored to it is protected too, though not explicitly.
+local function protectedAt(f, seen)
+    if rawget(f, "protected") then return true end
+    if not T.implicitProtection then return false end
+    seen = seen or {}
+    if seen[f] then return false end
+    seen[f] = true
+    for _, c in ipairs(rawget(f, "children") or {}) do
+        if rawget(c, "kind") ~= "Texture" and rawget(c, "kind") ~= "FontString" and protectedAt(c, seen) then
+            return true
+        end
+    end
+    for _, other in ipairs(allFrames) do
+        if other ~= f and rawget(other, "protected") then
+            for _, pt in ipairs(rawget(other, "points") or {}) do
+                if pt[2] == f then return true end
+            end
+        end
+    end
+    return false
+end
+T.protectedAt = protectedAt
 local function guarded(self, what)
-    if rawget(self, "protected") and T.world.combat and secureDepth == 0 then
+    if protectedAt(self) and T.world.combat and secureDepth == 0 then
         T.world.secureCalls[#T.world.secureCalls + 1] = what .. "(" .. tostring(rawget(self, "name")) .. ")"
     end
 end
@@ -361,6 +385,7 @@ function Frame:SetDesaturated(on) self.desaturated = on end
 function Frame:SetTexture(t) self.texture = t end
 function Frame:GetTexture() return self.texture end
 function Frame:SetAtlas(a) self.atlas = a end
+function Frame:GetAtlas() return self.atlas end
 function Frame:SetTexCoord(...) self.texCoord = { ... } end
 function Frame:SetAlpha(a) self.alpha = a end
 function Frame:GetAlpha()
@@ -442,7 +467,11 @@ function Frame:GetStatusBarColor()
     local c = self.barColor or { 1, 1, 1, 1 }
     return c[1], c[2], c[3], c[4] or 1
 end
-function Frame:IsProtected() return self.protected == true end
+-- Two answers, as the client: protected at all, and explicitly.
+function Frame:IsProtected()
+    local explicit = rawget(self, "protected") == true
+    return explicit or protectedAt(self), explicit
+end
 function Frame:IsForbidden() return false end
 function Frame:CreateTexture(name, layer) local t = newObject("Texture", name, self); t.layer = layer; return t end
 function Frame:CreateFontString(name, layer) local t = newObject("FontString", name, self); t.layer = layer; return t end
@@ -460,7 +489,8 @@ function Frame:SetBackdropColor(...) self.backdropColor = { ... } end
 function Frame:SetBackdropBorderColor(...) self.backdropBorderColor = { ... } end
 function Frame:SetStatusBarTexture(t)
     self.statusBarTexture = t
-    Frame.GetStatusBarTexture(self).texture = t
+    local tex = Frame.GetStatusBarTexture(self)
+    tex.texture, tex.atlas = t, nil
 end
 function Frame:GetStatusBarTexture() self.barTexture = self.barTexture or newObject("Texture", nil, self) return self.barTexture end
 function Frame:SetStatusBarColor(...) self.barColor = { ... } end
@@ -579,6 +609,12 @@ function T.reset()
     _G.CreateFrame = function(kind, name, parent, template)
         if W.combat and template and SECURE[template] and secureDepth == 0 then
             W.secureCalls[#W.secureCalls + 1] = "CreateFrame(" .. template .. ")"
+        end
+        -- A frame made inside a protected one from addon code in combat
+        -- (T.implicitProtection suites).
+        if W.combat and T.implicitProtection and secureDepth == 0 and type(parent) == "table"
+            and protectedAt(parent) then
+            W.secureCalls[#W.secureCalls + 1] = "CreateFrame(in " .. tostring(rawget(parent, "name")) .. ")"
         end
         local f = newObject(kind, name, parent)
         f.template = template
@@ -2182,7 +2218,12 @@ end
 -- game made, and T.tracker.keys[f] the fields it gave each one.
 -- opts.classic: QuestWatchFrame, QuestWatchLine1 to 30 and the global
 -- QuestWatch_Update instead. opts.noList: the tracker has no .modules
--- (the skin finds the modules by name).
+-- (the skin finds the modules by name). Progress and timer bars are
+-- children of their block, as on 10.x and later clients (opts.barsInContents:
+-- children of the module's ContentsFrame, as before). A timer bar's fill is
+-- an atlas. The quest item button is anchored to its block, so with
+-- T.implicitProtection the block, ContentsFrame, module and tracker are
+-- implicitly protected. The tracker's header also has a HeaderOpenAnim.
 function T.installObjectiveTracker(opts)
     opts = opts or {}
     local W = T.world
@@ -2247,6 +2288,7 @@ function T.installObjectiveTracker(opts)
         local b = game(newObject("StatusBar", nil, holder))
         b.level = level
         b:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
+        if labelOnHolder then b:GetStatusBarTexture():SetAtlas("UI-Frame-Bar-Fill-Blue") end
         b:SetStatusBarColor(0.26, 0.42, 1)
         game(b:GetStatusBarTexture()).layer = "BACKGROUND"
         sealed(b:GetStatusBarTexture())
@@ -2267,6 +2309,8 @@ function T.installObjectiveTracker(opts)
     local tracker = game(newObject("Frame", "ObjectiveTrackerFrame", UIParent))
     tracker.level = 5
     tracker.Header = header(tracker, 6)
+    tracker.Header.HeaderOpenAnim = sealed(game(newObject("AnimationGroup", nil, tracker.Header)))
+    made.keys[tracker.Header].HeaderOpenAnim = true
     tracker.NineSlice = sealed(game(newObject("Frame", nil, tracker)))
     local modules = {}
     for _, spec in ipairs({ { "quest", "QuestObjectiveTracker", "Quests" }, { "bonus", "BonusObjectiveTracker", "Bonus Objectives" } }) do
@@ -2308,9 +2352,10 @@ function T.installObjectiveTracker(opts)
                     line.Dash:SetText("-")
                     line.Text:SetText(o)
                 end
+                local barParent = opts.barsInContents and self.ContentsFrame or p.block
                 if q.progress then
                     if not p.bar then
-                        p.bar = game(newObject("Frame", nil, self.ContentsFrame))
+                        p.bar = game(newObject("Frame", nil, barParent))
                         p.bar.level = 8
                         newBar(p.bar, 9, false)
                         sealed(p.bar)
@@ -2321,7 +2366,7 @@ function T.installObjectiveTracker(opts)
                 end
                 if q.timer then
                     if not p.timer then
-                        p.timer = game(newObject("Frame", nil, self.ContentsFrame))
+                        p.timer = game(newObject("Frame", nil, barParent))
                         p.timer.level = 8
                         newBar(p.timer, 9, true)
                         sealed(p.timer)

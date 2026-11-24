@@ -39,23 +39,50 @@ function ns.Usable(obj)
     return true
 end
 
--- A frame a skin may look into and put a backdrop behind: usable and not
--- protected (a secure button, or a frame the game made protected).
+-- IsProtected gives two answers: protected at all, and explicitly so. A
+-- frame is explicitly protected when it is secure itself (a quest item
+-- button); it is implicitly protected when a protected frame is anchored
+-- to it or sits inside it, which spreads up from a quest item button to
+-- its block, the module's contents, the module and the whole tracker.
+local function protection(f)
+    if type(f.IsProtected) ~= "function" then return false, false end
+    local any, explicit = f:IsProtected()
+    return any and true or false, explicit and true or false
+end
+
+-- A frame a skin may look into and restyle the regions of: usable and not
+-- explicitly protected. Widget methods on the font strings and textures
+-- of an implicitly protected frame are fine at any time; what isn't, in
+-- combat, is moving, sizing or reparenting such a frame, or making a new
+-- frame inside it or anchored to it (see Style:Backdrop).
 function ns.Plain(f)
-    return ns.Usable(f) and not (type(f.IsProtected) == "function" and f:IsProtected())
+    if not ns.Usable(f) then return false end
+    local _, explicit = protection(f)
+    return not explicit
+end
+
+-- Protected at all (explicitly or implicitly) while combat locks it down:
+-- nothing of Fettle's may be made inside it or anchored to it now.
+function ns.Locked(f)
+    if not InCombatLockdown() then return false end
+    local any = protection(f)
+    return any
 end
 
 local Style = {}
 Style.__index = Style
 
-function ns.NewStyle(id)
+-- skin: the skin this recorder belongs to (its hooks do nothing while it
+-- is off); later(): asks for the skin to be applied again once combat
+-- ends, for what had to wait.
+function ns.NewStyle(id, skin, later)
     return setmetatable({
-        id = id,
+        id = id, skin = skin, later = later,
         fonts = {},     -- [fontString] = the font file it had
         done = {},      -- [fontString] = { file asked for, file the client then reported }
         colours = {},   -- [fontString] = { r, g, b, a } it had
         alphas = {},    -- [region] = the alpha it had
-        bars = {},      -- [statusBar] = { texture, r, g, b, a } it had
+        bars = {},      -- [statusBar] = { atlas, file, r, g, b, a } it had
         backdrops = {}, -- [game frame] = Fettle's backdrop behind it (kept for reuse)
     }, Style)
 end
@@ -94,12 +121,19 @@ function Style:TextColour(fs, token)
     fs:SetTextColor(host:Color(token))
 end
 
--- Fade one of the game's own textures (or a NineSlice) out.
-function Style:Dim(region)
+-- Fade one of the game's own textures (or a NineSlice) out. rest: the
+-- alpha to give back, for a region the game animates (header art fades in
+-- with an animation, so the alpha read now may be half way): the
+-- template's own alpha rather than whatever it reads now.
+function Style:Dim(region, rest)
     if not ns.Usable(region) then return end
     if self.alphas[region] == nil then
-        local a = region:GetAlpha()
-        self.alphas[region] = (ns.readable(a) and type(a) == "number") and a or 1
+        local a = rest
+        if a == nil then
+            a = region:GetAlpha()
+            if not (ns.readable(a) and type(a) == "number") then a = 1 end
+        end
+        self.alphas[region] = a
     end
     region:SetAlpha(0)
 end
@@ -108,11 +142,15 @@ end
 function Style:Bar(bar, token)
     if not ns.Usable(bar) or bar:GetObjectType() ~= "StatusBar" then return end
     if self.bars[bar] == nil then
+        -- An atlas first (modern bars), else the file.
         local tex = bar:GetStatusBarTexture()
-        local file = tex and tex:GetTexture()
+        local atlas = tex and type(tex.GetAtlas) == "function" and tex:GetAtlas() or nil
+        if not (ns.readable(atlas) and atlas ~= "") then atlas = nil end
+        local file = not atlas and tex and tex:GetTexture() or nil
+        if not ns.readable(file) then file = nil end
         local r, g, b, a = bar:GetStatusBarColor()
         if not (ns.readable(r) and ns.readable(g) and ns.readable(b)) then r, g, b, a = 1, 1, 1, 1 end
-        self.bars[bar] = { ns.readable(file) and file or nil, r, g, b, ns.readable(a) and a or 1 }
+        self.bars[bar] = { atlas, file, r, g, b, ns.readable(a) and a or 1 }
     end
     bar:SetStatusBarTexture(WHITE)
     bar:SetStatusBarColor(host:Color(token))
@@ -121,10 +159,17 @@ end
 -- A themed background with a 1 px border behind a game frame: a frame of
 -- Fettle's, a child of the game frame's parent at the parent's level (so
 -- it draws under the game frame, one level up), anchored around it by
--- inset px. It shows and hides with the parent. bg and edge: theme tokens.
+-- inset px. It shows and hides with the target (and so with the parent).
+-- bg and edge: theme tokens. In combat a backdrop is never made inside, or
+-- anchored to, a protected frame (an implicitly protected module or
+-- block): it waits for the end of combat (self.later).
 function Style:Backdrop(target, parent, inset, bg, edge)
     if not ns.Plain(target) or not ns.Plain(parent) then return end
     local f = self.backdrops[target]
+    if not f and (ns.Locked(parent) or ns.Locked(target)) then
+        if self.later then self.later() end
+        return
+    end
     if not f then
         f = CreateFrame("Frame", nil, parent)
         f.fill = f:CreateTexture(nil, "BACKGROUND")
@@ -133,10 +178,14 @@ function Style:Backdrop(target, parent, inset, bg, edge)
         f:SetPoint("TOPLEFT", target, "TOPLEFT", -inset, inset)
         f:SetPoint("BOTTOMRIGHT", target, "BOTTOMRIGHT", inset, -inset)
         self.backdrops[target] = f
+        if self.skin then
+            ns.Skins.HookScript(self.skin, target, "OnShow", function() f:Show() end)
+            ns.Skins.HookScript(self.skin, target, "OnHide", function() f:Hide() end)
+        end
     end
     f:SetFrameLevel(parent:GetFrameLevel())
     f.fill:SetColorTexture(host:Color(bg))
-    f:Show()
+    f:SetShown(target:IsShown() and true or false)
     return f
 end
 
@@ -158,8 +207,14 @@ function Style:RestoreAll()
         self.alphas[region] = nil
     end
     for bar, b in pairs(self.bars) do
-        if b[1] then bar:SetStatusBarTexture(b[1]) end
-        bar:SetStatusBarColor(b[2], b[3], b[4], b[5])
+        if b[1] then
+            bar:SetStatusBarTexture(b[1])
+            local tex = bar:GetStatusBarTexture()
+            if tex and type(tex.SetAtlas) == "function" then tex:SetAtlas(b[1]) end
+        elseif b[2] then
+            bar:SetStatusBarTexture(b[2])
+        end
+        bar:SetStatusBarColor(b[3], b[4], b[5], b[6])
         self.bars[bar] = nil
     end
     for _, f in pairs(self.backdrops) do f:Hide() end

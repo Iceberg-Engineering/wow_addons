@@ -20,14 +20,16 @@ local function settingsStub()
 end
 
 -- Secure hooks may add to the game's tables; nothing else may.
-local hooked
+local hooked, hookCount
 local function trackHooks()
-    hooked = {}
+    hooked, hookCount = {}, {}
     local realHook = _G.hooksecurefunc
     _G.hooksecurefunc = function(tbl, name, fn)
         if type(tbl) == "string" then tbl, name, fn = _G, tbl, name end
         hooked[tbl] = hooked[tbl] or {}
         hooked[tbl][name] = true
+        hookCount[tbl] = hookCount[tbl] or {}
+        hookCount[tbl][name] = (hookCount[tbl][name] or 0) + 1
         return realHook(tbl, name, fn)
     end
 end
@@ -76,6 +78,10 @@ local function world(opts)
     T.installTooltip()
     trackHooks()
     W = T.world
+    -- Like the client: the quest item button anchored to its block makes
+    -- the block, the module's contents, the module and the tracker
+    -- implicitly protected.
+    T.implicitProtection = true
     quests()
     if opts.sv then W.sv = opts.sv end
     if not opts.late then tracker = T.installObjectiveTracker(opts) end
@@ -100,6 +106,21 @@ local function theme(token)
     return table.concat({ r, g, b }, ",")
 end
 local function backdropOf(target) return style.backdrops[target] end
+-- Every bar holder of a module: in its blocks (10.x and later) and in its
+-- contents (older clients).
+local function holders(m)
+    local out = {}
+    local function scan(f)
+        for _, c in ipairs({ f:GetChildren() }) do
+            if rawget(c, "Bar") then out[#out + 1] = c end
+        end
+    end
+    scan(m.ContentsFrame)
+    for _, c in ipairs({ m.ContentsFrame:GetChildren() }) do
+        if rawget(c, "HeaderText") then scan(c) end
+    end
+    return out
+end
 
 world()
 T.eq(F.Modules.state.Skins.status, "loaded", "module loaded")
@@ -119,6 +140,12 @@ T.check(head ~= GAME_FONT and body ~= GAME_FONT, "the theme has its own fonts (R
 local pointsBefore = #tracker.points
 tracker:Update()
 local qm, bm = T.tracker.modules[1], T.tracker.modules[2]
+-- With a quest item in it, the whole tracker is implicitly protected; it
+-- is themed all the same (only explicitly protected frames are skipped).
+for _, f in ipairs({ tracker, qm, qm.ContentsFrame }) do
+    local any, explicit = f:IsProtected()
+    T.check(any and not explicit, "implicitly protected by the quest item button: " .. tostring(f.name or f.kind))
+end
 
 -- Headers: the game's art faded, Fettle's backdrop behind, theme text.
 for _, h in ipairs({ tracker.Header, qm.Header, bm.Header }) do
@@ -162,11 +189,10 @@ T.eq(font(item.Text), GAME_FONT, "nothing on the protected item button is restyl
 T.eq(backdropOf(item), nil, "and no backdrop goes behind it")
 -- Progress and timer bars.
 local holder, timer
-for _, c in ipairs({ bm.ContentsFrame:GetChildren() }) do
-    if rawget(c, "Bar") then
-        if rawget(c, "Label") then timer = c else holder = c end
-    end
+for _, c in ipairs(holders(bm)) do
+    if rawget(c, "Label") then timer = c else holder = c end
 end
+T.check(holder and holder:GetParent() == block(bm, 1), "progress bars sit in their block (10.x and later)")
 local bar = holder.Bar
 T.eq(bar.BorderLeft.alpha .. bar.BorderRight.alpha .. bar.BorderMid.alpha, "000", "the bar's borders fade out")
 T.eq(T.tracker.backings[bar].alpha, 0, "and its dark backing")
@@ -180,6 +206,7 @@ T.eq(rgb(bbd.fill.color), theme("bg"), "in the theme's background colour")
 T.eq(font(bar.Label), body, "the bar's label in the theme's face")
 T.eq(font(timer.Label), body, "a timer bar's label too")
 T.eq(timer.Bar.statusBarTexture, WHITE, "and its bar")
+T.eq(timer.Bar:GetStatusBarTexture().atlas, nil, "its atlas fill replaced")
 
 -- Nothing moved, sized or scaled; the tracker stays where Edit Mode put it.
 T.eq(#tracker.points, pointsBefore, "the tracker isn't moved")
@@ -191,6 +218,15 @@ T.eq(tracker.NineSlice.alpha, 1, "the game's Edit Mode background is left to Edi
 qm.Header.Background:SetAlpha(1)
 qm.Header.AddAnim.scripts.OnFinished(qm.Header.AddAnim)
 T.eq(qm.Header.Background.alpha, 0, "faded out again after the add animation")
+tracker.Header.Background:SetAlpha(0.6)
+tracker.Header.HeaderOpenAnim.scripts.OnFinished(tracker.Header.HeaderOpenAnim)
+T.eq(tracker.Header.Background.alpha, 0, "and after the header's open animation")
+
+-- The backdrop follows its header's own Show and Hide.
+qm.Header:Hide()
+T.check(not backdropOf(qm.Header):IsShown(), "a hidden header hides its backdrop")
+qm.Header:Show()
+T.check(backdropOf(qm.Header):IsShown(), "and shows it again")
 
 ---------------------------------------------------------------------------
 -- In combat: the game updates the tracker, the hook restyles new lines
@@ -203,15 +239,24 @@ tracker:Update()
 local b3 = block(qm, 3)
 T.eq(font(b3.HeaderText), bold, "a quest added in combat is themed by the hook")
 local bars = 0
-for _, c in ipairs({ bm.ContentsFrame:GetChildren() }) do
-    if rawget(c, "Bar") and c.Bar.statusBarTexture == WHITE then bars = bars + 1 end
+for _, c in ipairs(holders(bm)) do
+    if c.Bar.statusBarTexture == WHITE then bars = bars + 1 end
 end
 T.eq(bars, 3, "and its progress bar")
 T.eq(#W.secureCalls, 0, "no protected calls from addon code in combat")
 for _, c in ipairs({ b3:GetChildren() }) do
     if c.protected then T.eq(font(c.Text), GAME_FONT, "the new item button is left alone") end
 end
+-- A backdrop that would go inside an implicitly protected frame in combat
+-- waits for the end of combat.
+local waited = 0
+local probe = ns.NewStyle("probe", nil, function() waited = waited + 1 end)
+T.eq(probe:Backdrop(qm.Header, qm, 0, "surface", "line2"), nil, "not made inside the protected module in combat")
+T.eq(waited, 1, "asked for again after combat")
+T.eq(#W.secureCalls, 0, "nothing made inside a protected frame in combat")
 T.leaveCombat()
+T.check(probe:Backdrop(qm.Header, qm, 0, "surface", "line2") ~= nil, "made out of combat")
+probe:RestoreAll()
 
 -- Each region's font is changed once, then left: an update with nothing
 -- new restyles nothing.
@@ -271,12 +316,19 @@ T.eq(rgb(bar.barColor), "0.26,0.42,1", "and colour")
 T.eq(bar.BorderMid.alpha, 1, "its borders")
 T.eq(T.tracker.backings[bar].alpha, 1, "and backing")
 T.check(not bbd:IsShown(), "no backdrop behind the bar")
+T.eq(timer.Bar:GetStatusBarTexture().atlas, "UI-Frame-Bar-Fill-Blue", "a bar's atlas fill is given back as an atlas")
+T.eq(tracker.Header.Background.alpha, 1, "header art back at its own alpha")
+qm.Header:Hide()
+qm.Header:Show()
+T.check(not backdropOf(qm.Header):IsShown(), "a header shown while the skin is off shows no backdrop")
 T.check(style:IsEmpty(), "nothing left restyled")
 -- While off, the hook does nothing.
 table.insert(W.quests.quest, { id = 4, title = "Report to Goldshire", objectives = { "Talk to Marshal Dughan" } })
 tracker:Update()
 T.eq(font(block(qm, 4).HeaderText), GAME_FONT, "the hook leaves the tracker alone while the skin is off")
--- On again.
+-- On again, with the header art caught half way through its fade-in: the
+-- alpha given back later is the template's, not the half-way one.
+qm.Header.Background:SetAlpha(0.4)
 db.tracker.enabled = true
 page.onChange(host, "tracker.enabled", true)
 T.eq(font(block(qm, 4).HeaderText), bold, "switched on again: restyled at once")
@@ -303,6 +355,68 @@ F.DB.char.override = nil
 F.SetProfileChanged()
 T.check(skin.active and font(b1.HeaderText) == bold, "and back")
 db = host:GetDB()
+db.tracker.enabled = false
+page.onChange(host, "tracker.enabled", false)
+T.eq(qm.Header.Background.alpha, 1, "art recorded mid-animation comes back at 1, not 0.4")
+db.tracker.enabled = true
+page.onChange(host, "tracker.enabled", true)
+
+-- Two fonts of Fettle's in turn, then the game's look: the game's font
+-- comes back, not the first of Fettle's.
+local mono = Themes.Font("mono")
+Themes.SetChosenFont("bodyBold", mono)
+T.eq(font(b1.HeaderText), mono, "a chosen font restyles the quest titles")
+db.tracker.enabled = false
+page.onChange(host, "tracker.enabled", false)
+T.eq(font(b1.HeaderText), GAME_FONT, "after two of Fettle's fonts, the game's font comes back")
+db.tracker.enabled = true
+page.onChange(host, "tracker.enabled", true)
+T.eq(font(b1.HeaderText), mono, "on again with the chosen font")
+-- A font the client refuses: the game's font, not the last of Fettle's.
+W.refusedFonts[head] = true
+Themes.SetChosenFont("bodyBold", head)
+T.eq(font(b1.HeaderText), GAME_FONT, "a refused font falls back to the game's")
+W.refusedFonts[head] = nil
+Themes.ResetFonts()
+T.eq(font(b1.HeaderText), bold, "and the theme's again when it can")
+
+-- An error in the skin's hook is caught (ns.safe, to the error handler)
+-- and the game's own update has still done its work.
+local errors = {}
+local realHandler = _G.geterrorhandler
+_G.geterrorhandler = function() return function(e) errors[#errors + 1] = tostring(e) end end
+local realFont = Themes.Font
+Themes.Font = function() error("skin trouble") end
+table.insert(W.quests.quest, { id = 5, title = "Shipment to Stormwind", objectives = { "Deliver the crate" } })
+local okUpdate, updateErr = pcall(function() tracker:Update() end)
+Themes.Font = realFont
+T.check(okUpdate, "an error in the skin never reaches the game's update: " .. tostring(updateErr))
+T.check(#errors >= 1 and errors[1]:find("skin trouble"), "it goes to the error handler")
+T.check(block(qm, 5) ~= nil and block(qm, 5).HeaderText.text == "Shipment to Stormwind", "the game's update did its work")
+-- Forbidden frames and secret values are skipped, quietly.
+errors = {}
+local forbidden = T.newObject("Frame", nil, qm.ContentsFrame)
+forbidden.IsForbidden = function() return true end
+forbidden.HeaderText = T.newObject("FontString", nil, forbidden)
+forbidden.HeaderText.font = { GAME_FONT, 12, "" }
+local forbiddenText = T.newObject("FontString", nil, block(qm, 2))
+local secretLine = T.newObject("Frame", nil, block(qm, 2))
+secretLine.Text = T.newObject("FontString", nil, secretLine)
+secretLine.Text.font = { GAME_FONT, 12, "" }
+secretLine.Text.GetFont = function() return GAME_FONT, T.Secret.new(12), "" end
+local lineOfForbidden = T.newObject("Frame", nil, block(qm, 2))
+lineOfForbidden.Text = forbiddenText
+forbiddenText.font = { GAME_FONT, 12, "" }
+forbiddenText.IsForbidden = function() return true end
+tracker:Update()
+T.eq(font(forbidden.HeaderText), GAME_FONT, "a forbidden frame is left alone")
+T.eq(font(forbiddenText), GAME_FONT, "a forbidden font string is left alone")
+T.eq(font(secretLine.Text), GAME_FONT, "a font string whose size is secret is left alone")
+T.eq(#errors, 0, "without an error")
+T.eq(ns.readable(T.Secret.new(1)), false, "a secret value isn't readable")
+T.eq(ns.readable(nil), false, "nor is nil")
+T.eq(ns.readable(0), true, "a plain value is")
+_G.geterrorhandler = realHandler
 
 -- Nothing written on the game's frames, nothing protected in combat.
 T.eq(fieldsWritten(), "", "no fields written on the game's frames (secure hooks only)")
@@ -311,6 +425,7 @@ for _, f in ipairs(T.frames) do
     T.check(f.scripts.OnUpdate == nil, "no OnUpdate on any frame (" .. tostring(f.name) .. ")")
 end
 T.eq(hooked[tracker] and hooked[tracker].Update, true, "restyling goes through a secure hook on the tracker's Update")
+T.eq(hookCount[tracker].Update, 1, "hooked once, through every apply (theme, profile, off and on)")
 
 ---------------------------------------------------------------------------
 -- The settings page
@@ -379,6 +494,13 @@ T.fire("ADDON_LOADED", "Blizzard_ObjectiveTracker")
 T.check(not skin.active, "a tracker that loads in combat waits")
 T.leaveCombat()
 T.check(skin.active, "and is styled after combat")
+
+-- Older clients: bars in the module's contents.
+world({ barsInContents = true })
+tracker:Update()
+local oldHolder = holders(T.tracker.modules[2])[1]
+T.eq(oldHolder:GetParent(), T.tracker.modules[2].ContentsFrame, "a bar in the module's contents")
+T.eq(oldHolder.Bar.statusBarTexture, WHITE, "themed through the contents path")
 
 -- A tracker without a modules list: the modules by their names.
 world({ noList = true })
