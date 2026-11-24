@@ -200,6 +200,51 @@ local function newObject(kind, name, parent)
 end
 T.newObject = newObject
 
+-- The game's shared font objects as live defines them (tests/lib/fonts.lua).
+T.FONTS = dofile("tests/lib/fonts.lua")
+
+-- One builder kit for the per-area mocks (tests/lib/*.lua and the worlds
+-- here), over made = { frames = {}, keys = {} }:
+--   kit.game(f)            f is one of the game's: listed in made.frames
+--   kit.sealed(f)          the fields f holds now are the game's own
+--                          (made.keys[f]); call it once the game's code
+--                          has given f its fields; again adds to them
+--   kit.fontObject(name[, own])
+--                          the game's font object of that name, made the
+--                          first time with live's file, size, outline and
+--                          colour (T.FONTS); own = { file, size, flags,
+--                          colour } only for an object T.FONTS doesn't
+--                          list (another addon's, like the quest
+--                          tracker's). The sizes never depend on which mock
+--                          loads first.
+function T.mockKit(made)
+    local kit = {}
+    function kit.game(f)
+        made.frames[#made.frames + 1] = f
+        return f
+    end
+    function kit.sealed(f)
+        local keys = made.keys[f] or {}
+        for k in pairs(f) do keys[k] = true end
+        made.keys[f] = keys
+        return f
+    end
+    function kit.fontObject(name, own)
+        local f = _G[name]
+        if type(f) == "table" then return f end
+        local spec = T.FONTS[name]
+        assert(not (spec and own), name .. " is a shared font object: its size comes from tests/lib/fonts.lua")
+        spec = spec or own
+        assert(spec, name .. " is not in tests/lib/fonts.lua: add it from the live source")
+        f = kit.game(newObject("Font", name))
+        local c = spec[4] or { 1, 1, 1, 1 }
+        f.font = { spec[1], spec[2], spec[3] or "" }
+        f.textColor = { c[1], c[2], c[3], c[4] or 1 }
+        return kit.sealed(f)
+    end
+    return kit
+end
+
 -- Protected frames (made from a secure template) refuse these from addon
 -- code in combat, as the client does (ADDON_ACTION_BLOCKED): the mock
 -- records each such call in T.world.secureCalls and still carries it out.
@@ -2876,27 +2921,16 @@ function T.installObjectiveTracker(opts)
     local GAME_FONT = "Fonts\\FRIZQT__.TTF"
     local made = { frames = {}, keys = {} }
     T.tracker = made
-    local function game(f)
-        made.frames[#made.frames + 1] = f
-        return f
-    end
-    -- Call once the game's code has given f its fields.
-    local function sealed(f)
-        local keys = {}
-        for k in pairs(f) do keys[k] = true end
-        made.keys[f] = keys
-        return f
-    end
+    local kit = T.mockKit(made)
+    local game, sealed = kit.game, kit.sealed
+    -- The tracker's own font objects (Blizzard_ObjectiveTracker, not the
+    -- shared fonts), with a size; the rest as live has them.
     local function fontObject(name, size)
-        local f = _G[name]
-        if type(f) == "table" then return f end
-        f = game(newObject("Font", name))
-        f.font = { GAME_FONT, size, "" }
-        return sealed(f)
+        return kit.fontObject(name, not T.FONTS[name] and { GAME_FONT, size, "", { 1, 0.82, 0, 1 } } or nil)
     end
     for _, size in ipairs({ 12, 14, 16, 18 }) do fontObject("ObjectiveTrackerFont" .. size, size) end
-    fontObject("GameFontHighlightMedium", 14)
-    fontObject("GameFontNormalSmall", 12)
+    fontObject("GameFontHighlightMedium")
+    fontObject("GameFontNormalSmall")
     -- A font string following a font object (or, with size, a font of
     -- its own).
     local function text(parent, object, name, size)
@@ -3566,25 +3600,10 @@ function T.installWorldMap(opts)
     local GAME_FONT = "Fonts\\FRIZQT__.TTF"
     local made = { frames = {}, keys = {} }
     T.worldmap = made
-    local function game(f)
-        made.frames[#made.frames + 1] = f
-        return f
-    end
-    local function sealed(f)
-        local keys = {}
-        for k in pairs(f) do keys[k] = true end
-        made.keys[f] = keys
-        return f
-    end
-    local function fontObject(name, size)
-        local f = _G[name]
-        if type(f) == "table" then return f end
-        f = game(newObject("Font", name))
-        f.font = { GAME_FONT, size, "" }
-        return sealed(f)
-    end
-    local normal = fontObject("GameFontNormal", 12)
-    local small = fontObject("GameFontHighlightSmall", 10)
+    local kit = T.mockKit(made)
+    local game, sealed = kit.game, kit.sealed
+    local normal = kit.fontObject("GameFontNormal")
+    local small = kit.fontObject("GameFontHighlightSmall")
     local function frame(kind, parent, name)
         return game(newObject(kind, name, parent))
     end

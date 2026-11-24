@@ -103,8 +103,9 @@ return function(T)
         T.alerts = made
         local Secret = T.Secret
         local function text(s) return opts.secret and Secret.new(s) or s end
+        local kit = T.mockKit(made)
         local function game(f)
-            made.frames[#made.frames + 1] = f
+            kit.game(f)
             -- Reading text counts (the skin must never): methods of the
             -- object's own, given before it is sealed.
             if f.kind == "FontString" or f.kind == "MessageFrame" then
@@ -129,28 +130,11 @@ return function(T)
             end
             return f
         end
-        local function sealed(f)
-            local keys = {}
-            for k in pairs(f) do keys[k] = true end
-            made.keys[f] = keys
-            return f
+        local sealed = kit.sealed
+        for _, name in ipairs({ "GameFontNormalLarge", "ErrorFont", "GameFontNormalHuge", "GameFontNormal",
+            "GameFontHighlight", "GameFontBlackTiny", "GameFontNormalMed3", "GameFontGreen" }) do
+            kit.fontObject(name)
         end
-        local function fontObject(name, size, colour)
-            local f = _G[name]
-            if type(f) == "table" then return f end
-            f = game(newObject("Font", name))
-            f.font = { GAME_FONT, size, "" }
-            f.textColor = colour or { 1, 0.82, 0, 1 }
-            return sealed(f)
-        end
-        fontObject("GameFontNormalLarge", 16)
-        fontObject("ErrorFont", 16)
-        fontObject("GameFontNormalHuge", 20)
-        fontObject("GameFontNormal", 12)
-        fontObject("GameFontHighlight", 12, { 1, 1, 1, 1 })
-        fontObject("GameFontBlackTiny", 10, { 0, 0, 0, 1 })
-        fontObject("GameFontNormalMed3", 14)
-        fontObject("GameFontGreen", 12, { 0.1, 1, 0.1, 1 })
         local function str(parent, object, name, layer)
             local fs = game(newObject("FontString", name, parent))
             fs.layer = layer or "ARTWORK"

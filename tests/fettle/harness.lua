@@ -295,4 +295,43 @@ T.check(not loaded:find("FettleSetup.lua", 1, true), "never the Fettle-only setu
 T.check(lns.host and not lns.host.isFettle, "with the standalone host")
 T.eq(C_AddOns.GetAddOnMetadata("Larder", "Version"), T.readToc("Larder/Larder.toc").Version, "metadata from its TOC")
 
+-- The mocks' font objects (R4.9): one table taken from the live source
+-- (tests/lib/fonts.lua), so every per-area mock makes the same object,
+-- whichever loads first.
+for _, lib in ipairs({ "alerts", "character", "loot", "spellbook" }) do dofile("tests/lib/" .. lib .. ".lua")(T) end
+local function fontsAfter(order)
+    T.reset()
+    for _, install in ipairs(order) do T[install]() end
+    local out = {}
+    for name in pairs(T.FONTS) do
+        local f = rawget(_G, name)
+        if type(f) == "table" then
+            local c = f.textColor
+            out[#out + 1] = name .. "=" .. table.concat(f.font, ",") .. "/" .. T.rgb(c)
+        end
+    end
+    table.sort(out)
+    return table.concat(out, " ")
+end
+local ORDER = { "installAlerts", "installLoot", "installCharacterFrame", "installSpellBook", "installObjectiveTracker",
+    "installWorldMap" }
+local forwards = fontsAfter(ORDER)
+local backwards = {}
+for i = #ORDER, 1, -1 do backwards[#backwards + 1] = ORDER[i] end
+T.eq(fontsAfter(backwards), forwards, "the font objects don't depend on which mock loads first")
+local made, listed = 0, 0
+for name, spec in pairs(T.FONTS) do
+    listed = listed + 1
+    local f = rawget(_G, name)
+    if type(f) == "table" then
+        made = made + 1
+        T.eq(table.concat(f.font, ","), table.concat({ spec[1], spec[2], spec[3] }, ","), name .. ": live's font, size and outline")
+    end
+end
+T.eq(made, listed, "every listed font object is used by a mock")
+T.eq(_G.GameFontNormalSmall.font[2], 10, "GameFontNormalSmall is 10, as live (the tracker world said 12)")
+T.eq(table.concat(_G.NumberFontNormal.font, ","), "Fonts\\ARIALN.TTF,14,OUTLINE", "NumberFontNormal: ARIALN 14, outlined")
+T.raises(function() T.mockKit({ frames = {}, keys = {} }).fontObject("NoSuchFont") end, "not in tests/lib/fonts.lua",
+    "a font object live doesn't list needs its own size")
+
 T.done("harness")

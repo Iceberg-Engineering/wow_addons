@@ -262,8 +262,12 @@ for i, e in ipairs(shown) do
     T.eq(rgb(e.Text.color), slot == 1 and PURPLE or "1,1,1", "the game's quality tint on the name is kept")
     if e.QualityText then
         T.eq(font(e.QualityText), body, "the quality label in the body face")
-        T.eq(select(2, e.QualityText:GetFont()), 9, "at the game's tiny size")
+        T.eq(select(2, e.QualityText:GetFont()), 8, "at the game's tiny size (GameFontWhiteTiny2, 8 on live)")
         T.eq(e.QualityStripe.alpha, 1, "the quality stripe is left alone")
+        -- The stack count is the game's NumberFontNormal (ARIALN 14 with an
+        -- outline on live): not restyled, its outline kept.
+        T.eq(table.concat({ e.Item.Count:GetFont() }, ","), "Fonts\\ARIALN.TTF,14,OUTLINE",
+            "the stack count keeps the game's number font and outline")
     end
     T.eq(e.HighlightNameFrame.alpha .. "/" .. e.PushedNameFrame.alpha, "0.7/1", "the hover and pushed highlights are the game's")
 end

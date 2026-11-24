@@ -55,7 +55,6 @@
 -- the game made and C.keys[f] the fields it gave each one.
 -- opts.noTokens: no TokenFrame (Blizzard_TokenUI not loaded yet);
 -- C.installTokens() adds it later.
-local GAME_FONT = "Fonts\\FRIZQT__.TTF"
 
 return function(T)
     local newObject = T.newObject
@@ -65,24 +64,10 @@ return function(T)
         local W = T.world
         local C = { frames = {}, keys = {}, slots = {}, rowState = setmetatable({}, { __mode = "k" }) }
         T.character = C
-        local function game(f)
-            C.frames[#C.frames + 1] = f
-            return f
-        end
-        local function sealed(f)
-            local keys = {}
-            for k in pairs(f) do keys[k] = true end
-            C.keys[f] = keys
-            return f
-        end
+        local kit = T.mockKit(C)
+        local game, sealed = kit.game, kit.sealed
         local function frame(kind, name, parent)
             return game(newObject(kind, name, parent))
-        end
-        local function fontObject(name, size, flags)
-            if type(_G[name]) == "table" then return _G[name] end
-            local f = frame("Font", name)
-            f.font = { GAME_FONT, size, flags or "" }
-            return sealed(f)
         end
         local function text(parent, object, name, layer)
             local fs = frame("FontString", name, parent)
@@ -101,15 +86,11 @@ return function(T)
             return sealed(t)
         end
 
-        fontObject("GameFontNormal", 12)
-        fontObject("GameFontNormalSmall", 10)
-        fontObject("GameFontNormalSmall2", 11)
-        fontObject("GameFontHighlight", 12)
-        fontObject("GameFontHighlightSmall", 10)
-        fontObject("GameFontNormalLeft", 12)
-        fontObject("GameFontHighlightLeft", 12)
-        fontObject("GameFontHighlightRight", 12)
-        fontObject("Game15Font_o1", 15, "OUTLINE")
+        for _, name in ipairs({ "GameFontNormal", "GameFontNormalSmall", "GameFontNormalSmall2", "GameFontHighlight",
+            "GameFontHighlightSmall", "GameFontNormalLeft", "GameFontHighlightLeft", "GameFontHighlightRight",
+            "Game15Font_o1" }) do
+            kit.fontObject(name)
+        end
 
         W.equipment = W.equipment or {}
         W.stats = W.stats or { { "Intellect", "1200" }, { "Stamina", "3400" }, { "Critical Strike", "12%" } }
