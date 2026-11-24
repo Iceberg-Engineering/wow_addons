@@ -102,10 +102,20 @@ local function generalEntries()
                     F.Modules.SetEnabled(m.key, on)
                     Options.Refresh()
                 end,
+                -- One line: the status word, the reason (which can be long)
+                -- as a tooltip.
                 refresh = function(w)
+                    local _, word, reason = F.Modules.StatusText(m.key)
                     local r, g, b = Kit.color("muted")
-                    w.label:SetText(("%s  |cff%02x%02x%02x%s|r"):format(m.title,
-                        math.floor(r * 255 + 0.5), math.floor(g * 255 + 0.5), math.floor(b * 255 + 0.5), F.Modules.StatusText(m.key)))
+                    w.label:SetText(("%s  |cff%02x%02x%02x%s%s|r"):format(m.title,
+                        math.floor(r * 255 + 0.5), math.floor(g * 255 + 0.5), math.floor(b * 255 + 0.5),
+                        word, reason and " (?)" or ""))
+                    w.tip = reason and (word .. ": " .. reason) or nil
+                    if not w.tipHooked then
+                        w.tipHooked = true
+                        w:SetScript("OnEnter", function(self) if self.tip then Kit.ShowTip(self, self.tip) end end)
+                        w:SetScript("OnLeave", function() Kit.HideTip() end)
+                    end
                 end }
         end
     end
