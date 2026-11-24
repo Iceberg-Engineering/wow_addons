@@ -113,7 +113,9 @@ local function chrome(style, f, name)
     if not ns.Usable(f.NineSlice) then return end
     for _, key in ipairs(FRAME_ART) do style:Dim(f[key], 1) end
     -- Inside the window, at its own level: under its pages, title and
-    -- buttons, and shown and hidden with it (a frame of Fettle's, so
+    -- buttons (SetFrameLevelsFromBaseLevel puts them 100 to 510 above),
+    -- so it shows only in the title strip and the margin around the
+    -- pages; shown and hidden with the window (a frame of Fettle's, so
     -- showing it never touches the game's).
     local bd = style:Backdrop(f, f, 0, "bg", "line2")
     if bd then bd:Show() end
