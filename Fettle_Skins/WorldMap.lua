@@ -34,9 +34,12 @@
 -- behind the maximized map, and the map's fading while you move.
 --
 -- Coordinates (on or off whether the theme is on or not): a readout of
--- Fettle's at the bottom of the map canvas, with the player's position on
--- the best map for them and the cursor's on the map shown while the
--- cursor is over the canvas. Its holder is a frame of Fettle's parented
+-- Fettle's at the bottom of the map canvas, below the game's zone timer,
+-- with the player's position and the cursor's, both on the map shown (as
+-- the game's own coordinates panel, WorldMapCoordsPanelMixin:OnUpdate,
+-- works: when the player isn't on the map shown, their position on the
+-- best map for them, with that map's name), the cursor's while it is over
+-- the canvas. Its holder is a frame of Fettle's parented
 -- to WorldMapFrame, so it shows and hides with the map (its own OnShow
 -- and OnHide; nothing is hooked on the game's frames), and its OnUpdate is
 -- set only while it is shown, throttled to ten updates a second; it is
@@ -45,18 +48,31 @@
 -- from addons (dungeons, raids, battlegrounds: an instance with no
 -- readable position) the readout hides.
 --
--- Windowed map: the map opens maximized or windowed from the game's own
--- setting, the miniWorldMap CVar, which WorldMapMixin:OnShow reads every
--- time the map opens and which the map's own maximize and minimize button
--- writes (QuestLogOwnerMixin:HandleUserActionMinimizeSelf and
--- HandleUserActionMaximizeSelf). With "open the map windowed" ticked,
--- Fettle sets that CVar to 1 out of combat, at once and each time the map
--- closes, so the map opens windowed even after you maximized it once; the
--- value the game had is remembered and given back when the box is
--- unticked. Fettle never calls the map's Minimize, Maximize, SetSize or
+-- Windowed map: the map key (ToggleWorldMap) goes through
+-- QuestLogOwnerMixin:HandleUserActionToggleSelf: opening the map, it asks
+-- GetOpenDisplayState, which reads the game's own setting, the
+-- miniWorldMap CVar (ShouldBeMinimized), and SetDisplayState minimizes or
+-- maximizes the map to match. The map's maximize and minimize button
+-- writes that CVar (HandleUserActionMinimizeSelf and
+-- HandleUserActionMaximizeSelf). WorldMapMixin:OnShow tests it too, but
+-- only re-applies a state that already matches; it never corrects one.
+-- OpenWorldMap(mapID) (a map link, a quest, an event) goes through
+-- HandleUserActionOpenSelf, a plain ShowUIPanel, as does another addon's
+-- ShowUIPanel(WorldMapFrame): those keep the size the map had last,
+-- whatever the CVar says. With "open the map windowed" ticked, Fettle
+-- sets the CVar to 1 out of combat, at once and each time the map closes,
+-- so the map key opens it windowed even after you maximized it once. The
+-- value the game had is kept with the character's data (never in a
+-- profile, so it doesn't travel with an export or a profile switch) and
+-- given back whenever the active profile has the box unticked: unticking
+-- it, switching to a profile without it, deleting or resetting the
+-- profile. Fettle never calls the map's Minimize, Maximize, SetSize or
 -- the UI panel functions itself, from any code path: those run the game's
 -- secure panel layout, and calling them from addon code would taint it.
--- A change applies the next time the map opens.
+-- So a change applies the next time the map key opens the map. With
+-- Fettle_Skins switched off (or Fettle removed) nothing gives the value
+-- back: the CVar stays as Fettle left it, which the map's own maximize
+-- button changes again.
 
 local _, ns = ...
 local host = ns.host
@@ -125,20 +141,48 @@ local function number(v)
     return readable(v) and type(v) == "number" and v
 end
 
--- The player's position on the best map for them (0..1), or nil when there
--- is none to show: no map, no position, a secret one, or an error.
-function Coords.Player()
-    if not (C_Map and C_Map.GetBestMapForUnit and C_Map.GetPlayerMapPosition) then return nil end
-    local ok, mapID = pcall(C_Map.GetBestMapForUnit, "player")
-    if not ok or not readable(mapID) then return nil end
+-- The player's position on one map (0..1), or nil when there is none to
+-- show: no position, a secret one, or an error (a failed GetXY gives no
+-- numbers).
+local function positionOn(mapID)
     local okPos, pos = pcall(C_Map.GetPlayerMapPosition, mapID, "player")
     if not okPos or not readable(pos) or type(pos) ~= "table" then return nil end
-    local okXY, x, y = pcall(pos.GetXY, pos)
-    if not okXY then return nil end
+    local _, x, y = pcall(pos.GetXY, pos)
     x, y = number(x), number(y)
     if not x or not y then return nil end
     if x == 0 and y == 0 then return nil end -- the game's "nowhere"
     return x, y
+end
+
+-- The map shown, or nil.
+local function shownMap()
+    local map = theMap()
+    if not (map and type(map.GetMapID) == "function") then return nil end
+    local ok, mapID = pcall(map.GetMapID, map)
+    return ok and number(mapID) or nil
+end
+
+-- The player's position, as the game's coordinates panel finds it: on the
+-- map shown; else on the best map for them, with that map's name (nil
+-- when the name can't be read, as the position then can't be told apart
+-- from the cursor's on the map shown). Returns x, y[, name].
+function Coords.Player()
+    if not (C_Map and C_Map.GetBestMapForUnit and C_Map.GetPlayerMapPosition) then return nil end
+    local shown = shownMap()
+    if shown then
+        local x, y = positionOn(shown)
+        if x then return x, y end
+    end
+    local ok, best = pcall(C_Map.GetBestMapForUnit, "player")
+    best = ok and number(best)
+    if not best or best == shown then return nil end
+    local x, y = positionOn(best)
+    if not x then return nil end
+    if shown == nil then return x, y end
+    local okInfo, info = pcall(C_Map.GetMapInfo, best)
+    local name = okInfo and readable(info) and type(info) == "table" and info.name
+    if not (readable(name) and type(name) == "string" and name ~= "") then return nil end
+    return x, y, name
 end
 
 -- The cursor on the map shown (0..1), while it is over the canvas: from
@@ -177,10 +221,15 @@ local holder, box -- Fettle's frames on the map
 
 -- What the readout says now: "" for nothing.
 function Coords.Words()
-    local px, py = Coords.Player()
+    local px, py, elsewhere = Coords.Player()
     if not px and instanced() then return "" end
     local cx, cy = Coords.Cursor()
-    local player = px and L["Player %.1f, %.1f"]:format(px * 100, py * 100)
+    local player
+    if elsewhere then
+        player = L["Player %.1f, %.1f (%s)"]:format(px * 100, py * 100, elsewhere)
+    elseif px then
+        player = L["Player %.1f, %.1f"]:format(px * 100, py * 100)
+    end
     local cursor = cx and L["Cursor %.1f, %.1f"]:format(cx * 100, cy * 100)
     if player and cursor then return player .. "    " .. cursor end
     return player or cursor or ""
@@ -238,17 +287,21 @@ local function canWindow(map)
 end
 
 -- Out of combat only (the registry's refresh, or RunOutOfCombat below).
+-- The game's value is kept with the character's data, never in a profile:
+-- whatever profile is active, a kept value goes back once it has the box
+-- unticked.
 local function windowed()
+    if not canWindow(theMap()) then return end
     local s = Skins.Settings(skin)
-    if type(s) ~= "table" or not canWindow(theMap()) then return end
-    if s.windowed then
+    local kept = host:GetCharDB()
+    if type(s) == "table" and s.windowed then
         if not GetCVarBool(CVAR) then
-            if s.windowedWas == nil then s.windowedWas = tostring(GetCVar(CVAR)) end
+            kept.windowedWas = tostring(GetCVar(CVAR))
             SetCVar(CVAR, "1")
         end
-    elseif s.windowedWas ~= nil then
-        SetCVar(CVAR, s.windowedWas)
-        s.windowedWas = nil
+    elseif kept.windowedWas ~= nil then
+        SetCVar(CVAR, kept.windowedWas)
+        kept.windowedWas = nil
     end
 end
 Coords.Windowed = windowed -- (tests)
@@ -264,23 +317,23 @@ end
 -- Fettle's frames on the map
 ---------------------------------------------------------------------------
 
--- Made once, out of combat, the first time coordinates or the windowed map
--- need it: never inside an explicitly protected map.
+-- Made once, from Sync (which runs out of combat only), the first time
+-- coordinates or the windowed map need it: never inside an explicitly
+-- protected map.
 local function makeHolder(map)
     if holder then return holder end
-    if not ns.Plain(map) or ns.Locked(map) then return nil end
+    if not ns.Plain(map) then return nil end
     holder = CreateFrame("Frame", nil, map)
-    holder:SetFrameStrata("HIGH") -- over the canvas, as the map's border is
+    -- Over the canvas, in the map border's strata.
+    local strata = map.BorderFrame:GetFrameStrata()
+    holder:SetFrameStrata(readable(strata) and type(strata) == "string" and strata or "HIGH")
     holder:SetSize(1, 1)
+    -- Low enough to stay clear of the game's zone timer (BOTTOM, 0, 20).
     local canvas = map.ScrollContainer
-    if ns.Plain(canvas) and not ns.Locked(canvas) then
-        holder:SetPoint("BOTTOM", canvas, "BOTTOM", 0, 6)
-    else
-        holder:SetPoint("BOTTOM", map, "BOTTOM", 0, 8)
-    end
+    holder:SetPoint("BOTTOM", ns.Plain(canvas) and canvas or map, "BOTTOM", 0, 2)
     box = CreateFrame("Frame", nil, holder)
     box:SetPoint("BOTTOM", holder, "BOTTOM")
-    box:SetSize(120, 18)
+    box:SetSize(120, 16)
     box.fill = Kit.Fill(box, "bg", "BACKGROUND", 0.85)
     box.fill:SetAllPoints(box)
     box.edge = Kit.Border(box, "line2")
@@ -335,8 +388,8 @@ skin = Skins.Register({
         { type = "toggle", label = L["Coordinates on the map"], key = "worldmap.coords",
             tip = L["Your position and the cursor's, at the bottom of the map. They update only while the map is open, and hide in dungeons and raids, where the game keeps your position hidden."] },
         { type = "toggle", label = L["Open the map windowed"], key = "worldmap.windowed",
-            tip = L["The map opens in a window instead of the full screen, even after you maximize it once. This uses the game's own setting, and Fettle gives the setting back when you untick it."] },
-        { type = "text", text = L["A change to the window setting applies the next time you open the map."] },
+            tip = L["The map key opens the map in a window instead of the full screen, even after you maximize it once. A map opened from a link, a quest or another addon keeps the size it had last. This uses the game's own setting, and Fettle gives it back when you untick the box; with Fettle's skins switched off, the setting stays as it was left."] },
+        { type = "text", text = L["A change to the window setting applies the next time you open the map with the map key."] },
     },
     -- Loaded with the game's interface on live; load on demand on some
     -- clients.

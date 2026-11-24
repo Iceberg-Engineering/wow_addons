@@ -981,7 +981,11 @@ function T.reset()
     _G.SlashCmdList = {}
     _G.GetCVar = function(k) return W.cvars[k] end
     _G.GetCVarBool = function(k) return W.cvars[k] == "1" or W.cvars[k] == true end
-    _G.SetCVar = function(k, v) W.cvars[k] = v end
+    -- Like the client: a CVar holds a string (SetCVar("x", 1) stores "1").
+    _G.SetCVar = function(k, v)
+        if type(v) == "number" then v = tostring(v) elseif type(v) == "boolean" then v = v and "1" or "0" end
+        W.cvars[k] = v
+    end
     _G.ReloadUI = function() W.reloaded = true end
     _G.PlaySound = function() end
     _G.SOUNDKIT = setmetatable({}, { __index = function() return 0 end })
@@ -1563,16 +1567,24 @@ function T.reset()
     -- W.mapID: the best map for the player (nil in many instances);
     -- W.mapPos: { x, y } on it (0..1), nil for no position. W.mapRestricted
     -- makes the position call error; W.mapSecret returns secret numbers.
+    -- W.mapPositions[mapID] = { x, y }: the player's position on other maps
+    -- (a continent holding the zone); W.mapNames[mapID]: GetMapInfo's name.
     _G.C_Map = {
         GetBestMapForUnit = function() return W.mapID end,
         GetPlayerMapPosition = function(mapID, unit)
             if W.mapRestricted then error("position is restricted", 2) end
-            if mapID == nil or mapID ~= W.mapID or unit ~= "player" or not W.mapPos then return nil end
-            local x, y = W.mapPos[1], W.mapPos[2]
+            if mapID == nil or unit ~= "player" then return nil end
+            local at = (mapID == W.mapID and W.mapPos) or (W.mapPositions and W.mapPositions[mapID])
+            if not at then return nil end
+            local x, y = at[1], at[2]
             return { GetXY = function()
                 if W.mapSecret then return Secret.new(x), Secret.new(y) end
                 return x, y
             end }
+        end,
+        GetMapInfo = function(mapID)
+            local name = W.mapNames and W.mapNames[mapID]
+            if name then return { mapID = mapID, name = name } end
         end,
     }
     _G.GetRealZoneText = function() return W.zone or "Elwynn Forest" end
@@ -2990,10 +3002,18 @@ end
 -- GameFontNormal), CloseButton, Tutorial and MaximizeMinimizeFrame
 -- (Minimize and Maximize call the map's HandleUserActionMinimizeSelf and
 -- HandleUserActionMaximizeSelf, which write the miniWorldMap CVar).
--- The map's OnShow, as WorldMapMixin:OnShow, minimizes or maximizes it to
--- match miniWorldMap. ToggleWorldMap shows and hides it as the game's UI
--- panel code does (secure; OnShow and OnHide reach every shown frame
--- inside it). The canvas's Child is 700 x 500 at (0, 0) to (700, 500) on
+-- QuestMapFrame is the quest log panel (hidden; questLogOpen CVar).
+-- ToggleWorldMap (the map key) goes through HandleUserActionToggleSelf:
+-- opening, GetOpenDisplayState reads miniWorldMap and SetDisplayState
+-- minimizes or maximizes the map to match. OpenWorldMap(mapID) (a map
+-- link, a quest) goes through HandleUserActionOpenSelf, a plain
+-- ShowUIPanel, as does ShowUIPanel(WorldMapFrame) from another addon:
+-- both keep the size the map had last. OnShow is WorldMapMixin:OnShow:
+-- the first opening takes its state from the CVars, and after that its
+-- miniWorldMap test only re-applies a state that already matches. The
+-- panel code is secure; OnShow and OnHide reach every shown frame inside
+-- the map. GetMapID is the map shown (the player's best map when it
+-- opens, or OpenWorldMap's). The canvas's Child is 700 x 500 at (0, 0) to (700, 500) on
 -- screen at scale 1; the cursor is W.cursorPos, and the canvas is under
 -- it while canvas.mouseOver is true.
 --
@@ -3122,8 +3142,24 @@ function T.installWorldMap(opts)
     border.SetPortraitShown = function(self, on) self.PortraitContainer.portrait:SetShown(on) end
     map.BorderFrame = sealed(border)
 
-    -- WorldMapMixin and QuestLogOwnerMixin, as far as the skin meets them.
+    -- WorldMapMixin and QuestLogOwnerMixin (live), as far as the skin meets
+    -- them: display states, the user actions and OnShow, copied from the
+    -- source (the quest log's width and the panel attributes left out).
+    local CLOSED, MIN_NO_LOG, MIN_WITH_LOG, MAXIMIZED = 1, 2, 3, 4
+    local log = frame("Frame", map, "QuestMapFrame")
+    log.shown = false
+    map.QuestLog = sealed(log)
+    map.mapID = W.mapID or 0
+    map.needUpdateDisplayState = true
+    map.wasShowingQuestLog = false
     map.IsMaximized = function(self) return self.isMaximized == true end
+    map.IsMinimized = function(self) return self.isMaximized == false end
+    map.ShouldBeMinimized = function() return GetCVarBool("miniWorldMap") end
+    map.ShouldBeMaximized = function(self) return not self:ShouldBeMinimized() end
+    map.ShouldShowQuestLogPanel = function() return GetCVarBool("questLogOpen") end
+    -- MapCanvasMixin:GetMapID: the map shown.
+    map.GetMapID = function(self) return self.mapID end
+    map.SetMapID = function(self, mapID) self.mapID = mapID end
     map.SynchronizeDisplayState = function(self)
         if self:IsMaximized() then
             self.BorderFrame:SetTitle("World Map")
@@ -3147,29 +3183,103 @@ function T.installWorldMap(opts)
         self:SetSize(1424, 1060)
         self:SynchronizeDisplayState()
     end
+    map.GetOpenDisplayState = function(self)
+        if self:ShouldBeMinimized() then
+            return self:ShouldShowQuestLogPanel() and MIN_WITH_LOG or MIN_NO_LOG
+        end
+        return MAXIMIZED
+    end
+    map.SetQuestLogPanelShown = function(self, shown)
+        if shown ~= self.QuestLog:IsShown() then self.QuestLog:SetShown(shown) end
+    end
+    map.SetDisplayState = function(self, state)
+        local synced = false
+        if state == CLOSED then
+            made.hide() -- HideUIPanel
+        else
+            made.show() -- ShowUIPanel
+            if not self:IsShown() then return end
+            if state == MAXIMIZED then
+                if not self:IsMaximized() then
+                    self:SetQuestLogPanelShown(false)
+                    self:Maximize()
+                    synced = true
+                end
+            elseif state == MIN_NO_LOG then
+                if not self:IsMinimized() then
+                    self:Minimize()
+                    synced = true
+                end
+                self:SetQuestLogPanelShown(false)
+            elseif state == MIN_WITH_LOG then
+                if not self:IsMinimized() then
+                    self:Minimize()
+                    synced = true
+                end
+                self:SetQuestLogPanelShown(true)
+            end
+        end
+        if not synced then self:SynchronizeDisplayState() end
+    end
+    map.HandleUserActionToggleSelf = function(self)
+        local state
+        if self:IsShown() then
+            if self:IsMaximized() then
+                state = CLOSED
+            elseif self:ShouldShowQuestLogPanel() == self.QuestLog:IsShown() then
+                state = self:ShouldBeMaximized() and MAXIMIZED or CLOSED
+            else
+                state = self:ShouldBeMaximized() and MAXIMIZED or MIN_NO_LOG
+            end
+        else
+            self.wasShowingQuestLog = nil
+            state = self:GetOpenDisplayState()
+        end
+        self:SetDisplayState(state)
+    end
+    -- OpenWorldMap(mapID): any display state is fine for this.
+    map.HandleUserActionOpenSelf = function(self, mapID)
+        made.show() -- ShowUIPanel
+        if mapID then self:SetMapID(mapID) end
+    end
     map.HandleUserActionMinimizeSelf = function(self)
-        SetCVar("miniWorldMap", "1")
-        self:Minimize()
+        SetCVar("miniWorldMap", 1)
+        local state = (self:ShouldShowQuestLogPanel() or self.wasShowingQuestLog) and MIN_WITH_LOG or MIN_NO_LOG
+        self:SetDisplayState(state)
     end
     map.HandleUserActionMaximizeSelf = function(self)
-        SetCVar("miniWorldMap", "0")
-        self:Maximize()
+        SetCVar("miniWorldMap", 0)
+        self.wasShowingQuestLog = self.QuestLog:IsShown()
+        self:SetDisplayState(MAXIMIZED)
     end
     maxmin.Minimize = function() T.secure(map.HandleUserActionMinimizeSelf, map) end
     maxmin.Maximize = function() T.secure(map.HandleUserActionMaximizeSelf, map) end
     sealed(maxmin)
-    map.isMaximized = false
     map.BorderFrame:SetBorder("PortraitFrameTemplateMinimizable")
     map.BorderFrame:SetTitle("Map & Quest Log")
+    -- WorldMapMixin:OnShow, verbatim where it matters: the first opening
+    -- takes the display state from the CVars; after that the miniWorldMap
+    -- test only re-applies a state that already matches.
     map.scripts.OnShow = function(self)
+        if self.needUpdateDisplayState then
+            local displayState = self:GetOpenDisplayState()
+            self:SetDisplayState(displayState)
+            self.needUpdateDisplayState = nil
+        end
+        self:SetMapID(W.mapID or 0) -- MapUtil.GetDisplayableMapForPlayer()
         if opts.classic then return end
-        local mini = GetCVarBool("miniWorldMap")
-        if mini == self:IsMaximized() then
-            if mini then self.BorderFrame.MaximizeMinimizeFrame:Minimize()
-            else self.BorderFrame.MaximizeMinimizeFrame:Maximize() end
+        local miniWorldMap = GetCVarBool("miniWorldMap")
+        local maximized = self:IsMaximized()
+        if miniWorldMap ~= maximized then
+            if miniWorldMap then
+                self.BorderFrame.MaximizeMinimizeFrame:Minimize()
+            else
+                self.BorderFrame.MaximizeMinimizeFrame:Maximize()
+            end
         end
     end
     sealed(map)
+    made.keys[map].isMaximized = true -- nil until the first opening, as on live
 
     -- The UI panel code: secure; the frames inside that are shown get
     -- OnShow and OnHide, as the client does.
@@ -3196,9 +3306,10 @@ function T.installWorldMap(opts)
             each(map, "OnHide")
         end)
     end
-    _G.ToggleWorldMap = function()
-        if map.shown then made.hide() else made.show() end
-    end
+    -- The map key, a map link or quest, and another addon's ShowUIPanel.
+    _G.ToggleWorldMap = function() T.secure(map.HandleUserActionToggleSelf, map) end
+    _G.OpenWorldMap = function(mapID) T.secure(map.HandleUserActionOpenSelf, map, mapID) end
+    _G.ShowUIPanel = function(f) if f == map then made.show() end end
     made.map, made.border, made.canvas, made.child = map, border, canvas, child
     return map
 end
