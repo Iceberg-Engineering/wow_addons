@@ -716,15 +716,15 @@ T.eq(again, m, "the same toast from its pool")
 T.eq(m.waitAndAnimOut:IsPlaying(), true, "its fade out started again")
 T.advance(3)
 T.eq(m.shown, false, "and it hides itself")
--- In combat: the fade out waits for the end of combat (the toast unseen
--- and unclickable till then).
+-- In combat: the same at once (the call does nothing restricted), so the
+-- toast doesn't hold its queue slot until combat ends.
 T.enterCombat()
 m = A.loot("Under the cursor in combat")
-T.eq(tostring(m.mouse) .. "/" .. tostring(m.waitAndAnimOut:IsPlaying()), "false/false", "in combat: its mouse taken, its fade out waits")
-T.leaveCombat()
-T.eq(m.waitAndAnimOut:IsPlaying(), true, "combat over: its fade out started")
+T.eq(tostring(m.mouse) .. "/" .. tostring(m.waitAndAnimOut:IsPlaying()), "false/true", "in combat: its mouse taken, its fade out started")
 T.advance(3)
-T.eq(m.shown, false, "and it hides itself")
+T.eq(m.shown, false, "it hides itself in combat")
+T.eq(#W.secureCalls, 0, "no protected calls")
+T.leaveCombat()
 m.mouseOver = false
 m = A.loot("Mouse taken")
 T.eq(m.mouse, false, "away from the cursor: its mouse is taken")
