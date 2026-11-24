@@ -449,16 +449,41 @@ local function pos(key)
     local point, x, y = E.Position("DataBars." .. key)
     return table.concat({ point, x, y }, ",")
 end
-T.eq(pos("xp"), "BOTTOM,-120,1", "XP bar under action bar 1, left half")
-T.eq(pos("rep"), "BOTTOM,120,1", "reputation bar under it, right half")
-T.check(E.ApplyPreset("Healer"), "the Healer layout applies")
-T.eq(pos("xp"), "TOP,0,-6", "healer: XP at the top")
-T.eq(pos("rep"), "TOP,0,-20", "reputation under it")
-T.eq(xp.frame.points[1][1], "TOP", "the bar moved")
-E.ApplyPreset("Tank")
-T.eq(pos("xp") .. "|" .. pos("rep"), "TOP,0,-6|TOP,0,-20", "tank: at the top too")
+-- Where the bars sit (roadmap R4.3): with the game's status bars on by
+-- default, Fettle's must not cover them. The game's, from the live
+-- source: StatusTrackingBarManager is 571 x 34 at UIParent's BOTTOM
+-- (StatusTrackingBar.xml), its containers 17 px each, stacked inside it
+-- (EditModePresetLayouts.lua). Fettle's action bar 1 sits above them.
+local function rect(point, x, y, w, h, sw, sh)
+    local cx = (point:find("LEFT") and 0) or (point:find("RIGHT") and sw) or sw / 2
+    local cy = (point:find("BOTTOM") and 0) or (point:find("TOP") and sh) or sh / 2
+    local l = cx + x - ((point:find("LEFT") and 0) or (point:find("RIGHT") and w) or w / 2)
+    local b = cy + y - ((point:find("BOTTOM") and 0) or (point:find("TOP") and h) or h / 2)
+    return { l, b, l + w, b + h }
+end
+local function meet(a, b) return a[1] < b[3] and b[1] < a[3] and a[2] < b[4] and b[2] < a[4] end
+for _, preset in ipairs({ "DPS", "Healer", "Tank" }) do
+    T.check(E.ApplyPreset(preset), preset .. " applies")
+    for _, screen in ipairs({ { 1920, 1080 }, { 1024, 768 } }) do
+        local sw, sh = screen[1], screen[2]
+        local game = rect("BOTTOM", 0, 0, 571, 34, sw, sh)
+        local bar1 = rect("BOTTOM", 0, 12, 476, 40, sw, sh)
+        local mine = {}
+        for _, key in ipairs({ "xp", "rep" }) do
+            local point, x, y = E.Position("DataBars." .. key)
+            local s = db[key]
+            mine[key] = rect(point, x, y, s.width, s.height, sw, sh)
+            local where = ("%s, %s at %dx%d"):format(preset, key, sw, sh)
+            T.check(not meet(mine[key], game), where .. ": clear of the game's status bars")
+            T.check(not meet(mine[key], bar1), where .. ": clear of Fettle's action bar 1")
+            T.check(mine[key][1] >= 0 and mine[key][3] <= sw and mine[key][2] >= 0 and mine[key][4] <= sh, where .. ": on screen")
+        end
+        T.check(not meet(mine.xp, mine.rep), preset .. ": the two bars don't overlap")
+    end
+end
+T.eq(pos("xp") .. "|" .. pos("rep"), "TOP,0,-6|TOP,0,-20", "the top middle, XP above reputation")
+T.eq(xp.frame.points[1][1], "TOP", "the bar is there")
 E.ApplyPreset("DPS")
-T.eq(pos("xp"), "BOTTOM,-120,1", "damage: back to the default")
 
 -- Width, height and text from the settings.
 local page = F.settingsPages.DataBars
@@ -587,6 +612,17 @@ opensAll(F, "100% text")
 -- Nothing written on the game's frames.
 T.eq(fieldsWritten(), "", "no fields written on the game's frames (secure hooks only)")
 T.eq(#W.secureCalls, 0, "no protected calls in combat")
+
+-- Exports carry the choice in full while the module is loaded, even for a
+-- profile with no data bar settings (roadmap R4.3): an older Fettle's
+-- default was "Fettle's".
+F.DB.CreateProfile("Untouched")
+local realSerialize, sent = C_EncodingUtil.SerializeCBOR, nil
+C_EncodingUtil.SerializeCBOR = function(v) sent = v; return realSerialize(v) end
+F.Share.Export("Untouched")
+C_EncodingUtil.SerializeCBOR = realSerialize
+T.check(sent.profile.DataBars.enabled == true and sent.profile.DataBars.hideGame == false, "both: written out in full")
+T.eq(rawget(F.DB.GetProfile("Untouched"), "DataBars"), nil, "the profile itself untouched")
 
 -- Logout keeps settings small.
 db.xp.width = 300

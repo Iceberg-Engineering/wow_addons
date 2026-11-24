@@ -69,6 +69,18 @@ S.Export("Raid")
 C_EncodingUtil.SerializeCBOR = realSerialize
 T.eq(packedData and packedData.schema, DB.SCHEMA, "an export carries its schema")
 T.eq(packedData and packedData.v, 1, "and stays format 1, so older Fettles still read it")
+T.eq(packedData.profile.DataBars, nil, "no data bar settings, module not loaded here: none added")
+-- The data bars' choice goes out in full, so an older Fettle (whose
+-- default was "Fettle's") reads the game's bars as the game's.
+DB.GetProfile("Raid").DataBars = { enabled = false, xp = { width = 300 } }
+C_EncodingUtil.SerializeCBOR = function(v) packedData = v; return realSerialize(v) end
+S.Export("Raid")
+C_EncodingUtil.SerializeCBOR = realSerialize
+local bars = packedData.profile.DataBars
+T.check(bars.enabled == false and bars.hideGame == false, "both halves of the choice exported")
+T.eq(bars.xp.width, 300, "with the rest")
+T.eq(rawget(DB.GetProfile("Raid").DataBars, "hideGame"), nil, "the profile itself untouched")
+DB.GetProfile("Raid").DataBars = nil
 d = assert(S.Decode(make({ v = 1, kind = "profile", name = "Old", profile = { DataBars = { enabled = false } } })))
 T.eq(d.profile.DataBars.hideGame, true, "an old string's hidden data bars stay hidden")
 d = assert(S.Decode(make({ v = 1, kind = "profile", name = "New", schema = DB.SCHEMA, profile = { DataBars = { enabled = false } } })))

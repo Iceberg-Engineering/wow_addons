@@ -226,5 +226,25 @@ ns.DB.MigrateProfile(gameNew, 3)
 T.eq(gameNew.DataBars.hideGame, nil, "a current string is left alone (the game's)")
 ns.DB.MigrateProfile({ DataBars = 5 }, "x")
 T.check(true, "a damaged profile or schema doesn't error")
+T.eq(ns.DB.DATABARS_CHOICE.hideGame, ns.DB.ACCOUNT.profiles["?"].DataBars.hideGame, "the exported choice is the module's default (hideGame)")
+T.eq(ns.DB.DATABARS_CHOICE.enabled, ns.DB.ACCOUNT.profiles["?"].DataBars.enabled, "and enabled")
+-- An unmarked string may be schema 1 or 2: it counts as 2, so only steps
+-- from 3 on run (a profile step 2 would wrongly run on schema 2 strings).
+local ranSteps = {}
+local real2, real3 = ns.DB.MIGRATIONS[2], ns.DB.MIGRATIONS[3]
+ns.DB.MIGRATIONS[2] = { profile = function() ranSteps[#ranSteps + 1] = 2 end }
+ns.DB.MIGRATIONS[3] = { profile = function() ranSteps[#ranSteps + 1] = 3 end }
+ns.DB.MigrateProfile({}, nil)
+T.eq(table.concat(ranSteps, ","), "3", "an unmarked string runs step 3, not 2")
+-- A step that throws is skipped: the next step still runs, nothing raised.
+ranSteps = {}
+ns.DB.SCHEMA = 4
+ns.DB.MIGRATIONS[3] = { profile = function() error("bad profile step") end }
+ns.DB.MIGRATIONS[4] = { profile = function(p) ranSteps[#ranSteps + 1] = 4; p.after = true end }
+local thrown = { }
+local ok = pcall(ns.DB.MigrateProfile, thrown, 2)
+T.check(ok, "a throwing step doesn't escape MigrateProfile")
+T.check(thrown.after == true and ranSteps[1] == 4, "and the steps after it still run")
+ns.DB.SCHEMA, ns.DB.MIGRATIONS[2], ns.DB.MIGRATIONS[3], ns.DB.MIGRATIONS[4] = 3, real2, real3, nil
 
 T.done("migrations")
