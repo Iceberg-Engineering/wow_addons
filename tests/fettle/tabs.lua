@@ -164,9 +164,8 @@ local realTip = Kit.ShowTip
 Kit.ShowTip = function(_, words) tipText = words end
 for i, e in ipairs(page.entries) do
     if e.label == "Frame shown" and e.tip and e.tip:find("totem", 1, true) then
-        local w = page.controls[i]
-        if w.scripts.OnEnter then w.scripts.OnEnter(w) end
-        for _, h in ipairs((w.hooks or {}).OnEnter or {}) do h(w) end
+        -- Hover what takes the mouse: the dropdown's button.
+        T.hover(page.controls[i].button)
     end
 end
 Kit.ShowTip = realTip

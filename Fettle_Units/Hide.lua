@@ -54,7 +54,8 @@ local function hideFrame(name)
     done[name] = true
 end
 
--- Hide the game's frames for the units Fettle shows.
+-- Hide the game's frames for the keys set in units (hideGame on, whether
+-- or not Fettle's own frame shows).
 function Hide.Apply(units)
     ns.host:RunOutOfCombat(function()
         for unit, names in pairs(FRAMES) do
@@ -74,4 +75,12 @@ end
 -- reload).
 function Hide.AnyHidden()
     return next(done) ~= nil
+end
+
+-- True once the game's frames for this key were hidden this session.
+function Hide.WasHidden(key)
+    for _, name in ipairs(FRAMES[key] or {}) do
+        if done[name] then return true end
+    end
+    return false
 end
