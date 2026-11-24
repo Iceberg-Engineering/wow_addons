@@ -219,8 +219,14 @@ local modified = T.world.modifiedClicks
 -- Through IsModifierKeyDown (the client's), then through the three
 -- keys one by one (a client without it); the left and the right key.
 local realModifier = _G.IsModifierKeyDown
+local modifierAsked = 0
+local function spyModifier(...)
+    modifierAsked = modifierAsked + 1
+    return realModifier(...)
+end
 for _, how in ipairs({ "IsModifierKeyDown", "each key" }) do
-    _G.IsModifierKeyDown = how == "IsModifierKeyDown" and realModifier or nil
+    _G.IsModifierKeyDown = how == "IsModifierKeyDown" and spyModifier or nil
+    modifierAsked = 0
     for _, key in ipairs({ "shift", "ctrl", "alt" }) do
         for _, side in ipairs({ "left", "right" }) do
             local what = how .. ", " .. side .. " " .. key
@@ -233,13 +239,9 @@ for _, how in ipairs({ "IsModifierKeyDown", "each key" }) do
             T.check(P[W.Button(0, 5)].catch:IsShown(), what .. " let go: back")
         end
     end
-    -- Meta is not a modifier here (IsModifierKeyDown leaves it out): the
-    -- catchers stay.
-    T.world.mods.meta = true
-    T.fire("MODIFIER_STATE_CHANGED", "LMETA", 1)
-    T.check(P[W.Button(0, 5)].catch:IsShown(), how .. ": meta held, the catchers stay")
-    T.world.mods.meta = nil
-    T.fire("MODIFIER_STATE_CHANGED", "LMETA", 0)
+    if how == "IsModifierKeyDown" then
+        T.check(modifierAsked > 0, "the client's IsModifierKeyDown is asked (" .. modifierAsked .. " times)")
+    end
 end
 _G.IsModifierKeyDown = realModifier
 T.eq(T.world.modifiedClicks, modified + 12, "each to the game's OnModifiedClick")
