@@ -91,6 +91,7 @@ function ns.TakesNothing(name)
 end
 
 -- The help lines, "/fettle x - what it does", for chat and the About page.
+-- bind: /fettle bind comes with keybind mode (2.8).
 local HELP_ORDER = { modules = 1, profile = 2, theme = 3, scale = 4, minimap = 5, bind = 6, perf = 7, takeover = 8, welcome = 9 }
 function ns.HelpLines()
     local list = {}

@@ -23,6 +23,8 @@ T.world.printed = {}
 slashStub("help") -- the game keeps calling the first function it found
 T.check(said("/huddle mode replace"), "the stand-in passes later commands on")
 local ns = T.world.addons.Fettle_LFG.ns
+ns.Print("lower case start.")
+T.check(said("Lower case start."), "Huddle's lines start with a capital")
 T.check(ns.host.isFettle, "Fettle host in use")
 T.check(type(_G.Fettle_LFG_Toggle) == "function", "binding function under the Fettle prefix")
 T.check(_G.Fettle_LFG_Toggle == ns.Toggle, "the module's toggle replaced the stand-in")
