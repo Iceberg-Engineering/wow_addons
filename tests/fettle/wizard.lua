@@ -24,12 +24,7 @@ local function setup(opts)
     return F
 end
 
-local function said(pattern)
-    for _, line in ipairs(T.world.printed) do
-        if line:find(pattern, 1, true) then return true end
-    end
-    return false
-end
+local said = T.said
 
 local F = setup({ layout = "Mine" })
 SlashCmdList.FETTLE("wizard")

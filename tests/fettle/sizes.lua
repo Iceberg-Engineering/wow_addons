@@ -6,10 +6,7 @@ local T = dofile("tests/lib/wow.lua")
 local F = T.loadAddon("Fettle")
 T.login()
 local Kit = F.Kit
-local function said(words)
-    for _, line in ipairs(T.world.printed) do if line:find(words, 1, true) then return true end end
-    return false
-end
+local said = T.said
 
 T.eq(F.Themes.WindowScale(), 1, "100% by default")
 

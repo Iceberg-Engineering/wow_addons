@@ -9,12 +9,7 @@
 local T = dofile("tests/lib/wow.lua")
 local W
 
-local function settingsStub()
-    _G.Settings = {
-        RegisterCanvasLayoutCategory = function(frame, name) return { frame = frame, name = name } end,
-        RegisterAddOnCategory = function() end,
-    }
-end
+local settingsStub = T.settingsStub
 
 -- Secure hooks run as addon code (T.trackHooks). The keys they add are
 -- remembered: they are the only keys addon code may add to the game's
@@ -31,9 +26,6 @@ local function world(opts)
     W = T.world
 end
 
--- What each of the game's frames holds before Fettle loads.
-local MOCK = { shown = true, points = true, parent = true, width = true, height = true, scripts = true, hooks = true,
-    events = true, children = true }
 local before = {}
 local function remember(frames)
     for _, f in ipairs(frames) do
@@ -42,18 +34,7 @@ local function remember(frames)
         before[f] = keys
     end
 end
-local function fieldsWritten()
-    local bad = {}
-    for f, keys in pairs(before) do
-        for k in pairs(f) do
-            if not keys[k] and not MOCK[k] and not (hooked[f] and hooked[f][k]) then
-                bad[#bad + 1] = tostring(f.name or "?") .. "." .. tostring(k)
-            end
-        end
-    end
-    table.sort(bad)
-    return table.concat(bad, ", ")
-end
+local function fieldsWritten() return T.fieldsWritten(nil, before, hooked) end
 
 local function load()
     T.addon("Fettle_Options")

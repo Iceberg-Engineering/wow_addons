@@ -17,12 +17,7 @@ T.addon("Fettle_Bags", { enabled = false })
 local F = T.loadAddon("Fettle")
 T.login()
 
-local function said(pattern)
-    for _, line in ipairs(T.world.printed) do
-        if line:find(pattern, 1, true) then return true end
-    end
-    return false
-end
+local said = T.said
 
 ---------------------------------------------------------------------------
 -- What a part changes, in one sentence

@@ -78,27 +78,9 @@ _G.GetMinimapShape = function() return "CORNER-TOPRIGHT" end
 local GAME = { cluster, container, Minimap, cluster.ZoneTextButton, cluster.BorderTop, cluster.Tracking,
     cluster.IndicatorFrame, cluster.IndicatorFrame.MailFrame, cluster.InstanceDifficulty, Minimap.ZoomIn,
     Minimap.ZoomOut, compass, _G.GameTimeFrame, _G.ExpansionLandingPageMinimapButton, compartment }
-local before = {}
-for _, f in ipairs(GAME) do
-    local keys = {}
-    for k in pairs(f) do keys[k] = true end
-    before[f] = keys
-end
+local before = T.rememberFields(GAME)
 local hooked = T.trackHooks() -- the hooks run as addon code
--- The mock's own bookkeeping (state a real frame keeps inside the client).
-local MOCK = { shown = true, points = true, parent = true, width = true, height = true, scripts = true, hooks = true,
-    mouseWheel = true, mouse = true, mask = true, zoom = true, level = true, strata = true, children = true, scale = true }
-local function fieldsWritten()
-    local bad = {}
-    for _, f in ipairs(GAME) do
-        for k in pairs(f) do
-            if not before[f][k] and not MOCK[k] and not (hooked[f] and hooked[f][k]) then
-                bad[#bad + 1] = tostring(f.name or "?") .. "." .. tostring(k)
-            end
-        end
-    end
-    return table.concat(bad, ", ")
-end
+local function fieldsWritten() return T.fieldsWritten(GAME, before, hooked) end
 
 T.addon("Fettle_Minimap")
 local F = T.loadAddon("Fettle", { modulesOn = true })

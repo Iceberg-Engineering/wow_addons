@@ -13,10 +13,7 @@ local slashStub = SlashCmdList.FETTLE_LFG
 T.eq(_G.SLASH_FETTLE_LFG1, "/huddle", "/huddle works before it loads")
 slashStub("help")
 T.eq(F.Modules.state.LFG.status, "loaded", "the first /huddle loads it")
-local function said(words)
-    for _, line in ipairs(T.world.printed) do if line:find(words, 1, true) then return true end end
-    return false
-end
+local said = T.said
 T.check(said("/huddle mode replace"), "and the command runs")
 T.check(SlashCmdList.FETTLE_LFG ~= slashStub, "the module's own command replaces the stand-in")
 T.world.printed = {}

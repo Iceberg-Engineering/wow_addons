@@ -18,39 +18,13 @@ local GAME_FONT = "Fonts\\FRIZQT__.TTF"
 local SKILLS_BAR = "Interface\\PaperDollInfoFrame\\UI-Character-Skills-Bar"
 local PURPLE, BLUE = "0.64,0.21,0.93", "0,0.44,0.87"
 
-local function settingsStub()
-    _G.Settings = {
-        RegisterCanvasLayoutCategory = function(frame, name) return { frame = frame, name = name } end,
-        RegisterAddOnCategory = function() end,
-    }
-end
+local settingsStub = T.settingsStub
 
 -- Secure hooks may add to the game's tables; nothing else may. The hooks
 -- run as addon code (T.trackHooks), so their protected calls in combat count.
 local hooked, hookCount
 
--- The mock's own state on a widget (what the client keeps in C).
-local MOCK = {}
-for k in ([[shown parent points width height scale clicks scripts hooks events id attributes secretAspects
-    text font textColor color desaturated texture atlas texCoord alpha min max value vscroll level strata checked
-    enabled mouse statusBarTexture barTexture barColor layer children kind name protected template fontObject
-    motionWhileDisabled]]):gmatch("%S+") do
-    MOCK[k] = true
-end
-local function fieldsWritten()
-    local bad = {}
-    for _, f in ipairs(T.loot.frames) do
-        local keys = T.loot.keys[f]
-        if keys then
-            for k in pairs(f) do
-                if not keys[k] and not MOCK[k] and not (hooked[f] and hooked[f][k]) then
-                    bad[#bad + 1] = tostring(f.name or f.kind) .. "." .. tostring(k)
-                end
-            end
-        end
-    end
-    return table.concat(bad, ", ")
-end
+local function fieldsWritten() return T.fieldsWritten(T.loot.frames, T.loot.keys, hooked) end
 
 -- C_Item.GetItemQualityColor never asked about a secret.
 local secretAsked
@@ -92,7 +66,7 @@ local function world(opts)
 end
 
 local function font(fs) return (fs:GetFont()) end
-local function rgb(c) return table.concat({ c[1], c[2], c[3] }, ",") end
+local rgb = T.rgb
 local function theme(token)
     local r, g, b = host:Color(token)
     return table.concat({ r, g, b }, ",")

@@ -7,10 +7,7 @@ T.login()
 local P, DB = F.Profiles, F.DB
 local changes = {}
 F.bus.On("PROFILE_CHANGED", function(_, name) changes[#changes + 1] = name end)
-local function said(words)
-    for _, line in ipairs(T.world.printed) do if line:find(words, 1, true) then return true end end
-    return false
-end
+local said = T.said
 
 -- Creating.
 T.eq(table.concat(P.List(), ","), "Default", "starts with Default")
