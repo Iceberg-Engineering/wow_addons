@@ -204,7 +204,7 @@ for _, e in ipairs(opts.Options.pages.about.entries) do aboutText = aboutText ..
 for _, line in ipairs(F.HelpLines()) do
     T.check(aboutText:find(line, 1, true), "About lists: " .. line)
 end
-T.eq(table.concat(navOrder, ","), "General,Profiles,Themes,Fonts and text,Unit frames,Bags,XP and reputation bars,About", "General, Profiles, modules in list order")
+T.eq(table.concat(navOrder, ","), "General,Profiles,Themes,Fonts and text,Unit frames,Bags,Data bars,About", "General, Profiles, modules in list order")
 -- Module code that throws never breaks the window.
 errors = {}
 F.NewHost("Minimap", {}):AddSettingsPage({ options = {

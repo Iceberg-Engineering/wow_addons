@@ -557,8 +557,8 @@ for _, e in ipairs(page.options) do
     if e.tip then T.check(e.tip:find("%.$"), "tip is a sentence: " .. e.tip) end
     if e.type == "text" then T.check(e.text:find("%.$"), "text is a sentence") end
 end
-T.eq(table.concat(tabs, ","), "XP,Reputation", "two tabs")
-local which = entry("Bars shown")
+T.eq(table.concat(tabs, ","), "XP,Reputation,Micro menu,Bag bar", "four tabs")
+local which = entry("XP and reputation bars shown")
 T.eq(which.choices, F.Which.CHOICES, "the four choices")
 which.set("game")
 T.eq(mainBars:GetParent(), UIParent, "the page's choice applies")

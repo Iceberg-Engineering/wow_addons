@@ -1,10 +1,11 @@
--- Fettle_DataBars: XP and reputation bars (roadmap 4.3). Two bars of
--- Fettle's own, each moved in Edit Mode, updated only on the game's XP and
--- reputation events (no polling). The game's status bars (the ones at the
--- bottom of the screen) can be Fettle's, the game's, both or hidden, one
--- choice for both (DESIGN.md, "Hiding the Blizzard frames Fettle
--- replaces"). Settings follow the active profile. The micro menu and bag
--- bar are roadmap 4.4.
+-- Fettle_DataBars: XP and reputation bars (roadmap 4.3), the micro menu
+-- and the bag bar (4.4). Two bars of Fettle's own, each moved in Edit
+-- Mode, updated only on the game's XP and reputation events (no polling).
+-- The game's status bars (the ones at the bottom of the screen) can be
+-- Fettle's, the game's, both or hidden, one choice for both (DESIGN.md,
+-- "Hiding the Blizzard frames Fettle replaces"). The micro menu and bag
+-- bar are the game's own buttons moved into bars of Fettle's (Buttons.lua,
+-- MicroBags.lua). Settings follow the active profile.
 
 local _, ns = ...
 
@@ -29,6 +30,17 @@ ns.DEFAULTS = {
 ns.DEFAULTS.xp.rested = true     -- rested XP as a lighter part past the fill
 ns.DEFAULTS.xp.hideAtMax = true  -- no bar at the highest level, or while XP gain is off
 ns.DEFAULTS.rep.showName = true  -- the faction's name before the text
+
+-- The micro menu and the bag bar: the game's own buttons, moved into a bar
+-- of Fettle's (enabled), left to the game, or hidden (hideGame without
+-- enabled); there is no "both" (Which.NO_BOTH). perRow buttons to a row
+-- (1 makes a column), scale in percent, spacing in pixels, fade: faint
+-- until the mouse is over a button.
+local function buttons(perRow, spacing)
+    return { enabled = true, hideGame = true, perRow = perRow, scale = 100, spacing = spacing, fade = false }
+end
+ns.DEFAULTS.micro = buttons(14, 0) -- one row (the game has 9 to 13 micro buttons)
+ns.DEFAULTS.bags = buttons(8, 4)
 
 ns.host = Fettle.NewHost("DataBars", { defaults = ns.DEFAULTS })
 ns.L = ns.host.L

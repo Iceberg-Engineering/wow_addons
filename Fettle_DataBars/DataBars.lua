@@ -1,7 +1,8 @@
 -- Fettle_DataBars: puts it together. The XP and reputation bars, their
 -- events (only the game's XP and reputation events; no polling), the
 -- tooltips, Edit Mode movers with the wizard's presets, hiding the game's
--- status bars, and the settings page.
+-- status bars, and the settings page (with tabs for the micro menu and
+-- bag bar from MicroBags.lua).
 
 local _, ns = ...
 local host = ns.host
@@ -152,6 +153,8 @@ local function apply()
     ns.UpdateRep()
     -- The game's bars hide with or without Fettle's.
     Hide.Apply(db.hideGame)
+    -- The micro menu and bag bar (MicroBags.lua).
+    ns.ApplyButtons(db)
 end
 ns.Apply = apply
 
@@ -160,10 +163,9 @@ ns.Apply = apply
 -- wide). The Healer and Tank layouts keep the lower middle for party and
 -- unit frames, so the bars go to the top of the screen, one under the
 -- other.
-ns.PRESETS = {
-    xp = { Healer = { "TOP", 0, -6 }, Tank = { "TOP", 0, -6 } },
-    rep = { Healer = { "TOP", 0, -20 }, Tank = { "TOP", 0, -20 } },
-}
+ns.PRESETS = ns.PRESETS or {}
+ns.PRESETS.xp = { Healer = { "TOP", 0, -6 }, Tank = { "TOP", 0, -6 } }
+ns.PRESETS.rep = { Healer = { "TOP", 0, -20 }, Tank = { "TOP", 0, -20 } }
 host:AddMovable(xpBar.frame, "xp", { label = L["XP bar"], point = "BOTTOM", x = -120, y = 1, presets = ns.PRESETS.xp })
 host:AddMovable(repBar.frame, "rep", { label = L["Reputation bar"], point = "BOTTOM", x = 120, y = 1, presets = ns.PRESETS.rep })
 
@@ -180,7 +182,7 @@ end)
 
 local Which = Fettle.Which
 local WHICH = {
-    label = L["Bars shown"], host = host, apply = apply, noun = L["status bars"],
+    label = L["XP and reputation bars shown"], host = host, apply = apply, noun = L["status bars"],
     tip = L["Fettle's: its own XP and reputation bars, which move in Edit Mode. The game's: its status bars at the bottom of the screen, which also carry honor and other bars Fettle doesn't have. Both, or neither."],
     settings = function() return host:GetDB() end,
     -- Fettle puts the game's bars back without a reload.
@@ -224,9 +226,10 @@ for _, e in ipairs({
 }) do options[#options + 1] = e end
 for _, e in ipairs(size("rep")) do options[#options + 1] = e end
 options[#options + 1] = { type = "toggle", label = L["Faction name in the text"], key = "rep.showName" }
+for _, e in ipairs(ns.ButtonOptions()) do options[#options + 1] = e end
 
 host:AddSettingsPage({
-    title = L["XP and reputation bars"],
+    title = L["Data bars"],
     options = options,
     onChange = function() apply() end,
 })
