@@ -194,6 +194,24 @@ T.eq(layouts, 0, "placed when combat ends")
 T.leaveCombat()
 T.eq(layouts, 1, "once, after combat")
 T.eq(W.Button(2, 4).points[1][5], tradeY, "with the trade goods")
+-- A new item pointed at: the game clears its flag, and the glow goes at
+-- once (OnLeave). It stays under New until the next new-items check (or
+-- its bag's next redraw), which finds the flag changed and places it again.
+T.world.bags[2][5] = item(5001, "Band", { new = true, classID = 4, equipLoc = "INVTYPE_FINGER" })
+T.bagUpdate(2)
+T.nextFrame()
+local band = W.Button(2, 5)
+T.eq(P[band].cat, "new", "a new item under New")
+T.world.bags[2][5].new = nil -- (the game's C_NewItems.RemoveNewItem on pointing)
+Item.UpdateNew(band)
+T.check(not P[band].glow.shown, "pointed at: the glow goes")
+T.eq(P[band].cat, "new", "still under New until the next check")
+reset()
+T.fire("BAG_NEW_ITEMS_UPDATED")
+T.nextFrame()
+T.eq(P[band].cat, "equipment", "the next new-items check places it again")
+T.eq(total(), SLOTS[2], "only its bag redrawn")
+T.eq(layouts, 1, "laid out once")
 -- Quest status changes with no bag event (a quest accepted or turned in):
 -- QUEST_ACCEPTED and the player's UNIT_QUEST_LOG_CHANGED redraw every bag
 -- once at the next frame, as the game's bags do.
