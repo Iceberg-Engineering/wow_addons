@@ -212,7 +212,7 @@ local printed
 local realPrint = ns.host.Print
 ns.host.Print = function(_, msg) printed = msg end
 ns.SetWhich("bar6", "game")
-T.eq(printed, "The game's bar comes back after a /reload.", "asking a hidden game bar back: reload note")
+T.eq(printed, "The game's action bar 6 comes back after a /reload.", "asking a hidden game bar back: reload note")
 T.eq(ns.Which("bar6"), "game", "reads back")
 for _, v in ipairs({ "fettle", "both", "none", "game" }) do
     ns.SetWhich("bar7", v)

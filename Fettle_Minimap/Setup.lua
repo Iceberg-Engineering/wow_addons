@@ -19,7 +19,7 @@ local _, ns = ...
 --            the addon menu): there is no "both", and Fettle's never hides it
 --   (every piece has a Fettle version, so each is Fettle's, the game's,
 --   both or hidden, or with move Fettle's, the game's or hidden)
---   noun     for the reload note (Fettle.Which)
+--   noun     for the reload note (Fettle.Which); plural: the noun is plural
 ns.PIECES = {
     { key = "map", label = "Minimap shown", fettle = true, move = true, noun = "minimap",
         game = { "MinimapCluster" },
@@ -27,7 +27,7 @@ ns.PIECES = {
     { key = "border", label = "Border", fettle = true, noun = "border",
         game = { "MinimapBorder", "MinimapBorderTop", "MinimapCompassTexture", "MinimapNorthTag", "MinimapCluster.BorderTop" },
         tip = "Fettle's border follows your theme and shows on Fettle's minimap. The game's is its round frame and compass." },
-    { key = "zoom", label = "Zoom", fettle = true, noun = "zoom buttons",
+    { key = "zoom", label = "Zoom", fettle = true, noun = "zoom buttons", plural = true,
         game = { "Minimap.ZoomIn", "Minimap.ZoomOut", "MinimapZoomIn", "MinimapZoomOut" },
         tip = "Fettle's zooms with the mouse wheel over the map. The game's are its plus and minus buttons." },
     { key = "zone", label = "Zone name", fettle = true, noun = "zone name",

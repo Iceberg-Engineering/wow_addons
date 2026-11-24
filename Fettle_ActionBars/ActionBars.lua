@@ -122,10 +122,14 @@ end)
 -- Which bar shows: the core's choice (Fettle/Which.lua, roadmap 2.24's
 -- rule for every replaced frame) over enabled and hideGame.
 local Which = Fettle.Which
+-- The game's bar each choice is for, named in the reload note (the
+-- settings window's reload bar shows it): "action bar 1", "pet bar".
+local NOUN = {}
+for _, def in ipairs(ns.BARS) do NOUN[def.key] = def.label:lower() end
 local function which(key, label, tip)
     return {
         label = label, tip = tip, settings = function() return host:GetDB()[key] end, apply = apply,
-        wasHidden = function() return ns.Hide.WasHidden(key) end, host = host, noun = "bar",
+        wasHidden = function() return ns.Hide.WasHidden(key) end, host = host, noun = NOUN[key] or "bar",
     }
 end
 function ns.Which(key) return Which.Get(host:GetDB()[key]) end

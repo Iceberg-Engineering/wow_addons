@@ -124,11 +124,18 @@ local function settingsAt(path)
     for i = 1, #parts do t = t[parts[i]] end
     return t
 end
+-- The game's frame each choice is for, named in the reload note (the
+-- settings window's reload bar shows it).
+local NOUN = {
+    player = L["player frame"], target = L["target frame"], targettarget = L["target of target frame"],
+    focus = L["focus frame"], pet = L["pet frame"], classPower = L["class power bar"],
+    ["cast.player"] = L["player cast bar"], ["cast.target"] = L["target cast bar"], ["cast.focus"] = L["focus cast bar"],
+}
 local function which(path, label, tip, canHide)
     return {
         label = label, tip = canHide and tip or TOT_TIP, fettleOnly = not canHide,
         settings = function() return settingsAt(path) end, apply = function() ns.Apply() end,
-        wasHidden = function() return ns.Hide.WasHidden(path) end, host = host, noun = "frame",
+        wasHidden = function() return ns.Hide.WasHidden(path) end, host = host, noun = NOUN[path] or L["frame"],
     }
 end
 function ns.Which(path) return Which.Get(settingsAt(path)) end

@@ -240,7 +240,7 @@ local Which = Fettle.Which
 local which = {
     label = L["Bags shown"],
     tip = L["Which bags your bag keys and bag buttons open: Fettle's window, the game's bags, or both at once. With Neither, the bag keys open nothing. The game's bags come back without a reload."],
-    settings = db, apply = apply, host = host, noun = L["bags"],
+    settings = db, apply = apply, host = host, noun = L["bags"], plural = true,
     -- The game's bags come back at once (Hide.lua), so no reload note.
     wasHidden = function() return false end,
 }

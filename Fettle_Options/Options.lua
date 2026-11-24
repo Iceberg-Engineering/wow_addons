@@ -995,6 +995,8 @@ end
 function F.OpenOptions(page)
     if not window then createWindow() else Options.Fit() end
     window:Show()
+    -- What changed while it was closed (a frame asked back from chat).
+    updateReload()
     Options.Show(page)
 end
 
