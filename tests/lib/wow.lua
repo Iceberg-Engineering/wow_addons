@@ -2558,19 +2558,33 @@ end
 -- backing, Label; in the bonus module the bonus bar's art instead: BarBG,
 -- BarFrame, IconBG, an Icon in BACKGROUND, and BarGlow, Sheen and
 -- Starburst at alpha 0); a timer bar (Label on the holder, an atlas fill);
--- and a quest item button (a protected frame, placed and shown by the game
--- in combat too). As on live, bars and item buttons come from the module
+-- and a quest item button (placed and shown by the game in combat too; on
+-- live QuestObjectiveItemButtonTemplate is a plain Button, neither secure
+-- nor protected; opts.secureItem makes it a protected frame, the stricter
+-- case the skin's combat checks use). As on live, bars and item buttons come from the module
 -- (parented to its ContentsFrame) and are anchored to their block
 -- (opts.barsInBlock: bars parented to the block instead). With
 -- T.implicitProtection the item button anchored to its block makes the
 -- block implicitly protected, and the ContentsFrame holding it, the module
 -- and the tracker too. Frames are pooled per quest.
 --
+-- Where it lives (live: Blizzard_ManagedFrameSystem ManagedFrameSystem.lua,
+-- Blizzard_EditMode EditModeSystemTemplates.lua): a right managed frame,
+-- parented to UIParentRightManagedFrameContainer while in its default
+-- Edit Mode position. The container's UpdateFrame reparents it there
+-- (tracker:SetParent) from AddManagedFrame (the tracker's OnShow, and an
+-- Edit Mode layout in the default position) and from UpdateManagedFrames
+-- (T.tracker.manage(), which the game runs on many changes, in combat
+-- too). T.tracker.applyLayout(default): an Edit Mode layout applied, the
+-- tracker in its default place (back into the container) or moved
+-- (SetParent(UIParent) and the layout's anchor). The tracker shows itself
+-- after an update while any module has something and hides when none has.
+--
 -- T.tracker.frames lists every frame and region the game made, and
 -- T.tracker.keys[f] the fields it gave each one. opts.classic:
 -- QuestWatchFrame, QuestWatchLine1 to 30 (following GameFontNormalSmall)
 -- and the global QuestWatch_Update instead. opts.noList: the tracker has
--- no .modules (the skin finds the modules by name).
+-- no .modules (the skin finds the modules by name). opts.secureItem: above.
 function T.installObjectiveTracker(opts)
     opts = opts or {}
     local W = T.world
@@ -2688,8 +2702,76 @@ function T.installObjectiveTracker(opts)
         return b
     end
 
+    -- The right managed frame container (Blizzard_ManagedFrameSystem,
+    -- Shared/ManagedFrameSystem.lua, ManagedFrameContainerMixin): a frame
+    -- shown in its default Edit Mode position is laid out in it, and
+    -- UpdateFrame reparents it there (ClearAllPoints, SetParent, Layout)
+    -- each time, through the frame's own SetParent.
+    local container = _G.UIParentRightManagedFrameContainer
+    if type(container) ~= "table" then
+        container = game(newObject("Frame", "UIParentRightManagedFrameContainer", UIParent))
+        container.showingFrames = {}
+        container.UpdateFrame = function(self, frame)
+            frame:ClearAllPoints()
+            frame:SetParent(self)
+            frame:SetPoint("TOPRIGHT", self, "TOPRIGHT", 0, 0) -- Layout
+        end
+        container.AddManagedFrame = function(self, frame)
+            if frame.ignoreFramePositionManager then return end
+            if frame.IsInDefaultPosition and not frame:IsInDefaultPosition() then return end
+            if not frame:IsShown() then return end
+            self.showingFrames[frame] = frame
+            self:UpdateFrame(frame)
+        end
+        container.RemoveManagedFrame = function(self, frame)
+            if not self.showingFrames[frame] then return end
+            self.showingFrames[frame] = nil
+        end
+        -- Run by the game on many changes (action bars, vehicles, the
+        -- Edit Mode layout), in combat too.
+        container.UpdateManagedFrames = function(self)
+            for _, frame in pairs(self.showingFrames) do self:UpdateFrame(frame) end
+        end
+        sealed(container)
+    end
+    made.container = container
+
+    -- ObjectiveTrackerFrame (Blizzard_ObjectiveTracker.xml) inherits
+    -- RightManagedFrameTemplate (isRightManagedFrame, layoutParent the
+    -- right container, ManagedFrameMixin's OnShow and OnHide) and
+    -- EditModeObjectiveTrackerSystemTemplate.
     local tracker = game(newObject("Frame", "ObjectiveTrackerFrame", UIParent))
     tracker.level = 5
+    tracker.isRightManagedFrame = true
+    tracker.layoutParent = container
+    tracker.ignoreFramePositionManager = false -- nil in the game; a key here so the game's writes aren't counted as Fettle's
+    tracker.systemInfo = { isInDefaultPosition = true }
+    tracker.IsInDefaultPosition = function(self) return self.systemInfo.isInDefaultPosition end
+    -- ManagedFrameMixin:OnShow and OnHide. The client runs OnShow only
+    -- when the frame becomes visible; the mock runs it on every Show,
+    -- even under a hidden parent, the stricter case.
+    tracker.scripts.OnShow = function(self) T.secure(function() self.layoutParent:AddManagedFrame(self) end) end
+    tracker.scripts.OnHide = function(self) T.secure(function() self.layoutParent:RemoveManagedFrame(self) end) end
+    -- EditModeSystemMixin:UpdateSystem -> ApplySystemAnchor: in the
+    -- default position back into the container (AddManagedFrame); moved,
+    -- BreakFromFrameManager: out of it and SetParent(UIParent), then the
+    -- saved anchor.
+    made.applyLayout = function(default)
+        T.secure(function()
+            tracker.systemInfo = { isInDefaultPosition = default }
+            if default then
+                tracker.ignoreFramePositionManager = nil
+                container:AddManagedFrame(tracker)
+            else
+                tracker.ignoreFramePositionManager = true
+                container:RemoveManagedFrame(tracker)
+                tracker:SetParent(UIParent)
+                tracker:ClearAllPoints()
+                tracker:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -100, -200)
+            end
+        end)
+    end
+    made.manage = function() T.secure(function() container:UpdateManagedFrames() end) end
     tracker.Header = header(tracker, 6)
     tracker.Header.HeaderOpenAnim = sealed(game(newObject("AnimationGroup", nil, tracker.Header)))
     made.keys[tracker.Header].HeaderOpenAnim = true
@@ -2768,7 +2850,7 @@ function T.installObjectiveTracker(opts)
                 if q.item then
                     if not p.item then
                         p.item = acquire("Button", p)
-                        p.item.protected = true
+                        p.item.protected = opts.secureItem == true
                         p.item.template = "QuestObjectiveItemButtonTemplate"
                         p.item.Text = text(p.item, nil, nil, 10) -- a count, on a protected frame
                         sealed(p.item)
@@ -2788,8 +2870,13 @@ function T.installObjectiveTracker(opts)
     end
     if not opts.noList then tracker.modules = modules end
     -- The container calls each module's Update through the module.
+    -- Then shows itself while any module has something, else hides
+    -- (ObjectiveTrackerContainerMixin:Update; shown in Edit Mode too).
     tracker.Update = function(self, dirtyUpdate)
         for _, m in ipairs(modules) do m:Update(600, dirtyUpdate) end
+        local any = false
+        for _, list in pairs(W.quests) do if next(list) then any = true end end
+        T.secure(function() if any then self:Show() else self:Hide() end end)
         return self
     end
     tracker.AddModule = function(_, m)
@@ -2797,6 +2884,8 @@ function T.installObjectiveTracker(opts)
         modules[#modules + 1] = m
     end
     sealed(tracker)
+    -- Shown at load: into the container (its OnShow).
+    container:AddManagedFrame(tracker)
     -- The container's dirty method, made at load from its own Update.
     local original = tracker.Update
     made.dirty = function() original(tracker, true) end

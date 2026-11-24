@@ -24,7 +24,8 @@ local _, ns = ...
 
 -- One table per skin, keyed by its id. A new skin adds its line here.
 ns.DEFAULTS = {
-    tracker = { enabled = true },
+    -- The tracker's one choice: Fettle's look, the game's or hidden (Tracker.lua).
+    tracker = { enabled = true, hideGame = false },
     talents = { enabled = true },
     -- coords and windowed work whether the theme is on or off (WorldMap.lua).
     worldmap = { enabled = true, coords = true, windowed = false },
