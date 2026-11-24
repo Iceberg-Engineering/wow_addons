@@ -19,20 +19,9 @@ local function settingsStub()
     }
 end
 
--- Secure hooks may add to the game's tables; nothing else may.
+-- Secure hooks may add to the game's tables; nothing else may. The hooks
+-- run as addon code (T.trackHooks), so their protected calls in combat count.
 local hooked, hookCount
-local function trackHooks()
-    hooked, hookCount = {}, {}
-    local realHook = _G.hooksecurefunc
-    _G.hooksecurefunc = function(tbl, name, fn)
-        if type(tbl) == "string" then tbl, name, fn = _G, tbl, name end
-        hooked[tbl] = hooked[tbl] or {}
-        hooked[tbl][name] = true
-        hookCount[tbl] = hookCount[tbl] or {}
-        hookCount[tbl][name] = (hookCount[tbl][name] or 0) + 1
-        return realHook(tbl, name, fn)
-    end
-end
 
 -- The mock's own state on a widget (what the client keeps in C), not
 -- Lua fields.
@@ -76,7 +65,7 @@ local function world(opts)
     T.reset()
     settingsStub()
     T.installTooltip()
-    trackHooks()
+    hooked, hookCount = T.trackHooks()
     W = T.world
     -- Like the client: the quest item button anchored to its block makes
     -- the block, the module's contents, the module and the tracker

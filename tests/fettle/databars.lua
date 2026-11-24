@@ -40,12 +40,7 @@ for _, f in ipairs(GAME) do
     for k in pairs(f) do keys[k] = true end
     before[f] = keys
 end
-local hooked = {}
-local realHook = _G.hooksecurefunc
-_G.hooksecurefunc = function(tbl, name, fn)
-    if type(tbl) == "table" then hooked[tbl] = hooked[tbl] or {}; hooked[tbl][name] = true end
-    return realHook(tbl, name, fn)
-end
+local hooked = T.trackHooks() -- the hooks run as addon code
 local MOCK = { shown = true, points = true, parent = true, width = true, height = true, scripts = true, hooks = true,
     events = true, children = true }
 local function fieldsWritten()

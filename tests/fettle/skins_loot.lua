@@ -25,22 +25,9 @@ local function settingsStub()
     }
 end
 
--- Secure hooks may add to the game's tables; nothing else may. A hook
--- runs as addon code even when the game's own code called the hooked
--- function, so its protected calls in combat count.
+-- Secure hooks may add to the game's tables; nothing else may. The hooks
+-- run as addon code (T.trackHooks), so their protected calls in combat count.
 local hooked, hookCount
-local function trackHooks()
-    hooked, hookCount = {}, {}
-    local realHook = _G.hooksecurefunc
-    _G.hooksecurefunc = function(tbl, name, fn)
-        if type(tbl) == "string" then tbl, name, fn = _G, tbl, name end
-        hooked[tbl] = hooked[tbl] or {}
-        hooked[tbl][name] = true
-        hookCount[tbl] = hookCount[tbl] or {}
-        hookCount[tbl][name] = (hookCount[tbl][name] or 0) + 1
-        return realHook(tbl, name, function(...) T.insecure(fn, ...) end)
-    end
-end
 
 -- The mock's own state on a widget (what the client keeps in C).
 local MOCK = {}
@@ -83,7 +70,7 @@ local function world(opts)
     T.reset()
     settingsStub()
     T.installTooltip()
-    trackHooks()
+    hooked, hookCount = T.trackHooks()
     watchQualityColour()
     W = T.world
     T.implicitProtection = true

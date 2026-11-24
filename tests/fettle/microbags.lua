@@ -16,19 +16,10 @@ local function settingsStub()
     }
 end
 
--- Secure hooks run as addon code, even when the game's secure code made
--- the call they follow (the mock's own hooksecurefunc would run them at
--- the caller's secure depth). The keys they add are remembered: they are
--- the only keys addon code may add to the game's frames.
-local hooked = {}
-local function insecureHooks()
-    local realHook = _G.hooksecurefunc
-    _G.hooksecurefunc = function(tbl, name, fn)
-        if type(tbl) == "string" then tbl, name, fn = _G, tbl, name end
-        if type(tbl) == "table" then hooked[tbl] = hooked[tbl] or {}; hooked[tbl][name] = true end
-        return realHook(tbl, name, function(...) T.insecure(fn, ...) end)
-    end
-end
+-- Secure hooks run as addon code (T.trackHooks). The keys they add are
+-- remembered: they are the only keys addon code may add to the game's
+-- frames.
+local hooked
 
 local game
 local function world(opts)
@@ -36,7 +27,7 @@ local function world(opts)
     T.installTooltip()
     T.installDataBars()
     game = T.installMicroBags(opts)
-    insecureHooks()
+    hooked = T.trackHooks()
     W = T.world
 end
 
@@ -535,7 +526,6 @@ T.eq(W.sv.FettleDB.profiles.Default.DataBars, nil, "nothing changed from the def
 -- 130% text in windows: every section still opens.
 ---------------------------------------------------------------------------
 T.reset()
-hooked = {}
 world()
 W.sv = { FettleDB = { windowText = 1.3 } }
 F = load()
@@ -546,7 +536,6 @@ opensAll("130% text")
 -- A /reload in a vehicle and in a pet battle: lent until it ends.
 ---------------------------------------------------------------------------
 T.reset()
-hooked = {}
 world()
 T.strictFrames = true
 T.enterVehicle()
@@ -559,7 +548,6 @@ ns.SetMicroWhich("game")
 T.check(allIn(game.micro, MicroMenu), "and given back to MicroMenu")
 
 T.reset()
-hooked = {}
 world()
 T.strictFrames = true
 T.startPetBattle()
@@ -578,7 +566,6 @@ T.eq(W.taintedMenuLayouts, 0, "no game layout from Fettle's code")
 
 -- Loaded in combat: nothing moves until it ends.
 T.reset()
-hooked = {}
 world()
 T.strictFrames = true
 W.combat = true
@@ -593,7 +580,6 @@ T.check(allIn(game.micro, ns.microBar.inner), "then move")
 -- switch the bag bar off. A legacy button where the client has one.
 ---------------------------------------------------------------------------
 T.reset()
-hooked = {}
 before = {}
 world({ legacy = true, rules = { StoreDisabled = true, HousingDashboardDisabled = true, AchievementsPanelDisabled = true,
     BagsUIDisabled = true } })
@@ -620,7 +606,6 @@ T.eq(fieldsWritten(), "", "no fields written (Forever)")
 -- one by the game, the key ring, and VehicleMenuBar.
 ---------------------------------------------------------------------------
 T.reset()
-hooked = {}
 before = {}
 world({ classic = true })
 T.strictFrames = true
