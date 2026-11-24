@@ -913,7 +913,13 @@ function T.reset()
         if W.inGroup ~= nil then return W.inGroup end
         return (W.groupSize or 0) > 0
     end
-    _G.UnitIsGroupLeader = function() return W.leader == true end
+    -- You lead with W.leader; another unit with W.units[u].leader (secret
+    -- when identity is).
+    _G.UnitIsGroupLeader = function(u)
+        if u == nil or u == "player" then return W.leader == true end
+        local d = unit(u)
+        return Secret.maybe(W.identitySecret, d and d.leader == true or false)
+    end
     _G.UnitIsGroupAssistant = function() return false end
     _G.IsInRaid = function() return W.raid == true end
     _G.GetNumGroupMembers = function() return W.groupSize or 0 end
@@ -1399,36 +1405,62 @@ end
 -- Group headers (SecureGroupHeaderTemplate) and state drivers
 ---------------------------------------------------------------------------
 
--- The units a party header shows, as the game's header works them out
--- (SecureGroupHeaders.lua, GetGroupHeaderType): a raid only with
--- showRaid; a party with showParty; alone with showSolo. Party or alone,
--- the player (index 0) is listed only with showPlayer.
+-- The units a group header shows, as the game's header works them out
+-- (SecureGroupHeaders.lua, GetGroupHeaderType and SecureGroupHeader_Update):
+-- a raid only with showRaid; a party with showParty; alone with showSolo.
+-- Party or alone, the player (index 0) is listed only with showPlayer. In a
+-- raid, raid1 .. raidN are listed (you are one of them) for each
+-- W.units.raidN that exists (subgroup: its .subgroup, else ceil(N / 5)).
+-- groupFilter (default all eight groups) keeps members whose group, class
+-- or assigned role it names (the game's non-strict filtering); groupBy
+-- GROUP or ASSIGNEDROLE sorts by groupingOrder, then raid or party order
+-- (sortMethod INDEX).
 local function headerUnits(h)
     local W = T.world
     local a = h.attributes
-    local list = {}
+    local list, info = {}, {}
     if W.raid and a.showRaid then
-        for i = 1, W.groupSize or 0 do list[#list + 1] = "raid" .. i end
-        return list
+        for i = 1, W.groupSize or 0 do
+            local u = "raid" .. i
+            local d = W.units[u]
+            if d then
+                list[#list + 1] = u
+                info[u] = { group = d.subgroup or math.ceil(i / 5), class = d.class, role = d.role or "NONE" }
+            end
+        end
+    else
+        local kind
+        if _G.IsInGroup() and a.showParty then kind = "PARTY" elseif a.showSolo then kind = "SOLO" end
+        if not kind then return list end
+        local start = a.showPlayer and 0 or 1
+        for i = start, math.max(0, (W.groupSize or 0) - 1) do
+            local u = i == 0 and "player" or ("party" .. i)
+            list[#list + 1] = u
+            local d = W.units[u] or (u == "player" and W.player)
+            info[u] = { group = 1, class = d and d.class, role = d and d.role or "NONE" }
+        end
     end
-    local kind
-    if _G.IsInGroup() and a.showParty then kind = "PARTY" elseif a.showSolo then kind = "SOLO" end
-    if not kind then return list end
-    local start = a.showPlayer and 0 or 1
-    for i = start, math.max(0, (W.groupSize or 0) - 1) do
-        list[#list + 1] = i == 0 and "player" or ("party" .. i)
+    local tokens = {}
+    for _, t in ipairs({ strsplit(",", a.groupFilter or "1,2,3,4,5,6,7,8") }) do
+        t = t:gsub("^%s+", ""):gsub("%s+$", "")
+        tokens[tonumber(t) or t] = true
     end
-    if a.groupBy == "ASSIGNEDROLE" then
+    local kept = {}
+    for _, u in ipairs(list) do
+        local x = info[u]
+        if tokens[x.group] or (x.class and tokens[x.class]) or tokens[x.role] then kept[#kept + 1] = u end
+    end
+    list = kept
+    local by = a.groupBy == "GROUP" and "group" or a.groupBy == "ASSIGNEDROLE" and "role" or nil
+    if by then
         local rank = {}
-        for i, role in ipairs({ strsplit(",", a.groupingOrder or "TANK,HEALER,DAMAGER,NONE") }) do rank[role] = i end
+        local default = by == "role" and "TANK,HEALER,DAMAGER,NONE" or "1,2,3,4,5,6,7,8"
+        for i, k in ipairs({ strsplit(",", a.groupingOrder or default) }) do rank[tonumber(k) or k] = i end
         local index = {}
         for i, u in ipairs(list) do index[u] = i end
-        local function role(u)
-            local d = W.units[u] or (u == "player" and W.player)
-            return rank[d and d.role or "NONE"] or 99
-        end
+        local function key(u) return rank[info[u][by]] or 99 end
         table.sort(list, function(x, y)
-            if role(x) ~= role(y) then return role(x) < role(y) end
+            if key(x) ~= key(y) then return key(x) < key(y) end
             return index[x] < index[y]
         end)
     end
