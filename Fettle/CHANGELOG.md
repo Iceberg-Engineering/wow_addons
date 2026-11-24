@@ -6,8 +6,8 @@ All notable changes to Fettle (working name). Versions follow [Semantic Versioni
 
 - One download, many parts: switch each part on or off in `/fettle`. A part you switch off is never loaded and costs nothing.
 - On your first login Fettle says hello in chat and asks which parts that change how the game works you want: the group finder, Larder's macros and the unit frames start off until you tick them (`/fettle welcome` asks again).
-- Profiles for your whole account, one character, a spec or a role, picked automatically when you change spec.
-- Two looks to choose from, RaidSage and Neutral, or copy one and make it your own (`/fettle theme`).
+- Profiles: one for your whole account by default, and you can make another in `/fettle` and pick it for one character (This character uses, or `/fettle profile <name>`). Profiles that follow your spec or role come in a later version.
+- Two looks to choose from, RaidSage and Neutral (`/fettle theme`).
 - Move Fettle's frames in the game's Edit Mode. Positions follow your Edit Mode layout, and Blizzard's Revert button undoes Fettle moves too.
 - `/fettle perf` shows how much memory and CPU each part uses.
 - Larder and Huddle are built in. If you already use them, Fettle offers to move your settings over and switch the separate addons off for that character (`/fettle takeover` asks again). It only offers a part Fettle can actually load, so you're never left without both.

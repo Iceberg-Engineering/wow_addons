@@ -31,7 +31,7 @@ local needsReload = false
 
 
 local function profileChoices()
-    local list = { { value = false, text = "Follow spec, role or account" } }
+    local list = { { value = false, text = "Account default" } }
     local names = {}
     for name in pairs(F.DB.account.profiles) do names[#names + 1] = name end
     table.sort(names)

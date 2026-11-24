@@ -85,7 +85,7 @@ The core stays small (target under 250 KB of memory). It owns:
 - **Edit Mode bridge** (`Fettle/EditMode.lua`).
 - **Callback bus**: a tiny publish/subscribe table (`ns.bus:Fire("PROFILE_CHANGED")`) so modules don't need each other.
 - **Combat queue**: actions that touch secure frames are queued while `InCombatLockdown()` and run on `PLAYER_REGEN_ENABLED`.
-- **Slash command** `/fettle` (loads `Fettle_Options` and opens settings), `/fettle wizard`, `/fettle profile <name>`, `/fettle perf`, plus a stub page in Blizzard's AddOns settings list that opens settings.
+- **Slash command** `/fettle` (loads `Fettle_Options` and opens settings), `/fettle modules`, `/fettle profile <name>`, `/fettle theme <name>`, `/fettle perf`, `/fettle takeover`, `/fettle welcome` and `/fettle help`, plus a stub page in Blizzard's AddOns settings list that opens settings. `/fettle wizard` comes with the wizard (roadmap 2.12).
 
 ### Host interface (one source, two builds)
 
@@ -106,11 +106,13 @@ host:Color(name)             -- theme colour as r, g, b, a
 host:AddMovable(frame, key, opts) -- Edit Mode: opts = { label, point, x, y, scale } default position
 host:Print(...)
 host.prefix, host.key        -- prefix for global names; module key
+host.title, host.scope       -- display name; "profile", "global" or "character"
+host.isFettle                -- true inside Fettle, false in a standalone build
 ```
 
 Both hosts follow the same rules:
 - Every callback the host runs for a module (events, `OnReady`, combat queue, now or later) runs protected: an error goes to the error handler and nothing else stops.
-- Both fire `READY`, `PROFILE_CHANGED` and `THEME_CHANGED`. A standalone has one profile, so it never fires `PROFILE_CHANGED`, and modules must not depend on it to set themselves up.
+- Fettle fires `READY`, `PROFILE_CHANGED` and `THEME_CHANGED`. A standalone fires only `READY`: it has one profile and one fixed theme. Modules must not depend on the other two to set themselves up.
 - The theme table and settings pages handed over are read-only to modules.
 - At login `READY` (and `OnReady`) comes before any `PROFILE_CHANGED`. Anything that deletes or renames a profile calls `SetProfileChanged()`.
 - `tests/fettle/hosts.lua` runs one contract suite against both hosts for account-wide and per-character modules: READY and `OnReady` order, error isolation now and later, `Off` during an event, the combat queue (key replacement, order, stopping when combat restarts), settings defaults as copies, per-character data, theme tokens and colours, `SetFont`, `AddSettingsPage`, `AddMovable` and `Print`. It also checks that the standalone RaidSage theme (colours, fonts and the game-font switch on non-Latin clients) and the module windows' colour copies match Fettle's.
@@ -121,7 +123,7 @@ Both hosts follow the same rules:
 `tools/build.lua` assembles the zips into `dist/`:
 
 - `Fettle-x.y.z.zip`: `Fettle/` plus every `Fettle_*` folder.
-- `Chinwag-x.y.z.zip`, `Huddle-x.y.z.zip`, `Larder-x.y.z.zip`: the module's code files, the shared standalone host and widget kit, the standalone TOC, media, README, LICENSE and CHANGELOG, copied into one folder.
+- `Chinwag-x.y.z.zip`, `Huddle-x.y.z.zip`, `Larder-x.y.z.zip`: the module's code files, the shared standalone host (and, from 1.12, the widget kit), the standalone TOC, media, README, LICENSE and CHANGELOG, copied into one folder.
 
 WoW cannot load files from outside an addon's folder, so the standalone folders in the repo become build inputs (TOC, a short setup file, docs, media). For in-game testing the build writes straight into an AddOns folder (`lua5.1 tools/build.lua --install <AddOns path>`).
 
@@ -307,7 +309,7 @@ From the API docs alone (2026-11-23), before any in-game run:
 - Textures accept secrets in `SetTexture`, `SetAtlas`, `SetVertexColor`, `SetVertexColorFromBoolean` and `SetAlphaFromBoolean` (`SetAlpha` only on some region types), so aura icons and dispel colours can be drawn from secret data.
 - `C_ActionBar.EnableActionRangeCheck` only takes secrets from Blizzard code; it is called with plain slot numbers, which is fine.
 
-In-game results: pending Linus's runs.
+In-game results: pending Linus's runs (roadmap 1.4b). Until then, modules that depend on these answers (2.7, 2.9, 2.14, 3.4, 3.5) wait.
 
 ## Modules
 
@@ -409,9 +411,11 @@ Everything that carries the working name, to change in one PR when the final nam
 | Design doc and roadmap | Merged |
 | Build script and CI zips | Merged |
 | Secret value test harness | Merged |
-| Aura and secrets probe (in-game) | Merged |
+| Aura and secrets probe tool | Merged |
+| Probe in-game runs (Linus) | Not started |
 | Core | Merged |
-| Options and wizard | In progress |
+| Options (settings window, welcome) | Merged |
+| First-run wizard | Not started (2.12) |
 | Edit Mode bridge | Merged |
 | Chat (from Chinwag) | Not started (waits for Chinwag PR #12) |
 | LFG (from Huddle) | Merged |

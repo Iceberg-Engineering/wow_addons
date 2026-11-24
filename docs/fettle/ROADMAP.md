@@ -13,7 +13,8 @@ Goal: the core exists, the three addons we already have run as modules, existing
 | 1.1 | Design doc and roadmap | | Merged |
 | 1.2 | Build script `tools/build.lua` (Fettle zip, standalone zips, `--install`) and a GitHub Actions job that attaches the zips to PRs and tags | | Merged |
 | 1.3 | Test harness: secret value mock (opaque values, erroring aura calls), `tools/check_secrets.lua` lint, luacheck rules for Fettle folders | | Merged |
-| 1.4 | Aura and secrets probe: a ready-made test addon with a `/probe` command that records which aura, range, cast, identity and Edit Mode calls error or return secrets, and dumps the results for pasting back. Linus runs it in open-world combat, a dungeon and a raid. Findings go into DESIGN.md. Not shipped | 1.3, **(Linus)** in-game runs | Merged |
+| 1.4 | Aura and secrets probe: a ready-made test addon with a `/probe` command that records which aura, range, cast, identity and Edit Mode calls error or return secrets, and dumps the results for pasting back. Not shipped. (The in-game runs are 1.4b.) | 1.3 | Merged |
+| 1.4b | **(Linus)** runs the probe in open-world combat, a dungeon and a raid and pastes the report back; the findings go into DESIGN.md (Probe findings) | 1.4 | Not started |
 | 1.5 | Core: module registry, load-on-demand loader (from `ADDON_LOADED`, failure reasons), `FettleDB`/`FettleCharDB` with defaults via metatables, module scope (profile / global / character) | 1.2 | Merged |
 | 1.6 | Core: callback bus, combat queue, `/fettle`, host interface including `OnReady` | 1.5 | Merged |
 | 1.7 | Core: theme system with RaidSage and Neutral themes | 1.6 | Merged |
@@ -25,7 +26,7 @@ Goal: the core exists, the three addons we already have run as modules, existing
 | 1.13 | Coexistence and takeover: detect enabled standalones, keep overlapping modules off, offer migration (copy settings, disable standalone, reload) | 1.11 (Chat joins with 1.12) | Merged |
 | 1.14 | `/fettle perf`: per-module memory and CPU readout | 1.5 | Merged |
 | 1.15 | Rename to the final name (see [Renaming](DESIGN.md#renaming)), before the first public release so no player settings need migrating | **(Linus)** final name picked | Not started |
-| 1.16 | Release 0.1.0 under the final name (CurseForge Beta: icon, description, screenshots) | 1.2 to 1.15, R1.1 to R1.10 | Not started |
+| 1.16 | Release 0.1.0 under the final name (CurseForge Beta: icon, description, screenshots) | 1.2 to 1.15 (not 1.4b), R1.1 to R1.10 | Not started |
 
 ## Round 1 review follow-ups
 
@@ -45,7 +46,7 @@ Items in the first table block release 0.1.0 (1.16). The second table can follow
 | R1.6 | The group finder list stays smooth with many groups and shows non-Latin names. Cache rows and repaint only what is visible; a ticker instead of a per-frame `OnUpdate`; the game font for player-written text (Cyrillic, Greek and others) [PERF-01, PERF-10, UX-09] | | Merged |
 | R1.7 | The standalone Huddle and Larder can't drift from Fettle without a test failing. One host contract suite, run against both the Fettle and the standalone hosts, including theme token and combat queue parity [Q1, Q9 tests] | | Merged |
 | R1.8 | Releases are one step and always match their changelog. A tag builds a GitHub Release with the zip after checking that tag, TOC version and changelog heading agree; Larder tags `larder-v0.1.0` to `larder-v0.2.0` backfilled (Linus, release commits listed in the project files' `fettle/TAGS.md`); unreleased changelog headings say "(unreleased)"; version numbers only change in release commits; CI permissions narrowed [Q2, Q3, SR-9] | R1.5 | Merged |
-| R1.9 | The docs promise only what ships. Changelog pass, DESIGN host interface and status tables, README, probe status (1.4 needs Linus's in-game runs), string table plan moved to round 2, with consistent slash-command help and chat message style planned for that string pass [UX-03, Q4, Q5, Q6, UX-12, UX-20, UX-21] | R1.1 to R1.8 | Not started |
+| R1.9 | The docs promise only what ships. Changelog pass, DESIGN host interface and status tables, README, probe status (1.4 needs Linus's in-game runs), string table plan moved to round 2, with consistent slash-command help and chat message style planned for that string pass [UX-03, Q4, Q5, Q6, UX-12, UX-20, UX-21] | R1.1 to R1.8 | In review |
 | R1.10 | **(Linus)** Larder screenshots for its CurseForge page (with the Fettle screenshots in 1.16) [UX-13] | | Not started |
 
 **After 0.1.0**
@@ -71,15 +72,16 @@ Items in the first table block release 0.1.0 (1.16). The second table can follow
 | 2.4 | Class power and combo points (pips or segmented bar by secrecy) | 2.1 | Not started |
 | 2.5 | `Fettle_ActionBars`: main and extra bars, paging (stance, form, vehicle), hiding Blizzard's | 1.3, 1.9 | Not started |
 | 2.6 | ActionBars: pet and stance bars | 2.5 | Not started |
-| 2.7 | ActionBars: range and usable colouring, cooldown text | 2.5, 1.4 | Not started |
+| 2.7 | ActionBars: range and usable colouring, cooldown text | 2.5, 1.4b | Not started |
 | 2.8 | ActionBars: keybind mode | 2.5 | Not started |
-| 2.9 | `Fettle_Auras`: player buffs and debuffs on the secure aura header, weapon enchants | 1.4, 1.9 | Not started |
+| 2.9 | `Fettle_Auras`: player buffs and debuffs on the secure aura header, weapon enchants | 1.4b, 1.9 | Not started |
 | 2.10 | Profiles: per-character override, per-spec and opt-in per-role switching; new, copy, rename and delete [UX-22] | 1.8, R1.17 | Not started |
 | 2.11 | Profiles: import/export strings with preview, validation and size cap | 2.10 | Not started |
 | 2.12 | Full first-run wizard (theme, modules, layout preset, profiles, takeover) | 1.13, 2.10 | Not started |
-| 2.13 | Release 0.2.0 | 2.1 to 2.12, 2.14, 2.15 | Not started |
-| 2.14 | Units: target and focus buffs and debuffs (display-only in combat); then hiding the game's player and target frames can default to on | 2.1, 2.4, 1.4 | Not started |
+| 2.13 | Release 0.2.0 | 2.1 to 2.12, 2.14 to 2.17 | Not started |
+| 2.14 | Units: target and focus buffs and debuffs (display-only in combat); then hiding the game's player and target frames can default to on | 2.1, 2.4, 1.4b | Not started |
 | 2.15 | Units: vehicle swap (player frame shows the vehicle, `toggleForVehicle`), pet frame follows vehicle changes | 2.2 | Not started |
+| 2.17 | One voice in every part. A small string table (`ns.L`) in the core and the standalone host that new modules must use, with core, Options, LFG and Larder text moved over as each is next touched; whole-sentence messages in sentence case through `host:Print` ("Fettle: Theme set to RaidSage."); one slash-command pattern everywhere: "Unknown command 'xyz'. Type /<cmd> help.", one help line per command saying what it does, only the usage line for a known command with a bad value, and every `/fettle` command on the About page [UX-12, UX-20, UX-21] | 1.8 | Not started |
 | 2.16 | Cast bars: "Interrupted" and "Failed" with a short fade, empower stage markers | 2.3 | Not started |
 
 ## Round 3: group frames and bags (Fettle 0.3.0)
@@ -89,8 +91,8 @@ Items in the first table block release 0.1.0 (1.16). The second table can follow
 | 3.1 | `Fettle_Group`: party frames on the secure group header, hiding Blizzard's party and raid frames | 2.1 | Not started |
 | 3.2 | Raid frames 1 to 40 (pre-spawned), sorting by group or role | 3.1 | Not started |
 | 3.3 | Healer tools: heal prediction and absorbs | 3.2 | Not started |
-| 3.4 | Healer tools: dispel highlight by type | 3.2, 1.4 | Not started |
-| 3.5 | Healer tools: own-vs-others buffs, range fading, status icons | 3.2, 1.4 | Not started |
+| 3.4 | Healer tools: dispel highlight by type | 3.2, 1.4b | Not started |
+| 3.5 | Healer tools: own-vs-others buffs, range fading, status icons | 3.2, 1.4b | Not started |
 | 3.6 | Click-casting: Blizzard Click Bindings check, `ClickCastFrames` and Clique header support | 3.1 | Not started |
 | 3.7 | `Fettle_Bags`: combined bag window, secure item buttons, search, quality and item level, sell junk, Bagnon detection | 1.8 | Not started |
 | 3.8 | Bags: bank window, sorting (`C_Container.SortBags`) and categories | 3.7 | Not started |
@@ -115,4 +117,4 @@ Items in the first table block release 0.1.0 (1.16). The second table can follow
 
 ## Round 5: towards 1.0
 
-Filled in from the project review after round 4 and from player feedback. Expected: localisation-ready strings, an accessibility pass (font scaling, colour-blind friendly dispel colours), and 1.0.0 once every module has run a full release cycle without open bugs.
+Filled in from the project review after round 4 and from player feedback. Expected: translations on top of the round 2 string table (2.17), an accessibility pass (font scaling, colour-blind friendly dispel colours), and 1.0.0 once every module has run a full release cycle without open bugs.
