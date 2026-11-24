@@ -493,6 +493,16 @@ T.fire("BAG_UPDATE_DELAYED")
 T.check(not W.Button(4, 1):IsShown(), "slots of a removed bag hide")
 T.eq(#T.world.secureCalls, 0, "no protected calls in combat")
 
+-- A larger text size: the rows that hold text grow, and the window with them.
+local heightBefore = win.height
+local realScale = F.Kit.textScale
+F.Kit.textScale = function() return 1.3 end
+F.bus.Fire("SIZES_CHANGED", 1)
+T.check(win.height > heightBefore, ("taller with larger text (%d to %d)"):format(heightBefore, win.height))
+F.Kit.textScale = realScale
+F.bus.Fire("SIZES_CHANGED", 1)
+T.eq(win.height, heightBefore, "and back")
+
 -- Settings: a layout change applies at once.
 db.columns = 8
 page.onChange(ns.host, "columns", 8)

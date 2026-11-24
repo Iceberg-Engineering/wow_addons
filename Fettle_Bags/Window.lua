@@ -20,8 +20,25 @@ local Item = ns.Item
 local Window = {}
 ns.Window = Window
 
-local PAD, TOP, SEARCH_H, FOOT_H = 10, 30, 30, 30
+local PAD = 10
 local win, grid, search, hint, money, free, sell
+
+-- The rows that hold text grow with the text size (Kit.px, roadmap 2.20):
+-- the title bar, the search row and the footer.
+local function rowHeights()
+    return Kit.px(28) + 2, Kit.px(22) + 8, Kit.px(24) + 6
+end
+
+-- Put the search box and the grid under a title bar of today's height.
+local function anchorRows()
+    local top, searchH = rowHeights()
+    search:ClearAllPoints()
+    search:SetPoint("TOPLEFT", PAD, -(top + 4))
+    search:SetPoint("TOPRIGHT", -PAD, -(top + 4))
+    grid:ClearAllPoints()
+    grid:SetPoint("TOPLEFT", PAD, -(top + searchH + 4))
+end
+
 local bagFrames = {}  -- [bag] = parent frame with SetID(bag)
 local buttons = {}    -- [bag] = { [slot] = button }
 local sizes = {}      -- [bag] = slots laid out
@@ -81,8 +98,6 @@ local function build()
         db().point = { point, relPoint, x, y, self:GetScale() }
     end)
     search = Kit.textBox(win, 200, false, true)
-    search:SetPoint("TOPLEFT", PAD, -(TOP + 4))
-    search:SetPoint("TOPRIGHT", -PAD, -(TOP + 4))
     hint = Kit.text(search, "body", 12, Kit.DIM)
     hint:SetPoint("LEFT", 6, 0)
     hint:SetText(L["Search"])
@@ -98,7 +113,7 @@ local function build()
         self:ClearFocus()
     end)
     grid = CreateFrame("Frame", nil, win)
-    grid:SetPoint("TOPLEFT", PAD, -(TOP + SEARCH_H + 4))
+    anchorRows()
     money = Kit.text(win, "mono", 12, Kit.INK)
     money:SetPoint("BOTTOMLEFT", PAD, 10)
     free = Kit.text(win, "body", 12, Kit.MUTED)
@@ -172,7 +187,9 @@ function Window.Layout()
     local gw = cols * size + (cols - 1) * gap
     local gh = rows * size + (rows - 1) * gap
     grid:SetSize(gw, gh)
-    win:SetSize(math.max(gw + PAD * 2, 240), TOP + SEARCH_H + 4 + gh + 8 + FOOT_H)
+    anchorRows()
+    local top, searchH, footH = rowHeights()
+    win:SetSize(math.max(gw + PAD * 2, 240), top + searchH + 4 + gh + 8 + footH)
     Window.slots = i
     Window.Refresh()
     return true
