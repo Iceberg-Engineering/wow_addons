@@ -37,7 +37,8 @@
 --   that bank ("deposit:0" character, "deposit:2" warband), into the first
 --   free slot of its tabs; with no bank type it is used or equipped
 --   ("used", the R3-2 failure), as it is with a bank type that can't be
---   used there (W.bankUnusable: the worst case, R4-S1), and on an older
+--   used there (W.bankUnusable, W.bankLocked, or no tab bought: the worst
+--   case, R4-S1), and on an older
 --   client it goes into the
 --   bank ("deposit:bank", or "deposit:reagent"). Away from a banker it is
 --   "used". A protected call from addon code in combat is recorded in
@@ -158,6 +159,15 @@ local function move(fromBag, fromSlot, toBag, toSlot)
     W.bags[fromBag][fromSlot] = nil
 end
 
+-- A bank type's bought tabs (its tab bags that have slots).
+local function boughtTabs(bankType)
+    local out = {}
+    for _, b in ipairs(rangeList(bankType == ACCOUNT and ACCOUNT_TABS or CHARACTER_TABS)) do
+        if bagSize(b) > 0 then out[#out + 1] = b end
+    end
+    return out
+end
+
 local function useContainerItem(T, bag, slot, unit, bankType, reagentBankOpen)
     local W = T.world
     local secure = T.isSecure()
@@ -194,12 +204,14 @@ local function useContainerItem(T, bag, slot, unit, bankType, reagentBankOpen)
         entry.outcome = reagent and "deposit:reagent" or "deposit:bank"
         return
     end
-    -- A bank type that can't be used here (W.bankUnusable, a warband
-    -- banker before the warband bank is bought): not known from the
+    -- A bank type that can't be used here (W.bankUnusable, locked, or no
+    -- tab bought, a warband banker before the warband bank is bought):
+    -- not known from the
     -- source (UseContainerItem is the client's), so the mock takes the
     -- worst case of review finding R4-S1: like no bank type, the item is
     -- used or equipped.
-    if W.bankOpen and bankType ~= nil and not W.bankUnusable[bankType] then
+    if W.bankOpen and bankType ~= nil and not W.bankUnusable[bankType] and W.bankLocked[bankType] == nil
+        and #boughtTabs(bankType) > 0 then
         local range = bankType == ACCOUNT and ACCOUNT_TABS or CHARACTER_TABS
         local toBag, toSlot = freeSlot(rangeList(range))
         if toBag then move(bag, slot, toBag, toSlot) end

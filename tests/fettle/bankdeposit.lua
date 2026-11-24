@@ -404,9 +404,45 @@ n = #T.world.useLog
 T.mouseClick(W.Button(0, 9), "RightButton")
 T.eq(T.lastUse(n), "deposit:2", "stored in the warband bank")
 T.banker(false, 68)
--- Neither bank usable (a warband banker before the warband bank is
--- bought, R4-S1): Fettle says so and sends nothing, so the item is never
--- used or equipped.
+-- Neither bank usable (R4-S1): Fettle says so and sends nothing, so the
+-- item is never used or equipped. A warband banker before the warband
+-- bank is bought: the banker gives access (CanUseBank true), but no
+-- warband tab is bought (FetchNumPurchasedBankTabs 0).
+local savedTabs = {}
+for id = 12, 16 do savedTabs[id], T.world.bags[id] = T.world.bags[id], { size = 0 } end
+T.banker(true, 68)
+T.eq(C_Bank.CanUseBank(2), true, "(the banker gives access to the warband bank)")
+T.eq(C_Bank.FetchNumPurchasedBankTabs(2), 0, "(but none of its tabs is bought)")
+T.world.bags[0][9] = item(4547, "Unbound Cloak", { classID = 4 })
+W.Refresh()
+n = #T.world.useLog
+T.eq(T.mouseClick(W.Button(0, 9), "RightButton"), "addon", "no tab bought: Fettle's catcher takes the click")
+T.eq(#T.world.useLog, n, "no tab bought: nothing sent to the game")
+T.eq(whereIs("Unbound Cloak"), "0:9", "no tab bought: the cloak stays in the bags, not equipped")
+T.check(printed():find("can't be used here", 1, true), "no tab bought: says why: " .. printed())
+T.banker(false, 68)
+for id = 12, 16 do T.world.bags[id] = savedTabs[id] end
+-- The warband bank locked (FetchBankLockedReason not nil, as the game's
+-- BankPanelMixin:IsBankTypeLocked has it).
+T.world.bankLocked[2] = 1 -- Enum.BankLockedReason.NoAccountInventoryLock
+T.banker(true, 68)
+n = #T.world.useLog
+T.mouseClick(W.Button(0, 9), "RightButton")
+T.eq(#T.world.useLog, n, "locked: nothing sent to the game")
+T.eq(whereIs("Unbound Cloak"), "0:9", "locked: the cloak stays in the bags")
+T.banker(false, 68)
+-- A secret lock reason and tab count: unknown, so usable.
+T.world.bankLocked[2] = nil
+local fetchCount, fetchLocked = C_Bank.FetchNumPurchasedBankTabs, C_Bank.FetchBankLockedReason
+C_Bank.FetchNumPurchasedBankTabs = function() return T.Secret.new(0) end
+C_Bank.FetchBankLockedReason = function() return T.Secret.new(1) end
+T.banker(true, 68)
+n = #T.world.useLog
+T.mouseClick(W.Button(0, 9), "RightButton")
+T.eq(T.lastUse(n), "deposit:2", "secret answers: stored in the warband bank")
+T.banker(false, 68)
+C_Bank.FetchNumPurchasedBankTabs, C_Bank.FetchBankLockedReason = fetchCount, fetchLocked
+-- The banker gives access to neither bank (CanUseBank false for both).
 T.world.bankUnusable[2] = true
 T.banker(true, 68)
 T.check(Deposit.active, "catchers up at a banker with no usable bank")
