@@ -104,6 +104,7 @@ local function world(opts)
         local b = T.newObject("Button", "SomeAddonSecureButton", cf)
         b.protected = true
     end
+    if opts.before then opts.before() end
     T.addon("Fettle_Options")
     T.addon("Fettle_Skins")
     F = T.loadAddon("Fettle", { modulesOn = true })
@@ -127,11 +128,13 @@ local function quality(q)
     local r, g, b = C_Item.GetItemQualityColor(q)
     return table.concat({ r, g, b }, ",")
 end
+-- Textures another addon made (not Fettle's, not the game's).
+local foreign = {}
 -- The textures of Fettle's on a game frame (any region the game didn't make).
 local function ours(f)
     local out = {}
     for _, r in ipairs({ f:GetRegions() }) do
-        if not C.keys[r] then out[#out + 1] = r end
+        if not C.keys[r] and not foreign[r] then out[#out + 1] = r end
     end
     return out
 end
@@ -178,7 +181,16 @@ local function countOurs()
     return n
 end
 
-world({ secureChild = true })
+-- Another addon's textures on two slots' BACKGROUND layer, made before
+-- the skin applies.
+local addonTex = {}
+world({ secureChild = true, before = function()
+    addonTex.head = C.slots.CharacterHeadSlot:CreateTexture(nil, "BACKGROUND")
+    addonTex.head.alpha = 0.7
+    addonTex.weapon = C.slots.CharacterMainHandSlot:CreateTexture(nil, "BACKGROUND")
+    addonTex.weapon.alpha = 0.7
+    foreign[addonTex.head], foreign[addonTex.weapon] = true, true
+end })
 T.eq(F.Modules.state.Skins.status, "loaded", "module loaded")
 T.check(skin ~= nil and skin.active, "the character panel skin is on by default and active")
 T.eq(table.concat(skin.addon, ","), "Blizzard_UIPanels_Game,Blizzard_TokenUI", "it waits for the panel's and the currency list's addons")
@@ -192,9 +204,12 @@ local pointsBefore, widthBefore = #cf.points, cf.width
 local bg = oursIn(cf, "BACKGROUND")
 T.eq(#bg, 1, "one themed fill on the panel")
 T.eq(rgb(bg[1].color), theme("bg"), "in the theme's background colour")
-T.eq(bg[1].points[1][1] .. tostring(bg[1].points[1][2] == cf), "ALLtrue", "covering the panel")
-T.eq(#oursIn(cf, "BORDER"), 4, "and a 1 px border")
-T.eq(rgb(oursIn(cf, "BORDER")[1].color), theme("line2"), "in the line colour")
+local p1, p2 = bg[1].points[1], bg[1].points[2]
+T.check(p1[1] == "TOPLEFT" and p1[2] == cf and p1[4] == 0 and p1[5] == 0 and p2[1] == "BOTTOMRIGHT" and p2[2] == cf
+    and p2[4] == 0 and p2[5] == 0, "covering the panel")
+T.eq(#oursIn(cf, "OVERLAY"), 4, "and a 1 px border")
+T.eq(rgb(oursIn(cf, "OVERLAY")[1].color), theme("line2"), "in the line colour")
+T.eq(next(cf.hooks), nil, "no script hooked on the panel")
 for _, key in ipairs({ "NineSlice", "Bg", "TopTileStreaks", "Background", "PortraitContainer" }) do
     T.eq(cf[key].alpha, 0, "the game's " .. key .. " fades out")
 end
@@ -226,7 +241,9 @@ end
 local function tabFill(t) return oursIn(t, "BACKGROUND")[1] end
 T.eq(rgb(tabFill(tab1).color), theme("surface"), "the shown tab in the surface colour")
 T.eq(rgb(tabFill(tab2).color), theme("bg"), "the others in the background colour")
-T.eq(#ours(tab1), 5, "a fill and four border lines per tab")
+T.eq(#ours(tab1), 6, "a fill, four border lines and a hover glow per tab")
+local glow = oursIn(tab1, "HIGHLIGHT")[1]
+T.check(glow and glow.color[4] < 0.5 and rgb(glow.color) == theme("text"), "a faint hover glow on the tab's highlight layer")
 
 -- The model's frame art; the model and its race background stay.
 for _, t in ipairs(C.innerBorder) do T.eq(t.alpha, 0, "the inner border fades out: " .. t.name) end
@@ -268,6 +285,7 @@ for _, r in ipairs({ mainHand:GetRegions() }) do
     end
 end
 T.eq(ends, 2, "(a weapon slot's frame and end piece)")
+T.eq(addonTex.head.alpha, 0.7, "another addon's texture on a slot is left alone")
 T.eq(#ours(head), 4, "four border lines on the slot")
 T.eq(edgeColour(head), quality(4), "an epic helm: a purple border")
 T.eq(edgeColour(mainHand), quality(2), "an uncommon weapon: green")
@@ -469,6 +487,7 @@ for _, b in ipairs(C.slots) do
     T.eq(edgeColour(b), "hidden", "its border hidden")
 end
 for _, t in ipairs(C.innerBorder) do T.eq(t.alpha, 1, "the inner border back") end
+T.eq(addonTex.weapon.alpha, 0.7, "a texture faded on a weapon slot gets the alpha it had, not 1")
 for _, line in ipairs(C.statLines) do
     T.eq(font(line.Label), GAME_FONT, "stat labels in the game's font")
     T.eq(line.Label:GetFontObject(), GameFontNormalSmall, "following their font object")

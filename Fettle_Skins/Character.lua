@@ -7,14 +7,15 @@
 -- CharacterFrame, PaperDollFrame, ReputationFrame; Blizzard_TokenUI).
 --
 -- What changes: the panel gets a flat themed background and a 1 px border
--- (textures of Fettle's on the panel itself, under everything the game
+-- (the kit's Fill and Edges: textures on the panel itself, under what it
 -- draws), and the game's frame art fades out (its NineSlice border, rock
 -- background, top streaks, the panel and inset backgrounds, the portrait
 -- and the paper doll's inner border); the three tabs lose the game's tab
 -- art and get a flat fill and border (the shown tab in the surface colour
--- with an accent border); the item slots lose their slot frames and get a
--- thin border in the item's quality colour (an option: off, the game's
--- own quality border stays and the thin border is plain); the stats pane
+-- with an accent border) and a faint hover glow; the item slots lose
+-- their slot frames and get a thin border in the item's quality colour
+-- (an option: off, the game's own quality border stays and the thin
+-- border is plain); the stats pane
 -- and the panel's title and level line take the theme's faces, the
 -- category titles the accent colour; the reputation and currency lists'
 -- headers get a flat fill in place of their bar art and their text the
@@ -56,10 +57,7 @@
 
 local _, ns = ...
 local L = ns.L
-local host = ns.host
 local Skins = ns.Skins
-
-local WHITE = "Interface\\Buttons\\WHITE8x8"
 
 -- The item slots by global name (PaperDollFrame.xml).
 local SLOTS = {
@@ -80,6 +78,15 @@ local INNER_BORDER = {
 local TAB_ART = { "Left", "Middle", "Right", "LeftActive", "MiddleActive", "RightActive" }
 local TAB_HOVER = { "LeftHighlight", "MiddleHighlight", "RightHighlight" }
 local TAB_HOVER_ALPHA = 0.4
+-- Fettle's own hover glow on a tab (its HIGHLIGHT layer), in place of the
+-- game's faded hover pieces.
+local TAB_GLOW_ALPHA = 0.15
+-- The panel's own art (ButtonFrameTemplate) and its insets.
+local PANEL_ART = { "NineSlice", "Bg", "TopTileStreaks", "Background", "PortraitContainer" }
+local INSETS = { "Inset", "InsetRight" }
+-- The two weapon slots, which carry an unnamed end piece next to their
+-- slot frame.
+local WEAPON_SLOTS = { CharacterMainHandSlot = true, CharacterSecondaryHandSlot = true }
 -- The stats pane's categories (CharacterFrame.xml).
 local CATEGORIES = { "ItemLevelCategory", "AttributesCategory", "EnhancementsCategory" }
 -- The template alpha of a stat line's and the item level's stripe.
@@ -94,16 +101,9 @@ local QUALITY = {
 
 local skin
 
--- What the skin made or changed outside the style kit, kept for reuse and
--- for Restore: textures of Fettle's on the game's frames (never fields on
--- them), and the reputation bars' fill.
-local own = {
-    panel = nil,  -- { fill, edges } on CharacterFrame
-    tabs = {},    -- [tab] = { fill, edges }
-    slots = {},   -- [slot button] = edges
-    rows = {},    -- [list header] = fill
-    fills = {},   -- [status bar] = { atlas, file } it had
-}
+-- Stat lines styled since the last apply (the pool hands the same ones
+-- out again on every stats update).
+local styledLines = setmetatable({}, { __mode = "k" })
 -- The callback registry's owner for the list hooks.
 local OWNER = {}
 local hookedBoxes = setmetatable({}, { __mode = "k" })
@@ -121,66 +121,16 @@ local function settings()
     return Skins.Settings(skin) or {}
 end
 
--- A flat texture of Fettle's on a game frame (a region, so it shows and
--- hides with the frame and draws with it, under its own art).
-local function flat(f, layer, sub)
-    local t = f:CreateTexture(nil, layer, nil, sub)
-    t:SetTexture(WHITE)
-    return t
-end
-
--- Four 1 px lines around a region.
-local function edges(f, around, layer, sub)
-    local e = {}
-    for i = 1, 4 do e[i] = flat(f, layer, sub) end
-    e[1]:SetPoint("TOPLEFT", around, "TOPLEFT"); e[1]:SetPoint("TOPRIGHT", around, "TOPRIGHT"); e[1]:SetHeight(1)
-    e[2]:SetPoint("BOTTOMLEFT", around, "BOTTOMLEFT"); e[2]:SetPoint("BOTTOMRIGHT", around, "BOTTOMRIGHT"); e[2]:SetHeight(1)
-    e[3]:SetPoint("TOPLEFT", around, "TOPLEFT"); e[3]:SetPoint("BOTTOMLEFT", around, "BOTTOMLEFT"); e[3]:SetWidth(1)
-    e[4]:SetPoint("TOPRIGHT", around, "TOPRIGHT"); e[4]:SetPoint("BOTTOMRIGHT", around, "BOTTOMRIGHT"); e[4]:SetWidth(1)
-    return e
-end
-
-local function paint(list, r, g, b, a)
-    for _, t in ipairs(list) do
-        t:SetVertexColor(r, g, b, a or 1)
-        t:Show()
-    end
-end
-
-local function hideAll(list)
-    for _, t in ipairs(list) do t:Hide() end
-end
-
--- May Fettle add a texture to this game frame now? Not inside a protected
--- frame in combat: then it waits for the end of combat, when the skin is
--- applied again.
-local function canMake(f)
-    if ns.Locked(f) then
-        if skin.style.later then skin.style.later() end
-        return false
-    end
-    return true
-end
-
--- Give a faded region its recorded alpha back now (the quality option
--- switched off) and forget it.
-local function undim(style, region)
-    local a = style.alphas[region]
-    if a ~= nil then
-        region:SetAlpha(a)
-        style.alphas[region] = nil
-    end
-end
-
--- Fade the textures in a layer, except one (a slot's icon). Walks the
+-- A weapon slot's unnamed end piece (its BACKGROUND textures other than
+-- the slot frame and the icon), faded at the alpha it has now. Walks the
 -- regions without making a table.
-local function dimLayer(style, layer, keep, region, ...)
+local function weaponEnds(style, frameTex, icon, region, ...)
     if region == nil then return end
-    if region ~= keep and ns.Usable(region) and region:GetObjectType() == "Texture"
-        and region:GetDrawLayer() == layer then
-        style:Dim(region, ART_ALPHA)
+    if region ~= frameTex and region ~= icon and ns.Usable(region) and region:GetObjectType() == "Texture"
+        and region:GetDrawLayer() == "BACKGROUND" then
+        style:Dim(region)
     end
-    return dimLayer(style, layer, keep, ...)
+    return weaponEnds(style, frameTex, icon, ...)
 end
 
 ---------------------------------------------------------------------------
@@ -188,27 +138,16 @@ end
 ---------------------------------------------------------------------------
 
 local function panel(style, cf)
-    for _, key in ipairs({ "NineSlice", "Bg", "TopTileStreaks", "Background", "PortraitContainer" }) do
-        style:Dim(cf[key], ART_ALPHA)
-    end
-    for _, key in ipairs({ "Inset", "InsetRight" }) do
+    for _, key in ipairs(PANEL_ART) do style:Dim(cf[key], ART_ALPHA) end
+    for _, key in ipairs(INSETS) do
         local inset = cf[key]
         if ns.Plain(inset) then
             style:Dim(inset.Bg, ART_ALPHA)
             style:Dim(inset.NineSlice, ART_ALPHA)
         end
     end
-    if not own.panel and canMake(cf) then
-        local fill = flat(cf, "BACKGROUND", -8)
-        fill:SetAllPoints(cf)
-        own.panel = { fill = fill, edges = edges(cf, cf, "BORDER", 7) }
-    end
-    if own.panel then
-        local r, g, b = host:Color("bg")
-        own.panel.fill:SetVertexColor(r, g, b, 1)
-        own.panel.fill:Show()
-        paint(own.panel.edges, host:Color("line2"))
-    end
+    style:Fill(cf, "bg")
+    style:Edges(cf, cf, "line2")
     local title = cf.TitleContainer
     if ns.Plain(title) then style:Font(title.TitleText, "head") end
 end
@@ -220,21 +159,13 @@ local function tab(style, t)
     if not ns.Plain(t) then return end
     for _, key in ipairs(TAB_ART) do style:Dim(t[key], ART_ALPHA) end
     for _, key in ipairs(TAB_HOVER) do style:Dim(t[key], TAB_HOVER_ALPHA) end
-    local o = own.tabs[t]
-    if not o and canMake(t) then
-        local fill = flat(t, "BACKGROUND", -8)
-        fill:SetPoint("TOPLEFT", t, "TOPLEFT", 1, -2)
-        fill:SetPoint("BOTTOMRIGHT", t, "BOTTOMRIGHT", -1, 2)
-        o = { fill = fill, edges = edges(t, fill, "BACKGROUND", -7) }
-        own.tabs[t] = o
-    end
-    if not o then return end
     local active = t.LeftActive
     local shown = ns.Usable(active) and active:IsShown() and true or false
-    local r, g, b = host:Color(shown and "surface" or "bg")
-    o.fill:SetVertexColor(r, g, b, 1)
-    o.fill:Show()
-    paint(o.edges, host:Color(shown and "accent" or "line2"))
+    local fill = style:Fill(t, shown and "surface" or "bg", "BACKGROUND", 1, 2)
+    if not fill then return end
+    style:Edges(t, fill, shown and "accent" or "line2")
+    -- Hover: a faint glow of Fettle's on the tab's HIGHLIGHT layer.
+    style:Fill(t, "text", "HIGHLIGHT", 1, 2, TAB_GLOW_ALPHA)
 end
 
 -- After the game's RefreshDisplay (a tab switch, Expand, Collapse). Only
@@ -266,27 +197,28 @@ end
 -- line colour and the game's border.
 local function slotBorder(style, b, quality)
     if not ns.Plain(b) then return end
-    local e = own.slots[b]
-    if not e then
-        if not canMake(b) then return end
-        e = edges(b, b, "OVERLAY", 7)
-        own.slots[b] = e
-    end
     local r, g, bl
     if settings().quality ~= false then
-        style:Dim(b.IconBorder, ART_ALPHA)
         r, g, bl = qualityColour(quality)
-    else
-        undim(style, b.IconBorder)
     end
-    if r then paint(e, r, g, bl, 1) else paint(e, host:Color("line2")) end
+    local e = style:Edges(b, b, r or "line2", g, bl)
+    if not e then return end
+    if settings().quality ~= false then
+        style:Dim(b.IconBorder, ART_ALPHA)
+    else
+        style:Undim(b.IconBorder)
+    end
 end
 
--- The slot's art: its slot frame (and the weapon slots' end pieces, all
--- in its BACKGROUND layer; never the icon) and the button's rim.
+-- The slot's art: its slot frame (<name>Frame), the weapon slots' end
+-- piece, and the button's rim; never the icon, nor another addon's
+-- texture on any other slot.
 local function slotArt(style, b)
     if not ns.Plain(b) then return end
-    dimLayer(style, "BACKGROUND", b.icon, b:GetRegions())
+    local name = b:GetName()
+    local frameTex = name and _G[name .. "Frame"]
+    style:Dim(frameTex, ART_ALPHA)
+    if name and WEAPON_SLOTS[name] then weaponEnds(style, frameTex, b.icon, b:GetRegions()) end
     style:Dim(b.NormalTexture, ART_ALPHA)
 end
 
@@ -320,7 +252,8 @@ end
 -- The pool's stat lines (children of the pane with a Label and a Value).
 local function statLines(style, f, ...)
     if f == nil then return end
-    if ns.Plain(f) and f.Label and f.Value then
+    if not styledLines[f] and ns.Plain(f) and f.Label and f.Value then
+        styledLines[f] = true
         style:Font(f.Label, "body")
         style:Font(f.Value, "body")
         style:Dim(f.Background, STRIPE_ALPHA)
@@ -360,20 +293,12 @@ end
 ---------------------------------------------------------------------------
 
 -- A reputation bar: its frame art faded, a flat fill in the colour the
--- game gave it (the standing colour: never changed here).
+-- game gave it (the standing colour: never recorded or changed here).
 local function repBar(style, bar)
     if not ns.Plain(bar) or bar:GetObjectType() ~= "StatusBar" then return end
     style:Dim(bar.LeftTexture, ART_ALPHA)
     style:Dim(bar.RightTexture, ART_ALPHA)
-    if own.fills[bar] == nil then
-        local tex = bar:GetStatusBarTexture()
-        local atlas = tex and type(tex.GetAtlas) == "function" and tex:GetAtlas() or nil
-        if not (ns.readable(atlas) and atlas ~= "") then atlas = nil end
-        local file = not atlas and tex and tex:GetTexture() or nil
-        if not ns.readable(file) then file = nil end
-        own.fills[bar] = { atlas = atlas, file = file }
-        bar:SetStatusBarTexture(WHITE)
-    end
+    style:Bar(bar)
     style:Font(bar.BarText, "body")
 end
 
@@ -392,18 +317,7 @@ local function row(style, r)
         style:Dim(r.Left, ART_ALPHA)
         style:Dim(r.Middle, ART_ALPHA)
         style:Font(r.Name, "bodyBold")
-        local fill = own.rows[r]
-        if not fill and canMake(r) then
-            fill = flat(r, "BACKGROUND", -8)
-            fill:SetPoint("TOPLEFT", r, "TOPLEFT", 0, -1)
-            fill:SetPoint("BOTTOMRIGHT", r, "BOTTOMRIGHT", 0, 1)
-            own.rows[r] = fill
-        end
-        if fill then
-            local red, g, b = host:Color("surface")
-            fill:SetVertexColor(red, g, b, 1)
-            fill:Show()
-        end
+        style:Fill(r, "surface", "BACKGROUND", 0, 1)
     elseif r.Text then
         -- A currency subheader.
         style:Font(r.Text, "bodyBold")
@@ -481,6 +395,7 @@ skin = Skins.Register({
         local cf = frame()
         if not ns.Plain(cf) then return end
         local style = self.style
+        wipe(styledLines)
         Skins.Hook(self, cf, "RefreshDisplay", function(f) chrome(style, f) end)
         Skins.HookGlobal(self, "PaperDollFrame_UpdateStats", function() stats(style) end)
         for _, name in ipairs(SLOTS) do
@@ -489,29 +404,5 @@ skin = Skins.Register({
         end
         for _, box in ipairs(boxes()) do hookBox(self, box) end
         restyle()
-    end,
-    -- What the style kit doesn't undo: Fettle's own textures hidden (kept
-    -- for reuse), the reputation bars' fill given back.
-    Restore = function()
-        if own.panel then
-            own.panel.fill:Hide()
-            hideAll(own.panel.edges)
-        end
-        for _, o in pairs(own.tabs) do
-            o.fill:Hide()
-            hideAll(o.edges)
-        end
-        for _, e in pairs(own.slots) do hideAll(e) end
-        for _, fill in pairs(own.rows) do fill:Hide() end
-        for bar, was in pairs(own.fills) do
-            if was.atlas then
-                bar:SetStatusBarTexture(was.atlas)
-                local tex = bar:GetStatusBarTexture()
-                if tex and type(tex.SetAtlas) == "function" then tex:SetAtlas(was.atlas) end
-            elseif was.file then
-                bar:SetStatusBarTexture(was.file)
-            end
-            own.fills[bar] = nil
-        end
     end,
 })

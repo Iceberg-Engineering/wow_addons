@@ -1,7 +1,8 @@
 -- Fettle_Skins: the restyling kit every skin uses. Each skin gets its own
 -- recorder (ns.NewStyle), which changes a game frame only through widget
 -- methods (SetFont, SetTextColor, SetAlpha, SetStatusBarTexture and
--- SetStatusBarColor) and frames of Fettle's own, and remembers what each
+-- SetStatusBarColor), frames of Fettle's own and textures of Fettle's own
+-- made on a game frame (Fill, Edges), and remembers what each
 -- region had before, so RestoreAll gives the game's look back without a
 -- /reload. Nothing here writes a field on a game frame or replaces a game
 -- function: what it remembers is kept in its own tables, keyed by the
@@ -12,9 +13,15 @@
 --   - never touch an explicitly protected frame (quest item buttons are
 --     secure), and never make or anchor anything inside a protected one in
 --     combat;
---   - backgrounds are frames of Fettle's, behind the game's frame; the
---     game's own art (NineSlice pieces, header atlases, bar frames) is
---     only faded out with SetAlpha(0), and faded back in on restore;
+--   - backgrounds are frames of Fettle's behind the game's frame
+--     (Backdrop), or textures of Fettle's on the game's frame itself
+--     (Fill, Edges) where a frame behind it can't be placed under it (a
+--     panel whose pages share its frame level, a pooled list row); either
+--     is kept in the recorder's tables (never a field on the game's
+--     frame), reused, hidden on restore, and never made inside a protected
+--     frame in combat; the game's own art (NineSlice pieces, header
+--     atlases, bar frames) is only faded out with SetAlpha(0), and faded
+--     back in on restore;
 --   - fonts take the theme's face at the size the game gave, so the game's
 --     own line heights still fit. Where the game's strings inherit a font
 --     object of the panel's own (the tracker's line and header fonts), the
@@ -90,6 +97,8 @@ function ns.NewStyle(id, skin, later)
         alphas = {},    -- [region] = the alpha it had
         bars = {},      -- [statusBar] = { atlas, file, r, g, b, a } it had
         backdrops = {}, -- [game frame] = Fettle's backdrop behind it (kept for reuse)
+        fills = {},     -- [game frame] = { [layer] = Fettle's texture on it } (kept for reuse)
+        edges = {},     -- [game frame] = Fettle's four border lines on it (kept for reuse)
     }, Style)
 end
 
@@ -153,7 +162,20 @@ function Style:Dim(region, rest)
     region:SetAlpha(0)
 end
 
--- A status bar in the theme: a flat fill in a theme colour.
+-- Give one faded region its alpha back now (a setting switched off while
+-- the skin stays on) and forget it.
+function Style:Undim(region)
+    local a = self.alphas[region]
+    if a ~= nil then
+        region:SetAlpha(a)
+        self.alphas[region] = nil
+    end
+end
+
+-- A status bar in the theme: a flat fill in a theme colour, or, with no
+-- token, a flat fill in the colour the game gives it (a colour that means
+-- something, such as a reputation standing): then the colour is never
+-- recorded or set, so a pooled bar's colour is always the game's latest.
 function Style:Bar(bar, token)
     if not ns.Usable(bar) or bar:GetObjectType() ~= "StatusBar" then return end
     if self.bars[bar] == nil then
@@ -163,12 +185,83 @@ function Style:Bar(bar, token)
         if not (ns.readable(atlas) and atlas ~= "") then atlas = nil end
         local file = not atlas and tex and tex:GetTexture() or nil
         if not ns.readable(file) then file = nil end
-        local r, g, b, a = bar:GetStatusBarColor()
-        if not (ns.readable(r) and ns.readable(g) and ns.readable(b)) then r, g, b, a = 1, 1, 1, 1 end
-        self.bars[bar] = { atlas, file, r, g, b, ns.readable(a) and a or 1 }
+        if token then
+            local r, g, b, a = bar:GetStatusBarColor()
+            if not (ns.readable(r) and ns.readable(g) and ns.readable(b)) then r, g, b, a = 1, 1, 1, 1 end
+            self.bars[bar] = { atlas, file, r, g, b, ns.readable(a) and a or 1 }
+        else
+            self.bars[bar] = { atlas, file }
+        end
     end
     bar:SetStatusBarTexture(WHITE)
-    bar:SetStatusBarColor(host:Color(token))
+    if token then bar:SetStatusBarColor(host:Color(token)) end
+end
+
+-- May the recorder add a texture to this game frame now? Not to an
+-- explicitly protected one, and not inside a protected one in combat:
+-- then it waits for the end of combat (self.later).
+function Style:CanAdd(f)
+    if not ns.Plain(f) then return false end
+    if ns.Locked(f) then
+        if self.later then self.later() end
+        return false
+    end
+    return true
+end
+
+-- A flat texture of Fettle's on a game frame, in a theme colour: a region
+-- of the frame, so it draws with the frame (layer BACKGROUND: under the
+-- frame's own art, at sublevel -8; HIGHLIGHT: only while the frame is
+-- pointed at) and shows and hides with it, with no script hooked. dx, dy:
+-- inset from the frame's edges (0: all of it). alpha: the fill's own
+-- alpha (default 1). Made once per frame and layer, reused, hidden on
+-- restore. Returns the texture, or nil while it has to wait.
+function Style:Fill(f, token, layer, dx, dy, alpha)
+    layer = layer or "BACKGROUND"
+    local mine = self.fills[f]
+    local t = mine and mine[layer]
+    if not t then
+        if not self:CanAdd(f) then return end
+        t = f:CreateTexture(nil, layer, nil, layer == "BACKGROUND" and -8 or 0)
+        t:SetTexture(WHITE)
+        t:SetPoint("TOPLEFT", f, "TOPLEFT", dx or 0, -(dy or 0))
+        t:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -(dx or 0), dy or 0)
+        mine = mine or {}
+        mine[layer] = t
+        self.fills[f] = mine
+    end
+    local r, g, b = host:Color(token)
+    t:SetVertexColor(r, g, b, alpha or 1)
+    t:Show()
+    return t
+end
+
+-- Four 1 px lines of Fettle's on a game frame (OVERLAY, sublevel 7) round
+-- a region (the frame, or a Fill on it), in a theme colour (r a token) or
+-- in r, g, b (an item's quality). Made once per frame, reused, hidden on
+-- restore. Returns the lines, or nil while they have to wait.
+function Style:Edges(f, around, r, g, b)
+    local e = self.edges[f]
+    if not e then
+        if not self:CanAdd(f) then return end
+        e = {}
+        for i = 1, 4 do
+            e[i] = f:CreateTexture(nil, "OVERLAY", nil, 7)
+            e[i]:SetTexture(WHITE)
+        end
+        around = around or f
+        e[1]:SetPoint("TOPLEFT", around, "TOPLEFT"); e[1]:SetPoint("TOPRIGHT", around, "TOPRIGHT"); e[1]:SetHeight(1)
+        e[2]:SetPoint("BOTTOMLEFT", around, "BOTTOMLEFT"); e[2]:SetPoint("BOTTOMRIGHT", around, "BOTTOMRIGHT"); e[2]:SetHeight(1)
+        e[3]:SetPoint("TOPLEFT", around, "TOPLEFT"); e[3]:SetPoint("BOTTOMLEFT", around, "BOTTOMLEFT"); e[3]:SetWidth(1)
+        e[4]:SetPoint("TOPRIGHT", around, "TOPRIGHT"); e[4]:SetPoint("BOTTOMRIGHT", around, "BOTTOMRIGHT"); e[4]:SetWidth(1)
+        self.edges[f] = e
+    end
+    if type(r) == "string" then r, g, b = host:Color(r) end
+    for i = 1, 4 do
+        e[i]:SetVertexColor(r, g, b, 1)
+        e[i]:Show()
+    end
+    return e
 end
 
 -- A themed background with a 1 px border behind a game frame: a frame of
@@ -203,7 +296,7 @@ function Style:Backdrop(target, parent, inset, bg, edge)
 end
 
 -- Give the game's look back: every font, colour, alpha and bar as it was,
--- and Fettle's backdrops hidden.
+-- and Fettle's backdrops, fills and edges hidden.
 function Style:RestoreAll()
     for fs, file in pairs(self.fonts) do
         local object = self.objects[fs]
@@ -234,10 +327,16 @@ function Style:RestoreAll()
         elseif b[2] then
             bar:SetStatusBarTexture(b[2])
         end
-        bar:SetStatusBarColor(b[3], b[4], b[5], b[6])
+        if b[3] then bar:SetStatusBarColor(b[3], b[4], b[5], b[6]) end
         self.bars[bar] = nil
     end
     for _, f in pairs(self.backdrops) do f:Hide() end
+    for _, mine in pairs(self.fills) do
+        for _, t in pairs(mine) do t:Hide() end
+    end
+    for _, e in pairs(self.edges) do
+        for i = 1, 4 do e[i]:Hide() end
+    end
 end
 
 -- Is anything restyled now? (Tests, and a skin that wants to know.)
