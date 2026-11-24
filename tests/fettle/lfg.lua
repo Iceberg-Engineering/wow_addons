@@ -60,4 +60,23 @@ T.check(okMembers, "members read without error")
 members = okMembers and members or {}
 T.eq(#members, 2, "members read")
 T.eq(members[1] and members[1].leader, false, "a secret leader flag reads as false")
+-- R1.4: a page in Fettle's settings window opens the module's own options.
+do
+    local page = F.settingsPages.LFG
+    T.eq(page and page.title, "Huddle", "settings page named Huddle")
+    local kitNs = {}
+    assert(loadfile("Fettle_Options/Kit.lua"))("Fettle_Options", kitNs)
+    local content = CreateFrame("Frame", nil, UIParent)
+    content:SetWidth(500)
+    T.check((page.build(content, kitNs.Kit) or 0) > 0, "page builds")
+    local mns = T.world.addons.Fettle_LFG.ns
+    local real, opened = mns.Toggle, false
+    mns.Toggle = function() opened = true end
+    for _, child in ipairs(content.children) do
+        if child.label and child.label.text == "Open Huddle" then child:Click() end
+    end
+    mns.Toggle = real
+    T.check(opened, "Open Huddle button works")
+end
+
 T.done("lfg")

@@ -14,4 +14,5 @@ All notable changes to Fettle (working name). Versions follow [Semantic Versioni
 - New player and target frames: health, power, name and level, in class or reaction colours, with health shown as percent, current health or both. They work with click-casting, you move them in Edit Mode, and you can hide the game's own frames. Turn them off or resize them under Unit frames in `/fettle`.
 - Target-of-target, focus and pet frames, each with its own size and texts. You can hide the game's own versions.
 - If Fettle's saved settings get damaged, it resets just the damaged part, tells you in chat, and keeps loading.
+- The settings window lists only the parts you have installed and names the rest on one line. Huddle and Larder have their own pages with a button to their options, the current page is marked with a bar, buttons, boxes and switches are easier to see, and a theme picked in combat says it changes when combat ends.
 - Cast bars for you, your target and your focus, with the spell icon, time left and a grey shield on casts you can't interrupt. Move them in Edit Mode.

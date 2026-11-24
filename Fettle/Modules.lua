@@ -20,7 +20,7 @@ ns.Modules = Modules
 -- Fettle/Takeover.lua).
 Modules.list = {
     { key = "Chat", addon = "Fettle_Chat", title = "Chat", scope = "global", standalone = "Chinwag" },
-    { key = "LFG", addon = "Fettle_LFG", title = "Looking for Group", scope = "global", standalone = "Huddle", savedVar = "HuddleDB",
+    { key = "LFG", addon = "Fettle_LFG", title = "Huddle (Looking For Group)", scope = "global", standalone = "Huddle", savedVar = "HuddleDB",
         optIn = "replaces the game's Looking For Group panel with a sortable list" },
     { key = "Larder", addon = "Fettle_Larder", title = "Larder (food and potion macros)", scope = "character", standalone = "Larder", savedVar = "LarderCharDB",
         optIn = "makes three character macros (food, drink, buff food) and a No XP buff reminder" },
@@ -75,6 +75,26 @@ end
 function Modules.IsSwitched(key)
     return type(ns.DB.char and rawget(ns.DB.char.modules, key)) == "boolean"
         or type(ns.DB.account and rawget(ns.DB.account.modules, key)) == "boolean"
+end
+
+-- Is the module's folder installed? (Modules for later rounds are listed
+-- here before their folders ship.)
+function Modules.IsInstalled(m)
+    if C_AddOns.DoesAddOnExist then return C_AddOns.DoesAddOnExist(m.addon) and true or false end
+    return select(5, C_AddOns.GetAddOnInfo(m.addon)) ~= "MISSING"
+end
+
+-- A module's state in words for the settings window and /fettle modules:
+-- the status, then the reason when it says more.
+local WORDS = {
+    loaded = "on", off = "off", pending = "on after combat", standalone = "kept off",
+    missing = "not installed", failed = "can't load",
+}
+function Modules.StatusText(key)
+    local s = Modules.state[key] or { status = "off" }
+    local text = WORDS[s.status] or tostring(s.status)
+    if s.reason and s.reason ~= text then text = text .. ": " .. s.reason end
+    return text
 end
 
 function Modules.IsLoaded(key)

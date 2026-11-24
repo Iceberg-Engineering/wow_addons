@@ -37,8 +37,12 @@ end
 Themes.FONTS = FONTS
 
 -- Token names every theme defines. Modules may rely on all of them.
+-- line and line2 are decorative rules; control is the edge of something you
+-- can click or type in (at least 3:1 against bg, surface and surface2).
+-- text, muted and dim are at least 4.5:1 against those three
+-- (tests/fettle/theme.lua checks both).
 Themes.TOKENS = {
-    "bg", "surface", "surface2", "line", "line2", "tint", "text", "muted", "dim",
+    "bg", "surface", "surface2", "line", "line2", "control", "tint", "text", "muted", "dim",
     "accent", "accentHi", "onAccent", "warn", "bad", "good", "health", "mana",
 }
 
@@ -46,8 +50,8 @@ Themes.builtin = {
     raidsage = {
         name = "RaidSage",
         bg = hex("15100B", 0.92), surface = hex("1D1610"), surface2 = hex("251C14"),
-        line = hex("33281C"), line2 = hex("4A3A28"), tint = hex("3A2208"),
-        text = hex("F3E9D8"), muted = hex("BFAE94"), dim = hex("8C7F6B"),
+        line = hex("33281C"), line2 = hex("4A3A28"), control = hex("7D6A51"), tint = hex("3A2208"),
+        text = hex("F3E9D8"), muted = hex("BFAE94"), dim = hex("9A8C77"),
         accent = hex("FF8000"), accentHi = hex("FF9A33"), onAccent = hex("1A0D00"),
         warn = hex("E8C33D"), bad = hex("F26B63"), good = hex("7BC96F"),
         health = hex("5FAF5A"), mana = hex("3D7DD8"),
@@ -56,8 +60,8 @@ Themes.builtin = {
     neutral = {
         name = "Neutral",
         bg = hex("101112", 0.9), surface = hex("17191B"), surface2 = hex("1F2225"),
-        line = hex("2A2D31"), line2 = hex("3A3E43"), tint = hex("24303A"),
-        text = hex("E6E8EA"), muted = hex("A6ABB0"), dim = hex("7A8086"),
+        line = hex("2A2D31"), line2 = hex("3A3E43"), control = hex("6A7077"), tint = hex("24303A"),
+        text = hex("E6E8EA"), muted = hex("A6ABB0"), dim = hex("868C92"),
         accent = hex("4DA3FF"), accentHi = hex("7AB9FF"), onAccent = hex("06121F"),
         warn = hex("E8C33D"), bad = hex("E5534B"), good = hex("57AB5A"),
         health = hex("3FAE4A"), mana = hex("2F6FD0"),

@@ -185,14 +185,15 @@ A theme is a plain, flat table of colour tokens (`{ r, g, b, a }`), font files a
 
 ```lua
 { name = "RaidSage",
-  bg, surface, surface2, line, line2, tint,   -- backgrounds and borders
+  bg, surface, surface2, line, line2, tint,   -- backgrounds and decorative rules
+  control,                                    -- edges of things you click or type in
   text, muted, dim,                           -- text
   accent, accentHi, onAccent,                 -- highlights and text on them
   warn, bad, good, health, mana,              -- states and bars
   fonts = { body, bodyBold, head, mono }, fontSize = 12, edge = 1, useClassColours = true }
 ```
 
-Two themes ship: **RaidSage** (default; dark `#15100B`, cream `#F3E9D8`, orange `#FF8000`, Figtree / Familjen Grotesk / JetBrains Mono, matching the other addons) and **Neutral** (flat dark grey, blue accent, the game's own font). Every theme defines every token, so modules never check.
+Two themes ship: **RaidSage** (default; dark `#15100B`, cream `#F3E9D8`, orange `#FF8000`, Figtree / Familjen Grotesk / JetBrains Mono, matching the other addons) and **Neutral** (flat dark grey, blue accent, the game's own font). Every theme defines every token, so modules never check. Text tokens (`text`, `muted`, `dim`) are at least 4.5:1 and `control` at least 3:1 against `bg`, `surface` and `surface2` (WCAG AA), checked by `tests/fettle/theme.lua`.
 
 - The active profile stores the theme by name (`profile.theme`); switching profile switches theme. `/fettle theme <name>` switches from chat.
 - Players copy a theme into a custom one (`Themes.Copy`) and change tokens (`Themes.SetValue`); custom themes are account-wide (`FettleDB.themes`) and only store what differs from their base, so palette fixes to a built-in reach copies of it. Deleting a theme in use falls back to RaidSage.

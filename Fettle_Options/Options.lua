@@ -27,16 +27,6 @@ local needsReload = false
 -- Pages
 ---------------------------------------------------------------------------
 
-local function statusText(m)
-    local s = F.Modules.state[m.key] or { status = "off" }
-    local words = {
-        loaded = "on", off = "off", pending = "on after combat", standalone = "kept off", missing = "not installed", failed = "can't load",
-    }
-    local text = words[s.status] or s.status
-    if s.reason then text = text .. ": " .. s.reason end
-    return text
-end
-
 
 local function profileChoices()
     local list = { { value = false, text = "Follow spec, role or account" } }
@@ -53,11 +43,30 @@ local function themeChoices()
     return list
 end
 
+-- The theme the active profile asks for (F.theme changes only out of
+-- combat).
+local function chosenTheme()
+    return F.Themes.Find(F.DB.ActiveProfile().theme) or "raidsage"
+end
+
 local function generalEntries()
     local entries = {
         { type = "header", text = "Look" },
+        -- Shows the chosen theme; in combat it changes when combat ends.
         { type = "dropdown", label = "Theme (saved in the active profile)", choices = themeChoices,
-            get = function() return F.theme.key end, set = function(v) F.Themes.Set(v) end },
+            get = chosenTheme, set = function(v)
+                F.Themes.Set(v)
+                Options.Refresh()
+            end },
+        { type = "text", text = "", refresh = function(w)
+            local key = chosenTheme()
+            if F.theme and key ~= F.theme.key then
+                local t = F.Themes.builtin[key]
+                w:SetText(("Changes to %s when combat ends."):format(t and t.name or key))
+            else
+                w:SetText("")
+            end
+        end },
         { type = "header", text = "Profile" },
         { type = "text", text = "", refresh = function(w)
             local now = F.DB.activeName or F.DB.ActiveProfileName()
@@ -78,14 +87,23 @@ local function generalEntries()
         { type = "header", text = "Modules" },
         { type = "text", text = "Modules you switch off are never loaded and cost nothing. Switching one off takes effect after a reload." },
     }
+    -- Only installed modules get a switch; the rest are named on one line.
+    local later = {}
     for _, m in ipairs(F.Modules.list) do
-        entries[#entries + 1] = { type = "toggle", label = m.title, module = m,
-            get = function() return F.Modules.IsEnabled(m.key) end,
-            set = function(on)
-                F.Modules.SetEnabled(m.key, on)
-                Options.Refresh()
-            end }
-        entries[#entries + 1] = { type = "text", text = "", indent = 38, refresh = function(w) w:SetText(statusText(m)) end }
+        if not F.Modules.IsInstalled(m) then
+            later[#later + 1] = m.title
+        else
+            entries[#entries + 1] = { type = "toggle", label = m.title, module = m,
+                get = function() return F.Modules.IsEnabled(m.key) end,
+                set = function(on)
+                    F.Modules.SetEnabled(m.key, on)
+                    Options.Refresh()
+                end }
+            entries[#entries + 1] = { type = "text", text = "", indent = 38, refresh = function(w) w:SetText(F.Modules.StatusText(m.key)) end }
+        end
+    end
+    if #later > 0 then
+        entries[#entries + 1] = { type = "text", text = "Coming in a later version: " .. table.concat(later, ", ") .. "." }
     end
     return entries
 end
@@ -211,7 +229,16 @@ function Options.LayoutNav()
         b:ClearAllPoints()
         b:SetPoint("TOPLEFT", 8, -8 - (i - 1) * 28)
         b:SetLabel(pages[key].title)
-        b.label:SetTextColor(Kit.color(key == current and "accent" or "text"))
+        -- The current page: an accent bar and border as well as the colour.
+        if not b.mark then
+            b.mark = Kit.Fill(b, "accent", "ARTWORK")
+            b.mark:SetPoint("TOPLEFT"); b.mark:SetPoint("BOTTOMLEFT"); b.mark:SetWidth(3)
+        end
+        local selected = key == current
+        b.mark:SetShown(selected)
+        b.borderToken = selected and "accent" or "control"
+        Kit.SetBorder(b.border, b.borderToken)
+        b.label:SetTextColor(Kit.color(selected and "accent" or "text"))
         b:SetScript("OnClick", function() Options.Show(key) end)
         b:Show()
     end

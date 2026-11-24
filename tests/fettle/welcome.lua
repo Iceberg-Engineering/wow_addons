@@ -46,7 +46,7 @@ w.go.scripts.OnClick(w.go, "LeftButton")
 T.eq(F.Modules.state.LFG.status, "loaded", "ticked part loaded")
 T.eq(F.Modules.state.Units.status, "off", "unticked part stays off")
 T.check(not w:IsShown(), "prompt closed")
-T.check(said("switched on: Looking for Group"), "says what it did")
+T.check(said("switched on: Huddle %(Looking For Group%)"), "says what it did")
 
 -- Next login: no welcome.
 T.fire("PLAYER_LOGOUT")

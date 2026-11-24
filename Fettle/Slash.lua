@@ -24,10 +24,15 @@ end
 ns.Open = openOptions
 
 ns.commands.modules = function()
+    local later = {}
     for _, m in ipairs(ns.Modules.list) do
-        local s = ns.Modules.state[m.key] or { status = "off" }
-        ns.Print(("%s: %s%s"):format(m.title, s.status, s.reason and (" (" .. s.reason .. ")") or ""))
+        if ns.Modules.IsInstalled(m) then
+            ns.Print(("%s: %s"):format(m.title, ns.Modules.StatusText(m.key)))
+        else
+            later[#later + 1] = m.title
+        end
     end
+    if #later > 0 then ns.Print("coming in a later version: " .. table.concat(later, ", ")) end
 end
 
 ns.commands.profile = function(name)
