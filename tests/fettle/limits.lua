@@ -102,9 +102,11 @@ T.eq((size(_G.FettleGroup_PartyAnchor)), 300, "the party anchor is clamped at lo
 T.eq(select(2, size(_G.FettleActionBars_bar2)), 20, "a negative size is clamped to the bottom")
 T.eq(F.hosts.ActionBars:GetDB().bar2.perRow, 11, "a count is held to a whole number")
 
--- Skins: the error text's height from a hand-edited file is clamped before
--- the skin first places the game's error text.
-local placed
+-- Skins: the error text's height from a hand-edited file is clamped as
+-- Skins declares its limits (NewHost), before its settings page registers
+-- (a late limit, Host:SetLimits, would clamp only then), and the error
+-- text is first placed at the clamped height.
+local placed, atPage
 F = boot({ FettleDB = { profiles = { Default = { Skins = { alerts = { errorsY = 1e9 } } } } } }, true, { "Fettle_Skins" },
     function()
         T.installAlerts()
@@ -113,10 +115,31 @@ F = boot({ FettleDB = { profiles = { Default = { Skins = { alerts = { errorsY = 
             if placed == nil and select(5, ...) ~= -122 then placed = select(5, ...) end
             return realSetPoint(self, ...)
         end
+        -- As Fettle loads Fettle_Skins: what is stored when its page registers.
+        local realLoad = C_AddOns.LoadAddOn
+        C_AddOns.LoadAddOn = function(name, ...)
+            if name == "Fettle_Skins" and not atPage then
+                local api = _G.Fettle
+                local realNewHost = api.NewHost
+                api.NewHost = function(key, ...)
+                    local h = realNewHost(key, ...)
+                    if key == "Skins" then
+                        local realAdd = h.AddSettingsPage
+                        h.AddSettingsPage = function(self, ...)
+                            atPage = self:GetDB().alerts.errorsY
+                            return realAdd(self, ...)
+                        end
+                    end
+                    return h
+                end
+            end
+            return realLoad(name, ...)
+        end
     end)
 T.eq(F.Modules.state.Skins.status, "loaded", "Skins loads at login")
-T.eq(F.hosts.Skins:GetDB().alerts.errorsY, 110, "the error text's height is clamped")
-T.eq(placed, -122 + 110, "and the error text is first placed at the clamped height")
+T.eq(atPage, 110, "the error text's height is clamped before the settings page registers")
+T.eq(F.hosts.Skins:GetDB().alerts.errorsY, 110, "and stays clamped")
+T.eq(placed, -122 + 110, "the error text is first placed at the clamped height")
 
 ---------------------------------------------------------------------------
 -- Every module declares its limits up front, and every slider's range is
