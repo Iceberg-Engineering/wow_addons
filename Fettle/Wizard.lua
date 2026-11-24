@@ -1,6 +1,6 @@
 -- Fettle core: the first-run wizard's logic (roadmap 2.12; the pages are in
--- Fettle_Options/Wizard.lua). Five short pages, each skippable: welcome,
--- theme, modules, layout preset and profiles, takeover. Nothing but the
+-- Fettle_Options/Wizard.lua). Short pages, each skippable: welcome, theme,
+-- text size, modules, layout preset and profiles, takeover. Nothing but the
 -- theme changes until Finish; the theme changes at once so the wizard
 -- itself shows it.
 
@@ -34,15 +34,24 @@ end
 
 -- The modules page: every part that is installed and can load, except
 -- those a running standalone covers (the takeover page offers those).
--- Each row: { module, on (now), recommend, overlap (addon name or nil) }.
+-- Each row: { module, on (now), recommend, overlap (addon name or nil),
+-- tick }. recommend: no running addon does its job and it isn't one the
+-- player should pick for themselves (notSuggested). tick: what the page
+-- starts with (R3.8, UX R3UX-05): on now, or recommended and never
+-- switched on or off, so a first run that is only Next, Next, Finish
+-- switches the recommended parts on. A part unticked at Finish is
+-- recorded off (Wizard.Finish, declined), so it isn't ticked again.
 function Wizard.Modules()
     local out = {}
     for _, m in ipairs(ns.Modules.list) do
         if ns.Modules.IsInstalled(m) and ns.Welcome.CanLoad(m) and not ns.Modules.IsStandaloneEnabled(m) then
             local overlap = Wizard.Overlap(m.key)
+            local on = ns.Modules.IsEnabled(m.key)
+            local recommend = overlap == nil and not m.notSuggested
             out[#out + 1] = {
-                module = m, on = ns.Modules.IsEnabled(m.key),
-                recommend = overlap == nil, overlap = overlap,
+                module = m, on = on,
+                recommend = recommend, overlap = overlap,
+                tick = on or (recommend and not ns.Modules.IsSwitched(m.key)),
             }
         end
     end
@@ -83,7 +92,11 @@ function Wizard.MakeRoleProfiles()
 end
 
 -- Apply the wizard's choices:
+--   frameText the text size on Fettle's frames (Themes.SetFrameText, the
+--             Fonts and text page's setting), or nil to leave it
 --   modules   [key] = on, for the modules page (only changes are applied)
+--   declined  keys of parts the page ticked that the player unticked:
+--             recorded off, so the wizard doesn't tick them again
 --   preset    a Wizard.PRESETS key, or nil to leave the frames where they are
 --   roles     true: make and use a profile per role
 --   takeover  list of modules to take over from their standalone
@@ -92,6 +105,13 @@ end
 -- (the Edit Mode layout wasn't known yet), took (how many taken over).
 function Wizard.Finish(choices)
     local r = { loaded = {}, later = {}, failed = {}, off = {}, reload = false, took = 0, made = 0, rolesKept = {} }
+    -- The text size first, so parts switched on below draw at it once.
+    -- Every frame of Fettle's is drawn again (THEME_CHANGED; after combat
+    -- if in it).
+    if type(choices.frameText) == "number" and choices.frameText ~= ns.Themes.FrameTextSetting() then
+        ns.Themes.SetFrameText(choices.frameText)
+        r.frameText = ns.Themes.FrameTextSetting()
+    end
     local on = {}
     for _, m in ipairs(ns.Modules.list) do
         local want = choices.modules and choices.modules[m.key]
@@ -102,6 +122,11 @@ function Wizard.Finish(choices)
                 r.off[#r.off + 1] = m.key
                 r.reload = true
             end
+        end
+    end
+    for _, key in ipairs(choices.declined or {}) do
+        if ns.Modules.byKey[key] and not ns.Modules.IsEnabled(key) and not ns.Modules.IsSwitched(key) then
+            ns.Modules.SetEnabled(key, false)
         end
     end
     r.loaded, r.later, r.failed = ns.Welcome.Apply(on)

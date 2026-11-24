@@ -1,6 +1,7 @@
--- The first-run wizard (roadmap 2.12): theme, parts, layout preset and role
--- profiles, takeover; each page skippable, nothing but the theme changed
--- before Finish.
+-- The first-run wizard (roadmap 2.12): theme, text size, parts, layout
+-- preset and role profiles, takeover; each page skippable, nothing but the
+-- theme changed before Finish. (What R3.8 added, the ticked parts and the
+-- text size step: tests/fettle/wizard_ticks.lua.)
 local T = dofile("tests/lib/wow.lua")
 
 local function setup(opts)
@@ -37,7 +38,7 @@ T.check(w and w:IsShown(), "/fettle wizard opens it")
 T.check(not said("Welcome!"), "without the welcome line")
 local function click(b) b.scripts.OnClick(b, "LeftButton") end
 local function page() return w.head.text end
-T.eq(w.step.text, "Step 1 of 4", "four steps when there is nothing to take over")
+T.eq(w.step.text, "Step 1 of 5", "five steps when there is nothing to take over")
 T.check(not w.back:IsShown() and not w.skip:IsShown(), "the welcome page has neither Back nor Skip")
 click(w.next)
 
@@ -54,11 +55,12 @@ T.check(other:IsOn(), "and shown as picked")
 for _, r in ipairs(rows) do if r ~= other then T.check(not r:IsOn(), "one theme at a time") end end
 click(w.skip)
 T.eq(F.DB.ActiveProfile().theme, start, "Skip puts the theme back")
-T.eq(page(), "Pick the parts you want", "and moves on")
+T.eq(page(), "Pick a text size", "and moves on")
 click(w.back)
 T.eq(page(), "Pick a look", "Back goes back")
 click(other)
 click(w.next)
+click(w.next) -- the text size as it is
 
 -- Parts: what is on now; another addon doing the same job is named.
 T.world.loaded.Bartender4 = true
@@ -70,7 +72,9 @@ local units
 for _, r in ipairs(w.pages.modules.frame.rows) do if r:IsShown() and r.key == "Units" then units = r end end
 T.check(units.note.text:find("ShadowedUnitFrames is running", 1, true), "the clash is said under the part")
 T.check(units.note.text:find("^Adds player"), "with what the part changes")
-click(units)
+-- Ticked when the wizard opened (nothing clashed then): what the page
+-- starts with is worked out once, so choices are kept going Back.
+T.check(units:IsOn(), "recommended when the wizard opened, so ticked")
 T.eq(F.Modules.state.Units.status, "off", "not switched on before Finish")
 click(w.next)
 
@@ -168,7 +172,7 @@ T.eq(rawget(F.DB.account.presets, "Mine"), nil, "nothing stored for it")
 
 -- Switching parts off in the wizard: a loaded part goes after a reload.
 SlashCmdList.FETTLE("wizard")
-click(w.next); click(w.next)
+click(w.next); click(w.next); click(w.next)
 for _, r in ipairs(w.pages.modules.frame.rows) do if r:IsShown() and r.key == "Units" then click(r) end end
 click(w.next); click(w.next)
 T.check(said("These switch off after a reload (type /reload): Unit frames."), "switching a loaded part off needs a reload")
@@ -177,7 +181,7 @@ T.check(said("These switch off after a reload (type /reload): Unit frames."), "s
 local before = F.DB.ActiveProfile().theme
 SlashCmdList.FETTLE("wizard")
 click(w.next)
-for _ = 1, 3 do click(w.skip) end
+for _ = 1, 4 do click(w.skip) end
 T.check(not w:IsShown(), "skipping the last step finishes")
 T.eq(F.DB.ActiveProfile().theme, before, "theme unchanged")
 T.eq(F.EditMode.Preset(), "DPS", "layout unchanged")
@@ -192,8 +196,8 @@ T.check(F.DB.account.welcomed, "Finish counts as the welcome")
 F = setup({ layout = "Mine", huddle = true })
 SlashCmdList.FETTLE("wizard")
 w = _G.FettleWizardWindow
-T.eq(w.step.text, "Step 1 of 5", "five steps with something to take over")
-for _ = 1, 4 do click(w.next) end
+T.eq(w.step.text, "Step 1 of 6", "six steps with something to take over")
+for _ = 1, 5 do click(w.next) end
 T.eq(page(), "Move your separate addons into Fettle", "takeover page")
 T.eq(w.next.label.text, "Finish and reload", "it reloads when moving an addon")
 local trow = w.pages.takeover.frame.rows[1]
@@ -209,7 +213,7 @@ T.eq(F.DB.char.migrated.Huddle, true, "Huddle taken over")
 F = setup({ layout = "Mine", huddle = true })
 SlashCmdList.FETTLE("wizard")
 w = _G.FettleWizardWindow
-for _ = 1, 4 do click(w.next) end
+for _ = 1, 5 do click(w.next) end
 click(w.pages.takeover.frame.rows[1])
 click(w.next)
 T.eq(F.DB.char.declined.Huddle, true, "an unticked addon counts as kept")
@@ -220,7 +224,7 @@ F = setup({ layout = "Mine", huddle = true })
 F.Takeover.Decline(F.Takeover.Candidates(true))
 SlashCmdList.FETTLE("wizard")
 w = _G.FettleWizardWindow
-for _ = 1, 4 do click(w.next) end
+for _ = 1, 5 do click(w.next) end
 T.check(not w.pages.takeover.frame.rows[1]:IsOn(), "a separate addon kept before starts unticked")
 T.eq(w.next.label.text, "Finish", "so Finish doesn't reload")
 -- Combat: moving waits.
@@ -238,7 +242,7 @@ T.eq(F.DB.char.declined.Huddle, true, "still kept")
 F = setup({ layout = "Mine" })
 SlashCmdList.FETTLE("wizard")
 w = _G.FettleWizardWindow
-click(w.next); click(w.next)
+click(w.next); click(w.next); click(w.next)
 for _, r in ipairs(w.pages.modules.frame.rows) do if r:IsShown() and r.key == "Larder" then click(r) end end
 click(w.skip)
 click(w.pages.layout.frame.rows[3]); click(w.pages.layout.frame.roles)

@@ -151,7 +151,7 @@ w.IsShown = nil
 T.check(not said(CLOSED), "not when the interface is only hidden")
 -- Finish says what it did, not that it was closed.
 local function nextPage() w.next.scripts.OnClick(w.next, "LeftButton") end
-for _ = 1, 4 do if w:IsShown() then nextPage() end end
+for _ = 1, 5 do if w:IsShown() then nextPage() end end
 T.check(not w:IsShown(), "finished")
 T.check(not said(CLOSED), "Finish doesn't say it was closed")
 

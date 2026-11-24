@@ -2,7 +2,9 @@
 -- in Fettle/Wizard.lua). Opens on the first login on an account and with
 -- /fettle wizard. Each page can be skipped, which leaves that part as it
 -- is; nothing but the theme changes until Finish, and closing the wizard
--- puts the theme back too.
+-- puts the theme back too. The parts page starts with the recommended
+-- parts ticked, and a text size step sets the text on Fettle's frames
+-- (R3.8, UX R3UX-05, R3UX-06).
 
 local F = Fettle
 local Kit = Fettle.Kit
@@ -97,10 +99,65 @@ pages.theme = {
     skip = function() F.Themes.Set(choice.theme) end,
 }
 
+-- The text on Fettle's frames in the world: the Fonts and text page's
+-- setting (Themes.FrameText, R4.4), not a second one. Used at Finish; the
+-- sample line under the sizes shows the size picked.
+local SAMPLE = 12 -- a unit frame's name at 100%
+local function frameTextItems()
+    local out = {}
+    for _, x in ipairs(F.Themes.FRAME_TEXT_SCALES) do
+        local pct = math.floor(x * 100 + 0.5)
+        out[#out + 1] = { key = x, text = pct == 100 and L["100% (normal)"] or (pct .. "%") }
+    end
+    return out
+end
+
+local function showSample(p)
+    -- A plain font string (not the kit's): its size is the frame text
+    -- size, not the window text size, and no restyle puts it back.
+    local v = choice.frameText or F.Themes.FrameTextSetting()
+    Kit.setFont(p.sample, "bodyBold", math.floor(SAMPLE * v + 0.5))
+    p.sample:SetTextColor(Kit.color("text"))
+    p.sample:SetText(L["A unit frame's name at this size"])
+end
+
+pages.text = {
+    title = L["Pick a text size"],
+    build = function(p)
+        p.intro, p.top = text(p, L["How big the text is on Fettle's frames: unit, party and raid frames, cast bars, action buttons, the XP and reputation bars and the minimap. Bars and buttons grow with their text. The new size is used when you press Finish."], 0)
+        p.rows = {}
+        p.sample = p:CreateFontString(nil, "OVERLAY")
+        p.sample:SetJustifyH("LEFT")
+        p.note = Kit.Text(p, "body", 12, "muted")
+        p.note:SetJustifyH("LEFT")
+        p.note:SetText(L["Text in Fettle's windows has its own size, on the Fonts and text page of /fettle."])
+    end,
+    enter = function(p)
+        local y = radios(p, p.rows, frameTextItems(), function() return choice.frameText end,
+            function(v)
+                choice.frameText = v
+                showSample(p)
+            end, p.top)
+        y = y - 6
+        showSample(p)
+        p.sample:ClearAllPoints()
+        p.sample:SetPoint("TOPLEFT", PAD + 38, y)
+        p.sample:SetPoint("TOPRIGHT", -PAD, y)
+        y = y - math.ceil(p.sample:GetStringHeight() or 18) - 10
+        p.note:ClearAllPoints()
+        p.note:SetPoint("TOPLEFT", PAD, y)
+        p.note:SetPoint("TOPRIGHT", -PAD, y)
+        p.note:SetWidth(WIDTH - 2 * PAD)
+        y = y - math.ceil(p.note:GetStringHeight() or 16) - 6
+        p.height = -y
+    end,
+    skip = function() choice.frameText = F.Themes.FrameTextSetting() end,
+}
+
 pages.modules = {
     title = L["Pick the parts you want"],
     build = function(p)
-        local _, y = text(p, L["Parts that change how the game works start off and say what they change. A part that would clash with another addon you run says so."], 0)
+        local _, y = text(p, L["The ticked parts are the ones Fettle suggests; untick any you don't want. Chat, Huddle and Larder change how you play the most, so you pick those. A part that would clash with another addon you run says so and starts unticked."], 0)
         p.top = y
         p.scroll, p.list = Kit.Scroll(p)
         p.scroll:SetPoint("TOPLEFT", 0, y)
@@ -115,13 +172,17 @@ pages.modules = {
         for i, row in ipairs(rows) do
             local m = row.module
             local r = toggleAt(p.rows, list, i, function(t) return choice.modules[t.key] end,
-                function(t, on) choice.modules[t.key] = on end)
+                function(t, on)
+                    choice.modules[t.key] = on
+                    -- Unticking a part the page ticked: recorded at Finish.
+                    choice.declined[t.key] = (choice.suggested[t.key] and not on) or nil
+                end)
             r.key = m.key
             r.label:SetText(m.title)
             r:ClearAllPoints()
             r:SetPoint("TOPLEFT", PAD, -y)
             if not r.note then
-                r.note = Kit.Text(list, "body", 11, "muted")
+                r.note = Kit.Text(list, "body", 12, "muted") -- as the welcome prompt's
                 r.note:SetPoint("TOPLEFT", r, "BOTTOMLEFT", 38, 0)
                 r.note:SetWidth(WIDTH - 2 * PAD - 38 - 10)
                 r.note:SetJustifyH("LEFT")
@@ -146,6 +207,7 @@ pages.modules = {
     end,
     skip = function()
         for k in pairs(choice.modules) do choice.modules[k] = F.Modules.IsEnabled(k) end
+        wipe(choice.declined) -- skipped: nothing was said no to
     end,
 }
 
@@ -242,9 +304,18 @@ local function finish()
         window.note:SetText(L["Can't move addons in combat. Try again when combat ends."])
         return
     end
-    local r = F.Wizard.Finish({ modules = choice.modules, preset = choice.preset, roles = choice.roles, takeover = list })
+    local declined = {}
+    for key in pairs(choice.declined) do
+        if choice.modules[key] == false then declined[#declined + 1] = key end
+    end
+    table.sort(declined)
+    local r = F.Wizard.Finish({ frameText = choice.frameText, modules = choice.modules, declined = declined,
+        preset = choice.preset, roles = choice.roles, takeover = list })
     -- Separate addons left unticked: the player keeps them; stop asking.
     if #kept > 0 then F.Takeover.Decline(kept) end
+    if r.frameText then
+        F.Print(L["Text on Fettle's frames: %d%%."]:format(math.floor(r.frameText * 100 + 0.5)))
+    end
     if #r.loaded > 0 then F.Print(L["Switched on: %s."]:format(titles(r.loaded))) end
     if #r.later > 0 then F.Print(L["Switched on after combat: %s."]:format(titles(r.later))) end
     for _, f in ipairs(r.failed) do
@@ -336,15 +407,20 @@ function F.ShowWizard()
     if not window then build() end
     if window:IsShown() then return end -- already open: keep its choices
     window.finished = false
-    choice = { theme = F.DB.ActiveProfile().theme, modules = {}, preset = nil, roles = false, takeover = {} }
-    for _, row in ipairs(F.Wizard.Modules()) do choice.modules[row.module.key] = row.on end
+    choice = { theme = F.DB.ActiveProfile().theme, frameText = F.Themes.FrameTextSetting(),
+        modules = {}, suggested = {}, declined = {}, preset = nil, roles = false, takeover = {} }
+    -- The recommended parts start ticked (R3.8, UX R3UX-05).
+    for _, row in ipairs(F.Wizard.Modules()) do
+        choice.modules[row.module.key] = row.tick
+        if row.tick and not row.on then choice.suggested[row.module.key] = true end
+    end
     -- Every separate addon that is running; ones the player said to keep
     -- before start unticked.
     choice.candidates = F.Takeover.Candidates(true)
     local fresh = {}
     for _, m in ipairs(F.Takeover.Candidates(false)) do fresh[m.key] = true end
     for _, m in ipairs(choice.candidates) do choice.takeover[m.key] = fresh[m.key] or false end
-    order = { "welcome", "theme", "modules", "layout" }
+    order = { "welcome", "theme", "text", "modules", "layout" }
     if #choice.candidates > 0 then order[#order + 1] = "takeover" end
     window:Show()
     show(1)
