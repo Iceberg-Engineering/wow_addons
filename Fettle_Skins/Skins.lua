@@ -33,7 +33,7 @@ ns.Skins = Skins
 function Skins.Register(skin)
     assert(type(skin.id) == "string" and ns.DEFAULTS[skin.id], "a skin needs an id with defaults in Setup.lua")
     assert(not Skins.byId[skin.id], "skin registered twice: " .. skin.id)
-    skin.style = ns.NewStyle(skin.id)
+    skin.style = ns.NewStyle(skin.id, skin, function() Skins.Refresh(skin) end)
     skin.active = false
     Skins.list[#Skins.list + 1] = skin
     Skins.byId[skin.id] = skin

@@ -44,6 +44,10 @@ local MODULES = {
     "WorldQuestObjectiveTracker", "InitiativeTasksObjectiveTracker",
 }
 local BAR_BORDERS = { "BorderLeft", "BorderRight", "BorderMid" }
+-- The animations a header has that fade its art in: a module header's
+-- AddAnim, and HeaderOpenAnim where a client's header has one (each only
+-- when it exists).
+local HEADER_ANIMS = { "AddAnim", "HeaderOpenAnim" }
 
 -- The game's tracker on this client, and which kind.
 local function modern()
@@ -63,15 +67,23 @@ local skin
 
 -- A header (the tracker's or a module's): parent is the frame the header
 -- sits in, which carries Fettle's backdrop behind it.
+-- The header's art (Background) fades in with the game's animations, so
+-- what is given back on restore is the template's alpha (1), never one
+-- read half way through. The animations' glow and shine pieces are left
+-- alone.
+local HEADER_ART_ALPHA = 1
 local function header(style, h, parent)
     if not ns.Plain(h) then return end
-    style:Dim(h.Background)
+    style:Dim(h.Background, HEADER_ART_ALPHA)
     style:Backdrop(h, parent, 0, "surface", "line2")
     style:Font(h.Text, "head")
     style:TextColour(h.Text, "accent")
-    -- The header's add animation fades its art back in: out again after.
-    if h.AddAnim then
-        Skins.HookScript(skin, h.AddAnim, "OnFinished", function() style:Dim(h.Background) end)
+    -- The header's animations fade its art back in: out again after.
+    for _, key in ipairs(HEADER_ANIMS) do
+        local anim = h[key]
+        if type(anim) == "table" then
+            Skins.HookScript(skin, anim, "OnFinished", function() style:Dim(h.Background, HEADER_ART_ALPHA) end)
+        end
     end
 end
 
@@ -97,7 +109,9 @@ local function bar(style, holder)
     style:Font(b.Label or holder.Label, "body")
 end
 
--- A line in a block: its text and dash.
+-- What a block holds: lines (text and dash) and, on 10.x and later
+-- clients, its progress and timer bars, which the game parents to the
+-- block.
 local function lines(style, f, ...)
     if f == nil then return end
     if ns.Plain(f) then
@@ -110,7 +124,8 @@ local function lines(style, f, ...)
     return lines(style, ...)
 end
 
--- What a module's contents hold: blocks (a title and lines) and bars.
+-- What a module's contents hold: blocks (a title and lines) and, on older
+-- clients, bars.
 local function contents(style, f, ...)
     if f == nil then return end
     if ns.Plain(f) then
@@ -183,7 +198,7 @@ skin = Skins.Register({
     tip = L["Headers, quest titles, objectives and progress bars take your theme's colours and fonts. Untick it for the game's look, with no reload."],
     notes = {
         L["The quest tracker stays where Edit Mode puts it, at the size Edit Mode gives it."],
-        L["Questie's own tracker is left as Questie draws it. When Questie hides the game's tracker, Fettle keeps it hidden."],
+        L["Questie's own tracker is left as Questie draws it. When Questie hides the game's tracker, Fettle leaves it hidden."],
     },
     -- Loaded with the game's interface on most clients; load on demand on
     -- some.
