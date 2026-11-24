@@ -407,24 +407,43 @@ local function ensurePopup()
     popup:SetClampedToScreen(true)
     popup:EnableMouse(true)
     popup:EnableMouseWheel(true)
-    popup:EnableKeyboard(true)
     Kit.Fill(popup, "surface"):SetAllPoints()
     Kit.Border(popup, "control")
     popup.rows = {}
     popup.offset = 0
-    -- Close on a click anywhere else (listened for only while open).
-    popup:SetScript("OnShow", function(self) self:RegisterEvent("GLOBAL_MOUSE_DOWN") end)
-    popup:SetScript("OnHide", function(self) self:UnregisterEvent("GLOBAL_MOUSE_DOWN") end)
-    popup:SetScript("OnEvent", function(self)
-        if not self:IsMouseOver() and not (self.owner and self.owner:IsMouseOver()) then self:Hide() end
-    end)
-    -- Esc closes this list, not the window under it.
-    popup:SetScript("OnKeyDown", function(self, key)
-        if key == "ESCAPE" then
-            self:SetPropagateKeyboardInput(false)
-            self:Hide()
+    -- Close on a click anywhere else and when combat starts (listened for
+    -- only while open).
+    popup:SetScript("OnShow", function(self)
+        self:RegisterEvent("GLOBAL_MOUSE_DOWN")
+        self:RegisterEvent("PLAYER_REGEN_DISABLED")
+        -- Keys only out of combat: the game lets addons choose whether a
+        -- key goes on to the game only then, and every other key must.
+        if InCombatLockdown() then
+            self:EnableKeyboard(false)
         else
             self:SetPropagateKeyboardInput(true)
+            self:EnableKeyboard(true)
+        end
+    end)
+    popup:SetScript("OnHide", function(self)
+        self:UnregisterEvent("GLOBAL_MOUSE_DOWN")
+        self:UnregisterEvent("PLAYER_REGEN_DISABLED")
+        if not InCombatLockdown() then self:EnableKeyboard(false) end
+    end)
+    popup:SetScript("OnEvent", function(self, event)
+        if event == "PLAYER_REGEN_DISABLED" then
+            -- (Fires just before lockdown, so keys can still be let go.)
+            self:EnableKeyboard(false)
+            self:Hide()
+            return
+        end
+        if not self:IsMouseOver() and not (self.owner and self.owner:IsMouseOver()) then self:Hide() end
+    end)
+    -- Esc closes this list, not the window under it; other keys pass on.
+    popup:SetScript("OnKeyDown", function(self, key)
+        if key == "ESCAPE" and not InCombatLockdown() then
+            self:SetPropagateKeyboardInput(false)
+            self:Hide()
         end
     end)
     popup:SetScript("OnMouseWheel", function(self, delta)
@@ -545,6 +564,7 @@ function Kit.text(parent, key, size, colour, justify)
     local fs = parent:CreateFontString(nil, "OVERLAY")
     fs:SetJustifyH(justify or "LEFT")
     texts[#texts + 1] = fs
+    fs.fontKey, fs.fontSize = key, size
     remember(fs, function()
         setFontKey(fs, key, size)
         fs:SetTextColor(c(colour or "text"))
@@ -554,13 +574,16 @@ end
 
 -- The game loads a font file the first time it is used, and text set at
 -- that moment can stay blank: set every text again (and re-measure buttons).
+-- Only fonts and text: colours set since (a selected tab, a hover) stay.
+local measured = {} -- buttons that size to their label
 function Kit.Refont()
-    Kit.Restyle()
     for _, fs in ipairs(texts) do
+        setFontKey(fs, fs.fontKey, fs.fontSize)
         local words = fs:GetText()
         fs:SetText("")
         fs:SetText(words)
     end
+    for _, b in ipairs(measured) do b:setLabel(b.label:GetText() or "") end
 end
 
 -- A flat colour (a colour texture, so module code may recolour it later;
@@ -611,6 +634,8 @@ local function tip(b, words)
     b.tip = words
     if b.tipHooked then return end
     b.tipHooked = true
+    -- A greyed-out button gets OnEnter only with this on.
+    if b.SetMotionScriptsWhileDisabled then b:SetMotionScriptsWhileDisabled(true) end
     b:HookScript("OnEnter", function(self)
         local w = self.tip
         if type(w) == "function" then w = w(self) end
@@ -635,6 +660,7 @@ function Kit.button(parent, label, onClick, primary)
         self:SetWidth(math.max(24, 24 + self.label:GetStringWidth()))
     end
     b.SetTip = tip
+    measured[#measured + 1] = b
     b:setLabel(label)
     b:SetScript("OnClick", onClick)
     b:SetScript("OnEnter", function()

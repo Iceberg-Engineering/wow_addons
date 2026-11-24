@@ -59,4 +59,18 @@ T.world.addons.Fettle_Larder.ns.Core.Compute = function() computed = computed + 
 T.advance(1)
 T.check(computed > 0, "macros updated without another loading screen")
 
+-- The open tab stays marked when the window opens again and the theme changes.
+local lns = T.world.addons.Fettle_Larder.ns
+lns.ShowConfig()
+local cfg = lns.GetConfigFrame()
+cfg:SetTab("buff")
+cfg:Hide()
+lns.ShowConfig()
+T.advance(0.5) -- the font retries
+local function inked(fs) return fs.textColor[1] == F.theme.text[1] and fs.textColor[2] == F.theme.text[2] end
+T.check(inked(cfg.tabs.buff.label), "the open tab is still marked after reopening")
+T.check(not inked(cfg.tabs.settings.label), "and the others aren't")
+F.Themes.Set(F.theme.key == "neutral" and "raidsage" or "neutral")
+T.check(inked(cfg.tabs.buff.label), "and after a theme change")
+
 T.done("larder")

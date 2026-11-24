@@ -140,7 +140,11 @@ local function Refresh()
     panel.buffPick:SetText(PickLine("buff"))
     panel.note:SetText(pending and "Update waiting for combat to end (or the macro window to close)." or "")
 end
-ns.host:On("THEME_CHANGED", function() Refresh() end) -- the kit restyled; redraw states
+-- The kit restyled: redraw states, and mark the open tab again.
+ns.host:On("THEME_CHANGED", function()
+    if panel and panel.SetTab and panel.tab then panel:SetTab(panel.tab) end
+    Refresh()
+end)
 ns.OnUpdated = Refresh
 
 local function SetTab(f, id)

@@ -321,4 +321,39 @@ for _, file in ipairs({ "Fettle_LFG/UI.lua", "Fettle_Larder/UI.lua" }) do
     T.check(not src:find('"%x%x%x%x%x%x"'), file .. " has no palette copy")
 end
 
+-- Each standalone TOC loads the shared files first, in order, then the
+-- module's own files in the module's order, and every file it names ships.
+local function tocFiles(path)
+    local out = {}
+    for line in io.lines(path) do
+        line = line:gsub("\r", ""):gsub("%s+$", "")
+        if line ~= "" and not line:find("^#") then out[#out + 1] = (line:gsub("\\", "/")) end
+    end
+    return out
+end
+local function exists(path) local f = io.open(path) if f then f:close() return true end return false end
+for _, sa in ipairs(dofile("tools/standalones.lua")) do
+    if sa.module then
+        local files = tocFiles(sa.name .. "/" .. sa.name .. ".toc")
+        for i, shared in ipairs(sa.shared) do
+            T.eq(files[i], "Shared/" .. shared:match("[^/]+$"), sa.name .. ": shared file " .. i .. " loads first")
+        end
+        local skip = {}
+        for _, f in ipairs(sa.fettleOnly or {}) do skip[f] = true end
+        local want = {}
+        for _, f in ipairs(tocFiles(sa.module .. "/" .. sa.module .. ".toc")) do
+            if not skip[f] then want[#want + 1] = f end
+        end
+        local got, at = {}, 0
+        for i = #sa.shared + 1, #files do
+            local f = files[i]
+            T.check(exists(sa.module .. "/" .. f) or exists(sa.name .. "/" .. f), sa.name .. ": " .. f .. " ships")
+            if exists(sa.module .. "/" .. f) then got[#got + 1] = f end
+            at = i
+        end
+        T.eq(table.concat(got, ","), table.concat(want, ","), sa.name .. ": the module's files in the module's order")
+        T.check(at > 0, sa.name .. ": TOC read")
+    end
+end
+
 T.done("hosts")
