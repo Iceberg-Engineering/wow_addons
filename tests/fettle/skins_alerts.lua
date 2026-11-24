@@ -274,6 +274,49 @@ choose("raid", "fettle")
 T.eq(rw.alpha, 1, "shown again")
 T.eq(font(again[1]), head, "and themed")
 
+-- Hidden raid warnings keep their Edit Mode box (R4.2, R4-S3): while Edit
+-- Mode is open the frame has its alpha back, so its box can be seen,
+-- selected and dragged; it fades again when Edit Mode closes.
+A.clearRaid()
+T.eq(A.seen(rw.Selection), 0, "outside Edit Mode the box isn't shown")
+A.editMode(true)
+T.eq(A.seen(rw.Selection), 1, "Fettle's: the box shows in Edit Mode")
+A.editMode(false)
+choose("raid", "none")
+A.editMode(true)
+T.check(rw:IsVisible() and rw.Selection:IsVisible(), "hidden: Edit Mode still shows the frame and its box")
+T.eq(A.seen(rw.Selection), 1, "and the box is drawn, so it can be selected and moved")
+T.eq(#A.active, 0, "with no raid line on it")
+Themes.Set("neutral")
+T.eq(rw.alpha, 1, "a refresh in Edit Mode keeps it")
+Themes.Set("raidsage")
+A.editMode(false)
+T.eq(rw.alpha, 0, "faded again when Edit Mode closes")
+T.eq(A.seen(rw.Selection), 0, "box and all")
+A.raidWarning("Still unseen")
+T.eq(A.seen(A.active[1]), 0, "raid warnings after Edit Mode stay hidden")
+A.clearRaid()
+-- Picked while Edit Mode is open: the box stays usable either way, and
+-- the choice holds once it closes.
+A.editMode(true)
+choose("raid", "fettle")
+T.eq(rw.alpha, 1, "Fettle's picked in Edit Mode")
+choose("raid", "none")
+T.eq(rw.alpha, 1, "hidden picked in Edit Mode: the box stays usable")
+A.editMode(false)
+T.eq(rw.alpha, 0, "and the frame fades when Edit Mode closes")
+choose("raid", "game")
+T.eq(rw.alpha, 1, "the game's: given back")
+-- Another addon's alpha is left alone through Edit Mode when not hidden.
+rw:SetAlpha(0.5)
+A.editMode(true)
+A.editMode(false)
+T.eq(rw.alpha, 0.5, "the game's look: Edit Mode changes no alpha")
+rw:SetAlpha(1)
+T.eq(#W.secureCalls, 0, "no protected calls")
+noScriptHooks("Edit Mode")
+choose("raid", "fettle")
+
 ---------------------------------------------------------------------------
 -- Toasts: pooled, set up again on every reuse
 ---------------------------------------------------------------------------

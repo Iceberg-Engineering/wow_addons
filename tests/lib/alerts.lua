@@ -32,7 +32,13 @@
 --   them. Its OnEvent calls self:AddMessage for CHAT_MSG_RAID_WARNING,
 --   RAID_BOSS_EMOTE and RAID_BOSS_WHISPER; RaidWarningUtil.AddMessage
 --   calls RaidWarningFrame:AddMessage. A released line is hidden, its text
---   cleared and its points cleared; its font is left as it was.
+--   cleared and its points cleared; its font is left as it was. Its Edit
+--   Mode box is a child (Selection, EditModeSystemSelectionTemplate), so
+--   it draws under the frame's alpha; entering Edit Mode shows the box
+--   (HighlightSystem) and the frame (SetIsInEditMode, UpdateShownState:
+--   shown in Edit Mode or while it has a line), then fires EditMode.Enter.
+--   editMode(on) does that (and the reverse); seen(f) is what shows of f
+--   (0 unless visible, else its alpha times its parents').
 -- AlertFrame: the alert container. Each system has a pool of toasts made
 --   from its template, handed out again with what was left on them; a
 --   toast is set up by the system's SetUp function and shown through the
@@ -286,6 +292,12 @@ return function(T)
             rw.shown = false
             rw.messageCounter = 0
             rw.system = 15 -- Enum.EditModeSystem.RaidWarning (an Edit Mode system frame)
+            rw.isInEditMode = false -- nil in the game until Edit Mode; a key here so its writes aren't counted as Fettle's
+            -- EditModeSystemSelectionTemplate (parentKey Selection): the
+            -- box Edit Mode shows on the frame to select and drag it, a
+            -- child, so it draws under the frame's alpha.
+            rw.Selection = sealed(frame("Frame", rw))
+            rw.Selection.shown = false
             local active, free = {}, {}
             made.active = active
             rw.lines = { active = active, free = free } -- the pool (the game's own table)
@@ -360,10 +372,29 @@ return function(T)
                 self:Show()
                 layout(self)
             end
+            -- RaidWarningFrameMixin:UpdateShownState: shown in Edit Mode or
+            -- while it has a line.
+            local function updateShown(self) self:SetShown(self.isInEditMode or #active > 0) end
+            rw.SetIsInEditMode = function(self, on)
+                self.isInEditMode = on
+                updateShown(self)
+            end
             rw.ClearMessages = function(self)
                 while active[1] do release(active[1]) end
-                self:Hide()
+                updateShown(self)
                 layout(self)
+            end
+            -- Edit Mode entered or left (EditModeManagerFrameMixin): each
+            -- system's OnEditModeEnter (HighlightSystem shows its Selection;
+            -- the raid frame's SetIsInEditMode shows the frame with no line),
+            -- then the EditMode.Enter event addons listen to; on leaving,
+            -- the reverse.
+            made.editMode = function(on)
+                T.secure(function()
+                    rw.Selection:SetShown(on)
+                    rw:SetIsInEditMode(on)
+                end)
+                _G.EventRegistry:TriggerEvent(on and "EditMode.Enter" or "EditMode.Exit")
             end
             rw.events.CHAT_MSG_RAID_WARNING, rw.events.RAID_BOSS_EMOTE, rw.events.RAID_BOSS_WHISPER = true, true, true
             rw.scripts.OnEvent = function(self, event, message)
@@ -385,6 +416,17 @@ return function(T)
                 T.secure(function() _G.RaidWarningUtil.AddMessage(text(s), { r = 1, g = 1, b = 1 }) end)
             end
             made.clearRaid = function() T.secure(function() rw:ClearMessages() end) end
+        end
+        -- What shows of f on screen: 0 unless it and its parents are shown,
+        -- else its alpha times its parents' (as the client draws it).
+        made.seen = function(f)
+            if not f:IsVisible() then return 0 end
+            local a = 1
+            while f do
+                a = a * (rawget(f, "alpha") or 1)
+                f = rawget(f, "parent")
+            end
+            return a
         end
 
         -----------------------------------------------------------------
