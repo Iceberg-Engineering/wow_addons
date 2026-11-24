@@ -79,3 +79,4 @@ jobs:
             dist/*.zip
             dist/SHA256SUMS
           if-no-files-found: warn
+          retention-days: 7 # not the default 90: every PR run uploads them (R4-P6)
