@@ -430,7 +430,7 @@ One row per part of Fettle, kept as each part's items merge. Item-by-item status
 | Core | Merged |
 | Options (settings window, welcome) | Merged |
 | Profiles: manage, per spec and role (2.10) | Merged |
-| First-run wizard | In review (2.12) |
+| First-run wizard | Merged (2.12) |
 | Edit Mode bridge | Merged |
 | Chat (from Chinwag) | Merged |
 | LFG (from Huddle) | Merged |
