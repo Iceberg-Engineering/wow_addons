@@ -178,7 +178,7 @@ From the round 3 project review (2026-11-24, at `c0434f5`; reports in the projec
 | --- | --- | --- | --- |
 | R3.14 | ActionBars read `C_ActionBar` first, with range and out-of-mana colours [quality; UX R3UX-10] | R3.12 | Not started |
 | R3.15 | Group settings change only what moved: a slider step redoes one header, not all 45 buttons; role sorting with one header instead of eight sorts [P3-08, P3-09] | 3.2 | Merged |
-| R3.16 | The game's party member frames quiet once Group hides them [P3-06] | R3.12 | Not started |
+| R3.16 | The game's party member frames quiet once Group hides them [P3-06] | R3.12 | Merged |
 | R3.17 | The mock split by area, strict frames by default, and a drift check against the live UI source; Chat moves onto it with R2.6 [quality] | R2.6 | Not started |
 | R3.18 | Smaller things: the schema 2 migration for Group switched on per character (R3-9); unused layout keys pruned on import (R3-10); `CompactPartyFrame`'s parent in the mock (R3-11); settings looked up once per event and party power off `UNIT_POWER_FREQUENT` (P3-10); minimap coordinates' poll (P3-11); bank timer, drawer layout and tracker walks (P3-12); CI toolchain cache and the `sleep` in `tests/build.lua` (P3-13); kit names that differ only in case; DESIGN split into files; dead functions [Low findings] | | Not started |
 
