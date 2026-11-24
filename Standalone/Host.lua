@@ -148,7 +148,6 @@ end
 -- max caps only growth from the frame text size, as in Fettle's host; the
 -- standalone has no text size, so text is always the size asked for.
 function Host:SetFont(fs, which, size, flags, max) -- luacheck: ignore 212
-    local _ = max
     local file = THEME.fonts[which or "body"] or THEME.fonts.body
     size = size or THEME.fontSize
     if not fs:SetFont(file, size, flags or "") then fs:SetFont(STANDARD_TEXT_FONT, size, flags or "") end
