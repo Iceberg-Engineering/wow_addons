@@ -101,6 +101,21 @@ function T.over(fore, alpha, back)
     return out
 end
 
+-- Where a region or frame draws, as a comparable number: its frame's
+-- level first (a child frame draws over every region of its parent when
+-- its level is higher), then the region's layer, then its sublevel.
+-- A frame compares as its level, under its own regions but over every
+-- region of a frame with a lower level.
+local LAYERS = { BACKGROUND = 1, BORDER = 2, ARTWORK = 3, OVERLAY = 4, HIGHLIGHT = 5 }
+function T.drawOrder(r)
+    local kind = rawget(r, "kind")
+    if kind == "Texture" or kind == "FontString" then
+        local parent = rawget(r, "parent")
+        return parent:GetFrameLevel() * 100 + (LAYERS[rawget(r, "layer") or "ARTWORK"] or 3) * 10 + (rawget(r, "sublevel") or 0)
+    end
+    return r:GetFrameLevel() * 100
+end
+
 function T.done(name)
     if T.auditHeld and T.checkHeldParents then T.checkHeldParents(name) end
     io.write(("%s%d passed, %d failed\n"):format(name and (name .. ": ") or "", passes, failures))
@@ -714,7 +729,14 @@ function Frame:HookScript(name, fn)
         return fn(...)
     end
 end
-function Frame:RegisterEvent(e) self.events[e] = true end
+-- W.unknownEvents[e] = true: an event this client doesn't have (the
+-- client raises on registering one).
+function Frame:RegisterEvent(e)
+    if T.world and T.world.unknownEvents and T.world.unknownEvents[e] then
+        error(("RegisterEvent: unknown event %s"):format(tostring(e)), 2)
+    end
+    self.events[e] = true
+end
 function Frame:RegisterUnitEvent(e, ...) self.events[e] = { ... } end
 function Frame:UnregisterEvent(e) self.events[e] = nil end
 function Frame:UnregisterAllEvents() self.events = {} end
@@ -829,9 +851,17 @@ function Frame:SetFontObject(obj)
     self.fontObject, self.font = obj, nil
 end
 function Frame:GetFontObject() return rawget(self, "fontObject") end
-function Frame:SetTextColor(r, g, b, a) self.textColor = { r, g, b, a } end
+-- On a font string the text colour and the vertex colour are one colour
+-- (as in the client: SetVertexColor recolours the text).
+function Frame:SetTextColor(r, g, b, a)
+    self.textColor = { r, g, b, a }
+    if rawget(self, "kind") == "FontString" then self.color = { r, g, b, a } end
+end
 function Frame:SetColorTexture(r, g, b, a) self.color = { r, g, b, a } end
-function Frame:SetVertexColor(r, g, b, a) self.color = { r, g, b, a } end
+function Frame:SetVertexColor(r, g, b, a)
+    self.color = { r, g, b, a }
+    if rawget(self, "kind") == "FontString" then self.textColor = { r, g, b, a } end
+end
 function Frame:SetDesaturated(on) self.desaturated = on end
 function Frame:SetTexture(t, wrapH, wrapV) self.texture, self.wrapH, self.wrapV = t, wrapH, wrapV end
 function Frame:SetHorizTile(on) self.horizTile = on end
@@ -848,6 +878,20 @@ end
 function Frame:SetAlphaFromBoolean(b, onTrue, onFalse)
     if Secret.is(b) then self.secretAspects.Alpha = true end
     if Secret.reveal(b) then self.alpha = onTrue or 1 else self.alpha = onFalse or 0 end
+end
+-- colorIfTrue and colorIfFalse are colour objects (CreateColor), as the
+-- client's API docs type them; the boolean may be secret.
+function Frame:SetVertexColorFromBoolean(b, ifTrue, ifFalse)
+    if type(ifTrue) ~= "table" or type(ifFalse) ~= "table" or not ifTrue.GetRGBA or not ifFalse.GetRGBA then
+        error("SetVertexColorFromBoolean: colour objects expected", 2)
+    end
+    if Secret.is(b) then
+        self.secretAspects.VertexColor = true
+        self.secretAspects.Alpha = true
+    end
+    local c = Secret.reveal(b) and ifTrue or ifFalse
+    self.color = { c:GetRGBA() }
+    if rawget(self, "kind") == "FontString" then self.textColor = { c:GetRGBA() } end
 end
 function Frame:SetMinMaxValues(lo, hi)
     if Secret.is(lo) or Secret.is(hi) then self.secretAspects.BarValue = true end
@@ -959,8 +1003,18 @@ end
 function Frame:IsForbidden() return false end
 -- Under the cursor: tests set f.mouseOver.
 function Frame:IsMouseOver() return self.mouseOver == true end
-function Frame:CreateTexture(name, layer) local t = newObject("Texture", name, self); t.layer = layer; return t end
-function Frame:CreateFontString(name, layer) local t = newObject("FontString", name, self); t.layer = layer; return t end
+-- Regions keep their draw layer and sublevel (T.drawOrder compares them).
+function Frame:CreateTexture(name, layer, _, sublevel)
+    local t = newObject("Texture", name, self)
+    t.layer, t.sublevel = layer, sublevel
+    return t
+end
+function Frame:CreateFontString(name, layer, _, sublevel)
+    local t = newObject("FontString", name, self)
+    t.layer, t.sublevel = layer, sublevel
+    return t
+end
+function Frame:SetDrawLayer(layer, sublevel) self.layer, self.sublevel = layer, sublevel end
 function Frame:CreateMaskTexture(name) return newObject("MaskTexture", name, self) end
 function Frame:CreateAnimationGroup() return newObject("AnimationGroup", nil, self) end
 function Frame:EnableMouse(on) self.mouse = on end
@@ -1011,6 +1065,17 @@ function Frame:SetBlendMode(mode) self.blendMode = mode end
 function Frame:Clear()
     self.cleared = (self.cleared or 0) + 1
     self.cooldown = nil
+end
+-- The countdown numbers the Cooldown widget draws itself (2.7).
+function Frame:SetHideCountdownNumbers(hide) self.hideCountdownNumbers = hide and true or false end
+function Frame:SetMinimumCountdownDuration(ms) self.minimumCountdownDuration = ms end
+function Frame:GetCountdownFontString()
+    local fs = rawget(self, "countdownFontString")
+    if not fs then
+        fs = newObject("FontString", nil, self)
+        T.cstate(self, "countdownFontString", fs)
+    end
+    return fs
 end
 function Frame:SetCooldown(start, duration)
     if Secret.is(start) or Secret.is(duration) then self.secretAspects.Cooldown = true end
@@ -1431,6 +1496,26 @@ function T.reset()
         if cd then return cd[1], cd[2], 1, 1 end
         return 0, 0, 1, 1
     end
+    -- Range and usable (2.7): a.usable (true when not given), a.noMana and
+    -- a.inRange (nil: range not checked, no target), each may be a secret.
+    -- W.rangeChecks[slot] = what EnableActionRangeCheck was last given.
+    _G.IsUsableAction = function(slot)
+        local a = action(slot)
+        if not a then return false, false end
+        local usable = a.usable
+        if usable == nil then usable = true end
+        return usable, a.noMana or false
+    end
+    _G.IsActionInRange = function(slot) return action(slot) and action(slot).inRange end
+    W.rangeChecks = {}
+    _G.C_ActionBar = {
+        EnableActionRangeCheck = function(slot, on)
+            if Secret.is(slot) or Secret.is(on) then error("EnableActionRangeCheck: secret argument from addon code", 2) end
+            W.rangeChecks[slot] = on
+        end,
+        IsUsableAction = _G.IsUsableAction,
+        IsActionInRange = _G.IsActionInRange,
+    }
     _G.GetBindingKey = function(command) return unpack(W.bindings[command] or {}) end
     _G.SetOverrideBindingClick = function(owner, _, key, click)
         if W.combat then W.secureCalls[#W.secureCalls + 1] = "SetOverrideBindingClick" end

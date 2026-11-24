@@ -53,7 +53,7 @@ files["Fettle_LFG/**"] = { globals = { "SlashCmdList" }, read_globals = LFG_API 
 files["Fettle_Options/**"] = { globals = { "SlashCmdList", "Fettle" }, read_globals = FETTLE_API, ignore = { "212", "122" } }
 local BARS_API = {
     "HasAction", "GetActionInfo", "GetActionTexture", "GetActionCount", "GetActionText", "IsConsumableAction", "IsStackableAction",
-    "IsCurrentAction", "IsAutoRepeatAction", "GetActionCooldown", "GetBindingKey", "SetOverrideBindingClick",
+    "IsCurrentAction", "IsAutoRepeatAction", "GetActionCooldown", "IsUsableAction", "IsActionInRange", "GetBindingKey", "SetOverrideBindingClick",
     "ClearOverrideBindings", "PickupAction", "PlaceAction", "IsModifiedClick",
     "GetPetActionInfo", "GetPetActionCooldown", "TogglePetAutocast", "PickupPetAction", "GetCursorInfo",
     "GetNumShapeshiftForms", "GetShapeshiftFormInfo", "GetShapeshiftFormCooldown",

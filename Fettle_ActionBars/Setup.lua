@@ -1,7 +1,7 @@
 -- Fettle_ActionBars: Fettle's own action bars (roadmap 2.5). Settings
 -- follow the active profile; positions follow the Edit Mode layout (core
 -- bridge). Pet and stance bars are 2.6; range and usable colouring and
--- cooldown text (2.7) and keybind mode (2.8) come later.
+-- cooldown text 2.7; keybind mode 2.8.
 
 local _, ns = ...
 
@@ -60,6 +60,10 @@ ns.DEFAULTS = {
     bar6 = bar(false, 12), bar7 = bar(false, 12), bar8 = bar(false, 12),
     pet = bar(true, 10, 10, 30), stance = bar(true, 10, 10, 30),
     showEmpty = false, -- empty buttons stay visible (they always show while dragging)
+    -- 2.7: out of range in red on the icon ("icon"), on the key text
+    -- ("hotkey") or not at all ("off"); unusable grey and out of mana blue;
+    -- the game's countdown numbers on cooldowns.
+    range = "icon", usable = true, cooldownNumbers = true,
 }
 
 -- Number limits per bar: the ranges of the settings page's sliders (they

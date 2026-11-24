@@ -92,6 +92,7 @@ Fettle's first release: a complete, lightweight replacement for the game's inter
 - Smoother action bars. Looting, using a potion or a global cooldown now redraws only what changed (an item count, a cooldown) instead of every button; changing form redraws bar 1 once; dragging a settings slider redoes only that bar. Bars 6 to 8 are made only once you switch them on.
 - The game's Mouseover Cast, Self Cast and Focus Cast settings now work on Fettle's action buttons, as on the game's.
 - The game's Press and Hold Casting setting now works on Fettle's action buttons: hold the key to keep casting.
+- Action buttons now show when your target is out of range (a red icon, or red key text if you prefer), turn grey when you can't use them and blue when you lack mana or another resource, and show the seconds left on cooldowns. Each can be changed or switched off in the new All bars section of the Action bars page.
 
 ### Bags and bank
 

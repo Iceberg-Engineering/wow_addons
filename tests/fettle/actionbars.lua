@@ -382,7 +382,7 @@ for _, e in ipairs(page.options) do
         T.eq(#e.choices, 4, "four choices")
     end
 end
-T.eq(tabs, 10, "a tab per bar, pet and stance too")
+T.eq(tabs, 11, "a tab per bar, pet and stance too, and All bars")
 -- The choice reads and writes the active profile's settings, at use.
 local entry
 for _, e in ipairs(page.options) do if e.label == "Bar shown" and not entry then entry = e end end

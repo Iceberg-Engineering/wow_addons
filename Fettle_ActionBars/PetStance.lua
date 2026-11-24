@@ -100,6 +100,9 @@ end
 -- change) are not about pet or stance buttons, which have their own.
 PetButton.UpdateState = nothing
 PetButton.UpdateCooldown = nothing
+-- Range and usable colouring are the action buttons' (2.7).
+PetButton.UpdateRange = nothing
+PetButton.UpdateUsable = nothing
 PetButton.UpdateShown = PetButton.Update
 
 ---------------------------------------------------------------------------
@@ -167,4 +170,6 @@ function StanceButton:UpdateFormUsable()
 end
 StanceButton.UpdateState = nothing
 StanceButton.UpdateCooldown = nothing
+StanceButton.UpdateRange = nothing
+StanceButton.UpdateUsable = nothing
 StanceButton.UpdateShown = StanceButton.Update
