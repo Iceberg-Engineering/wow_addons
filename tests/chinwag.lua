@@ -693,10 +693,13 @@ do
     profile.whisperWindows = "combined"
     cf1:AddMessage("[Bo] whispers: hey", 1, 0.5, 1, 6, nil, nil, "CHAT_MSG_WHISPER", { "hey", "Bo" })
     local cw = profile.windows[#profile.windows]
-    eq(cw.tabs[1].whisper, "*", "combined whisper window made")
+    check(cw.whispers, "combined whisper window made")
+    eq(cw.tabs[1].whisper, "bo", "with a tab for Bo")
     cf1:AddMessage("[Cy] whispers: yo", 1, 0.5, 1, 6, nil, nil, "CHAT_MSG_WHISPER", { "yo", "Cy" })
     eq(profile.windows[#profile.windows], cw, "same combined window for the next person")
-    eq(last(Windows.Frame(#profile.windows).views[1]), "[Cy] whispers: yo", "whisper in the combined window")
+    eq(cw.tabs[2].whisper, "cy", "in a tab of Cy's own")
+    eq(last(Windows.Frame(#profile.windows).views[2]), "[Cy] whispers: yo", "whisper in Cy's tab")
+    check(last(Windows.Frame(#profile.windows).views[1]) ~= "[Cy] whispers: yo", "not in Bo's")
     check(not Core.Matches(cw.tabs[1], { groups = { "SAY" } }), "combined window takes only whispers")
     -- Settings window: switching to "In tabs" removes the whisper windows.
     do
@@ -704,7 +707,7 @@ do
         for i, w in ipairs(profile.windows) do
             copy.windows[i] = { selected = 1, tabs = { unpack(w.tabs) } }
         end
-        Core.TidyWhisperTabs(copy)
+        Core.SetWhisperMode(copy, "off")
         eq(#copy.windows, nWin, "whisper windows go when whispers go back to tabs")
     end
     do
@@ -722,8 +725,11 @@ do
         eq(p1.windows[1].tabs[1].name, "General", "window 1 gets a General tab back")
         eq(p1.windows[1].selected, 1, "window 1 selection fixed")
     end
-    Core.DropPersonWhisperTabs(profile)
-    eq(#profile.windows, nWin + 1, "per-person windows dropped, combined kept")
+    Core.DropPersonWhisperTabs(profile, Windows.Conversations)
+    eq(#profile.windows, nWin + 1, "login: per-person windows dropped, combined kept")
+    local names = {}
+    for _, t in ipairs(profile.windows[nWin + 1].tabs) do names[#names + 1] = t.whisper end
+    eq(table.concat(names, ","), "cy,bo,di,amy,zed-firemaw,?", "with a tab for each conversation in the history, latest first")
     Core.CloseWindow(profile, #profile.windows)
     eq(#profile.windows, nWin, "closing a whisper window doesn't move its tab")
     for _, t in ipairs(profile.windows[1].tabs) do check(not t.whisper, "no whisper tab moved into window 1") end
@@ -810,32 +816,289 @@ do
     eq(last(annView), "[Ann]: busy", "unticked: Ann's window still has them")
     eq(typesOf(profile.windows[1].tabs[1]), typesBefore, "General's list of types never changed")
 
-    -- Switching to one window drops Ann's window before the combined one
-    -- exists: her lines show in General meanwhile.
+    -- Switching to one window: Ann's conversation moves into it at once,
+    -- in a tab of her own, still kept out of General.
     profile.whispersOnlyInWindow = true
-    profile.whisperWindows = "combined"
-    Core.TidyWhisperTabs(profile)
+    Core.SetWhisperMode(profile, "combined", Windows.Conversations)
     Windows.Build(profile)
-    eq(#profile.windows, nWin, "combined: Ann's own window gone")
-    check(inGeneral("[Ann] whispers: w1"), "combined, no whisper window yet: Ann's whisper in General")
+    local cw = profile.windows[#profile.windows]
+    check(cw.whispers, "combined: the one whisper window, straight away")
+    local annTab
+    for ti, t in ipairs(cw.tabs) do if t.whisper == "ann" then annTab = ti end end
+    check(annTab ~= nil, "combined: with Ann's tab")
+    local cf = Windows.Frame(#profile.windows)
+    eq(last(cf.views[annTab]), "[Ann]: busy", "combined: Ann's lines moved with her")
+    check(not inGeneral("[Ann] whispers: w1"), "combined: Ann's whisper not in General")
 
-    -- One window for everyone.
+    -- A new person: a tab of their own in the same window.
+    local before = #cw.tabs
     whisper("Bea", "w2")
-    eq(#profile.windows, nWin + 1, "combined: one whisper window")
-    local cv = Windows.Frame(#profile.windows).views[1]
-    eq(last(cv), "[Bea] whispers: w2", "combined: whisper in it")
+    eq(#cw.tabs, before + 1, "combined: a tab for Bea")
+    eq(last(cf.views[#cw.tabs]), "[Bea] whispers: w2", "combined: whisper in Bea's tab")
     check(not inGeneral("[Bea] whispers: w2"), "combined: whisper not in General")
     capture.scripts.OnEvent(capture, "CHAT_MSG_WHISPER_INFORM", "hey", "Bea")
-    eq(last(cv), "[Bea]: hey", "combined: my reply in the window")
+    eq(last(cf.views[#cw.tabs]), "[Bea]: hey", "combined: my reply in Bea's tab")
     check(not inGeneral("[Bea]: hey"), "combined: my reply not in General")
     profile.whispersOnlyInWindow = false
     Windows.Build(profile)
     check(inGeneral("[Bea] whispers: w2") and inGeneral("[Bea]: hey"), "combined, unticked: back in General")
 
-    profile.whisperWindows = "off"
-    Core.TidyWhisperTabs(profile)
+    Core.SetWhisperMode(profile, "off")
     Windows.Build(profile)
     eq(#profile.windows, nWin, "whisper windows gone again")
+end
+
+-- Switching between "Own windows" and "One window" keeps the open
+-- conversations, and their windows appear straight away. "One window" has
+-- a tab per person. Whisper windows keep their place and size.
+do
+    local nWin = #profile.windows
+    local function whisper(who, text)
+        cf1:AddMessage("[" .. who .. "] whispers: " .. text, 1, 0.5, 1, 6, nil, nil, "CHAT_MSG_WHISPER", { text, who })
+    end
+    local function whisperTabs()
+        local list = {}
+        for wi = 2, #profile.windows do
+            for _, t in ipairs(profile.windows[wi].tabs) do
+                if t.whisper then list[#list + 1] = wi .. ":" .. t.whisper end
+            end
+        end
+        return table.concat(list, ",")
+    end
+    local function viewOf(key)
+        for wi, w in ipairs(profile.windows) do
+            for ti, t in ipairs(w.tabs) do
+                if t.whisper == key then return Windows.Frame(wi).views[ti], wi end
+            end
+        end
+    end
+    local function pick(mode) -- as the settings window does
+        Core.SetWhisperMode(profile, mode, Windows.Conversations)
+        Windows.Build(profile)
+    end
+    profile.whisperWindows = "off"
+    profile.whisperSize, profile.whisperPlace = nil, nil
+    Windows.ClearHistory()
+    Windows.Build(profile)
+
+    -- The latest conversations, by their last line.
+    local lines = {}
+    for _, k in ipairs({ "a", "b", "c", "a", "d", "e", "f" }) do lines[#lines + 1] = { rec = { whisper = k } } end
+    lines[#lines + 1] = { rec = { groups = { "SAY" } } }
+    local keys = {}
+    for _, c in ipairs(Core.Conversations(lines, 4)) do keys[#keys + 1] = c.key end
+    eq(table.concat(keys, ","), "f,e,d,a", "latest conversations first, at most the limit")
+
+    -- From "In tabs": the latest few conversations get windows at once.
+    for i = 1, 6 do whisper("Old" .. i, "o") end
+    whisper("Eve", "e1")
+    whisper("Fay", "f1")
+    pick("each")
+    eq(#profile.windows, nWin + Core.RECENT_WHISPERS.each, "each: windows for the latest few conversations only")
+    eq(profile.windows[nWin + 1].tabs[1].whisper, "fay", "each: the latest first")
+    eq(last(viewOf("eve")), "[Eve] whispers: e1", "each: Eve's lines in hers")
+    check(viewOf("old1") == nil, "each: older conversations stay closed")
+    check(inGeneral("[Old1] whispers: o"), "and their lines stay in General")
+    -- Close all but Fay and Eve.
+    while #profile.windows > nWin + 2 do Core.CloseWindow(profile, #profile.windows) end
+    Windows.Build(profile)
+    eq(whisperTabs(), (nWin + 1) .. ":fay," .. (nWin + 2) .. ":eve", "each: Fay and Eve open")
+    -- Resize Fay's window: the next person's window starts at that size.
+    local _, fwi = viewOf("fay")
+    local ff = Windows.Frame(fwi)
+    ff:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 600, 200)
+    ff:SetSize(400, 250)
+    ff.grip.scripts.OnMouseUp(ff.grip)
+    eq(profile.whisperSize.width, 400, "each: the size used is remembered")
+    eq(profile.whisperSize.point[3], 600, "with the place")
+    whisper("Gus", "g1")
+    local gw = profile.windows[#profile.windows]
+    eq(gw.tabs[1].whisper, "gus", "each: a window for Gus")
+    eq(gw.width .. "x" .. gw.height, "400x250", "each: a new window starts at the last size used")
+    -- Closing and reopening: back at the last size.
+    Core.CloseWindow(profile, #profile.windows)
+    Windows.Build(profile)
+    whisper("Gus", "g2")
+    eq(profile.windows[#profile.windows].width, 400, "each: reopened at the last size")
+
+    -- To "One window": one window, a tab for each open conversation, lines kept.
+    pick("combined")
+    eq(whisperTabs(), (nWin + 1) .. ":fay," .. (nWin + 1) .. ":eve," .. (nWin + 1) .. ":gus",
+        "combined: one window, a tab for each open conversation")
+    local cw = profile.windows[nWin + 1]
+    check(cw.whispers, "combined: marked as the one window")
+    eq(last(viewOf("eve")), "[Eve] whispers: e1", "combined: Eve's lines moved with her")
+    eq(last(viewOf("gus")), "[Gus] whispers: g2", "combined: Gus's too")
+    check(viewOf("old1") == nil, "combined: closed conversations stay closed")
+    -- Move and resize it; the place is kept.
+    local cf = Windows.Frame(nWin + 1)
+    cf:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 70, -80)
+    cf:SetSize(500, 300)
+    cf.grip.scripts.OnMouseUp(cf.grip)
+    eq(profile.whisperPlace.width, 500, "combined: its size is remembered")
+    eq(profile.whisperPlace.point[1] .. profile.whisperPlace.point[3], "TOPLEFT70", "and its place")
+
+    -- Back and forth: per-person windows open in the same places every
+    -- time (no drift), and "One window" keeps its own.
+    local function places()
+        local list = {}
+        for wi = nWin + 1, #profile.windows do
+            local w = profile.windows[wi]
+            list[#list + 1] = table.concat(w.point, ",") .. "/" .. w.width .. "x" .. w.height
+        end
+        return table.concat(list, " ")
+    end
+    pick("each")
+    -- The tab "One window" showed first (Fay's), then the newest.
+    eq(whisperTabs(), (nWin + 1) .. ":fay," .. (nWin + 2) .. ":gus," .. (nWin + 3) .. ":eve", "each again: a window each")
+    local first = places()
+    eq(first, "BOTTOMLEFT,BOTTOMLEFT,600,200/400x250 BOTTOMLEFT,BOTTOMLEFT,630,230/400x250 BOTTOMLEFT,BOTTOMLEFT,660,260/400x250",
+        "each again: from the last place used, stepped towards the middle")
+    eq(last(viewOf("fay")), "[Fay] whispers: f1", "each again: Fay's lines kept")
+    -- (New windows are placed by their bottom-left corner.)
+    local sw, sh = Core.ScreenSize()
+    local combinedAt = "500x300 BOTTOMLEFT,BOTTOMLEFT,70," .. (sh - 80 - 300)
+    for round = 1, 3 do
+        pick("combined")
+        cw = profile.windows[nWin + 1]
+        eq(cw.width .. "x" .. cw.height .. " " .. table.concat(cw.point, ","), combinedAt,
+            "combined, round " .. round .. ": its own place and size")
+        pick("each")
+        eq(places(), first, "each, round " .. round .. ": the same places, no drift")
+    end
+    -- The steps start over after a few windows.
+    for i = 1, 3 do whisper("Step" .. i, "s") end
+    local w5, w4 = profile.windows[nWin + 5], profile.windows[nWin + 4]
+    eq(w4.point[3] .. "," .. w5.point[3], "690,600", "the fifth window starts the steps over")
+    for i = 1, 3 do Core.CloseWindow(profile, #profile.windows) end
+    -- A remembered place off the screen is brought back on it, whatever
+    -- corners it was saved with.
+    local keep = profile.whisperSize
+    local function fits(w)
+        return w.point[1] == "BOTTOMLEFT" and w.point[2] == "BOTTOMLEFT" and w.point[3] >= 0 and w.point[4] >= 0
+            and w.point[3] + w.width <= sw and w.point[4] + w.height <= sh
+    end
+    profile.whisperSize = { point = { "TOPRIGHT", "TOPRIGHT", 300, 40 }, width = 400, height = 250 }
+    whisper("Ivy", "i1")
+    local iw = profile.windows[#profile.windows]
+    check(fits(iw), "off-screen place: pulled back on the screen")
+    -- (40 above the top, then the fourth window's step of 90 down.)
+    eq(iw.point[3] .. "," .. iw.point[4], (sw - 400) .. "," .. (sh - 210 - 90), "at the top right")
+    profile.whisperSize = { point = { "BOTTOMLEFT", "BOTTOMLEFT", 5000, 5000 }, width = 400, height = 250 }
+    whisper("Jo", "j1")
+    check(fits(profile.windows[#profile.windows]), "far-off place: the whole window on the screen")
+    profile.whisperSize = { point = { "TOPLEFT", "BOTTOMRIGHT", 200, -9000 }, width = 400, height = 250 }
+    whisper("Kim", "k1")
+    check(fits(profile.windows[#profile.windows]), "mismatched corners: the whole window on the screen")
+    -- Near the right and top edges, steps go left and down, so windows
+    -- don't pile up in the corner.
+    for i = 1, 3 do Core.CloseWindow(profile, #profile.windows) end
+    local n0 = #profile.windows - nWin
+    profile.whisperSize = { point = { "BOTTOMLEFT", "BOTTOMLEFT", sw - 400, sh - 250 }, width = 400, height = 250 }
+    whisper("Lu", "l1")
+    local lw = profile.windows[#profile.windows]
+    eq(lw.point[3] .. "," .. lw.point[4], (sw - 400 - n0 * 30) .. "," .. (sh - 250 - n0 * 30),
+        "near the far corner: stepped left and down")
+    profile.whisperSize = keep
+    Core.CloseWindow(profile, #profile.windows)
+
+    pick("combined")
+    cw = profile.windows[nWin + 1]
+    eq(cw.width .. "x" .. cw.height, "500x300", "combined again: its size kept across the switch")
+    eq(table.concat(cw.point, ","), "BOTTOMLEFT,BOTTOMLEFT,70," .. (sh - 80 - 300), "and its place")
+    -- Closed and reopened by the next whisper: same place, only that person.
+    Core.CloseWindow(profile, nWin + 1)
+    Windows.Build(profile)
+    eq(#profile.windows, nWin, "combined: closed")
+    whisper("Hal", "h1")
+    cw = profile.windows[#profile.windows]
+    eq(cw.width .. "x" .. cw.height .. cw.point[3], "500x30070", "combined: reopened where it was")
+    eq(#cw.tabs .. cw.tabs[1].whisper, "1hal", "with only Hal's tab")
+
+    -- /reload: the settings round-trip, then the login step.
+    local saved = Core.Sanitize(Core.CopyTable(profile))
+    eq(saved.whisperPlace.width, 500, "reload: the combined place is saved")
+    eq(saved.whisperSize.width, 400, "reload: the per-person size is saved")
+    Core.DropPersonWhisperTabs(saved, Windows.Conversations)
+    local sw2 = saved.windows[#saved.windows]
+    check(sw2.whispers, "reload, combined: the window open at logout comes back")
+    local keys2 = {}
+    for _, t in ipairs(sw2.tabs) do keys2[#keys2 + 1] = t.whisper end
+    eq(table.concat(keys2, ","), "hal,lu,kim,jo,ivy,step3,step2,step1,gus,fay",
+        "reload, combined: a tab for each of the latest conversations (at most 10)")
+    eq(sw2.width .. "x" .. sw2.height, "500x300", "reload, combined: its size")
+    -- Closed at logout: stays closed.
+    local closed = Core.Sanitize(Core.CopyTable(profile))
+    Core.CloseWindow(closed, #closed.windows)
+    Core.DropPersonWhisperTabs(closed, Windows.Conversations)
+    eq(#closed.windows, nWin, "reload, combined: closed at logout, stays closed")
+    eq(closed.whisperPlace.width, 500, "but its place is remembered")
+    saved.whisperWindows = "each"
+    Core.DropPersonWhisperTabs(saved, Windows.Conversations)
+    eq(#saved.windows, nWin, "reload, each: per-person windows start closed")
+    eq(saved.whisperSize.width, 400, "reload, each: the size is still remembered")
+    eq(Core.Sanitize({ whisperPlace = { point = { "NOWHERE" } } }).whisperPlace, nil, "a broken place is dropped")
+
+    -- An old combined "*" tab is split by person, keeping its place.
+    local old = Core.Sanitize({ whisperWindows = "combined", windows = {
+        { tabs = { Core.NewTab("General", { "SAY" }) } },
+        { point = { "LEFT", "LEFT", 11, 22 }, width = 333, height = 222, selected = 1,
+            tabs = { { name = "Whispers", whisper = "*", types = {}, channels = {} } } },
+    } })
+    Core.DropPersonWhisperTabs(old, function() return { { key = "eve", name = "Eve" }, { key = "fay", name = "Fay" } } end)
+    eq(#old.windows, 2, "old \"*\" tab: still one whisper window")
+    local ow = old.windows[2]
+    check(ow.whispers, "old \"*\" tab: now the one window")
+    eq(ow.tabs[1].whisper .. "," .. ow.tabs[2].whisper, "eve,fay", "old \"*\" tab: split by person")
+    eq(ow.tabs[1].name, "Eve", "with their names")
+    eq(ow.point[3] .. "," .. ow.width .. "x" .. ow.height, "11,333x222", "old \"*\" tab: its place and size kept")
+
+    -- Limits: "One window" holds at most MAX_TABS, and isn't stopped by
+    -- the window limit.
+    do
+        local many = {}
+        for i = 1, 60 do many[i] = { key = "m" .. i } end
+        local lp = Core.Sanitize({ whisperWindows = "combined" })
+        for i = 2, Core.MAX_WINDOWS - 1 do lp.windows[i] = { point = { "CENTER", "CENTER", 0, 0 }, width = 300, height = 200,
+            selected = 1, tabs = { Core.NewTab("T" .. i, {}) } } end
+        Core.ArrangeWhispers(lp, many)
+        eq(#lp.windows, Core.MAX_WINDOWS, "combined: its window made as the last one allowed")
+        eq(#lp.windows[#lp.windows].tabs, Core.MAX_TABS, "combined: at most MAX_TABS tabs")
+        local wi = Core.WhisperTarget(lp, "combined", "another")
+        eq(wi, nil, "combined, full: no tab for one more (the line stays in the other tabs)")
+    end
+
+    -- "One window" with many tabs to "Own windows": only a few windows,
+    -- the tab it showed first, then the newest.
+    do
+        local mp = Core.Sanitize({ whisperWindows = "combined" })
+        local hist = {}
+        for i = 1, 28 do
+            Core.WhisperTarget(mp, "combined", "q" .. i, "Q" .. i)
+            hist[#hist + 1] = { rec = { whisper = "q" .. i } }
+        end
+        local mw = mp.windows[#mp.windows]
+        eq(#mw.tabs, 28, "28 tabs in one window")
+        mw.selected = 5
+        Core.SetWhisperMode(mp, "each", function(n) return Core.Conversations(hist, n) end)
+        local got = {}
+        for wi = 2, #mp.windows do got[#got + 1] = mp.windows[wi].tabs[1].whisper end
+        eq(table.concat(got, ","), "q5,q28,q27,q26", "to own windows: 4 windows, the shown tab then the newest")
+        Core.SetWhisperMode(mp, "combined", function(n) return Core.Conversations(hist, n) end)
+        eq(#mp.windows[#mp.windows].tabs, 4, "and back: those 4 as tabs")
+    end
+
+    -- The filter in both modes, after a switch.
+    profile.whispersOnlyInWindow = true
+    pick("each")
+    check(not inGeneral("[Hal] whispers: h1"), "each, after switching: whispers only in their windows")
+    check(inGeneral("[Eve] whispers: e1"), "each: a closed conversation still shows in General")
+    pick("combined")
+    check(not inGeneral("[Hal] whispers: h1"), "combined, after switching: whispers only in the window")
+    profile.whispersOnlyInWindow = false
+    pick("off")
+    eq(#profile.windows, nWin, "off: whisper windows gone")
+    check(inGeneral("[Hal] whispers: h1"), "off: whispers in General")
 end
 
 -- Settings window builds and lists every message type as a row.
@@ -898,8 +1161,7 @@ do
         only.scripts.OnClick(only)
         eq(p.whispersOnlyInWindow, false, "and off")
         check(inGeneral("[Dot] whispers: opt"), "switching it off redraws: back in General")
-        p.whisperWindows = "off"
-        Core.TidyWhisperTabs(p)
+        Core.SetWhisperMode(p, "off")
         Windows.Build(p)
         only.refresh()
     end
