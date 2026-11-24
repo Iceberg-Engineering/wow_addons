@@ -630,6 +630,24 @@ function T.reset()
     _G.PickupAction = function(slot) W.picked[#W.picked + 1] = "pickup:" .. slot end
     _G.PlaceAction = function(slot) W.picked[#W.picked + 1] = "place:" .. slot end
     _G.IsModifiedClick = function() return false end
+    -- Key bindings the player sets (keybind mode): W.mods = { alt=, ctrl=, shift= }.
+    W.mods, W.savedBindings = {}, 0
+    _G.IsAltKeyDown = function() return W.mods.alt == true end
+    _G.IsControlKeyDown = function() return W.mods.ctrl == true end
+    _G.IsShiftKeyDown = function() return W.mods.shift == true end
+    _G.GetCurrentBindingSet = function() return 2 end
+    _G.SaveBindings = function() W.savedBindings = W.savedBindings + 1 end
+    _G.SetBinding = function(key, command)
+        if W.combat then W.secureCalls[#W.secureCalls + 1] = "SetBinding" end
+        for _, keys in pairs(W.bindings) do
+            for i = #keys, 1, -1 do if keys[i] == key then table.remove(keys, i) end end
+        end
+        if command then
+            W.bindings[command] = W.bindings[command] or {}
+            table.insert(W.bindings[command], key)
+        end
+        return true
+    end
     -- Pet actions: W.petActions[i] = { name=, texture=, isToken=, active=,
     -- autocast=, cooldown={start, duration} }. Forms: W.forms[i] = {
     -- texture=, active=, castable=, spellID=, cooldown= }.
