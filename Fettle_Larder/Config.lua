@@ -9,6 +9,7 @@ local UI = ns.UI
 local TABS = { { id = "settings", label = "Settings" }, { id = "buff", label = "Buff food" }, { id = "about", label = "About" } }
 local panel
 local LayoutSettings -- below; Refresh lays the settings out again
+local NOTE_PENDING = "Update waiting for combat to end (or the macro window to close)."
 
 local OPTIONS = {
     {
@@ -139,7 +140,7 @@ local function Refresh()
     panel.mp:SetText(PickLine("mp"))
     panel.buff:SetText(PickLine("buff"))
     panel.buffPick:SetText(PickLine("buff"))
-    panel.note:SetText(pending and "Update waiting for combat to end (or the macro window to close)." or "")
+    panel.note:SetText(pending and NOTE_PENDING or "")
     LayoutSettings(panel)
 end
 -- The kit restyled: redraw states, and mark the open tab again.
@@ -181,14 +182,33 @@ local function Header(f)
     sub:SetText("Your best food, water, potions and buff food, one button each.")
     f.sub = sub
     local line = UI.fill(f, "BORDER", UI.LINE)
-    line:SetPoint("TOPLEFT", 1, -46); line:SetPoint("TOPRIGHT", -1, -46); line:SetHeight(1)
+    line:SetHeight(1)
+    f.headerRule = line
+end
+
+-- The rule under the title and subtitle at -46, or lower when the bigger
+-- text wraps the subtitle; the tab bar and the pages move down with it.
+-- Again on show, since a font can finish loading after the build.
+local function LayoutHeader(f)
+    local bottom = 8 + (f.word:GetStringHeight() or 0) + 2 + (f.sub:GetStringHeight() or 0) + 4
+    local y = math.max(46, math.ceil(bottom))
+    f.headerY = y
+    f.headerRule:ClearAllPoints()
+    f.headerRule:SetPoint("TOPLEFT", 1, -y); f.headerRule:SetPoint("TOPRIGHT", -1, -y)
+    f.tabBar:ClearAllPoints()
+    f.tabBar:SetPoint("TOPLEFT", 1, -(y + 1))
+    f.tabBar:SetPoint("TOPRIGHT", -1, -(y + 1))
+    for _, page in pairs(f.pages) do
+        page:ClearAllPoints()
+        page:SetPoint("TOPLEFT", 1, -(y + 32))
+        page:SetPoint("BOTTOMRIGHT", -1, 1)
+    end
 end
 
 local function Tabs(f)
     local bar = CreateFrame("Frame", nil, f)
-    bar:SetPoint("TOPLEFT", 1, -47)
-    bar:SetPoint("TOPRIGHT", -1, -47)
     bar:SetHeight(30)
+    f.tabBar = bar
     local rule = UI.fill(bar, "BORDER", UI.LINE)
     rule:SetPoint("BOTTOMLEFT"); rule:SetPoint("BOTTOMRIGHT"); rule:SetHeight(1)
     f.tabs, f.pages = {}, {}
@@ -206,9 +226,7 @@ local function Tabs(f)
         b:SetScript("OnEnter", function() if f.tab ~= t.id then b.label:SetTextColor(UI.color(UI.INK)) end end)
         b:SetScript("OnLeave", function() if f.tab ~= t.id then b.label:SetTextColor(UI.color(UI.MUTED)) end end)
         f.tabs[t.id] = b
-        local page = CreateFrame("Frame", nil, f)
-        page:SetPoint("TOPLEFT", 1, -78)
-        page:SetPoint("BOTTOMRIGHT", -1, 1)
+        local page = CreateFrame("Frame", nil, f) -- placed by LayoutHeader
         page:Hide()
         f.pages[t.id] = page
     end
@@ -266,16 +284,17 @@ function LayoutSettings(f)
     s.header:ClearAllPoints()
     s.header:SetPoint("TOPLEFT", PAD, y - 12)
     y = y - 12 - math.max(14, s.header:GetStringHeight() or 0)
-    for _, fs in ipairs({ f.hp, f.mp, f.buff, f.note }) do
+    for _, fs in ipairs({ f.hp, f.mp, f.buff }) do
         -- Anchored one under the other 6 px apart, an empty one too.
         local text = fs:GetText()
         y = y - 6 - ((text and text ~= "") and (fs:GetStringHeight() or 0) or 0)
     end
-    -- The Rebuild button under the help (never on it), and the window tall
-    -- enough for it.
-    f.rebuild:ClearAllPoints()
-    f.rebuild:SetPoint("TOPRIGHT", -PAD, y - 12)
-    local needed = 78 + (-y) + 12 + f.rebuild:GetHeight() + 12
+    -- Room for the waiting note whether it shows or not, so nothing moves
+    -- when it comes and goes.
+    y = y - 6 - (s.noteRoom or 0)
+    -- Rebuild now stays at the bottom; the window grows only when the help
+    -- would reach it.
+    local needed = (f.headerY or 46) + 32 + (-y) + 12 + f.rebuild:GetHeight() + 12
     f:SetHeight(math.max(HEIGHT, math.ceil(needed)))
 end
 
@@ -317,6 +336,9 @@ local function BuildSettings(f, page)
     f.note = UI.text(page, "body", 11.5, UI.WARN)
     f.note:SetWidth(WIDTH - PAD * 2)
     f.note:SetPoint("TOPLEFT", f.buff, "BOTTOMLEFT", 0, -6)
+    f.note:SetText(NOTE_PENDING)
+    f.settings.noteRoom = f.note:GetStringHeight() or 14
+    f.note:SetText("")
 
     f.rebuild = UI.button(page, "Rebuild now", function()
         if not ns.GetDB().enabled then
@@ -330,6 +352,7 @@ local function BuildSettings(f, page)
         end
         Refresh()
     end, true)
+    f.rebuild:SetPoint("BOTTOMRIGHT", -PAD, 12)
     LayoutSettings(f)
 end
 
@@ -467,6 +490,7 @@ local function Build()
     local f = UI.window("LarderConfigFrame", WIDTH, HEIGHT)
     Header(f)
     Tabs(f)
+    LayoutHeader(f)
     BuildSettings(f, f.pages.settings)
     BuildBuff(f, f.pages.buff)
     BuildAbout(f, f.pages.about)
@@ -476,7 +500,7 @@ local function Build()
     f:SetScript("OnShow", function()
         Refresh()
         -- Fonts can finish loading a moment after first use; set text again.
-        local function again() UI.Refont(); LayoutTabs(f); LayoutAbout(f); Refresh() end -- (Refresh lays the settings out)
+        local function again() UI.Refont(); LayoutHeader(f); LayoutTabs(f); LayoutAbout(f); Refresh() end -- (Refresh lays the settings out)
         again()
         C_Timer.After(0, again)
         C_Timer.After(0.3, again)

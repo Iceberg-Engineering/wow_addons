@@ -567,6 +567,8 @@ local function heading(parent, words, y)
     local h = UI.text(parent, "bodyBold", 10.5, UI.ACCENT)
     h:SetPoint("TOPLEFT", PAD, y)
     h:SetText(words:upper())
+    parent.headings = parent.headings or {} -- (tests)
+    parent.headings[#parent.headings + 1] = h
     return h
 end
 
@@ -597,6 +599,7 @@ local function build()
     local word = UI.text(f, "head", 15, UI.INK)
     word:SetPoint("TOPLEFT", 48, -8)
     word:SetText("Huddle")
+    f.word = word
     local ver = UI.text(f, "mono", 10, UI.DIM)
     ver:SetPoint("LEFT", word, "RIGHT", 6, 0)
     ver:SetText("v" .. ns.VERSION)
@@ -615,13 +618,21 @@ local function build()
     sub:SetPoint("RIGHT", list, "LEFT", -8, 0)
     sub:SetText("Looking For Group, with filters and sorting")
     f.sub = sub
+    -- The rule under the title and subtitle: where it always was, or lower
+    -- when the bigger text needs it; everything under it moves down as much
+    -- (headerShift) and the window grows by that.
+    local textBottom = 8 + (word:GetStringHeight() or 0) + 2 + (sub:GetStringHeight() or 0) + 4
+    f.headerShift = math.max(0, math.ceil(textBottom) + HEADER_Y)
+    local ruleY = HEADER_Y - f.headerShift
     local line = UI.fill(f, "BORDER", UI.LINE)
-    line:SetPoint("TOPLEFT", 1, HEADER_Y); line:SetPoint("TOPRIGHT", -1, HEADER_Y); line:SetHeight(1)
+    line:SetPoint("TOPLEFT", 1, ruleY); line:SetPoint("TOPRIGHT", -1, ruleY); line:SetHeight(1)
+    f.headerRule = line
 
     -- Everything below the title belongs to the list page; the listing page
     -- (Listing.lua) takes its place when you list yourself.
     local browse = CreateFrame("Frame", nil, f)
-    browse:SetAllPoints()
+    browse:SetPoint("TOPLEFT", 0, -f.headerShift)
+    browse:SetPoint("BOTTOMRIGHT")
     f.browse = browse
 
     -- Toolbar: what to search for
@@ -704,6 +715,7 @@ local function build()
         ns.Refresh()
     end)
     near:SetHeight(UI.px(20))
+    f.near = near
     near:SetPoint("LEFT", f.maxLevel, "RIGHT", 8, 0)
     near:SetPoint("RIGHT", side, "RIGHT", -PAD, 0)
     near.setLabel = function(self, words) self.label:SetText(words) end -- keep the width after a refont
@@ -763,7 +775,7 @@ local function build()
     -- At the bigger text sizes the filters need more room: the window grows
     -- so Clear filters stays under them (the list gets the extra rows).
     local sideNeeded = -y + f.hideDelisted:GetHeight() + 8 + clear:GetHeight() + 8
-    f:SetHeight(math.max(HEIGHT, math.ceil(sideNeeded - (LIST_TOP + 6) + FOOTER)))
+    f:SetHeight(math.max(HEIGHT, math.ceil(sideNeeded - (LIST_TOP + 6) + FOOTER)) + f.headerShift)
 
     -- List
     local listArea = CreateFrame("Frame", nil, browse)
@@ -811,7 +823,7 @@ local function build()
         clampOffset()
         Browser.Paint()
     end)
-    local listHeight = f:GetHeight() + LIST_TOP - FOOTER - 22
+    local listHeight = f:GetHeight() - f.headerShift + LIST_TOP - FOOTER - 22
     for i = 1, math.floor(listHeight / ROW_H) do rows[i] = makeRow(body, i) end
 
     local scroll = CreateFrame("Slider", nil, body)

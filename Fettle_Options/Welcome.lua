@@ -50,7 +50,7 @@ function F.ShowWelcome(list)
     window.note:SetText("Parts load straight away (after combat, if you're fighting).")
     offered = list
     -- The first row under the intro, however many lines it wraps to.
-    local top = 42 + math.ceil(window.intro:GetStringHeight() or 42) + 14
+    local top = math.max(104, 42 + math.ceil(window.intro:GetStringHeight() or 42) + 14)
     local step = Kit.px(26)
     window.rowTop, window.rowStep = top, step -- (tests)
     for _, r in ipairs(rows) do r:Hide() end
@@ -73,6 +73,7 @@ function F.ShowWelcome(list)
     end
     -- As tall as what it holds: the intro, the rows, the note and the buttons.
     local noteH = math.ceil(window.note:GetStringHeight() or 14)
-    window:SetHeight(top + #list * step + 12 + noteH + 12 + window.go:GetHeight() + 14)
+    -- (72 under the rows at 100%, as before.)
+    window:SetHeight(top + #list * step + math.max(72, 8 + noteH + 14 + window.go:GetHeight() + 12))
     window:Show()
 end
