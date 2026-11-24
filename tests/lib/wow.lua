@@ -4037,6 +4037,74 @@ function T.installWorldMap(opts)
             end
         end
     end
+    -- The pin pools (MapCanvasMixin, Blizzard_MapCanvas.lua): one pool per
+    -- template in map.pinPools, other addons' (HereBeDragons-Pins) too.
+    -- AcquirePin takes a pin from its pool (made the first time), shows it
+    -- and returns it; the caller then gives it its fields (as
+    -- QuestDataProviderMixin:AddQuest calls SetQuestID after AcquirePin),
+    -- so a hook on AcquirePin sees a pooled pin's old quest. RemovePin and
+    -- RemoveAllPinsByTemplate hide a pin and put it back in its pool,
+    -- leaving its alpha (Pool_HideAndClearAnchors). The secure pin above
+    -- is in a pool of its own. OnCanvasScaleChanged gives each active pin
+    -- with a zoomAlpha that alpha (MapCanvasPinMixin:ApplyCurrentAlpha).
+    local function newPool()
+        local pool = { active = {}, free = {} }
+        pool.EnumerateActive = function(self) return pairs(self.active) end
+        pool.GetNumActive = function(self)
+            local n = 0
+            for _ in pairs(self.active) do n = n + 1 end
+            return n
+        end
+        return pool
+    end
+    map.pinPools = { MapCanvasSecurePinTemplate = newPool() }
+    map.pinPools.MapCanvasSecurePinTemplate.active[pin] = true
+    map.AcquirePin = function(self, template)
+        local pool = self.pinPools[template]
+        if not pool then
+            pool = newPool()
+            self.pinPools[template] = pool
+        end
+        local p = table.remove(pool.free)
+        if not p then p = frame("Frame", child) end
+        pool.active[p] = true
+        made.pinTemplate[p] = template
+        p:Show()
+        return p
+    end
+    map.RemovePin = function(self, p)
+        local pool = self.pinPools[made.pinTemplate[p]]
+        pool.active[p] = nil
+        pool.free[#pool.free + 1] = p
+        p:Hide()
+    end
+    map.RemoveAllPinsByTemplate = function(self, template)
+        local pool = self.pinPools[template]
+        if not pool then return end
+        for p in pairs(pool.active) do self:RemovePin(p) end
+    end
+    map.OnCanvasScaleChanged = function(self)
+        for _, pool in pairs(self.pinPools) do
+            for p in pool:EnumerateActive() do
+                if rawget(p, "zoomAlpha") then p:SetAlpha(p.zoomAlpha) end
+            end
+        end
+    end
+    map.RefreshAllDataProviders = function() end
+    map.OnMapChanged = function(self) self:RefreshAllDataProviders() end
+    -- MapCanvasMixin:SetMapID: a new map runs OnMapChanged.
+    map.SetMapID = function(self, mapID)
+        if self.mapID ~= mapID then
+            self.mapID = mapID
+            self:OnMapChanged()
+        end
+    end
+    -- WorldMapMixin: each a TriggerEvent on the map's own callbacks.
+    map.SetHighlightedQuestID = function(self, questID) made.highlighted = questID end
+    map.ClearHighlightedQuestID = function(self) made.highlighted = nil end
+    map.SetFocusedQuestID = function(self, questID) made.focused = questID end
+    map.ClearFocusedQuestID = function(self) made.focused = nil end
+    made.pinTemplate = {}
     sealed(map)
     made.keys[map].isMaximized = true -- nil until the first opening, as on live
 
@@ -4063,8 +4131,36 @@ function T.installWorldMap(opts)
             if not map.shown then return end
             map.shown = false
             each(map, "OnHide")
+            -- QuestMapFrame_OnHide: QuestMapFrame_CloseQuestDetails.
+            if map.QuestLog.shown then map:ClearFocusedQuestID() end
+            -- WorldMapMixin:OnHide.
+            EventRegistry:TriggerEvent("WorldMapOnHide")
         end)
     end
+    -- The quest log, as the game's own code (QuestMapFrame.lua) drives
+    -- the map: a line's OnEnter and OnLeave, its details opened (the
+    -- focus, then the quest's map) and closed.
+    made.pointAt = function(questID) T.secure(map.SetHighlightedQuestID, map, questID) end
+    made.pointOff = function() T.secure(map.ClearHighlightedQuestID, map) end
+    made.openQuest = function(questID, mapID)
+        T.secure(function()
+            map:SetFocusedQuestID(questID)
+            if mapID then map:SetMapID(mapID) end
+        end)
+    end
+    made.closeQuest = function() T.secure(map.ClearFocusedQuestID, map) end
+    -- A data provider's pin: acquired through the map, then given its
+    -- fields (fields: { questID = n, icon = frame, zoomAlpha = a, ... }).
+    made.addPin = function(template, fields)
+        local p
+        T.secure(function()
+            p = map:AcquirePin(template)
+            for k, v in pairs(fields or {}) do p[k] = v end
+        end)
+        return sealed(p)
+    end
+    made.removePin = function(p) T.secure(map.RemovePin, map, p) end
+    made.zoom = function() T.secure(map.OnCanvasScaleChanged, map) end
     -- The map key, a map link or quest, and another addon's ShowUIPanel.
     _G.ToggleWorldMap = function() T.secure(map.HandleUserActionToggleSelf, map) end
     _G.OpenWorldMap = function(mapID) T.secure(map.HandleUserActionOpenSelf, map, mapID) end

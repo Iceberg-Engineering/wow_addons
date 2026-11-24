@@ -1,11 +1,12 @@
 -- Skins (roadmap 4.6): the world map skin, its coordinates readout and the
 -- windowed map. The mock map follows the live 12.x source
 -- (T.installWorldMap). Themed border, background and title; nothing
--- moved, scaled or written on the game's frames and no hook on them;
--- nothing protected called in combat; the game's look back without a
--- reload; coordinates secret-safe, throttled, and stopped while the map
--- is closed; the windowed map through the game's own setting; a
--- load-on-demand map; and the settings tab at 100% and 130% text.
+-- moved, scaled or written on the game's frames and no hook on them
+-- (but the quest focus's, R4.11); nothing protected called in combat;
+-- the game's look back without a reload; coordinates secret-safe,
+-- throttled, and stopped while the map is closed; the windowed map
+-- through the game's own setting; a load-on-demand map; and the
+-- settings tab at 100% and 130% text.
 local T = dofile("tests/lib/wow.lua")
 local W, F, ns, skin, style, host, Themes, Coords, map, page
 
@@ -124,8 +125,14 @@ T.eq(title.text, "Map & Quest Log", "the game's other title")
 border.MaximizeMinimizeFrame:Maximize()
 T.check(bd:IsShown(), "the backdrop follows the map")
 ToggleWorldMap()
--- No hook on the game's map at all.
-T.eq(hookCount[map], nil, "no secure hook on the map")
+-- No hook on the game's map for the theme: the only ones are the quest
+-- focus's (R4.11, tests/fettle/skins_mapfocus.lua), secure post-hooks.
+local mapHooks = {}
+for method in pairs(hookCount[map] or {}) do mapHooks[#mapHooks + 1] = method end
+table.sort(mapHooks)
+T.eq(table.concat(mapHooks, ","), "AcquirePin,ClearFocusedQuestID,ClearHighlightedQuestID,OnCanvasScaleChanged,"
+    .. "OnMapChanged,RefreshAllDataProviders,SetFocusedQuestID,SetHighlightedQuestID",
+    "no secure hook on the map but the quest focus's")
 T.eq(hookCount[border], nil, "or its border")
 T.eq(scriptHooks(), 0, "no script hooked on any of the game's frames")
 
@@ -471,8 +478,8 @@ for _, e in ipairs(page.options) do
     if e.type == "text" then T.check(e.text:find("^%u") and e.text:find("%.$"), "text is a sentence: " .. e.text) end
 end
 T.check(table.concat(tabs, ","):find("World map", 1, true), "a World map tab")
-T.check(table.concat(keys, ","):find("worldmap.enabled,worldmap.coords,worldmap.windowed", 1, true),
-    "with the theme switch, coordinates and the windowed map")
+T.check(table.concat(keys, ","):find("worldmap.enabled,worldmap.coords,worldmap.questFocus,worldmap.windowed", 1, true),
+    "with the theme switch, coordinates, the quest focus and the windowed map")
 local function opensAll(label)
     SlashCmdList.FETTLE("")
     local Options = W.addons.Fettle_Options.ns.Options

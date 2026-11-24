@@ -31,7 +31,9 @@
 -- What never changes: where the map is, its size and scale (the game's UI
 -- panel manager owns them, and the map holds secure pins), the canvas and
 -- its pins, the navigation bar, the quest log, the buttons, the blackout
--- behind the maximized map, and the map's fading while you move.
+-- behind the maximized map, and the map's fading while you move. (The
+-- quest focus, MapFocus.lua, fades other pins while a quest is
+-- highlighted in the quest log; it is its own setting on this tab.)
 --
 -- Coordinates (on or off whether the theme is on or not): a readout of
 -- Fettle's at the bottom of the map canvas, below the game's zone timer,
@@ -403,6 +405,7 @@ local function sync(self)
         holder:Hide()
     end
     windowed()
+    ns.MapFocus.Sync(s)
 end
 
 ---------------------------------------------------------------------------
@@ -420,6 +423,8 @@ skin = Skins.Register({
     options = {
         { type = "toggle", label = L["Coordinates on the map"], key = "worldmap.coords",
             tip = L["Your position and the cursor's, at the bottom of the map. They update only while the map is open, and hide in dungeons and raids, where the game keeps your position hidden."] },
+        { type = "toggle", label = L["Show only the highlighted quest's icons"], key = "worldmap.questFocus",
+            tip = L["While you point at a quest in the map's quest log, or open its details, the map shows only that quest's icons (Questie's too), with the player arrow. Every other icon fades out, and comes back as it was when you move off the quest or close its details."] },
         { type = "toggle", label = L["Open the map windowed"], key = "worldmap.windowed",
             tip = L["The map key opens the map in a window instead of the full screen, even after you maximize it once. A map opened from a link, a quest or another addon keeps the size it had last. This uses the game's own setting, and {name} gives it back when you untick the box; with {name}'s skins switched off, the setting stays as it was left."] },
         { type = "text", text = L["A change to the window setting applies the next time you open the map with the map key."] },
