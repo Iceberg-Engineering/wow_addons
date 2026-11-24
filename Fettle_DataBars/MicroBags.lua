@@ -200,12 +200,13 @@ function ns.BagsWhich()
 end
 function ns.SetBagsWhich(v) Which.Change(BAGS, v) end
 
-local function layout(key, most)
+-- The sliders' ranges are ns.LIMITS (Setup.lua).
+local function layout(key)
     return {
-        { type = "slider", label = L["Buttons per row"], key = key .. ".perRow", min = 1, max = most, step = 1,
+        { type = "slider", label = L["Buttons per row"], key = key .. ".perRow", step = 1,
             tip = L["How many buttons sit side by side. One makes a column."] },
-        { type = "slider", label = L["Size"], key = key .. ".scale", min = 50, max = 200, step = 5, format = "%d%%" },
-        { type = "slider", label = L["Spacing"], key = key .. ".spacing", min = 0, max = 12, step = 1 },
+        { type = "slider", label = L["Size"], key = key .. ".scale", step = 5, format = "%d%%" },
+        { type = "slider", label = L["Spacing"], key = key .. ".spacing", step = 1 },
         { type = "toggle", label = L["Fade until you point at it"], key = key .. ".fade",
             tip = L["The bar stays faint until the mouse is over one of its buttons."] },
     }
@@ -217,9 +218,9 @@ function ns.ButtonOptions()
         { type = "tab", text = L["Micro menu"] },
         Which.Entry(MICRO),
     }
-    for _, e in ipairs(layout("micro", 14)) do out[#out + 1] = e end
+    for _, e in ipairs(layout("micro")) do out[#out + 1] = e end
     out[#out + 1] = { type = "tab", text = L["Bag bar"] }
     out[#out + 1] = Which.Entry(BAGS)
-    for _, e in ipairs(layout("bags", 8)) do out[#out + 1] = e end
+    for _, e in ipairs(layout("bags")) do out[#out + 1] = e end
     return out
 end

@@ -5,7 +5,8 @@
 --
 -- In a module's first file:
 --   local _, ns = ...
---   ns.host = Fettle.NewHost("Chat", { defaults = {...}, dataDefaults = {...} })
+--   ns.host = Fettle.NewHost("Chat", { defaults = {...}, dataDefaults = {...},
+--                                      limits = { ["a.b"] = { min, max } } })
 
 local _, ns = ...
 
@@ -15,6 +16,23 @@ Host.__index = Host
 ns.hosts = {}
 ns.settingsPages = {} -- [moduleKey] = page spec, rendered by Fettle_Options
 
+-- Number limits (roadmap R3.1): { [dotted path] = { min, max } }, the
+-- valid entries copied.
+local function copyLimits(limits)
+    local out = {}
+    for path, lim in pairs(type(limits) == "table" and limits or {}) do
+        if type(path) == "string" and type(lim) == "table" and type(lim[1]) == "number"
+            and type(lim[2]) == "number" and lim[1] <= lim[2] then
+            out[path] = { lim[1], lim[2] }
+        end
+    end
+    return out
+end
+
+-- opts.limits: the module's number limits, the ranges of its sliders.
+-- They are known before the module reads its settings for the first time,
+-- so a huge number in a profile (an import, a hand-edited file) is
+-- clamped before anything is drawn with it.
 function ns.NewHost(key, opts)
     opts = opts or {}
     local m = ns.Modules.byKey[key]
@@ -27,7 +45,8 @@ function ns.NewHost(key, opts)
         isFettle = true,
         L = ns.L, -- text a player reads: host.L["English text"] (2.17)
     }, Host)
-    ns.DB.RegisterDefaults(key, m.scope, opts.defaults, opts.dataDefaults)
+    if opts.limits then ns.DB.limits[key] = copyLimits(opts.limits) end
+    ns.DB.RegisterDefaults(key, m.scope, opts.defaults, opts.dataDefaults) -- checks against both
     ns.hosts[key] = host
     return host
 end
@@ -54,27 +73,49 @@ function Host:Kit() -- luacheck: ignore 212
     return ns.Kit
 end
 
+-- Add or change number limits after NewHost, { [dotted path] = { min, max } }.
+-- Stored values are clamped now; when one changed, the module's
+-- PROFILE_CHANGED handlers run again (once combat ends), so nothing stays
+-- drawn at the old size. Limits belong in NewHost (opts.limits); this is
+-- the backstop for any found later.
+function Host:SetLimits(limits)
+    local merged = copyLimits(ns.DB.limits[self.key])
+    for path, lim in pairs(copyLimits(limits)) do merged[path] = lim end
+    if ns.DB.SetLimits(self.key, merged) then
+        self:RunOutOfCombat(function()
+            ns.bus.FireOwner(self, "PROFILE_CHANGED", ns.DB.activeName)
+        end, "limits")
+    end
+end
+
 -- Register a settings page; Fettle_Options renders it. Either data:
 --   spec = { title, options = { { type = "toggle", label, key = "a.b" }, ... },
 --            onChange = function(host, key, value) end }
 -- or code: spec = { title, build = function(parent, kit, host) return height end }
+-- A slider with a key takes its range from the module's limits (NewHost's
+-- opts.limits), so the two never differ. One whose key has no limit uses
+-- its own min and max, which become that setting's limit (Host:SetLimits).
 function Host:AddSettingsPage(spec)
     local page = {}
     for k, v in pairs(spec) do page[k] = v end
     page.key = self.key
     page.title = page.title or self.title
     ns.settingsPages[self.key] = page
-    -- The sliders' ranges are the limits of those settings: stored and
-    -- imported numbers are clamped to them (DB.SetLimits).
-    local limits
+    local known = ns.DB.limits[self.key] or {}
+    local late
     for _, o in ipairs(type(spec.options) == "table" and spec.options or {}) do
-        if type(o) == "table" and o.type == "slider" and type(o.key) == "string"
-            and type(o.min) == "number" and type(o.max) == "number" then
-            limits = limits or {}
-            limits[o.key] = { o.min, o.max }
+        if type(o) == "table" and o.type == "slider" and type(o.key) == "string" then
+            local lim = known[o.key]
+            if lim then
+                o.min, o.max = lim[1], lim[2]
+            elseif type(o.min) == "number" and type(o.max) == "number" then
+                late = late or {}
+                late[o.key] = { o.min, o.max }
+            end
         end
     end
-    if limits then ns.DB.SetLimits(self.key, limits) end
+    self.lateLimits = late -- a test checks every module declares its own up front
+    if late then self:SetLimits(late) end
     ns.bus.Fire("SETTINGS_PAGE_ADDED", self.key)
 end
 

@@ -56,4 +56,16 @@ ns.DEFAULTS = {
     showEmpty = false, -- empty buttons stay visible (they always show while dragging)
 }
 
-ns.host = Fettle.NewHost("ActionBars", { defaults = ns.DEFAULTS })
+-- Number limits per bar: the ranges of the settings page's sliders (they
+-- take them from here), known before the first bar is drawn (roadmap
+-- R3.1).
+ns.LIMITS = {}
+for _, def in ipairs(ns.BARS) do
+    local most = def.count or 12
+    ns.LIMITS[def.key .. ".buttons"] = { 1, most }
+    ns.LIMITS[def.key .. ".perRow"] = { 1, most }
+    ns.LIMITS[def.key .. ".size"] = { 20, 64 }
+    ns.LIMITS[def.key .. ".spacing"] = { 0, 12 }
+end
+
+ns.host = Fettle.NewHost("ActionBars", { defaults = ns.DEFAULTS, limits = ns.LIMITS })

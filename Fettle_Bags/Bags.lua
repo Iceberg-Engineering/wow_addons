@@ -209,7 +209,8 @@ function ns.BankWhich() return Which.Get(db().bank) end
 function ns.SetBankWhich(v) Which.Change(bankWhich, v) end
 
 -- The page is made at login, once it is known whether another bag addon
--- runs (it says so at the top).
+-- runs (it says so at the top). The sliders' ranges are ns.LIMITS
+-- (Setup.lua).
 local function addPage()
     local options = {
         { type = "text", text = L["One window for your backpack and bags. Open it with your bag key or the bag buttons, and drag it by its title to move it. Settings are shared by all your characters."] },
@@ -220,9 +221,9 @@ local function addPage()
     for _, e in ipairs({
         Which.Entry(which),
         { type = "tab", text = L["Window"] },
-        { type = "slider", label = L["Slots per row"], key = "columns", min = 4, max = 24, step = 1 },
-        { type = "slider", label = L["Slot size"], key = "size", min = 24, max = 56, step = 1 },
-        { type = "slider", label = L["Spacing"], key = "spacing", min = 0, max = 10, step = 1 },
+        { type = "slider", label = L["Slots per row"], key = "columns", step = 1 },
+        { type = "slider", label = L["Slot size"], key = "size", step = 1 },
+        { type = "slider", label = L["Spacing"], key = "spacing", step = 1 },
         { type = "button", label = L["Put the window back"], onClick = function() Window.ResetPosition() end },
         { type = "tab", text = L["Categories"] },
         { type = "text", text = L["Group the items in the bag window under headings: new items, junk, quest items, equipment, consumables, trade goods and the rest, with the empty slots last. Items that change group in combat move when combat ends."] },
@@ -241,7 +242,7 @@ local function addPage()
         { type = "text", text = L["When you talk to a banker, Fettle's bank window opens beside the game's bank. Right-click an item to move it between your bags and the bank. With both banks shown, right-click puts it into the bank that the game's bank window has picked, not the tab shown in Fettle's window. Buy bank tabs and change their settings in the game's bank."] },
         { type = "text", text = L["Fettle's alone hides the game's bank. Right-click on an item in Fettle's bags then stores it in the bank of the tab shown in Fettle's bank window, never uses or equips it, and does nothing in combat. With Shift, Ctrl or Alt held, right-click does what it does in the game's bags. The game's bank hides only while the game's bags are hidden too (Bags shown: Fettle's or Neither), because right-click in the game's bags would use the item. Picked while you are at a banker, the game's bank hides when you leave."] },
         Which.Entry(bankWhich),
-        { type = "slider", label = L["Bank slots per row"], key = "bankColumns", min = 7, max = 24, step = 1 },
+        { type = "slider", label = L["Bank slots per row"], key = "bankColumns", step = 1 },
         { type = "button", label = L["Put the bank window back"], onClick = function() BankWindow.ResetPosition() end },
         { type = "tab", text = L["Sorting"] },
     }) do options[#options + 1] = e end
@@ -270,6 +271,10 @@ end
 
 findOverlap()
 apply()
+-- Bags' settings are account-wide, so a profile switch changes nothing
+-- here; the host also fires this as the redraw after a limit clamped a
+-- stored setting (Host:SetLimits).
+host:On("PROFILE_CHANGED", apply)
 host:OnReady(function()
     findOverlap()
     if not ns.overlap then hookKeys() end

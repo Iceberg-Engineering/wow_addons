@@ -141,6 +141,15 @@ local function finite(v)
     return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
 end
 
+-- A window's width and height stay within what its resize grip allows, so
+-- a damaged or hand-edited file can't draw a window over the whole screen.
+Core.MIN_SIZE, Core.MAX_SIZE = { 220, 90 }, { 1600, 1000 }
+local function windowSize(v, default, i)
+    v = tonumber(v)
+    if not finite(v) then v = default end
+    return math.min(math.max(v, Core.MIN_SIZE[i]), Core.MAX_SIZE[i])
+end
+
 -- Fills in anything missing (new settings in a later version, or a damaged
 -- saved file), so the rest of the code can trust the shape.
 function Core.Sanitize(p)
@@ -169,8 +178,8 @@ function Core.Sanitize(p)
                 if not (type(pt) == "table" and POINTS[pt[1]] and POINTS[pt[2]] and finite(pt[3]) and finite(pt[4])) then
                     w.point = { "CENTER", "CENTER", 0, 0 }
                 end
-                w.width = tonumber(w.width) or 440
-                w.height = tonumber(w.height) or 190
+                w.width = windowSize(w.width, 440, 1)
+                w.height = windowSize(w.height, 190, 2)
                 w.selected = math.min(math.max(tonumber(w.selected) or 1, 1), #tabs)
                 windows[#windows + 1] = w
             end

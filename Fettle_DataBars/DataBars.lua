@@ -199,10 +199,11 @@ local TEXT = {
     { value = "none", text = L["None"] },
 }
 
+-- The sliders' ranges are ns.LIMITS (Setup.lua).
 local function size(key)
     return {
-        { type = "slider", label = L["Width"], key = key .. ".width", min = 80, max = 1200, step = 2 },
-        { type = "slider", label = L["Height"], key = key .. ".height", min = 4, max = 30, step = 1 },
+        { type = "slider", label = L["Width"], key = key .. ".width", step = 2 },
+        { type = "slider", label = L["Height"], key = key .. ".height", step = 1 },
         { type = "dropdown", label = L["Text"], key = key .. ".text", choices = TEXT },
     }
 end

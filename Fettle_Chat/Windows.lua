@@ -353,7 +353,9 @@ local function makeWindow(i)
     f:SetClampedToScreen(true)
     -- Positions are Chinwag's (account-wide), not the game's per-character layout cache.
     if f.SetDontSavePosition then f:SetDontSavePosition(true) end
-    if f.SetResizeBounds then f:SetResizeBounds(220, 90) end
+    if f.SetResizeBounds then
+        f:SetResizeBounds(Core.MIN_SIZE[1], Core.MIN_SIZE[2], Core.MAX_SIZE[1], Core.MAX_SIZE[2])
+    end
     f.bg = UI.fill(f, "BACKGROUND", UI.BG, 0.55)
     f.bg:SetAllPoints()
     f.borders = UI.border(f, UI.LINE)

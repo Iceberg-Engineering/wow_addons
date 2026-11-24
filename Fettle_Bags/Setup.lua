@@ -72,4 +72,8 @@ function ns.plain(v)
     return v
 end
 
-ns.host = Fettle.NewHost("Bags", { defaults = ns.DEFAULTS })
+-- Number limits: the ranges of the settings page's sliders (they take them
+-- from here), known before the window is first drawn (roadmap R3.1).
+ns.LIMITS = { columns = { 4, 24 }, size = { 24, 56 }, spacing = { 0, 10 }, bankColumns = { 7, 24 } }
+
+ns.host = Fettle.NewHost("Bags", { defaults = ns.DEFAULTS, limits = ns.LIMITS })

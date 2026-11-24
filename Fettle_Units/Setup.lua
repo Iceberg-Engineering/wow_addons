@@ -42,4 +42,19 @@ ns.DEFAULTS = {
     heals = true, splitHeals = false, absorbs = true, healAbsorbs = true,
 }
 
-ns.host = Fettle.NewHost("Units", { defaults = ns.DEFAULTS })
+-- Number limits: the ranges of the settings page's sliders (they take them
+-- from here), known before the first frame is drawn (roadmap R3.1).
+ns.LIMITS = {
+    ["classPower.width"] = { 60, 400 }, ["classPower.height"] = { 4, 30 },
+}
+for _, key in ipairs({ "player", "target", "targettarget", "focus", "pet" }) do
+    ns.LIMITS[key .. ".width"] = { 100, 400 }
+    ns.LIMITS[key .. ".height"] = { 20, 100 }
+    ns.LIMITS[key .. ".powerHeight"] = { 2, 30 }
+end
+for _, key in ipairs({ "player", "target", "focus" }) do
+    ns.LIMITS["cast." .. key .. ".width"] = { 80, 400 }
+    ns.LIMITS["cast." .. key .. ".height"] = { 8, 40 }
+end
+
+ns.host = Fettle.NewHost("Units", { defaults = ns.DEFAULTS, limits = ns.LIMITS })

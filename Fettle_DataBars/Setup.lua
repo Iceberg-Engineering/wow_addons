@@ -42,7 +42,21 @@ end
 ns.DEFAULTS.micro = buttons(14, 0) -- one row (the game has 9 to 13 micro buttons)
 ns.DEFAULTS.bags = buttons(8, 4)
 
-ns.host = Fettle.NewHost("DataBars", { defaults = ns.DEFAULTS })
+-- Number limits: the ranges of the settings page's sliders (they take them
+-- from here), known before the first bar is drawn (roadmap R3.1). The
+-- micro menu has 9 to 13 buttons on a client, the bag bar up to 8.
+ns.LIMITS = {}
+for _, key in ipairs({ "xp", "rep" }) do
+    ns.LIMITS[key .. ".width"] = { 80, 1200 }
+    ns.LIMITS[key .. ".height"] = { 4, 30 }
+end
+for key, most in pairs({ micro = 14, bags = 8 }) do
+    ns.LIMITS[key .. ".perRow"] = { 1, most }
+    ns.LIMITS[key .. ".scale"] = { 50, 200 }
+    ns.LIMITS[key .. ".spacing"] = { 0, 12 }
+end
+
+ns.host = Fettle.NewHost("DataBars", { defaults = ns.DEFAULTS, limits = ns.LIMITS })
 ns.L = ns.host.L
 
 -- Not secret, and not nil. XP and reputation are not secret today; they
