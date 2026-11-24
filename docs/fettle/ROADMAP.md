@@ -87,7 +87,7 @@ Items in the first table block release 0.1.0 (1.16). The second table can follow
 | 2.19 | One mock client for every suite. The Larder and Huddle suites move onto `tests/lib/wow.lua` (load lists from the real TOCs), so the standalone and Fettle builds of each module run the same cases; lockdown secrets for `GetActiveEntryInfo` and `GetApplicantInfo`, and a test for the flag tooltip on the game's panel [Q8, Q14] | R1.16 | Not started |
 | 2.20 | Text size on its own. Layouts that reflow (settings pages, Larder's toggles and About card, Huddle's chips and columns, tabs) so a text size from 90 to 130% can be set apart from the window size, including player names and text boxes. Also from that review: Huddle (890 px wide) is wider than a 4:3 screen at 110% and over, so it may need a narrower layout [UX-08, from the R1.12 review] | R1.12 | Not started |
 | 2.21 | Minimap button (settings, Edit Mode, drag, hide) and the addon compartment entry [Linus, 2026-11-24] | 1.1 | Merged |
-| 2.22 | Tabs instead of long settings pages. Kit.Render takes `tab` entries (a tab row, one panel per tab, the picked tab kept until /reload); the Unit frames page gets a tab per frame, per cast bar and for class power, each fitting the window at the default fonts | 1.8 | In review |
+| 2.22 | Tabs instead of long settings pages. Kit.Render takes `tab` entries (a tab row, one panel per tab, the picked tab kept until /reload); the Unit frames page gets a tab per frame, per cast bar and for class power, each fitting the window at the default fonts | 1.8 | Merged |
 
 ## Round 3: group frames and bags (Fettle 0.3.0)
 

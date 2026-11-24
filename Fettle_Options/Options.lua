@@ -422,8 +422,8 @@ local function buildPage(page)
         local db = page.host and function() return page.host:GetDB() end or function() return {} end
         -- A data page tells its module about each change: onChange(host, key, value).
         local changed = page.onChange and function(k, v) page.onChange(page.host, k, v) end
-        -- Long pages are split into tabs; the picked one is remembered
-        -- while the window is open and sizes the scroll area.
+        -- Long pages are split into tabs; the picked one is kept
+        -- until /reload (opts.tab is for a rebuilt page) and sizes the scroll area.
         local opts = { tab = page.tab, onTab = function(n, total)
             page.tab = n
             content:SetHeight(total + 12)
