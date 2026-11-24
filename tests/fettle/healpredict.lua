@@ -1017,23 +1017,32 @@ for _ = 1, 10 do
     T.fire("UNIT_ABSORB_AMOUNT_CHANGED", "party1")
     T.nextFrame()
 end
-ran, runErr = pcall(tank.UpdatePrediction, tank, true)
-T.check(ran, "a full redraw outside the flush raises nothing too (" .. T.show(runErr) .. ")")
-T.eq(T.world.detailedCalls, detailedBefore, "skipped: the calculator not asked")
+T.eq(T.world.detailedCalls, detailedBefore, "skipped: the calculator not asked on unit events")
 T.eq(T.world.getterCalls, gettersBefore, "nor the getters")
 T.check(not p.others:IsShown() and not p.absorb:IsShown(), "and the overlays stay hidden")
+-- A full redraw still tries (the token may be someone else now): still
+-- refused, still skipped and hidden, and no error.
+ran, runErr = pcall(tank.UpdatePrediction, tank, true)
+T.check(ran, "a full redraw outside the flush raises nothing too (" .. T.show(runErr) .. ")")
+T.eq(T.world.detailedCalls, detailedBefore + 1, "a full redraw asks the calculator once")
+T.eq(T.world.getterCalls, gettersBefore + 1, "and the getters once")
+T.eq(UB.skippedUnits.party1, true, "still refused: still skipped")
+T.check(not p.others:IsShown() and not p.absorb:IsShown(), "and still hidden")
 -- Others are not skipped.
 T.fire("UNIT_HEAL_PREDICTION", "party2")
 T.nextFrame()
 T.check(mender.predict.others:IsShown(), "another unit still drawn")
 T.eq(UB.skippedUnits.party2, nil, "and not skipped")
--- The getters back; a roster change tries the unit again.
+-- The getters back; a roster change tries the unit again, at the next
+-- frame, with no prediction event after it (the frames handle the roster
+-- change before the core hears of it).
 T.world.refuseGetters = nil
 T.fire("GROUP_ROSTER_UPDATE")
 T.runStateDrivers()
-T.fire("UNIT_HEAL_PREDICTION", "party1")
-T.nextFrame()
 T.eq(UB.skippedUnits.party1, nil, "a roster change: no longer skipped")
+T.eq(UB.waitingPredictions[p], nil, "the hidden overlays taken off the waiting list")
+T.check(p.queued, "and queued on the shared flush")
+T.nextFrame()
 T.check(recover.events.PLAYER_ENTERING_WORLD == nil and recover.events.GROUP_ROSTER_UPDATE == nil,
     "and the events let go")
 T.check(p.others:IsShown() and p.absorb:IsShown(), "the getters back: the overlays show again")
@@ -1045,12 +1054,59 @@ T.nextFrame()
 T.eq(UB.skippedUnits.party1, true, "skipped again")
 T.world.refuseGetters = nil
 T.fire("PLAYER_ENTERING_WORLD")
-T.fire("UNIT_HEAL_PREDICTION", "party1")
 T.nextFrame()
 T.eq(UB.skippedUnits.party1, nil, "a loading screen: no longer skipped")
 T.check(p.absorb:IsShown(), "drawn again")
 T.check(recover.events.PLAYER_ENTERING_WORLD == nil and recover.events.GROUP_ROSTER_UPDATE == nil,
     "no event left registered")
+-- One token on two frames (you: the player frame and your party
+-- button): the second finds it skipped and hides too, and both come back
+-- after the roster change.
+local mine = buttonFor("player")
+local pframe = T.world.addons.Fettle_Units.ns.frames.player
+T.check(mine ~= nil, "your own party button")
+T.world.units.player.absorbs = 120
+T.world.refuse = { player = true }
+T.world.refuseGetters = { player = true }
+T.fire("UNIT_ABSORB_AMOUNT_CHANGED", "player")
+T.nextFrame()
+T.eq(UB.skippedUnits.player, true, "you, refused: skipped")
+T.check(mine and not mine.predict.absorb:IsShown() and not pframe.predict.absorb:IsShown(), "both frames hidden")
+T.check(mine and UB.waitingPredictions[mine.predict] and UB.waitingPredictions[pframe.predict], "both waiting")
+T.world.refuse, T.world.refuseGetters = nil, nil
+T.fire("GROUP_ROSTER_UPDATE")
+T.runStateDrivers()
+T.nextFrame()
+T.check(mine and mine.predict.absorb:IsShown() and pframe.predict.absorb:IsShown(), "a roster change: both shown again")
+T.eq(pframe.predict.absorb.value, 120, "the player frame's absorb")
+
+-- A skipped target: the token stays "target" when you target someone
+-- else, with no roster change, so the new target's full redraw tries it.
+local tf = T.world.addons.Fettle_Units.ns.frames.target
+T.world.units.target = { name = "Foe", class = "ROGUE", isPlayer = true, health = 500, maxHealth = 1000,
+    power = 20, maxPower = 100, powerType = 3, level = 60, heals = 0, myHeals = 0, absorbs = 200, healAbsorbs = 0 }
+T.world.refuse = { target = true }
+T.world.refuseGetters = { target = true }
+T.fire("PLAYER_TARGET_CHANGED")
+T.nextFrame()
+T.eq(UB.skippedUnits.target, true, "a refused target: skipped")
+T.check(not tf.predict.absorb:IsShown(), "its overlays hidden")
+T.world.units.target.absorbs = 150
+T.fire("UNIT_ABSORB_AMOUNT_CHANGED", "target")
+T.nextFrame()
+T.check(not tf.predict.absorb:IsShown(), "unit events don't try it again")
+-- A new target, one the game doesn't refuse.
+T.world.refuse, T.world.refuseGetters = nil, nil
+T.world.units.target = { name = "Friend", class = "MAGE", isPlayer = true, health = 400, maxHealth = 1000,
+    power = 20, maxPower = 100, powerType = 0, level = 60, heals = 0, myHeals = 0, absorbs = 100, healAbsorbs = 0 }
+T.fire("PLAYER_TARGET_CHANGED")
+T.nextFrame()
+T.check(tf.predict.absorb:IsShown(), "a new target: its prediction shows")
+T.eq(tf.predict.absorb.value, 100, "with its own absorb")
+T.eq(UB.skippedUnits.target, nil, "and the skip cleared")
+T.check(recover.events.PLAYER_ENTERING_WORLD == nil and recover.events.GROUP_ROSTER_UPDATE == nil,
+    "no event left registered")
+T.eq(next(UB.waitingPredictions), nil, "nothing left waiting")
 T.world.refuse = nil
 _G.UnitGetTotalAbsorbs = realAbsorbs
 
