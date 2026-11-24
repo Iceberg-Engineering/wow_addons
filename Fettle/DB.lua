@@ -23,6 +23,8 @@ DB.ACCOUNT = {
     welcomed = false,    -- the first-login welcome was shown (Welcome.lua)
     welcomeOffered = {}, -- [moduleKey] = true once the welcome offered it
     welcomeBlocked = false, -- said once that Fettle_Options can't load for it
+    wizardFirstRun = false, -- the wizard first opened on an account never welcomed (R3.8; Wizard.FirstRun)
+    wizardFinished = false, -- the wizard was finished once (Wizard.Finish)
     modules = {},        -- [moduleKey] = true/false (account-wide on/off)
     windowScale = 1,     -- Fettle's windows, as a factor (Theme.lua, Themes.WindowScale)
     fonts = {},          -- [body|bodyBold|head|mono] = font file over every theme's (Theme.lua, Themes.Font)
