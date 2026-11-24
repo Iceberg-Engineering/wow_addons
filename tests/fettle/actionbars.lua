@@ -23,6 +23,35 @@ local ns = T.world.addons.Fettle_ActionBars.ns
 local bar1, bar2, bar6 = ns.bars.bar1, ns.bars.bar2, ns.bars.bar6
 T.check(F.Modules.byKey.ActionBars.optIn ~= nil, "opt-in: replacing the bars is the player's choice")
 
+-- Default places (R4.10): the bottom bars clear the game's XP and
+-- reputation bars, which stay by default (its two status bars at y 0 and
+-- 17 of StatusTrackingBarManager; the game's own main bar starts at 45,
+-- MAIN_ACTION_BAR_DEFAULT_OFFSET_Y in the live Blizzard_EditMode), and no
+-- two bottom bars overlap at their default sizes, bars 6 to 8 included.
+-- (Fettle's data bars are at the top of the screen: databars.lua.)
+do
+    local GAME_MAIN_BAR_Y = 45
+    local rects = {}
+    for _, def in ipairs(ns.BARS) do
+        if def.point == "BOTTOM" then
+            local s = ns.DEFAULTS[def.key]
+            local rows = math.ceil(s.buttons / s.perRow)
+            local w = s.perRow * s.size + (s.perRow - 1) * s.spacing
+            local h = rows * s.size + (rows - 1) * s.spacing
+            rects[#rects + 1] = { key = def.key, l = def.x - w / 2, r = def.x + w / 2, b = def.y, t = def.y + h }
+            T.check(def.y >= GAME_MAIN_BAR_Y, def.key .. " starts above the game's status bars")
+        end
+    end
+    T.eq(ns.BARS[1].y, GAME_MAIN_BAR_Y, "bar 1 where the game's main bar is")
+    for i = 1, #rects do
+        for j = i + 1, #rects do
+            local a, c = rects[i], rects[j]
+            local apart = a.r <= c.l or c.r <= a.l or a.t <= c.b or c.t <= a.b
+            T.check(apart, a.key .. " and " .. c.key .. " don't overlap")
+        end
+    end
+end
+
 -- Buttons: secure action buttons on the right slots.
 local b1 = bar1.buttons[1].frame
 T.eq(b1.template, "SecureActionButtonTemplate", "secure action button")

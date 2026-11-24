@@ -7,31 +7,37 @@ local _, ns = ...
 
 -- The game's eight action bars: their first action slot, the key binding
 -- names their buttons answer to, the game's own bar and buttons, and the
--- default position (Edit Mode moves it).
+-- default position (Edit Mode moves it). The bottom bars start at y 45,
+-- where the game puts its own main bar (MAIN_ACTION_BAR_DEFAULT_OFFSET_Y
+-- in the live Blizzard_EditMode): under it are the game's XP and
+-- reputation bars (StatusTrackingBarManager, its two bars at y 0 and 17),
+-- which stay by default (Fettle_DataBars; its own bars are at the top of
+-- the screen). Each bar 42 px above the last; the pet and stance bars
+-- side by side over bar 3, apart from each other (R4.10).
 -- Bar 1 pages (bar 1 to 6 with Shift+wheel, stance, form, possess); the
 -- others always show their own slots, as the game's do.
 ns.BARS = {
-    { key = "bar1", point = "BOTTOM", x = 0, y = 12, label = "Action bar 1", slot = 1, binding = "ACTIONBUTTON", paging = true,
+    { key = "bar1", point = "BOTTOM", x = 0, y = 45, label = "Action bar 1", slot = 1, binding = "ACTIONBUTTON", paging = true,
         game = { "MainActionBar", "MainMenuBar" }, gameButton = "ActionButton" },
-    { key = "bar2", point = "BOTTOM", x = 0, y = 54, label = "Action bar 2", slot = 61, binding = "MULTIACTIONBAR1BUTTON",
+    { key = "bar2", point = "BOTTOM", x = 0, y = 87, label = "Action bar 2", slot = 61, binding = "MULTIACTIONBAR1BUTTON",
         game = { "MultiBarBottomLeft" }, gameButton = "MultiBarBottomLeftButton" },
-    { key = "bar3", point = "BOTTOM", x = 0, y = 96, label = "Action bar 3", slot = 49, binding = "MULTIACTIONBAR2BUTTON",
+    { key = "bar3", point = "BOTTOM", x = 0, y = 129, label = "Action bar 3", slot = 49, binding = "MULTIACTIONBAR2BUTTON",
         game = { "MultiBarBottomRight" }, gameButton = "MultiBarBottomRightButton" },
     { key = "bar4", point = "RIGHT", x = -8, y = 0, label = "Action bar 4", slot = 25, binding = "MULTIACTIONBAR3BUTTON",
         game = { "MultiBarRight" }, gameButton = "MultiBarRightButton" },
     { key = "bar5", point = "RIGHT", x = -50, y = 0, label = "Action bar 5", slot = 37, binding = "MULTIACTIONBAR4BUTTON",
         game = { "MultiBarLeft" }, gameButton = "MultiBarLeftButton" },
-    { key = "bar6", point = "BOTTOM", x = 0, y = 138, label = "Action bar 6", slot = 145, binding = "MULTIACTIONBAR5BUTTON",
+    { key = "bar6", point = "BOTTOM", x = 0, y = 207, label = "Action bar 6", slot = 145, binding = "MULTIACTIONBAR5BUTTON",
         game = { "MultiBar5" }, gameButton = "MultiBar5Button" },
-    { key = "bar7", point = "BOTTOM", x = 0, y = 180, label = "Action bar 7", slot = 157, binding = "MULTIACTIONBAR6BUTTON",
+    { key = "bar7", point = "BOTTOM", x = 0, y = 249, label = "Action bar 7", slot = 157, binding = "MULTIACTIONBAR6BUTTON",
         game = { "MultiBar6" }, gameButton = "MultiBar6Button" },
-    { key = "bar8", point = "BOTTOM", x = 0, y = 222, label = "Action bar 8", slot = 169, binding = "MULTIACTIONBAR7BUTTON",
+    { key = "bar8", point = "BOTTOM", x = 0, y = 291, label = "Action bar 8", slot = 169, binding = "MULTIACTIONBAR7BUTTON",
         game = { "MultiBar7" }, gameButton = "MultiBar7Button" },
     -- Pet and stance bars (2.6): ten buttons each, their own kind of button.
-    { key = "pet", point = "BOTTOM", x = -150, y = 140, label = "Pet bar", kind = "pet", count = 10,
+    { key = "pet", point = "BOTTOM", x = -170, y = 171, label = "Pet bar", kind = "pet", count = 10,
         binding = "BONUSACTIONBUTTON", game = { "PetActionBar", "PetActionBarFrame" }, gameButton = "PetActionButton",
         visibility = "[petbattle] hide; [overridebar] hide; [vehicleui] hide; [possessbar] hide; [@pet,exists] show; hide" },
-    { key = "stance", point = "BOTTOM", x = 150, y = 140, label = "Stance bar", kind = "stance", count = 10,
+    { key = "stance", point = "BOTTOM", x = 170, y = 171, label = "Stance bar", kind = "stance", count = 10,
         binding = "SHAPESHIFTBUTTON", game = { "StanceBar", "StanceBarFrame" }, gameButton = "StanceButton",
         visibility = "[petbattle] hide; [overridebar] hide; [vehicleui] hide; [possessbar] hide; show" },
 }
