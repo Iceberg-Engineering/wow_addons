@@ -1,7 +1,7 @@
--- First run is clear (roadmap R2.9; UX R2UX-05, R2UX-06, R2UX-11):
+-- First run is clear (roadmap R2.9; UX R2UX-05, R2UX-06, R2UX-11, R4-U10):
 -- the General page says what each part changes, closing the wizard says
 -- how to get it back, a game frame asked back shows the reload bar in the
--- settings window.
+-- settings window, and the welcome prompt's rows don't overlap.
 local T = dofile("tests/lib/wow.lua")
 
 _G.Settings = {
@@ -137,5 +137,31 @@ local function nextPage() w.next.scripts.OnClick(w.next, "LeftButton") end
 for _ = 1, 4 do if w:IsShown() then nextPage() end end
 T.check(not w:IsShown(), "finished")
 T.check(not said(CLOSED), "Finish doesn't say it was closed")
+
+---------------------------------------------------------------------------
+-- The welcome prompt: rows as tall as their wrapped text (R4-U10)
+---------------------------------------------------------------------------
+
+local list = {}
+for _, m in ipairs(F.Modules.list) do
+    if m.optIn then list[#list + 1] = m end
+end
+F.ShowWelcome(list)
+local ww = _G.FettleWelcomeWindow
+local bottom = ww.rowTop
+for i, m in ipairs(list) do
+    local r = ww.rows[i]
+    T.eq(r.label.text, m.title, m.key .. ": the part's name on its switch")
+    T.eq(r.note.text, F.Modules.Describe(m), m.key .. ": what it changes under it")
+    local y = -select(3, r:GetPoint(1))
+    T.check(y >= bottom, m.key .. ": starts under the row above and its text")
+    bottom = y + r:GetHeight() + r.note:GetStringHeight()
+end
+T.check(ww.rows[#list].note:GetStringHeight() > 14, "the longest texts wrap (the case that overlapped)")
+T.check(ww:GetHeight() >= bottom + ww.note:GetStringHeight() + ww.go:GetHeight(), "the window holds every row and text")
+-- Fewer parts next time: the spare rows and their texts hide.
+F.ShowWelcome({ Units })
+T.check(ww.rows[1]:IsShown() and ww.rows[1].note:IsShown(), "one row shown")
+T.check(not ww.rows[2]:IsShown() and not ww.rows[2].note:IsShown(), "the rest hidden, texts too")
 
 T.done("first_run")
