@@ -190,7 +190,7 @@ From the round 3 project review (2026-11-24, at `c0434f5`; reports in the projec
 | 4.8 | Skins: talent panel | 4.5 | Merged |
 | 4.9 | Skins: spellbook | 4.5 | Merged |
 | 4.10 | Skins: loot and group roll frames | 4.5 | Merged |
-| 4.11 | Skins: error and alert text | 4.5 | Not started |
+| 4.11 | Skins: error and alert text | 4.5 | Merged |
 | 4.12 | Release 0.4.0. Folded into [Release 0.1.0 (Beta)](#release-010-beta): round 4 ships in the first release | 4.1 to 4.11 | Folded |
 
 ## Round 5: towards 1.0
