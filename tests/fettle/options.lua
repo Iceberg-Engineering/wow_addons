@@ -198,6 +198,12 @@ for _, child in ipairs(win.children) do
 end
 T.eq(navOrder[1], "General", "General first")
 T.eq(navOrder[#navOrder], "About", "About last")
+-- The About page lists every /fettle command (2.17).
+local aboutText = ""
+for _, e in ipairs(opts.Options.pages.about.entries) do aboutText = aboutText .. (e.text or "") .. "\n" end
+for _, line in ipairs(F.HelpLines()) do
+    T.check(aboutText:find(line, 1, true), "About lists: " .. line)
+end
 T.eq(table.concat(navOrder, ","), "General,Profiles,Themes,Fonts and text,Unit frames,Bags,XP, reputation and menu bars,About", "General, Profiles, modules in list order")
 -- Module code that throws never breaks the window.
 errors = {}

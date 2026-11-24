@@ -153,8 +153,10 @@ SlashCmdList[PREFIX] = function(msg)
             db.enabled = true
         end
         say("is on from the next /reload.")
-    else
+    elseif cmd == "help" then
         for _, line in ipairs(HELP) do say(line) end
+    else
+        ns.host:Print(("Unknown command '%s'. Type /chinwag help."):format(cmd))
     end
 end
 

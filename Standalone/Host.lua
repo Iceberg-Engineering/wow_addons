@@ -54,6 +54,10 @@ local THEME = {
 local Host = {}
 Host.__index = Host
 
+-- Text a player reads, as Fettle's: L["English text"] (the English until a
+-- translation exists; roadmap 2.17).
+local L = setmetatable({}, { __index = function(_, k) return k end })
+
 local function fill(t, defaults)
     for k, v in pairs(defaults or {}) do
         if t[k] == nil then t[k] = copy(v) end
@@ -78,7 +82,7 @@ function ns.NewStandaloneHost(opts)
     assert(opts.scope == "character" or opts.savedVar, "global scope needs savedVar")
     local host = setmetatable({
         key = opts.key, title = opts.title or addonName, scope = opts.scope or "global",
-        prefix = addonName, isFettle = false, opts = opts,
+        prefix = addonName, isFettle = false, opts = opts, L = L,
         subscribers = {}, ready = {}, queue = {}, byKey = {}, pages = {}, logout = {},
     }, Host)
     ns.hostFrame = ns.hostFrame or CreateFrame("Frame")
@@ -266,6 +270,8 @@ function Host:FrameTextScale() -- luacheck: ignore 212
     return 1
 end
 
-function Host:Print(...)
-    print("|cffff8000" .. self.title .. "|r:", ...)
+-- Whole sentences, as Fettle's: the first letter is a capital (2.17).
+function Host:Print(first, ...)
+    if type(first) == "string" then first = first:gsub("^%l", string.upper) end
+    print("|cffff8000" .. self.title .. "|r:", first, ...)
 end

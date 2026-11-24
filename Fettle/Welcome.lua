@@ -108,5 +108,4 @@ ns.On("PLAYER_LOGIN", function()
     C_Timer.After(4, Welcome.Maybe)
 end)
 
-ns.commands = ns.commands or {}
-ns.commands.welcome = function() Welcome.Show() end
+ns.AddCommand("welcome", "/fettle welcome", "show the first-login greeting again", function() Welcome.Show() end)

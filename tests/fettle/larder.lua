@@ -73,4 +73,7 @@ T.check(not inked(cfg.tabs.settings.label), "and the others aren't")
 F.Themes.Set(F.theme.key == "neutral" and "raidsage" or "neutral")
 T.check(inked(cfg.tabs.buff.label), "and after a theme change")
 
+-- One slash pattern (2.17): an unknown command says so and points at help.
+SlashCmdList[ns.host.prefix:upper()]("xyz")
+T.check(T.world.printed[#T.world.printed]:find("Unknown command 'xyz'. Type /larder help.", 1, true), "/larder unknown command")
 T.done("larder")

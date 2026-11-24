@@ -73,7 +73,7 @@ T.leaveCombat()
 T.eq(changed, "Raid", "PROFILE_CHANGED after combat")
 T.eq(units:GetDB().scale, 1, "profile settings follow the new profile")
 SlashCmdList.FETTLE("profile Nope")
-T.check(T.world.printed[#T.world.printed]:find("no profile called Nope", 1, true), "unknown profile reported")
+T.check(T.world.printed[#T.world.printed]:find("No profile called Nope", 1, true), "unknown profile reported")
 SlashCmdList.FETTLE("profile -")
 T.eq(changed, "Default", "clearing the override goes back")
 
@@ -86,9 +86,35 @@ end
 local before = #T.world.printed
 SlashCmdList.FETTLE("modules")
 T.eq(#T.world.printed - before, installed + 1, "one line per installed module and one for the rest")
-T.check(T.world.printed[#T.world.printed]:find("coming in a later version: Chat (Chinwag),", 1, true), "modules to come named on one line")
+T.check(T.world.printed[#T.world.printed]:find("Coming in a later version: Chat (Chinwag),", 1, true), "modules to come named on one line")
 SlashCmdList.FETTLE("")
 T.check(T.world.printed[#T.world.printed]:find("isn't installed", 1, true), "missing options window reported")
+
+-- One voice (2.17): unknown commands, help, usage, sentence case.
+SlashCmdList.FETTLE("xyz")
+T.eq(T.world.printed[#T.world.printed], "|cffff8000Fettle|r: Unknown command 'xyz'. Type /fettle help.", "unknown command")
+before = #T.world.printed
+SlashCmdList.FETTLE("help")
+local helpLines = {}
+for i = before + 1, #T.world.printed do helpLines[#helpLines + 1] = T.world.printed[i] end
+T.eq(#helpLines, #ns.HelpLines(), "one help line per command")
+T.check(helpLines[1]:find("/fettle - open the settings", 1, true), "help starts with /fettle itself")
+local named = {}
+for _, line in ipairs(helpLines) do
+    T.check(line:find("/fettle [%w]* ?.* %- %l") or line:find("/fettle %- "), "help line says what it does: " .. line)
+    named[line:match("/fettle (%l+)") or "fettle"] = true
+end
+for _, cmd in ipairs({ "modules", "profile", "theme", "scale", "minimap", "perf", "takeover", "welcome" }) do
+    T.check(named[cmd], "help lists /fettle " .. cmd)
+end
+T.check(helpLines[2]:find("/fettle modules", 1, true), "in a fixed order")
+SlashCmdList.FETTLE("scale huge")
+T.eq(T.world.printed[#T.world.printed], "|cffff8000Fettle|r: Usage: /fettle scale [percent].", "a bad value prints only the usage")
+ns.Print("lower case start.")
+T.eq(T.world.printed[#T.world.printed], "|cffff8000Fettle|r: Lower case start.", "messages start with a capital")
+ns.Print("/fettle help")
+T.eq(T.world.printed[#T.world.printed], "|cffff8000Fettle|r: /fettle help", "a command line is left as typed")
+T.eq(ns.L["Some text"], "Some text", "string table gives the English")
 
 -- Review fixes (#18).
 -- Off during Fire doesn't skip the next subscriber.
@@ -154,7 +180,7 @@ ns.DB.CreateProfile("My Raid")
 SlashCmdList.FETTLE("profile My Raid")
 T.eq(changed, "My Raid", "profile name with spaces")
 SlashCmdList.FETTLE("profile")
-T.check(T.world.printed[#T.world.printed]:find("active profile: My Raid", 1, true), "no name prints the active profile")
+T.check(T.world.printed[#T.world.printed]:find("Active profile: My Raid", 1, true), "no name prints the active profile")
 
 -- Settings page spec is copied, not changed.
 local spec = { build = function() end }

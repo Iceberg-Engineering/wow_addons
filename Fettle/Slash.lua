@@ -3,13 +3,13 @@
 --   /fettle                 open settings (loads Fettle_Options)
 --   /fettle modules         list modules and their state
 --   /fettle profile <name>  use a profile on this character ("-" to clear)
---   /fettle help
--- Other files add theme, scale, minimap, perf, takeover and welcome (ns.commands); the
--- full list is in docs/fettle/DESIGN.md, "Core responsibilities".
+--   /fettle help            one line per command
+-- Other files add theme, scale, minimap, perf, takeover and welcome
+-- (ns.AddCommand); the full list is in docs/fettle/DESIGN.md, "Core
+-- responsibilities". Unknown commands: "Unknown command 'x'. Type /fettle
+-- help."; a known command with a bad value prints only its usage.
 
 local _, ns = ...
-
-ns.commands = ns.commands or {}
 
 local function openOptions(page)
     local ok, why = C_AddOns.LoadAddOn("Fettle_Options")
@@ -25,7 +25,8 @@ local function openOptions(page)
 end
 ns.Open = openOptions
 
-ns.commands.modules = function()
+
+ns.AddCommand("modules", "/fettle modules", "list the parts and whether each is on", function()
     local later = {}
     for _, m in ipairs(ns.Modules.list) do
         if ns.Modules.IsInstalled(m) then
@@ -34,8 +35,8 @@ ns.commands.modules = function()
             later[#later + 1] = m.title
         end
     end
-    if #later > 0 then ns.Print("coming in a later version: " .. table.concat(later, ", ")) end
-end
+    if #later > 0 then ns.Print("coming in a later version: " .. table.concat(later, ", ") .. ".") end
+end)
 
 -- Words split on spaces; "quoted words" stay together (profile names may
 -- have spaces).
@@ -95,7 +96,7 @@ local function clearing(name)
     return name
 end
 
-ns.commands.profile = function(rest)
+ns.AddCommand("profile", "/fettle profile [help]", "say which profile is active, or change profiles (help lists how)", function(rest)
     local w = words(rest)
     local sub = (w[1] or ""):lower()
     local P = ns.Profiles
@@ -145,11 +146,7 @@ ns.commands.profile = function(rest)
         local name = #w == 1 and w[1] or strtrim(rest)
         if said(P.SetCharacter(clearing(name))) then ns.Print(activeLine()) end
     end
-end
-
-ns.commands.help = function()
-    ns.Print("/fettle (settings), /fettle modules, /fettle profile (help for more), /fettle theme (help for more), /fettle scale <percent>, /fettle minimap on|off, /fettle perf, /fettle takeover, /fettle welcome")
-end
+end)
 
 SLASH_FETTLE1 = "/fettle"
 SlashCmdList.FETTLE = function(msg)
@@ -158,9 +155,11 @@ SlashCmdList.FETTLE = function(msg)
     cmd = (cmd or ""):lower()
     if cmd == "" then
         openOptions()
+    elseif cmd == "help" then
+        for _, line in ipairs(ns.HelpLines()) do ns.Print(line) end
     elseif ns.commands[cmd] then
         ns.commands[cmd](rest or "")
     else
-        ns.commands.help()
+        ns.Print(("Unknown command '%s'. Type /fettle help."):format(cmd))
     end
 end

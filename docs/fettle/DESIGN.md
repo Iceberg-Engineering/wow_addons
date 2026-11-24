@@ -86,7 +86,7 @@ The core stays small (target under 250 KB of memory). It owns:
 - **Callback bus**: a tiny publish/subscribe table (`ns.bus:Fire("PROFILE_CHANGED")`) so modules don't need each other.
 - **Minimap button** (`Fettle/Minimap.lua`): left-click opens settings, right-click opens the game's Edit Mode (out of combat); dragged around the minimap's edge, the angle saved account-wide (`FettleDB.minimap`), hidden from General in `/fettle` or `/fettle minimap off`. Fettle is also in the game's addon compartment (`## AddonCompartmentFunc` in the TOC), which stays when the button is hidden. Until Fettle has its own logo (R1.15) both use a game icon. The default angle (165°, left of centre) keeps clear of the game's expansion button at the bottom left; on a square minimap (`GetMinimapShape() == "SQUARE"`) the button follows the square's edge. Left-click toggles the settings window; right-click checks `EditModeManagerFrame:CanEnterEditMode()` as the game menu does. Inside Fettle, Larder's own minimap button starts hidden (Fettle_Larder/FettleSetup.lua); it can be turned on in Larder's settings.
 - **Combat queue**: actions that touch secure frames are queued while `InCombatLockdown()` and run on `PLAYER_REGEN_ENABLED`.
-- **Slash command** `/fettle` (loads `Fettle_Options` and opens settings), `/fettle modules`, `/fettle profile <name>`, `/fettle theme <name>`, `/fettle scale <percent>`, `/fettle minimap on|off`, `/fettle perf`, `/fettle takeover`, `/fettle welcome` and `/fettle help`, plus a stub page in Blizzard's AddOns settings list that opens settings. `/fettle wizard` comes with the wizard (roadmap 2.12).
+- **Slash command** `/fettle` (loads `Fettle_Options` and opens settings), `/fettle modules`, `/fettle profile <name>`, `/fettle theme <name>`, `/fettle scale <percent>`, `/fettle minimap on|off`, `/fettle perf`, `/fettle takeover`, `/fettle welcome` and `/fettle help`, registered with `ns.AddCommand(name, usage, help, fn)` so `/fettle help` and the About page list one line per command. One pattern for every slash command in every part: an unknown one prints "Unknown command 'xyz'. Type /<cmd> help.", a known one with a bad value prints only its usage line, and every message is a whole sentence starting with a capital (`Print` capitalises the first letter). Plus a stub page in Blizzard's AddOns settings list that opens settings. `/fettle wizard` comes with the wizard (roadmap 2.12).
 
 ### Host interface (one source, two builds)
 
@@ -106,6 +106,7 @@ host:RunOutOfCombat(fn, key) -- combat queue; a repeated key replaces the queued
 host:SetFont(fs, which, size, flags, max) -- for frames in the world: font in use ("body", "bodyBold", "head", "mono"), size times the frame text size, growing no further than max but never below the size asked (window text uses the kit, which scales with the window)
 host:FrameTextScale()        -- the frame text size as a factor (1 in a standalone)
 host:Color(name)             -- theme colour as r, g, b, a
+host.L[text]                 -- text a player reads, by its English (the English until a translation exists); new modules use it
 host:AddMovable(frame, key, opts) -- Edit Mode: opts = { label, point, x, y, scale } default position
 host:Print(...)
 host.prefix, host.key        -- prefix for global names; module key

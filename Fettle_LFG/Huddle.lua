@@ -270,7 +270,7 @@ SlashCmdList[PREFIX:upper()] = function(msg)
         ns.Browser.ResetPosition()
         ns.Print("Window moved back to the middle of the screen.")
     else
-        ns.Print("Unknown command. Try /huddle help.")
+        ns.Print(("Unknown command '%s'. Type /huddle help."):format(cmd))
     end
 end
 

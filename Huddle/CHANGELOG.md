@@ -4,6 +4,7 @@ All notable changes to Huddle. Versions follow [Semantic Versioning](https://sem
 
 ## 0.2.2 (unreleased)
 
+- A mistyped command now says so ("Unknown command 'xyz'. Type /huddle help.") instead of a shorter note.
 - The group list stays smooth with many listings: scrolling and clicking no longer re-read every listing, and the window no longer runs code every frame.
 - Player names and the search box now show Cyrillic, Greek and other alphabets on every game language.
 - Fixed a possible error in the group list or a member tooltip when the game hides some group details.

@@ -36,10 +36,55 @@ frame:SetScript("OnEvent", function(_, event, ...)
     end
 end)
 
--- Chat output with the addon's colour.
-function ns.Print(...)
-    print("|cffff8000" .. ns.NAME .. "|r:", ...)
+-- Text a player reads (roadmap 2.17): ns.L[english] gives the text for the
+-- game's language, or the English itself until a translation exists.
+-- Modules get it as host.L (the standalone host has the same).
+ns.L = setmetatable({}, { __index = function(_, k) return k end })
+
+-- A message starts with a capital, whatever the call site wrote, so every
+-- line reads "Fettle: Theme set to RaidSage." (one voice, 2.17).
+function ns.Sentence(text)
+    if type(text) ~= "string" then return text end
+    return (text:gsub("^%l", string.upper))
 end
+
+-- Chat output with the addon's colour, as whole sentences.
+function ns.Print(first, ...)
+    print("|cffff8000" .. ns.NAME .. "|r:", ns.Sentence(first), ...)
+end
+
+ns.commands = {}
+
+-- Every /fettle command with its usage and one line on what it does, in
+-- the order help and the About page list them (2.17). Files that add a
+-- command call ns.AddCommand.
+ns.commandList = ns.commandList or {}
+function ns.AddCommand(name, usage, help, fn)
+    ns.commands[name] = fn
+    ns.commandList[#ns.commandList + 1] = { name = name, usage = usage, help = help }
+end
+
+-- A known command given a value it doesn't take: only its usage line.
+function ns.Usage(name)
+    for _, c in ipairs(ns.commandList) do
+        if c.name == name then return ns.Print("Usage: " .. c.usage .. ".") end
+    end
+end
+
+-- The help lines, "/fettle x - what it does", for chat and the About page.
+local HELP_ORDER = { modules = 1, profile = 2, theme = 3, scale = 4, minimap = 5, perf = 6, takeover = 7, welcome = 8 }
+function ns.HelpLines()
+    local list = {}
+    for i, c in ipairs(ns.commandList) do list[i] = c end
+    table.sort(list, function(x, y)
+        return (HELP_ORDER[x.name] or 99) < (HELP_ORDER[y.name] or 99) or
+            ((HELP_ORDER[x.name] or 99) == (HELP_ORDER[y.name] or 99) and x.name < y.name)
+    end)
+    local out = { "/fettle - open the settings" }
+    for _, c in ipairs(list) do out[#out + 1] = c.usage .. " - " .. c.help end
+    return out
+end
+
 
 -- Key binding labels (Bindings.xml).
 BINDING_HEADER_FETTLE = ns.NAME
