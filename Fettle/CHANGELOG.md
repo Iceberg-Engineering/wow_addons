@@ -72,6 +72,7 @@ Fettle's first release: a complete, lightweight replacement for the game's inter
 - With only Fettle's bank shown, right-clicking an item in your bags at a banker now puts it in the bank, on the tab you're looking at in Fettle's bank window, instead of using or equipping it. In combat it does nothing. The game's bank is only hidden while the game's bags are hidden too, because right-clicking in the game's bags would still use the item.
 - Sort with the game's own sort (never in combat), and pick which end it fills first. Group items by kind to see them under headings: new items, junk, quest items, equipment, consumables, trade goods and the rest.
 - If you run Bagnon or another bag addon, Fettle leaves your bags to it and says so.
+- Lighter bags. When something changes in one bag, only that bag is redrawn, once per frame, instead of every slot you have. Looting with your bags open, items grouped by kind, now costs about a tenth of what it did. The bank uses one set of slots for all its tabs instead of a set per tab, so looking through every tab no longer adds memory; a tab you pick in combat shows its items when combat ends. The extra layer for right-click deposits is only made once you use Fettle's bank alone.
 
 ### Minimap
 
