@@ -346,10 +346,13 @@ end
 -- client may not pass a load-on-demand addon its own ADDON_LOADED when it
 -- is loaded during another addon's (Linus, 2026-11-24). The event, when it
 -- comes, is during the load and so first; the core's call then does nothing.
+-- Inside Fettle a late event does nothing either; a standalone sets up again
+-- on every ADDON_LOADED of its own, as before.
 local loaded = false
 local function onLoaded(fromEvent)
-    if loaded and not fromEvent then return end
+    if loaded and (not fromEvent or ns.host.OnLoaded) then return end
     loaded = true
+    ns.setups = (ns.setups or 0) + 1 -- (the tests count them)
     db = ns.host:GetDB()
     -- Switched on in Fettle after login: the login events have been and
     -- gone (and with them UPDATE_MACROS), so start as they would.

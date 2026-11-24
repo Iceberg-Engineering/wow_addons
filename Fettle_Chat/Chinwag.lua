@@ -218,10 +218,13 @@ pcall(events.RegisterEvent, events, "UPDATE_CHAT_WINDOWS")
 -- client may not pass a load-on-demand addon its own ADDON_LOADED when it
 -- is loaded during another addon's (Linus, 2026-11-24). The event, when it
 -- comes, is during the load and so first; the core's call then does nothing.
+-- Inside Fettle a late event does nothing either; a standalone sets up again
+-- on every ADDON_LOADED of its own, as before.
 local loaded = false
 local function onLoaded(fromEvent)
-    if loaded and not fromEvent then return end
+    if loaded and (not fromEvent or ns.host.OnLoaded) then return end
     loaded = true
+    ns.setups = (ns.setups or 0) + 1 -- (the tests count them)
     db, char = Core.InitDB(ns.host:GetDB(), ns.host:GetCharDB())
     -- Inside Fettle the module being loaded means it is on (it is
     -- switched off in /fettle, which keeps it from loading at all).

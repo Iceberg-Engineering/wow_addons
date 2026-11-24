@@ -138,7 +138,7 @@ end
 -- pass that event to a module loaded during the core's own ADDON_LOADED
 -- (seen in game, Linus 2026-11-24). Already loaded: now.
 function Host:OnLoaded(fn)
-    if ns.Modules.IsLoaded(self.key) then return ns.bus.Call(fn) end
+    if ns.Modules.IsLoaded(self.key) then return ns.CallWithStack(fn) end
     self.loadedFns = self.loadedFns or {}
     self.loadedFns[#self.loadedFns + 1] = fn
 end
@@ -149,7 +149,18 @@ function ns.RunLoaded(key)
     local list = h and h.loadedFns
     if not list then return end
     h.loadedFns = nil
-    for _, fn in ipairs(list) do ns.bus.Call(fn) end
+    for _, fn in ipairs(list) do ns.CallWithStack(fn) end
+end
+
+-- Run fn protected; an error goes to the error handler with the stack where
+-- it happened (a module's setup error doesn't stop the other modules).
+function ns.CallWithStack(fn)
+    local ok, err = xpcall(fn, function(e)
+        local trace = debugstack and debugstack(2) or (debug and debug.traceback and debug.traceback("", 2)) or ""
+        return tostring(e) .. "\n" .. trace
+    end)
+    if not ok then geterrorhandler()(err) end
+    return ok
 end
 
 -- Run fn once the player is in the world (now, if already logged in).
