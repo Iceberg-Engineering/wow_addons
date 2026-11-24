@@ -176,12 +176,31 @@ for name in ([[
 -- the mock implements or knows as real widget methods exist: a misspelt
 -- or made-up method errors when called, and a missing child frame
 -- (frame.OptionsButton) reads as nil, as in the game.
+-- The fields the mock itself (or a test) added to a widget, the state
+-- the client keeps inside C: T.mockWrote[frame][key] = true. A new field
+-- written from code under tests/ is recorded; one written from an addon's
+-- file is not, so T.fieldsWritten can tell the two apart (R4.9).
+local mockWrote = setmetatable({}, { __mode = "k" })
+T.mockWrote = mockWrote
+local getinfo = debug.getinfo
 local frameMT = {
     __index = function(self, k)
         if type(k) ~= "string" or not k:find("^%u") then return nil end
         local kind = rawget(self, "kind") or "Frame"
         if not Frame[k] and T.strictFrames and not KNOWN_NOOPS[k] then return nil end
         return guard(kind, k, Frame[k] or noop)
+    end,
+    __newindex = function(self, k, v)
+        rawset(self, k, v)
+        local info = getinfo(2, "S")
+        if info and info.source:find("^@?tests/") then
+            local keys = mockWrote[self]
+            if not keys then
+                keys = {}
+                mockWrote[self] = keys
+            end
+            keys[k] = true
+        end
     end,
 }
 
@@ -191,6 +210,9 @@ local function newObject(kind, name, parent)
         attributes = {}, points = {}, children = {}, alpha = 1, width = 0, height = 0,
         hooks = {}, secretAspects = {},
     }, frameMT)
+    local own = {}
+    for k in pairs(f) do own[k] = true end
+    mockWrote[f] = own -- the mock's own fields, from the start
     if parent and type(parent) == "table" and parent.children then
         parent.children[#parent.children + 1] = f
     end
@@ -290,18 +312,6 @@ end
 -- The test harness every suite shares (roadmap R4.9). One copy each, so
 -- they can't drift apart.
 
--- The mock's own state on a widget: what the client keeps inside C, so
--- not a field addon code wrote. newObject's fields, and the ones its
--- methods and the per-area mocks (tests/lib/*.lua) set.
-T.mockFields = {}
-for k in ([[kind name parent shown scripts events attributes points children alpha width height hooks
-    secretAspects scale clicks id text font textColor color desaturated texture atlas texCoord min max value
-    vscroll level strata checked enabled mouse mouseWheel mouseOver motionWhileDisabled statusBarTexture
-    barTexture barColor layer protected template fontObject owner anchor numLines unit item spell setUnits
-    forbidden fading mask zoom]]):gmatch("%S+") do
-    T.mockFields[k] = true
-end
-
 -- The fields each frame holds now: { [frame] = { [key] = true } }, for
 -- T.fieldsWritten. Into into (a table), when given.
 function T.rememberFields(frames, into)
@@ -316,7 +326,9 @@ end
 
 -- Fields written on the game's frames since they were remembered, as
 -- "Name.key, ..." (sorted), or "" when none. Writing a field on a game
--- frame taints it; only a secure hook may add to it.
+-- frame taints it; only a secure hook may add to it. A field the mock
+-- itself added (T.mockWrote: written from code under tests/, the state the
+-- client keeps inside C) is not counted; any other new field is.
 --   frames  the frames to look at (a list), or nil for every frame known
 --           has
 --   known   { [frame] = { [key] = true } }: the fields each frame had (its
@@ -342,7 +354,7 @@ function T.fieldsWritten(frames, known, hooked)
             end
             if #own > 0 then
                 for k in pairs(f) do
-                    local mine = T.mockFields[k] or (hooked and hooked[f] and hooked[f][k])
+                    local mine = (mockWrote[f] and mockWrote[f][k]) or (hooked and hooked[f] and hooked[f][k])
                     for _, keys in ipairs(own) do mine = mine or keys[k] end
                     if not mine then
                         bad[#bad + 1] = tostring(rawget(f, "name") or rawget(f, "kind") or "?") .. "." .. tostring(k)
@@ -419,7 +431,7 @@ function T.gameScript(f, script, fn)
     local own = rawget(f, "gameScripts")
     if not own then
         own = {}
-        rawset(f, "gameScripts", own)
+        f.gameScripts = own
     end
     own[script] = true
 end
@@ -2388,12 +2400,12 @@ function T.gameBankFrame()
         if self.parent and self.parent.IsVisible and self.parent:IsVisible() then onHide(self) end
     end
     local setParent = f.SetParent
-    rawset(f, "SetParent", function(self, parent)
+    f.SetParent = function(self, parent)
         local was = self:IsVisible()
         if was then W.bankReparentedVisible = W.bankReparentedVisible + 1 end
         setParent(self, parent)
         if was and not self:IsVisible() then onHide(self) end
-    end)
+    end
     return f
 end
 

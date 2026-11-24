@@ -835,9 +835,8 @@ local function questieUntouched(label)
         T.eq(n, snap.children, label .. ": nothing added to Questie's " .. name)
         if snap.font then T.eq(f.font[1], snap.font, label .. ": Questie's font kept on " .. name) end
         T.eq(f.alpha, snap.alpha, label .. ": Questie's alpha kept on " .. name)
-        for k in pairs(f) do
-            if not snap.keys[k] and not T.mockFields[k] then T.check(false, label .. ": field written on Questie's " .. name .. "." .. k) end
-        end
+        local written = T.fieldsWritten({ f }, { [f] = snap.keys })
+        if written ~= "" then T.check(false, label .. ": field written on Questie's frames: " .. written) end
     end
     T.eq(Q.proxy.Bar.statusBarTexture, "Interface\\AddOns\\Questie\\bar", label .. ": Questie's bar keeps its texture")
 end

@@ -1,9 +1,14 @@
 -- The game's shared font objects, as the live client defines them, for the
 -- mocks (T.mockKit's fontObject). Taken from Blizzard_Fonts_Shared in
--- Gethe/wow-ui-source, branch live (Mainline and Shared Fonts.xml and
--- FontStyles.xml), on 2026-11-24, roadmap R4.9: each style resolved through
--- its inherits chain to the roman member's file, height and outline, and
--- its Color.
+-- Gethe/wow-ui-source, branch live, on 2026-11-24 (roadmap R4.9): every
+-- file its TOC loads in game, in its order, which are Mainline/ and
+-- Shared/ Fonts.xml, GameFonts.xml, FontStyles.xml and GameFontStyles.xml.
+-- Each style is resolved through its inherits chain to the roman member's
+-- file, height and outline, and its Color. The entries below come from
+-- Shared/FontStyles.xml (the GameFont* styles, NumberFontNormal,
+-- ErrorFont), Shared/GameFonts.xml (Game32Font, Game15Font_o1),
+-- Shared/Fonts.xml (the SystemFont_* families) and Mainline/Fonts.xml
+-- (NumberFont_Outline_Med, which NumberFontNormal inherits).
 --
 --   [name] = { file, height, flags, colour }
 --
@@ -38,8 +43,9 @@ return {
     GameFontGreen = { FRIZ, 12, "", GREEN },
     GameFontBlackTiny = { FRIZ, 9, "", BLACK },         -- SystemFont_Tiny
     GameFontWhiteTiny2 = { FRIZ, 8, "", WHITE },        -- SystemFont_Tiny2
-    NumberFontNormal = { ARIALN, 14, "OUTLINE", WHITE }, -- NumberFont_Outline_Med
+    NumberFontNormal = { ARIALN, 14, "OUTLINE", WHITE }, -- NumberFont_Outline_Med (Mainline/Fonts.xml)
     ErrorFont = { FRIZ, 16, "", NORMAL },               -- GameFontNormalLarge
+    -- Shared/GameFonts.xml
     Game32Font = { FRIZ, 32, "", WHITE },
     Game15Font_o1 = { FRIZ, 15, "OUTLINE", WHITE },
     -- Shared/Fonts.xml (the families the styles above inherit)
