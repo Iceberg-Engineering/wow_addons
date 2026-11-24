@@ -253,7 +253,9 @@ end
 -- frame gets its alpha back and the player can still see, select and
 -- move it; it fades again when Edit Mode closes. Fading the lines instead
 -- would not last: the game sets each line's alpha itself on every frame
--- while it fades in, holds and fades out (FadingFrame_OnUpdate).
+-- while it fades in, holds and fades out (FadingFrame_OnUpdate). So a
+-- raid warning that arrives while Edit Mode is open is visible until it
+-- closes (Edit Mode never opens in combat).
 local function raidShown()
     local hide = choice("raid") == "none" and not editing()
     for _, name in ipairs(RAID_FRAMES) do
