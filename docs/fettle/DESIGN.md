@@ -201,7 +201,7 @@ A theme is a plain, flat table of colour tokens (`{ r, g, b, a }`), font files a
 Two themes ship: **RaidSage** (default; dark `#15100B`, cream `#F3E9D8`, orange `#FF8000`, Figtree / Familjen Grotesk / JetBrains Mono, matching the other addons) and **Neutral** (flat dark grey, blue accent, the game's own font). Every theme defines every token, so modules never check. Text tokens (`text`, `muted`, `dim`) are at least 4.5:1 and `control` at least 3:1 against `bg`, `surface` and `surface2` (WCAG AA), checked by `tests/fettle/theme.lua`.
 
 - The active profile stores the theme by name (`profile.theme`); switching profile switches theme. `/fettle theme <name>` switches from chat.
-- Players copy a theme into a custom one (`Themes.Copy`) and change tokens (`Themes.SetValue`); custom themes are account-wide (`FettleDB.themes`) and only store what differs from their base, so palette fixes to a built-in reach copies of it. Deleting a theme in use falls back to RaidSage.
+- The core can copy a theme into a custom one (`Themes.Copy`) and change tokens (`Themes.SetValue`); players get a way to do this with the theme editor (roadmap 2.18). Custom themes are account-wide (`FettleDB.themes`) and only store what differs from their base, so palette fixes to a built-in reach copies of it. Deleting a theme in use falls back to RaidSage.
 - Any change fires `THEME_CHANGED (theme)`, always out of combat (it waits like a profile switch); modules restyle then. `ns.theme` and `host:Theme()` are one copy shared by every module, so they are read-only to modules.
 - The bundled fonts cover Latin scripts; on ruRU, koKR, zhCN and zhTW clients every theme uses the game's font.
 - Fonts are bundled (SIL Open Font License, about 140 KB on disk; fonts are not held in Lua memory) and warmed when the core loads, before any module, so the first window draws with them; a refused font file falls back to the game font.
@@ -405,6 +405,8 @@ Everything that carries the working name, to change in one PR when the final nam
 - Code uses the addon namespace (`local _, ns = ...`) and a single `ns.NAME` constant for display text, never the name as a literal.
 
 ## Build status
+
+One row per part of Fettle, kept as each part's items merge. Item-by-item status lives in [ROADMAP.md](ROADMAP.md), which wins if the two ever disagree.
 
 | Item | Status |
 | --- | --- |

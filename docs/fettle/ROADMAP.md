@@ -78,11 +78,12 @@ Items in the first table block release 0.1.0 (1.16). The second table can follow
 | 2.10 | Profiles: per-character override, per-spec and opt-in per-role switching; new, copy, rename and delete [UX-22] | 1.8, R1.17 | Not started |
 | 2.11 | Profiles: import/export strings with preview, validation and size cap | 2.10 | Not started |
 | 2.12 | Full first-run wizard (theme, modules, layout preset, profiles, takeover) | 1.13, 2.10 | Not started |
-| 2.13 | Release 0.2.0 | 2.1 to 2.12, 2.14 to 2.17 | Not started |
+| 2.13 | Release 0.2.0 | 2.1 to 2.12, 2.14, 2.15, 2.17 | Not started |
 | 2.14 | Units: target and focus buffs and debuffs (display-only in combat); then hiding the game's player and target frames can default to on | 2.1, 2.4, 1.4b | Not started |
 | 2.15 | Units: vehicle swap (player frame shows the vehicle, `toggleForVehicle`), pet frame follows vehicle changes | 2.2 | Not started |
-| 2.17 | One voice in every part. A small string table (`ns.L`) in the core and the standalone host that new modules must use, with core, Options, LFG and Larder text moved over as each is next touched; whole-sentence messages in sentence case through `host:Print` ("Fettle: Theme set to RaidSage."); one slash-command pattern everywhere: "Unknown command 'xyz'. Type /<cmd> help.", one help line per command saying what it does, only the usage line for a known command with a bad value, and every `/fettle` command on the About page [UX-12, UX-20, UX-21] | 1.8 | Not started |
 | 2.16 | Cast bars: "Interrupted" and "Failed" with a short fade, empower stage markers | 2.3 | Not started |
+| 2.17 | One voice in every part. A small string table (`ns.L`) in the core and the standalone host that new modules must use, with core, Options, LFG and Larder text moved over as each is next touched; whole-sentence messages in sentence case through `host:Print` ("Fettle: Theme set to RaidSage."); one slash-command pattern everywhere: "Unknown command 'xyz'. Type /<cmd> help.", one help line per command saying what it does, only the usage line for a known command with a bad value, and every `/fettle` command on the About page [UX-12, UX-20, UX-21] | 1.8 | Not started |
+| 2.18 | Your own look. A theme editor: copy a theme, change its colours and fonts, delete it (`/fettle theme copy <from> <name>` and a page in the settings window) [UX-03] | 1.8 | Not started |
 
 ## Round 3: group frames and bags (Fettle 0.3.0)
 
