@@ -72,7 +72,12 @@ end
 -- Clear every key of the button's command.
 function Keybind.Clear(btn)
     if InCombatLockdown() then return false end
-    for _, key in ipairs({ GetBindingKey(command(btn)) }) do SetBinding(key) end
+    local keys = { GetBindingKey(command(btn)) }
+    if #keys == 0 then
+        host:Print(L["%s has no keys to clear."]:format(buttonName(btn)))
+        return true
+    end
+    for _, key in ipairs(keys) do SetBinding(key) end
     save()
     host:Print(L["Keys cleared from %s."]:format(buttonName(btn)))
     return true
