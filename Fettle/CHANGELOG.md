@@ -13,6 +13,8 @@ Fettle's first release: a complete, lightweight replacement for the game's inter
 - Parts that change how the game works start off until you tick them: the chat, the group finder, Larder's macros, the unit frames, the action bars, the party and raid frames, the bags, the minimap, the tooltips, the data bars and the skins.
 - Already use Chinwag, Huddle or Larder? Fettle offers to move your settings over and switch the separate addon off for that character (`/fettle takeover` asks again). It only offers a part Fettle can actually load, so you are never left without either.
 - The General page in `/fettle` says in one sentence what each part changes, under its switch.
+- The setup guide now does something even if you only press Next: it ticks the parts it suggests (not ones another addon you run already does, and not Chat, Huddle or Larder, which are yours to pick), so Finish switches them on. Untick any you don't want; the guide remembers and won't tick them again.
+- The setup guide has a text size step for the text on Fettle's frames (unit frames, cast bars, action buttons, the XP and reputation bars and the minimap). It is the same setting as on the Fonts and text page, and your frames are redrawn at the new size when you press Finish.
 - Closing the setup guide early (Esc or ×) tells you that nothing changed and that `/fettle wizard` opens it again.
 - When you ask a hidden game frame back and it needs a /reload, the settings window says so in its reload bar, not only in chat.
 - The small prompt that offers new parts no longer draws its rows over each other when their text runs to two or three lines.
