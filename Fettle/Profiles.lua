@@ -58,6 +58,16 @@ local function clash(name, except)
     end
 end
 
+-- Would Create accept this name? Returns the trimmed name, or nil and why.
+function Profiles.CheckName(name)
+    local n, why = validName(name)
+    if not n then return nil, why end
+    local taken = clash(n)
+    if taken then return nil, "a profile called " .. taken .. " already exists" end
+    return n
+end
+
+
 function Profiles.List()
     local names = {}
     for name, p in pairs(DB.account.profiles) do

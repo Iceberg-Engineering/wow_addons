@@ -19,9 +19,11 @@ local Share = {}
 ns.Share = Share
 
 Share.PREFIX = "!FTL1!"
-Share.MAX_INPUT = 64 * 1024     -- the string as pasted
-Share.MAX_DATA = 256 * 1024     -- after decompressing
-local MAX_NODES = 5000          -- values in one payload
+-- Real strings are a few KB at most; the caps are well above that and
+-- low enough that a hostile string can't make much work.
+Share.MAX_INPUT = 16 * 1024     -- the string as pasted
+Share.MAX_DATA = 64 * 1024      -- after decompressing
+Share.MAX_NODES = 5000          -- values in one payload
 local MAX_DEPTH = 8
 local MAX_STRING = 512
 
@@ -70,7 +72,7 @@ function Share.Export(name, opts)
     local enc = E()
     local ok, out = pcall(function()
         local cbor = enc.SerializeCBOR(data)
-        local packed = enc.CompressString(cbor, deflate(), 9)
+        local packed = enc.CompressString(cbor, deflate()) -- default level
         return Share.PREFIX .. enc.EncodeBase64(packed)
     end)
     if not ok or type(out) ~= "string" then return nil, "the profile couldn't be packed" end
@@ -85,7 +87,7 @@ end
 -- limits. Returns a clean copy or nil.
 local function plain(v, budget, depth)
     local t = type(v)
-    if t == "number" then return v == v and v or nil end -- no NaN
+    if t == "number" then return (v == v and v > -1e9 and v < 1e9) and v or nil end -- no NaN, inf or absurd sizes
     if t == "boolean" then return v end
     if t == "string" then return #v <= MAX_STRING and v or nil end
     if t ~= "table" or depth > MAX_DEPTH then return nil end
@@ -111,7 +113,13 @@ local function againstDefaults(v, defaults, budget, depth)
     for k, x in pairs(v) do
         budget.n = budget.n - 1
         if budget.n < 0 then return nil end
-        local d = type(k) == "string" and (rawget(defaults, k) or rawget(defaults, "*") or rawget(defaults, "?"))
+        -- Explicit lookups: a default of false is still a default.
+        local d
+        if type(k) == "string" then
+            d = rawget(defaults, k)
+            if d == nil then d = rawget(defaults, "*") end
+            if d == nil then d = rawget(defaults, "?") end
+        end
         if d ~= nil then
             if type(d) == "table" and type(x) == "table" then
                 if isList(d) or next(d) == nil then
@@ -131,10 +139,17 @@ local function cleanProfile(p, budget)
     if type(p) ~= "table" then return nil end
     local out, modules = {}, {}
     local known = ns.DB.ACCOUNT.profiles["?"]
+    -- Only modules Fettle knows that keep their settings in the profile.
+    local profileModules = {}
+    for _, m in ipairs(ns.Modules.list) do
+        if m.scope == "profile" then profileModules[m.key] = true end
+    end
     for k, v in pairs(p) do
         if k == "theme" then
-            if type(v) == "string" and #v <= 48 and not v:find("|", 1, true) then out.theme = v end
-        elseif type(k) == "string" and k:match("^[%w_]+$") and #k <= 40 and type(v) == "table" then
+            if type(v) == "string" and v:match("^[^|]+$") and #v <= 48 and v ~= "?" and v ~= "*" and strtrim(v) == v then
+                out.theme = v
+            end
+        elseif profileModules[k] and type(v) == "table" then
             local defaults = rawget(known, k)
             local clean = type(defaults) == "table" and next(defaults) ~= nil
                 and againstDefaults(v, defaults, budget, 1) or plain(v, budget, 1)
@@ -222,11 +237,13 @@ function Share.Decode(text)
     end)
     if not ok or type(data) ~= "table" then return nil, "that string is damaged or incomplete" end
     if data.v ~= 1 or data.kind ~= "profile" then return nil, "that string is from a newer Fettle, or isn't a profile" end
-    local budget = { n = MAX_NODES }
+    if type(data.profile) ~= "table" then return nil, "that string is damaged or incomplete" end
+    local budget = { n = Share.MAX_NODES }
     local profile, modules = cleanProfile(data.profile, budget)
     if not profile or budget.n < 0 then return nil, "that string holds more than a profile can" end
-    local name = type(data.name) == "string" and #data.name <= 64 and not data.name:find("|", 1, true)
-        and data.name or "Imported"
+    -- Short enough for " (imported)" to fit the profile name limit.
+    local name = type(data.name) == "string" and data.name:match("^[^|]+$") and strtrim(data.name:sub(1, 36)) or ""
+    if name == "" then name = "Imported" end
     local result = { name = name, profile = profile, modules = modules, theme = cleanTheme(data.theme),
         layout = cleanLayout(data.layout) }
     result.themeName = profile.theme

@@ -610,13 +610,29 @@ local function textPanel()
     well:SetClipsChildren(true)
     Kit.Fill(well, "surface"):SetAllPoints()
     Kit.Border(well, "control")
-    local box = CreateFrame("EditBox", nil, well)
+    -- The box scrolls inside the well (wheel, or the cursor moving).
+    local scroll = CreateFrame("ScrollFrame", nil, well)
+    scroll:SetPoint("TOPLEFT", 6, -6)
+    scroll:SetPoint("BOTTOMRIGHT", -6, 6)
+    local box = CreateFrame("EditBox", nil, scroll)
     box:SetMultiLine(true)
     box:SetAutoFocus(false)
-    box:SetMaxLetters(F.Share.MAX_INPUT)
-    box:SetPoint("TOPLEFT", 6, -6)
+    -- Room past the limit, so a too-long paste is reported, not cut short.
+    box:SetMaxLetters(F.Share.MAX_INPUT * 2)
     box:SetWidth(424)
-    box:SetHeight(160)
+    scroll:SetScrollChild(box)
+    scroll:EnableMouseWheel(true)
+    scroll:SetScript("OnMouseWheel", function(self, delta)
+        local range = self:GetVerticalScrollRange() or 0
+        local v = math.max(0, math.min(range, (self:GetVerticalScroll() or 0) - delta * 30))
+        self:SetVerticalScroll(v)
+    end)
+    box:SetScript("OnCursorChanged", function(_, _, y, _, h)
+        local top, height = scroll:GetVerticalScroll() or 0, scroll:GetHeight() or 0
+        y = -(y or 0)
+        if y < top then scroll:SetVerticalScroll(y)
+        elseif y + (h or 0) > top + height then scroll:SetVerticalScroll(y + (h or 0) - height) end
+    end)
     Kit.setFont(box, "mono", 10)
     box:SetTextColor(Kit.color("text"))
     box:SetScript("OnEscapePressed", function() p:Hide() end)
@@ -647,6 +663,7 @@ local function textPanel()
             self.status:SetText(self.why and ("|cffff6b6b" .. self.why .. "|r") or "")
         end
         self.layout:SetShown(not self.readOnly and d ~= nil and d.layout ~= nil)
+        self.layout:Refresh()
         self.go:SetShown(not self.readOnly)
         self.go:SetLabel(d and "Import" or "Check")
     end
@@ -657,7 +674,12 @@ local function textPanel()
             return self:Status()
         end
         local d, withLayout = self.decoded, self.withLayout
-        local suggested = F.DB.ProfileExists(d.name) and (d.name .. " (imported)") or d.name
+        -- A name the profile rules accept, from the string's own.
+        local suggested
+        for i = 1, 9 do
+            local try = i == 1 and d.name or i == 2 and (d.name .. " (imported)") or ("%s (imported %d)"):format(d.name, i - 1)
+            if F.Profiles.CheckName(try) then suggested = try break end
+        end
         self:Hide()
         Options.Prompt(("Name for the imported profile (%s)"):format(F.Share.Describe(d)), suggested, function(name)
             local made, why = F.Share.Import(d, name, { layout = withLayout })
