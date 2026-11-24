@@ -51,6 +51,7 @@ T.check(pet.header.stateDrivers.visibility:find("[@pet,exists] show", 1, true), 
 T.eq(T.world.overrideBindings["CTRL-F1"].click, p1:GetName(), "pet binding")
 T.world.petActions[2] = { name = "Follow", texture = 1002 }
 T.fire("PET_BAR_UPDATE")
+T.nextFrame() -- drawn at the next frame (R2.12)
 T.eq(pet.buttons[2].frame.alpha, 1, "pet bar updates")
 local Secret = dofile("tests/lib/secret.lua")
 -- Plain times win over the spell's duration object; that is only for
@@ -62,15 +63,18 @@ p4.cooldown.SetCooldownFromDurationObject = function(cd) cd.fromDuration = true 
 T.world.petActions[4].spellID = 17253
 T.world.petActions[4].cooldown = { 12, 6 }
 T.fire("PET_BAR_UPDATE_COOLDOWN")
+T.nextFrame() -- drawn at the next frame (R2.12)
 T.eq(durations, 0, "plain times: no duration object")
 T.eq(p4.cooldown.cooldown[1], 12, "pet cooldown follows its event")
 T.world.petActions[4].cooldown = { Secret.new(20), Secret.new(6) }
 T.fire("PET_BAR_UPDATE_COOLDOWN")
+T.nextFrame() -- drawn at the next frame (R2.12)
 T.eq(p4.cooldown.cooldown[1], 12, "secret pet cooldown: plain times left alone")
 T.check(durations == 1 and p4.cooldown.fromDuration, "and the duration object used instead")
 _G.C_Spell.GetSpellCooldownDuration = nil
 T.world.petActions[4].cooldown = { 30, 6 }
 T.fire("ACTIONBAR_UPDATE_COOLDOWN")
+T.nextFrame() -- drawn at the next frame (R2.12)
 T.eq(p4.cooldown.cooldown[1], 12, "the action bars' cooldown event doesn't redo the pet bar")
 T.fire("PET_BAR_SHOWGRID")
 T.eq(pet.buttons[5].frame.alpha, 1, "dragging a pet spell shows the empty pet slots")
@@ -94,6 +98,7 @@ T.eq(T.world.overrideBindings.F2.click, s2:GetName(), "stance binding")
 -- Changing form checks the new one.
 T.world.forms[1].active, T.world.forms[2].active = false, true
 T.fire("UPDATE_SHAPESHIFT_FORM")
+T.nextFrame() -- drawn at the next frame (R2.12)
 T.check(not s1.checked and s2.checked, "the active form follows a form change")
 -- A new form, learned in combat, lands after it.
 T.enterCombat()
@@ -109,6 +114,7 @@ T.fire("UPDATE_SHAPESHIFT_FORMS")
 T.eq(stance.buttons[3].frame:GetAttribute("spell"), nil, "a lost form's button casts nothing")
 T.world.forms[2].spellID = nil
 T.fire("UPDATE_SHAPESHIFT_FORM")
+T.nextFrame() -- drawn at the next frame (R2.12)
 T.eq(s2:GetAttribute("spell"), 5487, "a form with no spell known yet keeps its spell")
 T.world.forms[2].spellID = 5487
 

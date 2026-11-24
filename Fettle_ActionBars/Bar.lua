@@ -48,20 +48,40 @@ local ON_CHILD_PAGE = [[
     self:CallMethod("Refresh")
 ]]
 
+-- The header only: its buttons are made the first time the bar is switched
+-- on (Bar:Build), so bars 6 to 8, off by default, cost nothing until a
+-- player picks them (R2.12). The header is the Edit Mode mover either way.
 function ns.NewBar(def)
     local header = CreateFrame("Frame", "FettleActionBars_" .. def.key, UIParent, "SecureHandlerStateTemplate")
     local self = setmetatable({ def = def, key = def.key, header = header, buttons = {} }, Bar)
-    local new = def.kind == "pet" and ns.NewPetButton or def.kind == "stance" and ns.NewStanceButton or ns.NewButton
-    for i = 1, def.count or 12 do
-        local btn = new(self, i)
-        self.buttons[i] = btn
-        if def.paging then btn.frame:SetAttribute("_childupdate-page", ON_CHILD_PAGE) end
-    end
     if def.paging then
         header:SetAttribute("_onstate-page", ON_PAGE)
     end
     header:Hide()
     return self
+end
+
+-- Make the buttons, once. Secure frames and their attributes: out of
+-- combat only, so a bar switched on in combat is made when it ends (the
+-- queue keeps the order, so before its layout, drivers and bindings).
+function Bar:Build()
+    if self.built then return end
+    local queued = false
+    local ran = host:RunOutOfCombat(function()
+        if self.built then return end
+        self.built = true
+        local def = self.def
+        local new = def.kind == "pet" and ns.NewPetButton or def.kind == "stance" and ns.NewStanceButton or ns.NewButton
+        for i = 1, def.count or 12 do
+            local btn = new(self, i)
+            self.buttons[i] = btn
+            if def.paging then btn.frame:SetAttribute("_childupdate-page", ON_CHILD_PAGE) end
+        end
+        -- Made after combat: Enable's redraw found no buttons, so draw now.
+        if queued then self:Redraw() end
+        if ns.Keybind and ns.Keybind.on then ns.Keybind.HookAll() end
+    end, "build." .. self.key)
+    queued = not ran
 end
 
 function Bar:Settings()
@@ -72,7 +92,7 @@ end
 function Bar:Layout()
     host:RunOutOfCombat(function()
         local s = self:Settings()
-        local n = math.max(1, math.min(#self.buttons, s.buttons))
+        local n = math.max(1, math.min(self.def.count or 12, s.buttons))
         -- The stance bar shows as many buttons as the character has forms.
         if self.def.kind == "stance" then n = math.max(1, math.min(n, GetNumShapeshiftForms())) end
         local perRow = math.max(1, math.min(n, s.perRow))
@@ -95,6 +115,7 @@ end
 -- it is on. Out of combat only.
 function Bar:Enable(on)
     self.on = on
+    if on then self:Build() end
     host:RunOutOfCombat(function()
         if on then
             if self.def.paging then RegisterStateDriver(self.header, "page", ns.PAGING) end
@@ -106,7 +127,7 @@ function Bar:Enable(on)
         end
     end, "enable." .. self.key)
     self:Bind()
-    self:Update()
+    self:Redraw()
 end
 
 -- The game's key bindings for this bar's buttons click Fettle's buttons
@@ -132,6 +153,19 @@ end
 function Bar:Update()
     if not self.on then return end
     for _, btn in ipairs(self.buttons) do btn:Update() end
+end
+
+-- The hotkey text of every button: only key bindings and the bar's
+-- "Key bindings" setting change it, so it is not part of Update.
+function Bar:UpdateHotkeys()
+    for _, btn in ipairs(self.buttons) do btn:UpdateHotkey() end
+end
+
+-- Everything, hotkeys too: the bar switched on, a profile, a button count.
+function Bar:Redraw()
+    if not self.on then return end
+    self:Update()
+    self:UpdateHotkeys()
 end
 
 -- Buttons past the bar's button count are hidden: skipped.

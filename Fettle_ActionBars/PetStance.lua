@@ -89,7 +89,12 @@ function PetButton:Update()
     b.count:SetText("")
     b.macro:SetText("")
     if name then setCooldown(b.cooldown, spellID, GetPetActionCooldown(i)) else b.cooldown:Clear() end
-    self:UpdateHotkey()
+end
+-- PET_BAR_UPDATE_COOLDOWN: the cooldown only (R2.12).
+function PetButton:UpdatePetCooldown()
+    local b, i = self.frame, self.index
+    local name, _, _, _, _, _, spellID = GetPetActionInfo(i)
+    if name then setCooldown(b.cooldown, spellID, GetPetActionCooldown(i)) else b.cooldown:Clear() end
 end
 -- The action bars' busiest events (every global cooldown, every state
 -- change) are not about pet or stance buttons, which have their own.
@@ -144,7 +149,21 @@ function StanceButton:Update()
         self.spell = spellID
         ns.host:RunOutOfCombat(function() b:SetAttribute("spell", spellID or nil) end, "stance." .. i)
     end
-    self:UpdateHotkey()
+end
+-- UPDATE_SHAPESHIFT_COOLDOWN (every global cooldown for classes with
+-- forms): the cooldown only; UPDATE_SHAPESHIFT_USABLE: the grey only
+-- (R2.12). Icon, check and spell follow UPDATE_SHAPESHIFT_FORM(S).
+function StanceButton:UpdateFormCooldown()
+    local b, i = self.frame, self.index
+    if i > GetNumShapeshiftForms() then return end
+    local texture, _, _, spellID = GetShapeshiftFormInfo(i)
+    if texture then setCooldown(b.cooldown, spellID, GetShapeshiftFormCooldown(i)) else b.cooldown:Clear() end
+end
+function StanceButton:UpdateFormUsable()
+    local i = self.index
+    if i > GetNumShapeshiftForms() then return end
+    local texture, _, isCastable = GetShapeshiftFormInfo(i)
+    if texture then self.frame.icon:SetDesaturated(not isCastable) end
 end
 StanceButton.UpdateState = nothing
 StanceButton.UpdateCooldown = nothing

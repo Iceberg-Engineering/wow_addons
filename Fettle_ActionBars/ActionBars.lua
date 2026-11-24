@@ -14,6 +14,9 @@ local function apply()
     for _, def in ipairs(ns.BARS) do
         local bar = bars[def.key]
         local s = db[def.key]
+        -- A bar switched on for the first time is made first (out of
+        -- combat; in combat its making is queued ahead of its layout).
+        if s.enabled then bar:Build() end
         bar:Layout()
         bar:Enable(s.enabled)
         hide[def.key] = s.hideGame -- hidden with or without Fettle's
@@ -39,17 +42,94 @@ local function each(method)
     for _, def in ipairs(ns.BARS) do bars[def.key]:Each(method) end
 end
 
+---------------------------------------------------------------------------
+-- Redraws (R2.12): only what an event changes, once per frame
+---------------------------------------------------------------------------
+
+-- The busy events only mark what they change; the core's once-per-frame
+-- flush (Fettle.UnitBars.Queue, the game's own dirty-frame pattern) draws
+-- it at the next frame. A global cooldown that sends
+-- ACTIONBAR_UPDATE_COOLDOWN and SPELL_UPDATE_CHARGES in one frame reads
+-- each cooldown once; a slot named three times is drawn once.
+--   - a slot changed: the buttons showing it, everything (Button:Update)
+--   - bar 1's page: only buttons whose slot is not the one drawn (the
+--     secure page snippet has already redrawn them, Button:UpdatePage)
+--   - bags: the counts of buttons that show one, nothing else
+--   - cooldowns, state: those alone, on buttons with an action
+--   - a form change: the icons (as the game's buttons), the stance bar
+--   - the stance bar's cooldown and grey, the pet bar's cooldown: alone
+local UnitBars = Fettle.UnitBars
+local redraw = { queued = false }
+local dirty = {}   -- [what] = true
+local changed = {} -- [button] = true: a full redraw
+local pass = 0     -- this flush; btn.pass == pass once fully drawn in it
+
+local function mark(what)
+    dirty[what] = true
+    UnitBars.Queue(redraw)
+end
+
+-- The action buttons on bars that are on, up to each bar's button count
+-- (Bar:Each's), skipping those already fully drawn in this pass.
+local function eachShown(method)
+    for _, def in ipairs(ns.BARS) do
+        local bar = bars[def.key]
+        if bar.on and not def.kind then
+            local n = bar:Settings().buttons
+            for i, btn in ipairs(bar.buttons) do
+                if i > n then break end
+                if btn.pass ~= pass then btn[method](btn) end
+            end
+        end
+    end
+end
+
+function redraw.Flush()
+    pass = pass + 1
+    for btn in pairs(changed) do
+        changed[btn] = nil
+        if btn.bar.on then
+            btn:Update()
+            btn.pass = pass
+        end
+    end
+    if dirty.page and bars.bar1.on then
+        for _, btn in ipairs(bars.bar1.buttons) do
+            if btn.pass ~= pass then btn:UpdatePage() end
+        end
+    end
+    if dirty.icon then eachShown("UpdateIcon") end
+    if dirty.count then eachShown("UpdateCount") end
+    if dirty.cooldown then eachShown("UpdateCooldown") end
+    if dirty.state then eachShown("UpdateState") end
+    if dirty.pet then
+        bars.pet:Update()
+    elseif dirty.petCooldown then
+        bars.pet:Each("UpdatePetCooldown")
+    end
+    if dirty.stance then
+        bars.stance:Update()
+    else
+        if dirty.stanceCooldown then bars.stance:Each("UpdateFormCooldown") end
+        if dirty.stanceUsable then bars.stance:Each("UpdateFormUsable") end
+    end
+    for k in pairs(dirty) do dirty[k] = nil end
+end
+-- For tests: is a redraw waiting for the next frame?
+function ns.RedrawPending() return redraw.queued end
+
 -- Which buttons show a slot: all the slots of a bar that doesn't page,
--- and on bar 1 whatever its page is now.
-local function updateSlot(slot)
+-- and on bar 1 whatever its page is now. No slot: every button.
+local function slotChanged(slot)
     for _, def in ipairs(ns.BARS) do
         local bar = bars[def.key]
         if bar.on and not def.kind then
             for _, btn in ipairs(bar.buttons) do
-                if btn.slot == slot then btn:Update() end
+                if not slot or btn.slot == slot then changed[btn] = true end
             end
         end
     end
+    UnitBars.Queue(redraw)
 end
 
 local events = CreateFrame("Frame")
@@ -71,29 +151,34 @@ local PAGE = { ACTIONBAR_PAGE_CHANGED = true, UPDATE_BONUS_ACTIONBAR = true, UPD
     UPDATE_OVERRIDE_ACTIONBAR = true, UPDATE_SHAPESHIFT_FORM = true }
 pcall(events.RegisterUnitEvent, events, "UNIT_PET", "player")
 pcall(events.RegisterUnitEvent, events, "UNIT_FLAGS", "pet")
-local PET = { PET_BAR_UPDATE = true, PET_BAR_UPDATE_COOLDOWN = true, PET_BAR_UPDATE_USABLE = true, PET_UI_UPDATE = true,
+local PET = { PET_BAR_UPDATE = true, PET_BAR_UPDATE_USABLE = true, PET_UI_UPDATE = true,
     PLAYER_CONTROL_LOST = true, PLAYER_CONTROL_GAINED = true, UNIT_PET = true, UNIT_FLAGS = true }
-local STANCE = { UPDATE_SHAPESHIFT_COOLDOWN = true, UPDATE_SHAPESHIFT_USABLE = true }
+-- What each busy event marks (above).
+local MARKS = {
+    ACTIONBAR_UPDATE_COOLDOWN = "cooldown", SPELL_UPDATE_CHARGES = "cooldown",
+    ACTIONBAR_UPDATE_STATE = "state", START_AUTOREPEAT_SPELL = "state", STOP_AUTOREPEAT_SPELL = "state",
+    -- Item counts are all a bag change changes on a button.
+    BAG_UPDATE_DELAYED = "count",
+    PET_BAR_UPDATE_COOLDOWN = "petCooldown",
+    UPDATE_SHAPESHIFT_COOLDOWN = "stanceCooldown", UPDATE_SHAPESHIFT_USABLE = "stanceUsable",
+}
 events:SetScript("OnEvent", function(_, event, arg1)
-    if event == "PET_BAR_SHOWGRID" or event == "PET_BAR_HIDEGRID" then
+    if MARKS[event] then
+        mark(MARKS[event])
+    elseif event == "PET_BAR_SHOWGRID" or event == "PET_BAR_HIDEGRID" then
         -- Dragging a pet spell: show the empty pet slots to drop it on.
         ns.petGrid = event == "PET_BAR_SHOWGRID"
         bars.pet:Each("UpdateShown")
     elseif PET[event] then
-        bars.pet:Update()
-    elseif STANCE[event] then
-        bars.stance:Update()
+        mark("pet")
     elseif event == "UPDATE_SHAPESHIFT_FORMS" then
         -- Forms learned or lost: as many stance buttons as forms (out of combat).
         bars.stance:Layout()
         bars.stance:Update()
         bars.bar1:Update()
     elseif event == "ACTIONBAR_SLOT_CHANGED" then
-        if arg1 and arg1 > 0 then updateSlot(arg1) else each("Update") end
-    elseif event == "ACTIONBAR_UPDATE_COOLDOWN" or event == "SPELL_UPDATE_CHARGES" then
-        each("UpdateCooldown")
-    elseif event == "ACTIONBAR_UPDATE_STATE" or event == "START_AUTOREPEAT_SPELL" or event == "STOP_AUTOREPEAT_SPELL" then
-        each("UpdateState")
+        -- The slot is the event's own number; 0 (or none) is every slot.
+        slotChanged(type(arg1) == "number" and arg1 > 0 and arg1 or nil)
     elseif event == "UPDATE_BINDINGS" or event == "PET_BATTLE_OPENING_START" or event == "PET_BATTLE_CLOSE" then
         -- Our own flag: the game fires PET_BATTLE_CLOSE twice, and may still
         -- say "in battle" at the first.
@@ -102,22 +187,54 @@ events:SetScript("OnEvent", function(_, event, arg1)
         -- In a pet battle the game's keys 1 to 6 drive the battle, so Fettle
         -- gives them back for its length (Bar:Bind).
         for _, bar in pairs(bars) do bar:Bind() end
-        each("UpdateHotkey")
+        -- The hotkey text changes with the bindings only.
+        if event == "UPDATE_BINDINGS" then
+            for _, bar in pairs(bars) do bar:UpdateHotkeys() end
+        end
     elseif PAGE[event] then
-        bars.bar1:Update()
-        if event == "UPDATE_SHAPESHIFT_FORM" then bars.stance:Update() end -- the active form
+        mark("page")
+        if event == "UPDATE_SHAPESHIFT_FORM" then
+            mark("icon")
+            mark("stance") -- the active form
+        end
     elseif event == "ACTIONBAR_SHOWGRID" or event == "ACTIONBAR_HIDEGRID" then
         ns.grid = event == "ACTIONBAR_SHOWGRID"
         each("UpdateShown")
     else
-        -- Bags (item counts), entering the world.
-        each("Update")
+        -- Entering the world: everything.
+        for _, bar in pairs(bars) do bar:Redraw() end
     end
 end)
 
 ---------------------------------------------------------------------------
 -- Settings
 ---------------------------------------------------------------------------
+
+-- A settings change redoes only what it changes, on its own bar (R2.12): a
+-- slider drag sends a change per step. Size, buttons per row and spacing
+-- are a layout; the button count is a layout, bindings and a redraw; the
+-- two text toggles redraw that text. Anything else applies everything.
+local function settingChanged(_, key)
+    local barKey, field = tostring(key):match("^([^.]+)%.(.+)$")
+    local bar = barKey and bars[barKey]
+    if key == "showEmpty" then
+        each("UpdateShown")
+    elseif not bar then
+        apply()
+    elseif field == "size" or field == "perRow" or field == "spacing" then
+        bar:Layout()
+    elseif field == "buttons" then
+        bar:Layout()
+        bar:Bind()
+        bar:Redraw()
+    elseif field == "showHotkeys" then
+        bar:UpdateHotkeys()
+    elseif field == "showMacroText" then
+        bar:Update()
+    else
+        apply()
+    end
+end
 
 -- Which bar shows: the core's choice (Fettle/Which.lua, roadmap 2.24's
 -- rule for every replaced frame) over enabled and hideGame.
@@ -166,5 +283,5 @@ end
 host:AddSettingsPage({
     title = "Action bars",
     options = options,
-    onChange = function() apply() end,
+    onChange = settingChanged,
 })

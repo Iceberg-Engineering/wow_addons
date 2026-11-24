@@ -32,7 +32,6 @@ T.eq(bar2.buttons[1].frame:GetAttribute("action"), 61, "bar 2 is slots 61 to 72"
 T.eq(ns.bars.bar3.buttons[12].frame:GetAttribute("action"), 60, "bar 3 is slots 49 to 60")
 T.eq(ns.bars.bar4.buttons[1].frame:GetAttribute("action"), 25, "bar 4 is slots 25 to 36")
 T.eq(ns.bars.bar5.buttons[1].frame:GetAttribute("action"), 37, "bar 5 is slots 37 to 48")
-T.eq(ns.bars.bar8.buttons[1].frame:GetAttribute("action"), 169, "bar 8 is slots 169 to 180")
 
 -- Paging: bar 1 has a page driver and a secure snippet; the others don't.
 T.check(bar1.header.stateDrivers.page:find("[bonusbar:1] 7", 1, true), "bar 1 pages with stance and form")
@@ -106,18 +105,22 @@ T.eq(bar1.buttons[4].frame.alpha, 0, "and see-through again")
 -- A slot changing updates just that button.
 T.world.actions[4] = { texture = 1 }
 T.fire("ACTIONBAR_SLOT_CHANGED", 4)
+T.nextFrame()
 T.eq(bar1.buttons[4].frame.alpha, 1, "new action shows")
 T.eq(bar1.buttons[4].frame.icon.texture, 1, "with its icon")
 T.world.actions[1].current = true
 T.fire("ACTIONBAR_UPDATE_STATE")
+T.nextFrame()
 T.check(b1.checked, "current action checked")
 -- Cooldowns: readable times drawn, secret ones left alone.
 T.world.actions[1].cooldown = { 50, 8 }
 T.fire("ACTIONBAR_UPDATE_COOLDOWN")
+T.nextFrame()
 T.eq(b1.cooldown.cooldown[2], 8, "cooldown drawn")
 local Secret = dofile("tests/lib/secret.lua")
 T.world.actions[1].cooldown = { Secret.new(60), Secret.new(8) }
 T.fire("ACTIONBAR_UPDATE_COOLDOWN")
+T.nextFrame()
 T.eq(b1.cooldown.cooldown[1], 50, "secret cooldown times never reach the widget")
 T.check(not b1.cooldown.secretAspects.Cooldown, "no secret given to the cooldown")
 
@@ -127,14 +130,17 @@ local given
 _G.C_ActionBar = { GetActionCooldownDuration = function(slot) return slot == 1 and "dur1" or nil end }
 b1.cooldown.SetCooldownFromDurationObject = function(_, d) given = d end
 T.fire("ACTIONBAR_UPDATE_COOLDOWN")
+T.nextFrame()
 T.eq(given, "dur1", "cooldown from the duration object")
 local cleared
 bar1.buttons[3].frame.cooldown.Clear = function() cleared = true end
 T.fire("ACTIONBAR_UPDATE_COOLDOWN")
+T.nextFrame()
 T.check(cleared, "no duration object: the cooldown is cleared")
 bar1.buttons[3].frame.cooldown.Clear = nil
 b1.cooldown.SetCooldownFromDurationObject = function() error("secret") end
 T.fire("ACTIONBAR_UPDATE_COOLDOWN")
+T.nextFrame()
 T.check(true, "a refused duration object is no error")
 b1.cooldown.SetCooldownFromDurationObject = nil
 _G.C_ActionBar = nil

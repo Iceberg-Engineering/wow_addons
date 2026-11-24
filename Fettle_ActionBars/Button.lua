@@ -99,8 +99,10 @@ function ns.NewButton(bar, index)
         GameTooltip:SetAction(self.slot)
         GameTooltip:Show()
     end)
-    -- Called from the secure page snippet when bar 1 changes page.
-    b.Refresh = function() self:Update() end
+    -- Called from the secure page snippet when bar 1 changes page: the one
+    -- redraw a page change gets (R2.12). A state change that lands on the
+    -- page already drawn redraws nothing.
+    b.Refresh = function() self:UpdatePage() end
     self:Style()
     return self
 end
@@ -151,13 +153,18 @@ local function setCooldown(cd, slot)
     cd:SetCooldown(start or 0, duration or 0) -- secret-ok: checked just above
 end
 
--- Everything the button shows for its current slot.
+-- Everything the button shows for its current slot. Not the hotkey text,
+-- which depends on the key bindings only (UpdateHotkey, on UPDATE_BINDINGS
+-- and settings changes). Remembers the slot drawn (self.slot), whether it
+-- holds an action (self.has) and whether it shows a count (self.counted),
+-- so the busy events redraw only what they change (R2.12).
 function Button:Update()
     local b = self.frame
     local slot = b:GetAttribute("action")
     self.slot = slot
     local s = self.bar:Settings()
     local has = HasAction(slot)
+    self.has = has
     if has then
         b.icon:SetTexture(GetActionTexture(slot))
         b.icon:Show()
@@ -165,7 +172,8 @@ function Button:Update()
         b.icon:Hide()
     end
     self:UpdateShown(has)
-    if has and (IsConsumableAction(slot) or IsStackableAction(slot)) then
+    self.counted = has and (IsConsumableAction(slot) or IsStackableAction(slot)) or false
+    if self.counted then
         b.count:SetText(GetActionCount(slot))
         b.macro:SetText("")
     else
@@ -174,7 +182,23 @@ function Button:Update()
     end
     self:UpdateState()
     if has then setCooldown(b.cooldown, slot) else b.cooldown:Clear() end
-    self:UpdateHotkey()
+end
+
+-- Bar 1 only: redraw if its page put another slot on the button.
+function Button:UpdatePage()
+    if self.frame:GetAttribute("action") ~= self.slot then self:Update() end
+end
+
+-- The item count of a consumable or stackable action (bag changes). The
+-- count may be secret in combat: passed straight to the font string.
+function Button:UpdateCount()
+    if self.counted then self.frame.count:SetText(GetActionCount(self.slot)) end
+end
+
+-- The icon only: some spells show another icon in another form (the
+-- game's buttons redo it on UPDATE_SHAPESHIFT_FORM).
+function Button:UpdateIcon()
+    if self.has then self.frame.icon:SetTexture(GetActionTexture(self.slot)) end
 end
 
 -- Empty buttons are see-through (not hidden: hiding a secure button needs
@@ -189,8 +213,10 @@ function Button:UpdateState()
     self.frame:SetChecked(IsCurrentAction(slot) or IsAutoRepeatAction(slot) or false)
 end
 
+-- self.has is from the last Update: a slot only gains or loses its action
+-- with ACTIONBAR_SLOT_CHANGED or a page change, both of which redraw it.
 function Button:UpdateCooldown()
-    if HasAction(self.slot) then setCooldown(self.frame.cooldown, self.slot) end
+    if self.has then setCooldown(self.frame.cooldown, self.slot) end
 end
 
 function Button:UpdateHotkey()
