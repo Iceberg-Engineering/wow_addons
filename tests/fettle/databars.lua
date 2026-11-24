@@ -3,6 +3,9 @@
 -- paragon and renown, Edit Mode presets, the four-way choice for the
 -- game's status bars, and the settings page at 100% and 130% text.
 local T = dofile("tests/lib/wow.lua")
+-- Every game frame this suite hides is checked against what its code calls
+-- on its parent (tests/lib/parents.lua), before each reset and at the end.
+T.auditHeld = true
 local Secret = T.Secret
 local W
 
@@ -19,13 +22,40 @@ end
 world()
 T.strictFrames = true
 
--- The game's status bars, as a modern client builds them.
+-- The game's status bars, as a modern client builds them (forever
+-- Blizzard_StatusTrackingBar, live Blizzard_ActionBar: StatusTrackingBar.xml
+-- and StatusTrackingManager.lua). The two containers are children of the
+-- manager, and their own code reaches it through their parent:
+-- GetStatusTrackingManager is self:GetParent(), and UpdateShownState (run
+-- by the main bar's OnEditModeEnter from ShowSystemSelections, by Edit
+-- Mode's RefreshStatusTrackingBar2, and by FadeIn as the bars change)
+-- calls CheckForLayoutChange on it.
 local new = T.newObject
 local manager = new("Frame", "StatusTrackingBarManager", UIParent)
-local mainBars = new("Frame", "MainStatusTrackingBarContainer", UIParent)
-local secondBars = new("Frame", "SecondaryStatusTrackingBarContainer", UIParent)
+local mainBars = new("Frame", "MainStatusTrackingBarContainer", manager)
+local secondBars = new("Frame", "SecondaryStatusTrackingBarContainer", manager)
 mainBars:RegisterEvent("PLAYER_XP_UPDATE")
 local GAME = { manager, mainBars, secondBars }
+local layoutChecks = 0
+function manager.CheckForLayoutChange() layoutChecks = layoutChecks + 1 end
+for _, c in ipairs({ mainBars, secondBars }) do
+    function c.GetStatusTrackingManager(self) return self:GetParent() end
+    function c.UpdateShownState(self)
+        self:SetShown(self.isInEditMode == true)
+        self:GetStatusTrackingManager():CheckForLayoutChange()
+    end
+end
+-- EditModeStatusTrackingBar1SystemMixin:OnEditModeEnter (the main bar is
+-- a registered system); EditModeAccountSettingsMixin:RefreshStatusTrackingBar2
+-- (a step of EditModeFrameSetup).
+function mainBars.OnEditModeEnter(self)
+    self.isInEditMode = true
+    self:UpdateShownState()
+end
+local function refreshStatusTrackingBar2()
+    secondBars.isInEditMode = true
+    secondBars:UpdateShownState()
+end
 
 -- Writing fields on the game's frames taints them. Remember what each one
 -- holds now; only secure hooks (hooksecurefunc) may add to them.
@@ -51,7 +81,7 @@ local host = ns.host
 local db = host:GetDB()
 local xp, rep = ns.xpBar, ns.repBar
 local hidden = ns.Hide.Parent()
-T.eq(mainBars:GetParent(), UIParent, "at login the game's status bars stay (both by default)")
+T.eq(manager:GetParent(), UIParent, "at login the game's status bars stay (both by default)")
 local tip = T.tooltip
 
 local function colour(fs)
@@ -561,45 +591,69 @@ T.leaveCombat()
 -- bars Fettle doesn't draw, so they stay until the player hides them.
 T.eq(ns.Which(), "both", "both by default")
 T.eq(F.DB.ACCOUNT.profiles["?"].DataBars.hideGame, false, "the default keeps the game's bars")
-for _, f in ipairs(GAME) do T.eq(f:GetParent(), UIParent, "the game's " .. f.name .. " stays by default") end
+for _, f in ipairs(GAME) do T.check(f:GetParent() ~= hidden, "the game's " .. f.name .. " stays by default") end
 T.check(xp:IsShowing() and rep:IsShowing(), "beside Fettle's")
 ns.SetWhich("fettle")
-for _, f in ipairs(GAME) do T.eq(f:GetParent(), hidden, "Fettle's: the game's " .. f.name .. " is hidden") end
+-- Only the manager moves: the containers stay under it, so their own
+-- code still finds it through GetParent().
+T.eq(manager:GetParent(), hidden, "Fettle's: the game's manager is hidden")
+T.check(mainBars:GetParent() == manager and secondBars:GetParent() == manager,
+    "its containers stay under it, out of sight with it")
+T.check(not mainBars:IsVisible() and not secondBars:IsVisible(), "so neither shows")
+T.check(ns.Hide.IsHidden(manager) and not ns.Hide.IsHidden(mainBars), "only the manager is held")
 T.check(mainBars:IsEventRegistered("PLAYER_XP_UPDATE"), "keeping its events")
+-- Edit Mode opens with the game's bars hidden (the owner's error on 12.x:
+-- StatusTrackingManager.lua:228, attempt to call a nil value, which
+-- stopped EditModeFrameSetup and so Fettle's movers).
+W.editModeSystems = { mainBars }
+W.editModeSetup = { refreshStatusTrackingBar2 }
+local checksBefore = layoutChecks
+local okEdit, errEdit = pcall(T.enterEditMode)
+T.check(okEdit, "Edit Mode opens with the game's status bars hidden (" .. tostring(errEdit) .. ")")
+T.eq(layoutChecks, checksBefore + 2, "both containers' UpdateShownState reached the manager")
+T.check(F.EditMode.IsActive(), "and Fettle's movers show (EditMode.Enter ran)")
+T.check(not mainBars:IsVisible() and not secondBars:IsVisible(), "the game's bars still unseen in Edit Mode")
+EventRegistry:TriggerEvent("EditMode.Exit")
+mainBars.isInEditMode, secondBars.isInEditMode = nil, nil
+W.editModeSystems, W.editModeSetup = {}, {}
+-- A bar fading in (FadeIn runs UpdateShownState) while hidden.
+T.check(pcall(T.secure, function() mainBars:UpdateShownState() end), "a bar change while hidden doesn't error")
 local printed = #W.printed
 ns.SetWhich("game")
 T.check(not xp.frame:IsShown() and not rep.frame:IsShown(), "the game's: Fettle's bars go")
 T.check(not xp.events.events.PLAYER_XP_UPDATE, "and stop listening")
-for _, f in ipairs(GAME) do T.eq(f:GetParent(), UIParent, "the game's " .. f.name .. " is back") end
+T.eq(manager:GetParent(), UIParent, "the game's manager is back")
+T.check(mainBars:GetParent() == manager and secondBars:GetParent() == manager, "with its containers")
+T.check(mainBars:IsVisible() or not mainBars:IsShown(), "seen again when shown")
 T.eq(#W.printed, printed, "with no reload, so no reload note")
 ns.SetWhich("both")
 T.check(xp:IsShowing() and rep:IsShowing(), "both: Fettle's show")
-T.eq(mainBars:GetParent(), UIParent, "and the game's")
+T.eq(manager:GetParent(), UIParent, "and the game's")
 ns.SetWhich("none")
-T.check(not xp.frame:IsShown() and mainBars:GetParent() == hidden, "neither")
+T.check(not xp.frame:IsShown() and manager:GetParent() == hidden, "neither")
 ns.SetWhich("fettle")
-T.check(xp:IsShowing() and mainBars:GetParent() == hidden, "Fettle's again")
+T.check(xp:IsShowing() and manager:GetParent() == hidden, "Fettle's again")
 -- In combat the game's frames wait.
 T.enterCombat()
 ns.SetWhich("both")
-T.eq(mainBars:GetParent(), hidden, "not shown in combat")
+T.eq(manager:GetParent(), hidden, "not shown in combat")
 T.check(xp:IsShowing(), "Fettle's bars carry on")
 T.leaveCombat()
-T.eq(mainBars:GetParent(), UIParent, "shown after combat")
+T.eq(manager:GetParent(), UIParent, "shown after combat")
 ns.SetWhich("fettle")
 -- The game moves a hidden frame: hidden again, and it returns there.
 local elsewhere = new("Frame", nil, UIParent)
-secondBars:SetParent(elsewhere)
-T.eq(secondBars:GetParent(), hidden, "a hidden frame the game moves stays hidden")
+manager:SetParent(elsewhere)
+T.eq(manager:GetParent(), hidden, "a hidden frame the game moves stays hidden")
 local moved = new("Frame", nil, UIParent)
 T.enterCombat()
-secondBars:SetParent(moved)
-T.eq(secondBars:GetParent(), moved, "in combat the game's move stands")
+manager:SetParent(moved)
+T.eq(manager:GetParent(), moved, "in combat the game's move stands")
 T.leaveCombat()
-T.eq(secondBars:GetParent(), hidden, "hidden again after combat")
+T.eq(manager:GetParent(), hidden, "hidden again after combat")
 ns.SetWhich("game")
-T.eq(secondBars:GetParent(), moved, "back where the game last put it, not where it first was")
-secondBars:SetParent(UIParent)
+T.eq(manager:GetParent(), moved, "back where the game last put it, not where it first was")
+manager:SetParent(UIParent)
 ns.SetWhich("fettle")
 -- Fettle's bars off, the game's hidden: just the XP bar off.
 db.xp.show = false
@@ -616,10 +670,10 @@ F.DB.CreateProfile("Plain")
 F.DB.GetProfile("Plain").DataBars = { enabled = false, hideGame = false }
 F.DB.char.override = "Plain"
 F.SetProfileChanged()
-T.check(not xp.frame:IsShown() and mainBars:GetParent() == UIParent, "a profile with the game's bars gives them back")
+T.check(not xp.frame:IsShown() and manager:GetParent() == UIParent, "a profile with the game's bars gives them back")
 F.DB.char.override = nil
 F.SetProfileChanged()
-T.check(xp:IsShowing() and mainBars:GetParent() == hidden, "and back")
+T.check(xp:IsShowing() and manager:GetParent() == hidden, "and back")
 db = host:GetDB()
 
 F.Themes.Set("neutral")
@@ -678,7 +732,7 @@ T.eq(choices[2].get(), "fettle", "and back")
 local which = entry("XP and reputation bars shown")
 T.eq(which.choices, F.Which.CHOICES, "the four choices")
 which.set("game")
-T.eq(mainBars:GetParent(), UIParent, "the page's choice applies")
+T.eq(manager:GetParent(), UIParent, "the page's choice applies")
 T.eq(which.get(), "game", "and reads back")
 which.set("fettle")
 

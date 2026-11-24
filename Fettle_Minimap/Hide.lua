@@ -4,8 +4,12 @@
 -- hidden frame of Fettle's, so it and everything on it stop showing; it
 -- keeps its events, so putting it back (its old parent) needs no /reload.
 -- If the game moves a hidden piece somewhere else (SetParent), the core's
--- guard notes the new parent and hides it again after combat. No fields
--- are written on the game's frames and no functions replaced.
+-- guard notes the new parent and hides it again after combat. A piece
+-- whose own code calls methods on its parent (the mail icon: its
+-- UPDATE_PENDING_MAIL handler runs self:GetParent():Layout()) is never
+-- moved: the core's Veil hides it in place (alpha 0, no mouse), so the
+-- game's code still finds its own parent. No fields are written on the
+-- game's frames and no functions replaced.
 
 local _, ns = ...
 
@@ -36,7 +40,13 @@ function Hide.Apply(pieces)
         for _, p in ipairs(ns.PIECES) do
             local hide = pieces[p.key] == true
             for _, f in ipairs(Hide.Frames(p.key)) do
-                if hide then hider:Hold(f) else hider:Release(f) end
+                if not hide then
+                    hider:Release(f)
+                elseif p.veil then
+                    hider:Veil(f)
+                else
+                    hider:Hold(f)
+                end
             end
         end
     end, "hide")

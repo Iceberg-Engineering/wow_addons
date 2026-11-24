@@ -6,6 +6,9 @@
 -- classic-style QuestWatchFrame; Questie's tracker loaded next to it; and
 -- the settings page at 100% and 130% text.
 local T = dofile("tests/lib/wow.lua")
+-- Every game frame this suite hides is checked against what its code calls
+-- on its parent (tests/lib/parents.lua), before each reset and at the end.
+T.auditHeld = true
 local W, F, ns, skin, style, tracker, host, Themes
 
 local GAME_FONT = "Fonts\\FRIZQT__.TTF"

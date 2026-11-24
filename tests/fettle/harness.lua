@@ -33,7 +33,8 @@ T.eq(bar.timerDuration, 5, "SetTimerDuration takes plain values")
 local frame = CreateFrame("Frame")
 T.raises(function() frame:SetShown(UnitInRange("player")) end, "does not accept secret", "SetShown refuses secrets")
 T.raises(function() frame:SetWidth(UnitHealth("player")) end, "does not accept secret", "SetWidth refuses secrets")
-T.raises(function() frame:SomeUnknownMethod(UnitHealth("player")) end, "does not accept secret", "unknown methods refuse secrets")
+local templated = CreateFrame("Frame", nil, nil, "SomeTemplate")
+T.raises(function() templated:SomeUnknownMethod(UnitHealth("player")) end, "does not accept secret", "unknown methods refuse secrets")
 local slider = CreateFrame("Slider")
 T.raises(function() slider:SetValue(UnitHealth("player")) end, "does not accept secret", "Slider:SetValue refuses secrets")
 local fs = frame:CreateFontString()
@@ -209,8 +210,19 @@ T.eq(C_AddOns.GetAddOnEnableState("Demo", "Tester"), 0, "off for all")
 
 -- Strict frames (the Larder and Huddle suites): only real widget methods.
 T.reset()
-local loose = CreateFrame("Frame")
+local loose = CreateFrame("Button")
 T.check(type(loose.NotAMethod) == "function", "by default any method is a no-op")
+-- A plain frame (no template, as Fettle's hidden frames are) has only the
+-- client's widget methods, never a mixin's: game code that calls one on
+-- its parent after an addon moved it under such a frame fails as in the
+-- client.
+local plain = CreateFrame("Frame")
+T.eq(plain.Layout, nil, "a plain frame has no Layout")
+T.raises(function() plain:CheckForLayoutChange() end, "nil value", "a mixin's method on a plain frame errors")
+plain:SetSize(4, 4)
+T.eq(plain.width, 4, "its real methods still work")
+T.check(type(CreateFrame("Frame", nil, nil, "SomeTemplate").Layout) == "function",
+    "a templated frame keeps the loose rule")
 T.strictFrames = true
 local strict = CreateFrame("Button")
 T.raises(function() strict:SetTexxture("x") end, "nil value", "strict: a misspelt method errors")

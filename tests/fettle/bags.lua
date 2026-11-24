@@ -2,6 +2,9 @@
 -- buttons, search, item level and quality, selling junk, hiding the game's
 -- bags and leaving the bags to Bagnon when it runs.
 local T = dofile("tests/lib/wow.lua")
+-- Every game frame this suite hides is checked against what its code calls
+-- on its parent (tests/lib/parents.lua), before each reset and at the end.
+T.auditHeld = true
 
 -- The game's side: its container frames and bag functions. The functions
 -- call each other as the game's do (ToggleAllBags opens bag by bag), so the

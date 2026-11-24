@@ -1,5 +1,8 @@
 -- Cast bars (roadmap 2.3).
 local T = dofile("tests/lib/wow.lua")
+-- Every game frame this suite hides is checked against what its code calls
+-- on its parent (tests/lib/parents.lua), before each reset and at the end.
+T.auditHeld = true
 _G.GameTooltip = T.newObject("GameTooltip", "GameTooltip")
 _G.PlayerCastingBarFrame = T.newObject("Frame", "PlayerCastingBarFrame", UIParent)
 _G.TargetFrame = T.newObject("Frame", "TargetFrame", UIParent)
