@@ -200,7 +200,10 @@ function Style.Apply(db)
                 end
                 nine:SetAlpha(0)
             elseif nine and nineAlphas[nine] ~= nil then
-                nine:SetAlpha(nineAlphas[nine])
+                -- Only while it is still at Fettle's 0: an alpha another
+                -- addon set since (or one that can't be read) stays.
+                local now = nine:GetAlpha()
+                if ns.readable(now) and now == 0 then nine:SetAlpha(nineAlphas[nine]) end
                 nineAlphas[nine] = nil
             end
         end
