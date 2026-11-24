@@ -143,7 +143,7 @@ for name in ([[
     SetUserPlaced SetResizable SetResizeBounds SetDontSavePosition SetMultiLine SetNumeric SetCursorPosition
     HighlightText SetFixedFrameStrata SetFixedFrameLevel SetHorizontalScroll SetScrollChild
     UpdateScrollChildRect SetClipsChildren Raise Lower SetShadowOffset SetShadowColor SetFlattensRenderLayers
-    SetPropagateMouseClicks SetPropagateMouseMotion LockHighlight UnlockHighlight SetButtonState SetRotation
+    SetPropagateMouseMotion LockHighlight UnlockHighlight SetButtonState SetRotation
     SetGradient SetHorizTile SetVertTile SetTextHeight SetIndentedWordWrap SetHistoryLines SetCountInvisibleLetters
 ]]):gmatch("%a+") do KNOWN_NOOPS[name] = true end
 
@@ -547,10 +547,23 @@ function Frame:GetFrameStrata() return self.strata or "MEDIUM" end
 function Frame:SetChecked(on) self.checked = on end
 function Frame:GetChecked() return self.checked end
 function Frame:SetEnabled(on) self.enabled = on end
+-- Setters the API docs mark HasRestrictions = true (live,
+-- SimpleFrameAPIDocumentation.lua and SimpleScriptRegionAPIDocumentation.lua):
+-- on any frame, addon code may call them only out of combat. A call from
+-- addon code in combat is recorded in T.world.secureCalls, as the
+-- protected-frame calls are.
+local function restrictedInCombat(what)
+    if T.world.combat and secureDepth == 0 then T.world.secureCalls[#T.world.secureCalls + 1] = what end
+end
 -- Since 10.1.5 addons may choose where a key goes only out of combat.
 function Frame:SetPropagateKeyboardInput(on)
+    restrictedInCombat("SetPropagateKeyboardInput")
     if T.world.combat then error("ADDON_ACTION_BLOCKED: SetPropagateKeyboardInput in combat", 2) end
     self.propagate = on
+end
+function Frame:SetPropagateMouseClicks(on)
+    restrictedInCombat("SetPropagateMouseClicks")
+    self.propagateClicks = on
 end
 function Frame:EnableKeyboard(on) self.keyboard = on end
 -- Text box focus (scripts are the caller's to fire, as before).
@@ -629,7 +642,10 @@ function Frame:IsMouseMotionEnabled()
     if self.mouseMotion ~= nil then return self.mouseMotion end
     return self.mouse == true
 end
-function Frame:SetPassThroughButtons(...) self.passThrough = { ... } end
+function Frame:SetPassThroughButtons(...)
+    restrictedInCombat("SetPassThroughButtons")
+    self.passThrough = { ... }
+end
 function Frame:GetPassThroughButtons() return unpack(self.passThrough or {}) end
 function Frame:EnableMouseWheel(on) self.mouseWheel = on end
 function Frame:SetMovable(on) self.movable = on end

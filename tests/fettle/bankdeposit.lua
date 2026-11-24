@@ -171,7 +171,8 @@ T.check(BankFrame:IsShown() and not BankFrame:IsVisible(), "shown to the game, n
 -- (It ran its OnShow while it was visible earlier; the stale tab is still
 -- there, but Fettle's click doesn't read it.)
 T.check(Deposit.active, "catchers up at the banker")
--- (R4-P3) Made now, the first time they are wanted: one per bag slot.
+-- (R4-P3) Made when the game's bank was hidden (out of combat): one per
+-- bag slot.
 local catchers, slots = 0, 0
 W.EachButton(function(b)
     slots = slots + 1
