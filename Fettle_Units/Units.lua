@@ -38,6 +38,9 @@ local function apply()
         cb:Enable(s.enabled)
         shown["cast." .. def.key] = s.enabled and s.hideGame
     end
+    local cp = ns.classPower
+    cp:Layout()
+    cp:Enable(db.classPower.enabled)
     ns.Hide.Apply(shown)
 end
 ns.Apply = apply
@@ -54,11 +57,15 @@ for _, def in ipairs(CASTS) do
     host:AddMovable(cb.frame, "cast." .. def.key, { label = def.label, point = "CENTER", x = def.x, y = def.y })
 end
 
+ns.classPower = ns.NewClassPower()
+host:AddMovable(ns.classPower.frame, "classPower", { label = "Class power", point = "CENTER", x = -260, y = -212 })
+
 apply()
 host:On("PROFILE_CHANGED", apply)
 host:On("THEME_CHANGED", function()
     for _, uf in pairs(frames) do uf:Style() end
     for _, cb in pairs(casts) do cb:Style() end
+    ns.classPower:Style()
 end)
 
 ---------------------------------------------------------------------------
@@ -94,7 +101,7 @@ end
 
 local options = {
     { type = "text", text = "Move the frames in Edit Mode (Esc > Edit Mode). Settings here follow your profile." },
-    { type = "text", text = "A game frame you hide comes back only after a reload. The game's player frame also carries your class resource, totem and pet bars, and its target frame the target's buffs and debuffs, cast bar and target of target; Fettle doesn't have all of those yet." },
+    { type = "text", text = "A game frame you hide comes back only after a reload. The game's player frame also carries your totem and pet bars, and its target frame the target's buffs and debuffs, cast bar and target of target; Fettle doesn't have all of those yet." },
     { type = "toggle", label = "Class and reaction colours", key = "classColours" },
 }
 for _, def in ipairs(LIST) do
@@ -112,6 +119,14 @@ for _, def in ipairs(CASTS) do
         { type = "toggle", label = "Time left (when the game shares it)", key = key .. ".showTime" },
     }) do options[#options + 1] = e end
 end
+
+for _, e in ipairs({
+    { type = "header", text = "Class power" },
+    { type = "text", text = "Combo points, holy power, soul shards, chi, arcane charges and essence, for the classes and specs that have them." },
+    { type = "toggle", label = "Show", key = "classPower.enabled" },
+    { type = "slider", label = "Width", key = "classPower.width", min = 60, max = 400, step = 2 },
+    { type = "slider", label = "Height", key = "classPower.height", min = 4, max = 30, step = 1 },
+}) do options[#options + 1] = e end
 
 host:AddSettingsPage({
     title = "Unit frames",

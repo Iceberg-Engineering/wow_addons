@@ -31,6 +31,8 @@ ns.DEFAULTS = {
         target = { enabled = true, width = 220, height = 18, showIcon = true, showTime = true, hideGame = true },
         focus = { enabled = true, width = 160, height = 16, showIcon = true, showTime = false, hideGame = true },
     },
+    -- Class power (combo points, holy power, ...) under the player frame.
+    classPower = { enabled = true, width = 220, height = 10 },
     classColours = true,    -- health in class colour (players) or reaction colour (NPCs)
 }
 
