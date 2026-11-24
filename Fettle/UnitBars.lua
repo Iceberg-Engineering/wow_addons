@@ -283,10 +283,18 @@ UnitBars.GLOW_WIDTH = 3
 --
 --   health fill   solid, ending in a 1 px line in the theme's bg colour
 --                 (its edge width), so incoming heals start at a visible
---                 edge whatever the two colours are; over the empty bar
---                 the line is dark on dark and doesn't show
+--                 edge whatever the two colours are. The line always sits
+--                 on the last pixel of the health fill: health looks 1 px
+--                 shorter, and full health shows a 1 px dark line at the
+--                 bar's right end. Over the empty bar it is dark on dark
+--                 and doesn't show. With class colours on (the default),
+--                 health can be any colour, so this line alone carries
+--                 the difference there
 --   your heals    solid, ending in the same line when heals are split,
 --                 so yours and others' meet at an edge too
+--   all heals     ending in the same line, on the absorb bar (it hides
+--                 with it), so heals and a shield meet at an edge: their
+--                 colours are close, and a small shield may show no stripe
 --   absorbs       striped: the game's shield overlay, tiled, in bg
 --   heal absorbs  hatched: the game's heal absorb overlay, tiled, in text
 --
@@ -297,7 +305,9 @@ UnitBars.GLOW_WIDTH = 3
 -- sets them: the atlas when C_Texture.GetAtlasInfo knows it, else the file
 -- (UnitFrame.xml, live: TotalAbsorbBarOverlayTemplate,
 -- file="Interface\RaidFrame\Shield-Overlay" horizTile vertTile), with
--- "REPEAT" wrapping and tiling on. Each overlay is anchored to its bar's
+-- "REPEAT" wrapping and tiling on. The live source has no file for the heal
+-- absorb overlay (only its atlas), so a client without that atlas gets the
+-- shield file for both: there the two differ only by colour and position. Each overlay is anchored to its bar's
 -- fill texture, and each line to the end of a fill, so the game moves them
 -- with the amounts: no Lua runs per update. Textures are set once, when
 -- the overlays are made; colours and the line width when the theme
@@ -527,9 +537,11 @@ function UnitBars.NewPrediction(health)
     self.glow = glow
     -- Shapes as well as colours (R3.7, see above). The health edge is on
     -- your heals' bar, so it hides with the overlays; the split edge is on
-    -- others' bar, over the end of yours.
+    -- others' bar, over the end of yours; the heals edge on the absorb
+    -- bar, over the end of all heals.
     self.healthEdge = edgeLine(self.mine, fill)
     self.splitEdge = edgeLine(self.others, self.mine:GetStatusBarTexture())
+    self.healsEdge = edgeLine(self.absorb, self.others:GetStatusBarTexture())
     self.absorbHatch = hatch(self.absorb, UnitBars.SHIELD_ATLAS)
     self.healAbsorbHatch = hatch(self.healAbsorb, UnitBars.HEAL_ABSORB_ATLAS)
     self:Style()
@@ -563,6 +575,7 @@ function Prediction:Style()
     r, g, b = theme("bg")
     self.healthEdge:SetVertexColor(r, g, b, 1)
     self.splitEdge:SetVertexColor(r, g, b, 1)
+    self.healsEdge:SetVertexColor(r, g, b, 1)
     self.absorbHatch:SetVertexColor(r, g, b, 1)
     r, g, b = theme("text")
     self.healAbsorbHatch:SetVertexColor(r, g, b, 1)
@@ -570,6 +583,7 @@ function Prediction:Style()
     local w = type(t.edge) == "number" and t.edge >= 1 and t.edge or 1
     self.healthEdge:SetWidth(w)
     self.splitEdge:SetWidth(w)
+    self.healsEdge:SetWidth(w)
     -- Yours and others' meet at an edge only when they are split.
     if self.split then self.splitEdge:Show() else self.splitEdge:Hide() end
 end

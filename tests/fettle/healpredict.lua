@@ -130,6 +130,10 @@ a, rel = pointOf(p.splitEdge)
 T.check(a == "TOPRIGHT" and rel == p.mine:GetStatusBarTexture(), "the split edge ends your heals")
 T.eq(p.splitEdge:GetParent(), p.others, "on others' bar")
 T.eq(p.splitEdge:IsShown(), false, "hidden while heals are not split")
+a, rel, b = pointOf(p.healsEdge)
+T.check(a == "TOPRIGHT" and rel == p.others:GetStatusBarTexture() and b == "TOPRIGHT", "the heals edge ends all heals")
+T.eq(p.healsEdge:GetParent(), p.absorb, "on the absorb bar, so it hides with it")
+T.eq(p.healsEdge:GetWidth(), F.theme.edge, "as wide as the theme's edge")
 for _, pair in ipairs({ { "absorbHatch", "absorb" }, { "healAbsorbHatch", "healAbsorb" } }) do
     local tex, bar = p[pair[1]], p[pair[2]]
     T.eq(tex:GetParent(), bar, pair[1] .. " on its bar")
@@ -141,6 +145,8 @@ for _, pair in ipairs({ { "absorbHatch", "absorb" }, { "healAbsorbHatch", "healA
 end
 T.eq(p.healthEdge.color[1], F.theme.bg[1], "the edge in the theme's bg")
 T.eq(p.healthEdge.color[4], 1, "opaque")
+T.eq(p.splitEdge.color[1], F.theme.bg[1], "the split edge in bg")
+T.eq(p.healsEdge.color[1], F.theme.bg[1], "the heals edge in bg")
 T.eq(p.absorbHatch.color[1], F.theme.bg[1], "absorb stripes in bg")
 T.eq(p.healAbsorbHatch.color[1], F.theme.text[1], "heal absorb hatching in text")
 -- The overlays draw under the texts.
@@ -245,12 +251,15 @@ T.eq(p.splitEdge:IsShown(), true, "split: the split edge shows")
 local _, mr = visible(p.mine)
 _, er = range(p.splitEdge)
 T.check(near(er, mr), "at the end of your heals")
+local _, or_ = visible(p.others)
+el, er = range(p.healsEdge)
+T.check(near(er, or_) and near(el, or_ - F.theme.edge), "the heals edge: the last pixel of all heals, where the absorb starts")
 el, er = range(p.absorbHatch)
 l, r = visible(p.absorb)
 T.check(near(el, l) and near(er, r), "the absorb stripes cover exactly the absorb")
 -- Textures and colours are set on theme changes, never per update.
 local touched = 0
-local regions = { p.healthEdge, p.splitEdge, p.absorbHatch, p.healAbsorbHatch }
+local regions = { p.healthEdge, p.splitEdge, p.healsEdge, p.absorbHatch, p.healAbsorbHatch }
 local saved = {}
 local STUBBED = { "SetTexture", "SetAtlas", "SetVertexColor", "SetWidth", "SetHorizTile", "SetVertTile", "SetPoint",
     "SetAllPoints", "Show", "Hide" }
@@ -542,6 +551,8 @@ T.eq(p.healAbsorb.barColor[1], F.theme.healAbsorb[1], "heal absorb colour")
 T.eq(p.glow.color[1], F.theme.absorb[1], "glow in the absorb colour")
 T.eq(p.glow.color[4], 1, "at full strength")
 T.eq(p.healthEdge.color[1], F.theme.bg[1], "a new theme: the edge in its bg")
+T.eq(p.splitEdge.color[1], F.theme.bg[1], "the split edge too")
+T.eq(p.healsEdge.color[1], F.theme.bg[1], "and the heals edge")
 T.eq(p.healAbsorbHatch.color[1], F.theme.text[1], "the heal absorb hatching in its text")
 F.Themes.Set("raidsage")
 for _, token in ipairs({ "heal", "healOther", "absorb", "healAbsorb" }) do
