@@ -72,7 +72,7 @@ local function activeLine()
     local now, next = ns.DB.activeName or ns.DB.ActiveProfileName(), ns.DB.ActiveProfileName()
     local _, why = ns.DB.ActiveProfileName()
     if now ~= next then
-        return ("active profile: %s (after combat)"):format(next)
+        return ("active profile: %s (%s after combat)"):format(now, next)
     end
     return ("active profile: %s (%s)"):format(now, ns.Profiles.WHY[why] or why)
 end
@@ -106,22 +106,32 @@ ns.commands.profile = function(rest)
     elseif sub == "list" then
         ns.Print("profiles: " .. table.concat(P.List(), ", "))
     elseif sub == "new" then
-        local from = (w[3] or ""):lower() == "from" and w[4] or nil
+        local from
+        if #w == 4 and w[3]:lower() == "from" then
+            from = w[4]
+        elseif #w ~= 2 then
+            return ns.Print('/fettle profile new <name> [from <profile>]; put a name with spaces in quotes.')
+        end
         local ok, name = P.Create(w[2], from)
         said(ok, name, ok and ("profile " .. name .. " created" .. (from and (" from " .. from) or "") .. "."))
     elseif sub == "rename" then
+        if #w ~= 3 then return ns.Print('/fettle profile rename <old> <new>; put a name with spaces in quotes.') end
         local ok, why = P.Rename(w[2], w[3])
-        said(ok, why, ok and ("profile " .. tostring(w[2]) .. " is now " .. why .. "."))
+        said(ok, why, ok and ("profile " .. w[2] .. " is now " .. why .. "."))
     elseif sub == "delete" then
+        if #w ~= 2 then return ns.Print('/fettle profile delete <name>; put a name with spaces in quotes.') end
         local ok, why = P.Delete(w[2])
-        said(ok, why, ok and ("profile " .. tostring(w[2]) .. " deleted.") or nil)
+        said(ok, why, ok and ("profile " .. w[2] .. " deleted.") or nil)
         if ok then ns.Print(activeLine()) end
     elseif sub == "account" then
+        if #w ~= 2 then return ns.Print("/fettle profile account <name>") end
         if said(P.SetAccount(clearing(w[2]))) then ns.Print(activeLine()) end
     elseif sub == "spec" then
+        if #w ~= 2 then return ns.Print("/fettle profile spec <name> (- to clear)") end
         if said(P.SetSpec(clearing(w[2]))) then ns.Print(activeLine()) end
     elseif sub == "role" then
-        if said(P.SetRole((w[2] or ""):upper(), clearing(w[3]))) then ns.Print(activeLine()) end
+        if #w ~= 3 then return ns.Print("/fettle profile role tank|healer|damager <name> (- to clear)") end
+        if said(P.SetRole(w[2]:upper(), clearing(w[3]))) then ns.Print(activeLine()) end
     elseif sub == "grouprole" then
         local on = (w[2] or ""):lower()
         if on ~= "on" and on ~= "off" then

@@ -38,12 +38,24 @@ local function copy(v)
 end
 
 Profiles.MAX_NAME = 48
+-- Words /fettle profile uses itself, so a profile can't be called that.
+local RESERVED = { ["?"] = true, ["*"] = true, ["-"] = true, help = true, list = true, new = true,
+    rename = true, delete = true, account = true, spec = true, role = true, grouprole = true }
 local function validName(name)
     name = type(name) == "string" and strtrim(name) or ""
     if name == "" then return nil, "a profile needs a name" end
     if #name > Profiles.MAX_NAME then return nil, "that name is too long" end
-    if name == "?" or name == "*" or name == "-" then return nil, "pick another name" end
+    if RESERVED[name:lower()] then return nil, "pick another name (" .. name .. " is a command word)" end
+    if name:find("|", 1, true) then return nil, "a name can't have | in it" end
     return name
+end
+
+-- An existing profile whose name differs only in capitals, if any.
+local function clash(name, except)
+    local lower = name:lower()
+    for existing in pairs(DB.account.profiles) do
+        if type(existing) == "string" and existing ~= except and existing:lower() == lower then return existing end
+    end
 end
 
 function Profiles.List()
@@ -60,7 +72,8 @@ function Profiles.Create(name, from)
     local why
     name, why = validName(name)
     if not name then return false, why end
-    if DB.ProfileExists(name) then return false, "a profile called " .. name .. " already exists" end
+    local taken = clash(name)
+    if taken then return false, "a profile called " .. taken .. " already exists" end
     if from ~= nil and not DB.ProfileExists(from) then return false, "no profile called " .. tostring(from) end
     local p = DB.CreateProfile(name)
     if from then
@@ -90,7 +103,8 @@ function Profiles.Rename(old, new)
     if not DB.ProfileExists(old) then return false, "no profile called " .. tostring(old) end
     if old == "Default" then return false, "the Default profile keeps its name" end
     if new == old then return true, new end
-    if DB.ProfileExists(new) then return false, "a profile called " .. new .. " already exists" end
+    local taken = clash(new, old)
+    if taken then return false, "a profile called " .. taken .. " already exists" end
     local profiles = DB.account.profiles
     rawset(profiles, new, rawget(profiles, old))
     rawset(profiles, old, nil)
@@ -108,6 +122,10 @@ end
 function Profiles.Delete(name)
     if name == "Default" then return false, "the Default profile can't be deleted" end
     if not DB.ProfileExists(name) then return false, "no profile called " .. tostring(name) end
+    -- Modules read the profile in use until combat ends: it must stay.
+    if name == DB.activeName and InCombatLockdown() then
+        return false, "the profile in use can't be deleted in combat"
+    end
     rawset(DB.account.profiles, name, nil)
     for _, ref in ipairs(references()) do
         if rawget(ref[1], ref[2]) == name then
