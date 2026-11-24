@@ -16,6 +16,7 @@
 --   WorldMap.lua the world map skin, coordinates and windowed map (4.6)
 --   Character.lua the character panel skin (4.7)
 --   Spellbook.lua the spellbook skin (4.9): inside the spellbook page only
+--   Loot.lua     the loot window and roll frames skin (4.10)
 --   Page.lua     the settings page and the first refresh
 
 local _, ns = ...
@@ -28,6 +29,7 @@ ns.DEFAULTS = {
     worldmap = { enabled = true, coords = true, windowed = false },
     character = { enabled = true, quality = true },
     spellbook = { enabled = true },
+    loot = { enabled = true },
 }
 
 ns.host = Fettle.NewHost("Skins", { defaults = ns.DEFAULTS })
