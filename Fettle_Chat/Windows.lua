@@ -73,6 +73,14 @@ function Windows.ExportHistory(maxAge, now)
     return out
 end
 
+-- The latest `limit` whisper conversations in the chat history, newest
+-- first (Core.Conversations).
+function Windows.Conversations(limit)
+    local lines = {}
+    eachHistory(function(e) lines[#lines + 1] = e end)
+    return Core.Conversations(lines, limit)
+end
+
 -- Lines saved last time, put back before any new line arrives.
 function Windows.ImportHistory(list, maxAge, now)
     if type(list) ~= "table" then return 0 end
@@ -136,8 +144,13 @@ function Windows.PopOutWhisper(chatType, target, source)
     if type(target) ~= "string" or ns.Capture.IsSecret(target) then return end
     local key, shown = Core.WhisperKey(target)
     if not key then return end
-    local _, _, made = Core.WhisperTarget(profile, "each", key, shown)
+    local mode = profile.whisperWindows == "combined" and "combined" or "each"
+    local wi, ti, made, added = Core.WhisperTarget(profile, mode, key, shown)
     if made then Windows.Build(profile, true) end
+    if added then
+        profile.windows[wi].selected = ti
+        Windows.Redraw(wi)
+    end
 end
 
 function Windows.CopyTab(wi, ti)
@@ -176,12 +189,22 @@ function Windows.Add(text, r, g, b, rec)
     if not profile then return end
     local madeWi
     if rec and rec.whisper ~= nil and profile.whisperWindows ~= "off" then
-        -- Unknown partner (secret name) goes to the combined window.
-        local mode = rec.whisper == false and "combined" or profile.whisperWindows
-        local wi, _, made = Core.WhisperTarget(profile, mode, rec.whisper or nil, rec.whisperName)
+        -- Unknown partner (secret name): a tab of its own ("?").
+        local wi, ti, made, added = Core.WhisperTarget(profile, profile.whisperWindows,
+            Core.WhisperTabKey(rec), rec.whisperName)
         if made then
             Windows.Build(profile, true) -- the new window replays history, this line included
             madeWi = wi
+        elseif added then
+            -- A new person's tab in "One window": that window again (its
+            -- other tabs keep their unread marks), this line included.
+            Windows.Redraw(wi)
+            madeWi = wi
+            local f = frames[wi]
+            if f and (ti ~= profile.windows[wi].selected or not f:IsShown()) then
+                f.unread[ti] = true
+                f.tabs[ti].refresh()
+            end
         end
     end
     for wi, w in ipairs(profile.windows) do
@@ -345,6 +368,8 @@ local function savePosition(f, withSize)
     if withSize then
         w.width, w.height = math.floor(f:GetWidth() + 0.5), math.floor(f:GetHeight() + 0.5)
     end
+    -- A whisper window: the next one opens here, at this size.
+    Core.RememberWhisperWindow(profile, f.index, true)
 end
 
 -- The screen in UI units (UIParent), never below a window's least size.
@@ -354,6 +379,8 @@ local function screenSize()
     if type(h) ~= "number" or h ~= h or h <= 0 then h = Core.MAX_SIZE[2] end
     return math.max(w, Core.MIN_SIZE[1]), math.max(h, Core.MIN_SIZE[2])
 end
+
+Core.ScreenSize = screenSize -- new whisper windows open on the screen
 
 -- A window no bigger than the screen, and its resize grip stopping there.
 -- The saved size is kept, so a window made on a bigger screen (or at a
@@ -534,32 +561,40 @@ end
 -- moving tabs between windows, or switching profiles.
 -- onlyNew: just draw windows that aren't up yet (a new whisper window), so
 -- the others keep their scroll position and unread marks.
+local function draw(wi, keepUnread)
+    local w = profile.windows[wi]
+    local f = frames[wi] or makeWindow(wi)
+    frames[wi] = f
+    f:ClearAllPoints()
+    local pt = w.point
+    f:SetPoint(pt[1], UIParent, pt[2], pt[3], pt[4])
+    Windows.FitScreen(f)
+    f.close:SetShown(wi ~= 1)
+    if not keepUnread then f.unread = {} end
+    for ti, tab in ipairs(w.tabs) do
+        f.views[ti] = f.views[ti] or makeView(f)
+        replay(f.views[ti], tab)
+    end
+    for ti = #w.tabs + 1, #f.views do
+        f.views[ti]:Clear()
+        f.views[ti]:Hide()
+    end
+    layoutTabs(f, w)
+    applyLook(f)
+    f:SetShown(not Windows.hideAll)
+    Windows.Select(wi, w.selected)
+end
+
+-- Draws window `wi` again (a tab added), keeping its unread marks.
+function Windows.Redraw(wi)
+    if profile and profile.windows[wi] then draw(wi, true) end
+end
+
 function Windows.Build(p, onlyNew)
     profile = p
-    for wi, w in ipairs(profile.windows) do
-      local f = frames[wi]
-      if not (onlyNew and f and (f:IsShown() or Windows.hideAll)) then
-        f = f or makeWindow(wi)
-        frames[wi] = f
-        f:ClearAllPoints()
-        local pt = w.point
-        f:SetPoint(pt[1], UIParent, pt[2], pt[3], pt[4])
-        Windows.FitScreen(f)
-        f.close:SetShown(wi ~= 1)
-        f.unread = {}
-        for ti, tab in ipairs(w.tabs) do
-            f.views[ti] = f.views[ti] or makeView(f)
-            replay(f.views[ti], tab)
-        end
-        for ti = #w.tabs + 1, #f.views do
-            f.views[ti]:Clear()
-            f.views[ti]:Hide()
-        end
-        layoutTabs(f, w)
-        applyLook(f)
-        f:SetShown(not Windows.hideAll)
-        Windows.Select(wi, w.selected)
-      end
+    for wi in ipairs(profile.windows) do
+        local f = frames[wi]
+        if not (onlyNew and f and (f:IsShown() or Windows.hideAll)) then draw(wi) end
     end
     for wi = #profile.windows + 1, #frames do frames[wi]:Hide() end
     Windows.PlaceEditBoxes()

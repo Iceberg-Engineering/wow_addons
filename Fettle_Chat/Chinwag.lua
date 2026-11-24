@@ -237,11 +237,14 @@ local function onLoaded(fromEvent)
     if db.enabled then
         started = true
         local p = active()
-        Core.DropPersonWhisperTabs(p)
-        Core.SelectGeneral(p)
         if p.keepHistory then
             Windows.ImportHistory(char.history, p.historyHours * 3600)
         end
+        -- After the lines are back: "One window", if it was open, gets a
+        -- tab for the latest conversations in them; per-person windows
+        -- start closed.
+        Core.DropPersonWhisperTabs(p, Windows.Conversations)
+        Core.SelectGeneral(p)
         char.history = nil
         Windows.hideAll = db.showWindows == false
         if db.hideGame == false and db.oldWhisperMode and SetCVar then

@@ -149,6 +149,7 @@ Fettle's first release: a complete, lightweight replacement for the game's inter
 - Inside Fettle, Larder's own minimap button starts hidden (turn it on in Larder's options or with `/larder minimap on`).
 - Chat windows are never drawn bigger than your screen, and their resize grip stops at the screen's edges. A big window you made on a large screen keeps its size there.
 - Chat: a new setting, "Show whispers only in the whisper window", keeps whispers, your replies and away/busy replies out of your other tabs while whispers have their own window(s). Untick it to see them in those tabs again. A whisper with no whisper window open for that person still shows in your other tabs.
+- Chat: whisper windows: "One window" now has a tab per person. Switching between it and "Own windows" keeps your open conversations, and both remember their size and place. Turning whisper windows on opens your latest conversations: up to 4 windows, or up to 10 tabs in one window.
 
 ### Safe settings
 

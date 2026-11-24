@@ -512,8 +512,9 @@ local function build()
             function()
                 local p = Options.profile()
                 if p.whisperWindows == mode then return end
-                p.whisperWindows = mode
-                Core.TidyWhisperTabs(p)
+                -- Open conversations move to the new windows now; from "In
+                -- tabs", the latest few get windows.
+                Core.SetWhisperMode(p, mode, ns.Windows and ns.Windows.Conversations)
                 Options.changed()
                 if f.whispersOnly then f.whispersOnly.refresh() end
             end)
