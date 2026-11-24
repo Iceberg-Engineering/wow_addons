@@ -1,12 +1,13 @@
 -- Fettle_Group: hiding the game's party and raid frames (DESIGN.md,
--- "Hiding the Blizzard frames Fettle replaces"), the way Fettle_Units
--- hides the game's unit frames. Out of combat only: each frame stops
--- listening for events and moves under a hidden frame, so the game's
--- handlers no longer run for it and anything it shows stays hidden. No
--- fields are written on the frames and no functions replaced: the only
--- hook is a secure one on SetParent, which puts a frame back under the
--- hidden one if the game moves it out (Edit Mode). Showing them again
--- needs a /reload (their event registrations are gone).
+-- "Hiding the Blizzard frames Fettle replaces"), through the core's hider
+-- (Fettle.HideGame, Kill), as Fettle_Units hides the game's unit frames.
+-- Out of combat only: each frame stops listening for events and moves
+-- under a hidden frame, so the game's handlers no longer run for it and
+-- anything it shows stays hidden. No fields are written on the frames and
+-- no functions replaced: the only hook is the core's secure one on
+-- SetParent, which puts a frame back under the hidden one if the game
+-- moves it out (Edit Mode). Showing them again needs a /reload (their
+-- event registrations are gone).
 --
 --   party: PartyFrame and CompactPartyFrame (the game's party frames and
 --          its "raid-style" party frames), and the member frames inside
@@ -21,8 +22,8 @@ local host = ns.host
 local Hide = {}
 ns.Hide = Hide
 
-local hidden
-local done = {}
+-- The core's hider (Fettle/Hide.lua): Kill, with the SetParent guard.
+local hider = Fettle.HideGame.New(host)
 local wanted = {}
 
 local FRAMES = {
@@ -50,21 +51,9 @@ end
 
 local function hideFrame(name)
     local f = _G[name]
-    if not f or done[name] then return end
-    if not hidden then
-        hidden = CreateFrame("Frame", nil, UIParent)
-        hidden:Hide()
-    end
-    f:UnregisterAllEvents()
+    if not f or hider:WasKilled(f) then return end
     if name == "PartyFrame" then quietMembers(f) end
-    f:Hide()
-    f:SetParent(hidden)
-    hooksecurefunc(f, "SetParent", function(_, parent)
-        if parent ~= hidden then
-            host:RunOutOfCombat(function() f:SetParent(hidden) end, "rehide." .. name)
-        end
-    end)
-    done[name] = true
+    hider:Kill(f)
 end
 
 -- Hide the game's frames for each key set in keys (party, raid,
@@ -84,7 +73,7 @@ end
 -- (showing them again needs a reload).
 function Hide.WasHidden(key)
     for _, name in ipairs(FRAMES[key] or {}) do
-        if done[name] then return true end
+        if hider:WasKilled(_G[name]) then return true end
     end
     return false
 end
