@@ -39,4 +39,4 @@ Use Chinwag's timestamps or the game's, not both. Whispers show in your tabs (Ch
 
 ### Credits
 
-Made by Iceberg Engineering AB, the makers of RaidSage. Open source under the MIT licence. If Chinwag keeps the gossip flowing and we meet some day, you can buy us a beer. Fonts: Figtree, Familjen Grotesk and JetBrains Mono, under the SIL Open Font License.
+Made by Iceberg Engineering AB, the makers of RaidSage. Open source under the MIT licence, copyright Iceberg Engineering AB. If Chinwag keeps the gossip flowing and we meet some day, you can buy us a beer. Fonts: Figtree, Familjen Grotesk and JetBrains Mono, under the SIL Open Font License.

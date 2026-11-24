@@ -1,6 +1,6 @@
 # Larder: CurseForge listing
 
-Not pasted: icon `media/icon-400.png` (400×400). Paste the Summary and Description sections below.
+Not pasted: icon `media/icon-400.png` (400×400). Paste the Summary and Description sections below. Screenshots: take the shots listed at the end, upload them to the project's Images tab and replace the `IMAGE_*_URL` placeholders with their image addresses. Release type: Beta. Licence: MIT, copyright Iceberg Engineering AB.
 
 ## Summary
 
@@ -11,6 +11,8 @@ Three self-updating macros: your best food and water out of combat, healthstone 
 **Larder** keeps three macros pointed at the best consumables in your bags. Put them on your action bars once, and one button per job is all you need. When your bags change, Larder rewrites the macros for you.
 
 Made for **WoW Forever** (not Classic Era). Reading buff food from tooltips needs an English client.
+
+![Larder's three macros on an action bar, and the list of what each one uses right now](IMAGE_MACROS_URL)
 
 ### What it does
 
@@ -40,6 +42,8 @@ Made for **WoW Forever** (not Classic Era). Reading buff food from tooltips need
 Characters without mana (warriors, rogues) don't get Larder MP.
 
 ### Options window
+
+![Larder's options window on the Settings tab](IMAGE_OPTIONS_URL)
 
 `/larder config`, or a left-click on the minimap button, opens a clean dark window with three tabs. **Settings** has a switch for every option, the reminder size, and what each macro uses right now. **Buff food** has your spec and its stat weights, ready to edit. **About** shows the version and our other addons.
 
@@ -77,4 +81,15 @@ Settings are saved per character.
 
 ### Credits
 
-Made by Iceberg Engineering AB, the makers of RaidSage. Open source under the MIT licence. Fonts: Figtree, Familjen Grotesk and JetBrains Mono, under the SIL Open Font License.
+Made by Iceberg Engineering AB, the makers of RaidSage. Open source under the MIT licence, copyright Iceberg Engineering AB. If Larder keeps you fed and we meet some day, you can buy us a beer. Fonts: Figtree, Familjen Grotesk and JetBrains Mono, under the SIL Open Font License.
+
+## Screenshots to take
+
+Take them in game at 1920×1080 with the game's UI scale at its default. Save them as `docs/larder/<file>` (as Huddle's are in `docs/huddle/`) so the listing can be rebuilt. The alt text is the image line in the description above.
+
+| # | Placeholder | File | What to show |
+| --- | --- | --- | --- |
+| 1 | `IMAGE_MACROS_URL` | `larder-macros.png` | Larder HP, MP and Buff on an action bar, with the right-click on the minimap button listing what each macro uses |
+| 2 | `IMAGE_OPTIONS_URL` | `larder-options.png` | The options window (`/larder config`) on the Settings tab |
+| 3 | | `larder-bufffood.png` | The Buff food tab with a spec's stat weights, for the Images tab only |
+| 4 | | `larder-reminder.png` | The No XP buff reminder in the open world while levelling, for the Images tab only |

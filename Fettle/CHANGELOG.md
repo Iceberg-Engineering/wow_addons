@@ -16,7 +16,7 @@ Fettle's first release: a complete, lightweight replacement for the game's inter
 
 ### Which frame shows
 
-- Every frame Fettle can replace has one choice: Fettle's, the game's, both, or hidden. So you can also hide a game frame without using Fettle's.
+- Every frame Fettle can replace has one choice: Fettle's, the game's, or hidden (both where two can show). So you can also hide a game frame without using Fettle's.
 - Each piece is its own choice. The game's pet frame, class power bar and target and focus cast bars stay where they are, working, when you hide the frame they sit on.
 - Most game frames come back without a /reload when you pick them again; where one is needed, Fettle says so.
 
@@ -88,7 +88,7 @@ Fettle's first release: a complete, lightweight replacement for the game's inter
 ### Chat, group finder and Larder
 
 - Chinwag (chat), Huddle (group finder) and Larder (food and potion macros) are built in, each a part you tick.
-- Chat: pick Chinwag's chat, the game's, both side by side, or neither (which hides every chat message, and the page says so; you can still type and use slash commands). Going back to the game's chat window needs a /reload. Chat's settings have tabs and fit the screen at every window size up to 125%.
+- Chat: pick Chinwag's chat, the game's, both side by side, or neither (which hides every chat message, and the page says so; you can still type and use slash commands). Going back to the game's chat window needs a /reload and switches Chat off; switch it back on under Modules on the General page. Chat's settings have tabs and fit the screen at every window size up to 125%.
 - Group finder: Huddle in place of the game's Looking For Group panel, the game's panel, both side by side, or neither (the panel's key then opens nothing). Huddle loads only when you first open it, so it costs no memory until then.
 - Inside Fettle, Larder's own minimap button starts hidden (turn it on in Larder's options or with `/larder minimap on`).
 
