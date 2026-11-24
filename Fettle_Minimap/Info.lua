@@ -51,6 +51,10 @@ local function smallButton(point, x, y, icon)
 end
 
 Info.zone = text("TOP", 0, -4)
+-- One line, cut with "..." at its width: a long name (or one with its
+-- state after it) never wraps onto the difficulty line or the buttons.
+Info.zone:SetWordWrap(false)
+Info.zone:SetMaxLines(1)
 Info.difficulty = text("TOPLEFT", 4, -20, "LEFT")
 Info.clock = CreateFrame("Button", nil, overlay)
 Info.clock:SetPoint("BOTTOM", overlay, "BOTTOM", 0, 2)
@@ -76,9 +80,25 @@ local PVP_COLOUR = { friendly = "good", sanctuary = "accentHi", contested = "war
 -- The same in words, after the name while the game's colour-blind mode is
 -- on (R4.4): on a small map a word on every zone name crowds it, and the
 -- players who need it have the mode on, as the game's own frames expect.
+-- Where the game has its own words (live ZoneText.lua, translated, with
+-- their brackets) they are used: SANCTUARY_TERRITORY, CONTESTED_TERRITORY,
+-- FREE_FOR_ALL_TERRITORY (arenas) and COMBAT_ZONE. For friendly and
+-- hostile zones the game says whose territory it is
+-- (FACTION_CONTROLLED_TERRITORY, "(Horde Territory)"), which doesn't say
+-- whether it is dangerous to you, so Fettle says "Friendly" or "Hostile".
+local PVP_GAME = { sanctuary = "SANCTUARY_TERRITORY", contested = "CONTESTED_TERRITORY", arena = "FREE_FOR_ALL_TERRITORY",
+    combat = "COMBAT_ZONE" }
 local PVP_WORDS = { friendly = "Friendly", sanctuary = "Sanctuary", contested = "Contested", hostile = "Hostile",
     combat = "Combat zone", arena = "Arena" }
 local ColourBlind = Fettle.ColourBlind
+
+-- "(Contested Territory)", or nil for a zone with no state.
+local function pvpWords(kind)
+    local game = PVP_GAME[kind] and _G[PVP_GAME[kind]]
+    if type(game) == "string" and game ~= "" then return game end
+    return PVP_WORDS[kind] and L["(%s)"]:format(L[PVP_WORDS[kind]])
+end
+Info.PvpWords = pvpWords
 
 local function zonePvp()
     local ok, kind
@@ -96,9 +116,8 @@ function Info.UpdateZone()
     local ok, name = pcall(GetMinimapZoneText)
     name = ok and readable(name) and type(name) == "string" and name or ""
     local kind = zonePvp() or ""
-    if name ~= "" and PVP_WORDS[kind] and ColourBlind.On() then
-        name = L["%s (%s)"]:format(name, L[PVP_WORDS[kind]])
-    end
+    local words = name ~= "" and ColourBlind.On() and pvpWords(kind)
+    if words then name = L["%s %s"]:format(name, words) end
     fs:SetText(name)
     fs:SetTextColor(host:Color(PVP_COLOUR[kind] or "text"))
     fs:Show()

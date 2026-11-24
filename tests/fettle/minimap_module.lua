@@ -352,6 +352,28 @@ T.eq(Info.zone.text, "Stranglethorn Vale (Hostile)", "hostile")
 pvp = "sanctuary"
 T.fire("ZONE_CHANGED")
 T.eq(Info.zone.text, "Stranglethorn Vale (Sanctuary)", "sanctuary")
+-- The game's own (translated) words where it has them (live ZoneText.lua).
+_G.SANCTUARY_TERRITORY, _G.CONTESTED_TERRITORY = "(Sanktuarium)", "(Umkämpftes Gebiet)"
+_G.FREE_FOR_ALL_TERRITORY, _G.COMBAT_ZONE = "(PvP-Gebiet)", "(Kampfgebiet)"
+T.fire("ZONE_CHANGED")
+T.eq(Info.zone.text, "Stranglethorn Vale (Sanktuarium)", "the game's word for a sanctuary")
+for kind, words in pairs({ contested = "(Umkämpftes Gebiet)", arena = "(PvP-Gebiet)", combat = "(Kampfgebiet)",
+    hostile = "(Hostile)" }) do
+    pvp = kind
+    T.fire("ZONE_CHANGED")
+    T.eq(Info.zone.text, "Stranglethorn Vale " .. words, kind .. ": " .. words)
+end
+_G.SANCTUARY_TERRITORY, _G.CONTESTED_TERRITORY, _G.FREE_FOR_ALL_TERRITORY, _G.COMBAT_ZONE = nil, nil, nil, nil
+T.eq(tostring(Info.zone.wordWrap) .. "," .. tostring(Info.zone.maxLines), "false,1", "the zone name on one line")
+db.size = 140
+ns.Apply()
+pvp = "contested"
+zoneText = "A Zone With A Name Far Too Long For The Map"
+T.fire("ZONE_CHANGED")
+T.check(Info.zone:IsTruncated(), "a long name is cut at the map's width, not wrapped")
+zoneText = "Stranglethorn Vale"
+db.size = 180
+ns.Apply()
 pvp = Secret.new("hostile")
 T.fire("ZONE_CHANGED")
 T.eq(Info.zone.text, "Stranglethorn Vale", "a secret state adds nothing")
