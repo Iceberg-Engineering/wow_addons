@@ -60,6 +60,19 @@ local function make(payload)
     return "!FTL1!" .. enc.EncodeBase64(enc.CompressString("CBOR" .. T.cbor(payload)))
 end
 T.eq(select(2, S.Decode(make({ v = 2, kind = "profile", profile = {} }))), "that string is from a newer Fettle, or isn't a profile", "newer version")
+-- Strings carry the saved-settings schema (roadmap R4.3); one from before
+-- carries none and gets the profile steps it missed: its data bars,
+-- "hidden" under the old default, stay hidden.
+local realSerialize, packedData = C_EncodingUtil.SerializeCBOR, nil
+C_EncodingUtil.SerializeCBOR = function(v) packedData = v; return realSerialize(v) end
+S.Export("Raid")
+C_EncodingUtil.SerializeCBOR = realSerialize
+T.eq(packedData and packedData.schema, DB.SCHEMA, "an export carries its schema")
+T.eq(packedData and packedData.v, 1, "and stays format 1, so older Fettles still read it")
+d = assert(S.Decode(make({ v = 1, kind = "profile", name = "Old", profile = { DataBars = { enabled = false } } })))
+T.eq(d.profile.DataBars.hideGame, true, "an old string's hidden data bars stay hidden")
+d = assert(S.Decode(make({ v = 1, kind = "profile", name = "New", schema = DB.SCHEMA, profile = { DataBars = { enabled = false } } })))
+T.eq(d.profile.DataBars.hideGame, nil, "a current string's choice is read as it is (the game's)")
 -- Only known keys and types are kept.
 d = assert(S.Decode(make({ v = 1, kind = "profile", name = "Evil|cff", profile = {
     theme = "neutral",

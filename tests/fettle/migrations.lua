@@ -187,4 +187,44 @@ T.check(ns.Takeover.Offer(true), "the takeover command answers")
 T.check(said("Can't take over this session"), "and says why")
 T.check(not ns.Takeover.Offer(false), "no automatic offer")
 
+-- The real step 3 (roadmap R4.3): the data bars' default became "both".
+-- A schema 2 file saved only what differed from the old default (Fettle's
+-- bars on, the game's hidden), so "hidden" was enabled = false alone.
+T.reset()
+T.world.sv.FettleDB = { version = 2, profiles = {
+    Hidden = { DataBars = { enabled = false } },                     -- neither
+    Game = { DataBars = { enabled = false, hideGame = false } },     -- the game's
+    Both = { DataBars = { hideGame = false } },                      -- both
+    Sized = { DataBars = { xp = { width = 300 } } },                 -- Fettle's (the old default)
+    None = { theme = "neutral" },                                    -- never touched
+    Odd = { DataBars = "junk" },                                     -- left for Repair
+} }
+T.addon("Fettle_DataBars")
+ns = T.loadAddon("Fettle", { modulesOn = true })
+T.login()
+T.eq(ns.DB.SCHEMA, 3, "schema 3")
+T.eq(rawget(FettleDB, "version"), 3, "stamped")
+local P = FettleDB.profiles
+T.eq(P.Hidden.DataBars.hideGame, true, "hidden stays hidden")
+T.eq(P.Game.DataBars.hideGame, false, "the game's stays the game's")
+T.eq(rawget(P.Both.DataBars, "enabled"), nil, "both stays both")
+T.eq(rawget(P.Sized.DataBars, "hideGame"), nil, "the old default takes the new one")
+T.eq(rawget(P.None, "DataBars"), nil, "nothing added to a profile without data bar settings")
+local W = ns.Which
+T.eq(ns.Modules.state.DataBars.status, "loaded", "the data bars loaded, so their defaults apply")
+local DEF = ns.DB.ACCOUNT.profiles["?"].DataBars
+local function which(name) return W.Get(ns.DB.attach(ns.DB.GetProfile(name).DataBars, DEF)) end
+T.eq(which("Hidden") .. "," .. which("Game") .. "," .. which("Both") .. "," .. which("Sized") .. "," .. which("None"),
+    "none,game,both,both,both", "each profile's choice read with the new defaults")
+-- A profile string exported before schema 3 carries no schema: the same
+-- step runs on it. One with the schema runs nothing.
+local hiddenOld = { DataBars = { enabled = false } }
+ns.DB.MigrateProfile(hiddenOld, nil)
+T.eq(hiddenOld.DataBars.hideGame, true, "an old string's hidden stays hidden")
+local gameNew = { DataBars = { enabled = false } }
+ns.DB.MigrateProfile(gameNew, 3)
+T.eq(gameNew.DataBars.hideGame, nil, "a current string is left alone (the game's)")
+ns.DB.MigrateProfile({ DataBars = 5 }, "x")
+T.check(true, "a damaged profile or schema doesn't error")
+
 T.done("migrations")

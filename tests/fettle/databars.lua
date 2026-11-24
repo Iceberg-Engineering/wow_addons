@@ -73,6 +73,7 @@ local host = ns.host
 local db = host:GetDB()
 local xp, rep = ns.xpBar, ns.repBar
 local hidden = ns.Hide.Parent()
+T.eq(mainBars:GetParent(), UIParent, "at login the game's status bars stay (both by default)")
 local tip = T.tooltip
 
 local function colour(fs)
@@ -436,7 +437,7 @@ T.enterCombat()
 W.secureCalls = {}
 ns.Apply()
 ns.SetWhich("game")
-ns.SetWhich("fettle")
+ns.SetWhich("both") -- back to the default
 T.fire("PET_BATTLE_OPENING_START")
 T.fire("PET_BATTLE_CLOSE")
 T.eq(table.concat(W.secureCalls, ", "), "", "no protected calls applying in combat")
@@ -479,8 +480,14 @@ T.leaveCombat()
 ---------------------------------------------------------------------------
 -- The game's status bars: Fettle's, the game's, both or hidden
 ---------------------------------------------------------------------------
-T.eq(ns.Which(), "fettle", "Fettle's by default")
-for _, f in ipairs(GAME) do T.eq(f:GetParent(), hidden, "the game's " .. f.name .. " is hidden") end
+-- Both by default (roadmap R4.3): the game's bars carry honor and other
+-- bars Fettle doesn't draw, so they stay until the player hides them.
+T.eq(ns.Which(), "both", "both by default")
+T.eq(F.DB.ACCOUNT.profiles["?"].DataBars.hideGame, false, "the default keeps the game's bars")
+for _, f in ipairs(GAME) do T.eq(f:GetParent(), UIParent, "the game's " .. f.name .. " stays by default") end
+T.check(xp:IsShowing() and rep:IsShowing(), "beside Fettle's")
+ns.SetWhich("fettle")
+for _, f in ipairs(GAME) do T.eq(f:GetParent(), hidden, "Fettle's: the game's " .. f.name .. " is hidden") end
 T.check(mainBars:IsEventRegistered("PLAYER_XP_UPDATE"), "keeping its events")
 local printed = #W.printed
 ns.SetWhich("game")
@@ -620,6 +627,8 @@ T.addon("Fettle_DataBars")
 F = T.loadAddon("Fettle", { modulesOn = true })
 T.login()
 ns = W.addons.Fettle_DataBars.ns
+T.check(expBar:GetParent() == mainMenuBar and watchBar:GetParent() == mainMenuBar, "the game's bars kept by default")
+ns.SetWhich("fettle")
 T.eq(expBar:GetParent(), ns.Hide.Parent(), "the game's XP bar hidden")
 T.eq(watchBar:GetParent(), ns.Hide.Parent(), "the game's reputation bar hidden")
 T.eq(ns.repBar.text.text, "Ironforge: 25%", "the watched faction from GetWatchedFactionInfo")

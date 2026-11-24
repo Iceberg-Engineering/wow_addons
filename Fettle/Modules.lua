@@ -45,7 +45,7 @@ Modules.list = {
     { key = "Tooltip", addon = "Fettle_Tooltip", title = "Tooltips", scope = "profile",
         optIn = L["restyles the game's tooltips in your theme and moves them to a spot you choose, with class colours, guild, target and other players' item level"] },
     { key = "DataBars", addon = "Fettle_DataBars", title = "Data bars", scope = "profile",
-        optIn = L["adds XP and reputation bars in place of the game's status bars, and moves the game's micro menu and bag buttons into bars you place in Edit Mode"] },
+        optIn = L["adds XP and reputation bars beside the game's status bars (which keep honor and other bars until you choose), and moves the game's micro menu and bag buttons into bars you place in Edit Mode"] },
     { key = "Skins", addon = "Fettle_Skins", title = "Skins", scope = "profile",
         optIn = L["gives the game's own quest tracker your theme's colours and fonts, without moving it"] },
 }

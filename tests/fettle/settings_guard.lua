@@ -434,12 +434,12 @@ T.check(printedMatching("Units.player"), "and its repair is reported (the startu
 -- Valid data is left byte-identical
 ---------------------------------------------------------------------------
 
--- The fixture is at the current schema (version 2, roadmap 3.2), so no
+-- The fixture is at the current schema (version 3, roadmap R4.3), so no
 -- migration runs and anything that changes is the check's doing. Raid
 -- settings sit at their sliders' ends and away from their defaults.
 local VALID = {
     FettleDB = {
-        version = 2,
+        version = 3,
         modules = { Units = true, ActionBars = true, Group = true, DataBars = true, LFG = true },
         global = { LFG = { mode = "hide", sortKey = "name", sortDesc = true, categoryID = 2 } },
         profiles = {
