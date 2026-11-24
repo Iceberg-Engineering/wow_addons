@@ -714,6 +714,54 @@ world({ sv = { FettleDB = { windowText = 1.3 } } })
 T.eq(F.Kit.textScale(), 1.3, "text in windows at 130%")
 settingsChecks("130% text")
 
+-- A game type or patch without one of the parts the skin looks up
+-- (R4-S5): no error, and the rest is styled (the window, its elements,
+-- the roll frames and the bonus roll), at apply and at every restyle.
+for _, missing in ipairs({ { "TitleContainer" }, { "InfoFrame" }, { "PromptFrame" }, { "RollingFrame" }, { "CurrentCountFrame" } }) do
+    local what = missing[1]
+    world({ late = true })
+    local errs = {}
+    local handler = _G.geterrorhandler
+    _G.geterrorhandler = function() return function(e) errs[#errs + 1] = tostring(e) end end
+    T.strictFrames = false
+    lf = T.installLoot({ missing = missing })
+    T.strictFrames = true
+    T.fire("ADDON_LOADED", "Blizzard_UIPanels_Game")
+    T.loot.open(SLOTS)
+    Themes.Set("neutral")
+    _G.geterrorhandler = handler
+    local face = Themes.Font("head")
+    T.eq(#errs, 0, "no " .. what .. ": no error (" .. tostring(errs[1]) .. ")")
+    T.check(skin.active and lf.NineSlice.alpha == 0 and backdropOf(lf) ~= nil, "no " .. what .. ": the window styled")
+    T.check(card(T.loot.elementFor(1)) ~= nil, "no " .. what .. ": its elements get cards")
+    T.check(card(T.loot.rollFrames[4]) ~= nil, "no " .. what .. ": the roll frames too")
+    T.check(card(T.loot.bonus) ~= nil and T.loot.bonus.Background.alpha == 0, "no " .. what .. ": and the bonus roll")
+    if what ~= "TitleContainer" then
+        T.eq(font(lf.TitleContainer.TitleText), face, "no " .. what .. ": the title in the heading face")
+    end
+    if what ~= "RollingFrame" then
+        T.eq(font(T.loot.bonus.RollingFrame.Label), face, "no " .. what .. ": the bonus roll's other labels")
+    end
+end
+
+-- An error the lookups don't foresee, in the window's styling: it goes to
+-- the error handler, and the roll frames and the bonus roll are still
+-- styled (each frame is styled in a protected call of its own).
+world()
+do
+    local errs = {}
+    local handler = _G.geterrorhandler
+    _G.geterrorhandler = function() return function(e) errs[#errs + 1] = tostring(e) end end
+    style.TextColour = function() error("window trouble") end
+    Themes.Set("neutral")
+    style.TextColour = nil -- the kit's own again
+    _G.geterrorhandler = handler
+    local face = Themes.Font("head")
+    T.check(#errs >= 1 and errs[1]:find("window trouble", 1, true), "the window's error goes to the error handler")
+    T.eq(font(T.loot.rollFrames[1].Name) .. " " .. font(T.loot.bonus.RollingFrame.Label), Themes.Font("body") .. " " .. face,
+        "the roll frames and the bonus roll still take the new theme")
+end
+
 -- A client with no loot frames at all: loads, waits, never errors.
 world({ late = true })
 T.check(not skin.active, "no frames: nothing applied")

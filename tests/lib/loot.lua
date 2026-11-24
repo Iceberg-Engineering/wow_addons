@@ -85,6 +85,8 @@
 --
 -- opts.forever: WoW Forever's layout (the roll buttons in a
 -- LootButtonContainer; the slide-out animation hides the element).
+-- opts.missing: template parts left out (listed at the end of
+-- installLoot), as on a game type or patch without them.
 -- opts.secureChild: a secure frame of another addon's parented inside the
 -- loot window and the first roll frame, which makes them implicitly
 -- protected (with T.implicitProtection).
@@ -687,6 +689,16 @@ return function(T)
         end
         made.bonusDone = function()
             T.secure(function() _G.GroupLootContainer_RemoveFrame(container, bf) end)
+        end
+        -- opts.missing: template parts a game type or patch might not have
+        -- ("TitleContainer" on the loot window; "PromptFrame",
+        -- "RollingFrame", "CurrentCountFrame" on the bonus roll, and
+        -- "InfoFrame" on its prompt). The mock's own bonus roll play needs
+        -- them, so a suite that leaves them out only applies the skin.
+        for _, part in ipairs(opts.missing or {}) do
+            if part == "TitleContainer" then lf.TitleContainer = nil
+            elseif part == "InfoFrame" then prompt.InfoFrame = nil
+            else bf[part] = nil end
         end
         return lf
     end
