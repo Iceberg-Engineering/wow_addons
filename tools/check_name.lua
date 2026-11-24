@@ -137,7 +137,7 @@ local DEV_ONLY = { [NAME .. "_Probe"] = true }
 -- The name as a word; "Name.Field" is the global namespace in a developer
 -- message (an identifier, renamed like any other), not text.
 local function spells(text)
-    for pos, after in text:gmatch("%f[%w_]()" .. NAME .. "%f[^%w_](..?)") do
+    for pos, after in (text .. "\0"):gmatch("%f[%w_]()" .. NAME .. "%f[^%w_](.?.?)") do
         if not after:match("^%.[%a_]") then return pos end
     end
 end

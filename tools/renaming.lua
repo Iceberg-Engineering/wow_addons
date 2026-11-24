@@ -132,7 +132,7 @@ function R.dirty(root)
 end
 
 -- A name the tools accept: a capital and small letters, optionally one more
--- capital part ("Fettle", "RaidKit"); no digits, no all-caps.
+-- capital part ("Fettle", "Quuxwidget", "QuuxWidget"); no digits, no all-caps.
 function R.validName(name)
     return type(name) == "string" and (name:match("^%u%l+$") or name:match("^%u%l+%u%l+$")) ~= nil
 end
