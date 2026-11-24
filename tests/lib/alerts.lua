@@ -33,12 +33,17 @@
 --   RAID_BOSS_EMOTE and RAID_BOSS_WHISPER; RaidWarningUtil.AddMessage
 --   calls RaidWarningFrame:AddMessage. A released line is hidden, its text
 --   cleared and its points cleared; its font is left as it was. Its Edit
---   Mode box is a child (Selection, EditModeSystemSelectionTemplate), so
---   it draws under the frame's alpha; entering Edit Mode shows the box
---   (HighlightSystem) and the frame (SetIsInEditMode, UpdateShownState:
---   shown in Edit Mode or while it has a line), then fires EditMode.Enter.
---   editMode(on) does that (and the reverse); seen(f) is what shows of f
---   (0 unless visible, else its alpha times its parents').
+--   Mode box is a child (Selection, EditModeSystemSelectionTemplate) that
+--   ignores its parent's alpha (EditModeSystemSelectionBaseTemplate,
+--   ignoreParentAlpha). The raid system has defaultHideSelection
+--   (EditModeRaidWarningSystemTemplate), so entering Edit Mode shows the
+--   frame (SetIsInEditMode, UpdateShownState: shown in Edit Mode or while
+--   it has a line) but not the box; the box shows when the player turns
+--   it on in the system's Edit Mode settings (showSelection()), and can
+--   then be dragged (dragSelection(x, y): the frame moves). editMode(on)
+--   enters or leaves Edit Mode and fires EditMode.Enter or Exit; seen(f)
+--   is what shows of f (0 unless visible, else its alpha times its
+--   parents', up to one that ignores its parent's alpha).
 -- AlertFrame: the alert container. Each system has a pool of toasts made
 --   from its template, handed out again with what was left on them; a
 --   toast is set up by the system's SetUp function and shown through the
@@ -293,10 +298,15 @@ return function(T)
             rw.messageCounter = 0
             rw.system = 15 -- Enum.EditModeSystem.RaidWarning (an Edit Mode system frame)
             rw.isInEditMode = false -- nil in the game until Edit Mode; a key here so its writes aren't counted as Fettle's
+            rw.defaultHideSelection = true -- EditModeRaidWarningSystemTemplate
             -- EditModeSystemSelectionTemplate (parentKey Selection): the
             -- box Edit Mode shows on the frame to select and drag it, a
-            -- child, so it draws under the frame's alpha.
-            rw.Selection = sealed(frame("Frame", rw))
+            -- child that ignores its parent's alpha (the client's state,
+            -- from the base template's ignoreParentAlpha).
+            rw.Selection = frame("Frame", rw)
+            rw.Selection.ignoreParentAlpha = true
+            rw.Selection.mouse = true
+            sealed(rw.Selection)
             rw.Selection.shown = false
             local active, free = {}, {}
             made.active = active
@@ -385,16 +395,33 @@ return function(T)
                 layout(self)
             end
             -- Edit Mode entered or left (EditModeManagerFrameMixin): each
-            -- system's OnEditModeEnter (HighlightSystem shows its Selection;
-            -- the raid frame's SetIsInEditMode shows the frame with no line),
-            -- then the EditMode.Enter event addons listen to; on leaving,
-            -- the reverse.
+            -- system's OnEditModeEnter (HighlightSystem shows its Selection
+            -- unless defaultHideSelection; the raid frame's SetIsInEditMode
+            -- shows the frame with no line), then the EditMode.Enter event
+            -- addons listen to; on leaving, ClearHighlight hides the box.
             made.editMode = function(on)
                 T.secure(function()
-                    rw.Selection:SetShown(on)
+                    if not on then rw.Selection:Hide()
+                    elseif not rw.defaultHideSelection then rw.Selection:Show() end
                     rw:SetIsInEditMode(on)
                 end)
                 _G.EventRegistry:TriggerEvent(on and "EditMode.Enter" or "EditMode.Exit")
+            end
+            -- The system's Edit Mode setting that shows its box.
+            made.showSelection = function()
+                T.secure(function() rw.Selection:Show() end)
+            end
+            -- The box dragged (the selection's OnDragStart and OnDragStop
+            -- move the system frame), only while it is shown and takes the
+            -- mouse.
+            made.dragSelection = function(x, y)
+                local sel = rw.Selection
+                if not (sel:IsVisible() and sel.mouse) then return false end
+                T.secure(function()
+                    rw:ClearAllPoints()
+                    rw:SetPoint("TOP", UIParent, "TOP", x, y)
+                end)
+                return true
             end
             rw.events.CHAT_MSG_RAID_WARNING, rw.events.RAID_BOSS_EMOTE, rw.events.RAID_BOSS_WHISPER = true, true, true
             rw.scripts.OnEvent = function(self, event, message)
@@ -424,6 +451,7 @@ return function(T)
             local a = 1
             while f do
                 a = a * (rawget(f, "alpha") or 1)
+                if rawget(f, "ignoreParentAlpha") then break end
                 f = rawget(f, "parent")
             end
             return a
