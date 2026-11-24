@@ -133,7 +133,7 @@ From the round 2 project review (2026-11-24, at `b28d4a1`; reports in the projec
 | 3.5 | Healer tools: own-vs-others buffs, range fading, status icons | 3.2, 1.4b | Not started |
 | 3.6 | Click-casting: Blizzard Click Bindings check, `ClickCastFrames` and Clique header support | 3.1 | Not started |
 | 3.7 | `Fettle_Bags`: combined bag window, the game's own item buttons (right-click use in combat), search, quality and item level, sell junk, Bagnon detection | 1.8 | Merged |
-| 3.8 | Bags: bank window, sorting (`C_Container.SortBags`) and categories | 3.7 | Not started |
+| 3.8 | Bags: bank window, sorting (`C_Container.SortBags`) and categories | 3.7 | In review |
 | 3.9 | Release 0.3.0 | 3.1 to 3.8 | Not started |
 
 ## Round 4: everything else (Fettle 0.4.0)
