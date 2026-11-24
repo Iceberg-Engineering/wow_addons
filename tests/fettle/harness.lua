@@ -156,8 +156,17 @@ for _, c in ipairs(cases) do
     out, code = lint(c[1])
     T.check(code == 1, "lint flags " .. c[2] .. ": " .. out)
 end
-out, code = lint("local r = UnitGroupRolesAssigned(u)\nif not Secret.IsSecret(r) then return r end\nif readable(r) then end\n")
-T.check(code == 0, "Fettle.Secret checks are not flagged: " .. out)
+out, code = lint("local readable = Fettle.Secret.Readable\nns.plain = ns.host:Secret().Plain\nlocal plain = ns.plain\n"
+    .. "local r = UnitGroupRolesAssigned(u)\nif not Secret.IsSecret(r) then return r end\nif readable(r) then end\n"
+    .. "if ns.plain(r) then end\nif plain(r) then end\n")
+T.check(code == 0, "Fettle.Secret checks and the names a file gives them are not flagged: " .. out)
+-- Only those: a call of the same name the file doesn't bind to Secret is
+-- scanned as any other code.
+out, code = lint("local hp = UnitHealth(u)\nif number(hp) then end\n")
+T.check(code == 1 and out:find("hp (from UnitHealth) used as a condition", 1, true) ~= nil,
+    "a number(...) not bound to Fettle.Secret is no check: " .. out)
+out, code = lint("local function plain(v) return v end\nlocal hp = UnitHealth(u)\nif plain(hp) then end\n")
+T.check(code == 1, "a file's own plain(...) is no check: " .. out)
 -- One secret check (R4.9): issecretvalue only in Fettle/Secret.lua, even
 -- with a secret-ok comment.
 out, code = lint("local function isSecret(v) return issecretvalue and issecretvalue(v) end -- secret-ok\n")
@@ -203,19 +212,34 @@ strict:SetSize(4, 4)
 T.eq(strict.width, 4, "strict: mocked and known methods still work")
 T.strictFrames = false
 
--- The shared harness (R4.9): fields written on game frames.
+-- The shared harness (R4.9): fields written on game frames. A write from
+-- an addon's file counts; the mock's own writes (and a test's, from code
+-- under tests/) don't.
 T.reset()
+local function addonWrites(f, ...)
+    local keys = { ... }
+    assert(loadstring("local f, keys = ...; for _, k in ipairs(keys) do f[k] = true end", "@Fettle_Test/Write.lua"))(f, keys)
+end
 local ga, gb = CreateFrame("Frame", "GameA"), CreateFrame("Frame", "GameB")
 ga.own = 1
 local known = T.rememberFields({ ga })
 local other = { [gb] = { extra = true } }
-ga:SetAlpha(0.5) -- the mock's own state
+ga:SetAlpha(0.5)
+ga:SetID(3) -- the mock's own state (id), written by its method
+ga.fromTest = true -- a test standing in for the game
 T.eq(T.fieldsWritten({ ga, gb }, known), "", "nothing written; mock state and frames with no record are skipped")
-ga.written, gb.extra, gb.bad = true, true, true
-T.eq(T.fieldsWritten({ ga, gb }, known), "GameA.written", "a field written is named")
+T.check(T.mockWrote[ga] and T.mockWrote[ga].fromTest, "a field a test adds is recorded as the mock's")
+addonWrites(ga, "written")
+addonWrites(gb, "extra", "bad")
+T.eq(T.fieldsWritten({ ga, gb }, known), "GameA.written", "a field an addon writes is named")
 T.eq(T.fieldsWritten(nil, { known, other }), "GameA.written, GameB.bad", "several records; every frame they know, sorted")
 T.eq(T.fieldsWritten({ ga }, known, { [ga] = { written = true } }), "", "a key a secure hook added is allowed")
-T.check(T.mockFields.shown and T.mockFields.fontObject and not T.mockFields.written, "the mock's fields, one list")
+-- Common names are not excused because the mock uses them elsewhere.
+local gc = CreateFrame("Frame", "GameC")
+local knownC = T.rememberFields({ gc })
+addonWrites(gc, "unit", "text", "id", "value", "enabled")
+T.eq(T.fieldsWritten({ gc }, knownC), "GameC.enabled, GameC.id, GameC.text, GameC.unit, GameC.value",
+    "an addon writing a name the mock uses on other frames is caught")
 print("said this")
 T.check(T.said("said th") and not T.said("said."), "T.said finds plain text")
 T.eq(T.rgb({ 1, 0.5, 0, 1 }), "1,0.5,0", "T.rgb")

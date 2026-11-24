@@ -1,6 +1,7 @@
 -- Lint for secret values. Run from the repo root with Lua 5.1:
 --
---   lua5.1 tools/check_secrets.lua [files or folders...]   (default: Fettle/ and Fettle_*/)
+--   lua5.1 tools/check_secrets.lua [files or folders...]
+--   (default: Fettle/, Fettle_*/, Standalone/, Chinwag/, Huddle/, Larder/)
 --
 -- The game returns "secret" values from some APIs in combat (see
 -- docs/fettle/DESIGN.md, "Combat and secret values"). The headless secret
@@ -69,10 +70,57 @@ local function positionSecret(spec, i)
     return spec[i] == true
 end
 
--- Calls that check a value for secrecy (Fettle/Secret.lua and the local
--- names modules give its functions).
-local CHECKS = { "issecretvalue", "IsSecret", "isSecret", "NoneSecret", "noneSecret", "Readable", "readable",
-    "Plain", "plain", "Number", "number" }
+-- Calls that check a value for secrecy: issecretvalue, Fettle/Secret.lua's
+-- functions called through the table (Secret.X, Fettle.Secret.X,
+-- host:Secret().X), a module's alias of one (ns.x = Fettle.Secret.X, then
+-- ns.x(...)), and the local names a file gives one (local x =
+-- Fettle.Secret.X, or a local alias of an alias). Any other call of the
+-- same name (number(...), plain(...)) is scanned like any other code.
+local SECRET_FNS = { IsSecret = true, Readable = true, NoneSecret = true, Plain = true, Number = true }
+
+-- The call patterns (Lua patterns, without the argument list) that check a
+-- value in this file's source.
+local function checksIn(src)
+    local out = { "%f[%w_]issecretvalue" }
+    for fn in pairs(SECRET_FNS) do
+        out[#out + 1] = "%f[%w_]Secret%." .. fn
+        out[#out + 1] = "%f[%w_]Secret%(%)%." .. fn
+    end
+    -- Names bound to a check: "local a, b = X, Y" and "ns.a, ns.b = X, Y",
+    -- where each X is Secret.Fn or a name already known. Repeated so an
+    -- alias of an alias (local readable = ns.readable) is found too.
+    local known = {}
+    local function isCheck(expr)
+        expr = expr:gsub("%s", "")
+        local fn = expr:match("Secret%(?%)?%.([%w_]+)$")
+        if fn and SECRET_FNS[fn] then return true end
+        return known[expr] == true
+    end
+    local changed = true
+    while changed do
+        changed = false
+        for line in src:gmatch("[^\n]+") do
+            local code = line:gsub("%-%-.*$", "")
+            local lhs, rhs = code:match("^%s*local%s+([%w_,%s]+)=%s*(.-)%s*$")
+            if not lhs then lhs, rhs = code:match("^%s*([%w_%.,%s]+)=%s*(.-)%s*$") end
+            if lhs then
+                local names, exprs = {}, {}
+                for n in lhs:gmatch("[%w_%.]+") do names[#names + 1] = n end
+                for e in (rhs .. ","):gmatch("([^,]*),") do exprs[#exprs + 1] = e end
+                for i, n in ipairs(names) do
+                    if exprs[i] and not known[n] and isCheck(exprs[i]) then
+                        known[n], changed = true, true
+                    end
+                end
+            end
+        end
+    end
+    for name in pairs(known) do
+        local p = name:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0")
+        out[#out + 1] = (name:find("%.") and "%f[%w_%.]" or "%f[%w_]") .. p .. "%f[^%w_]"
+    end
+    return out
+end
 
 -- Files that may call issecretvalue itself.
 local function mayCallIssecretvalue(file)
@@ -91,7 +139,10 @@ local function lines(cmd)
 end
 
 local function collectFiles(args)
-    local targets = #args > 0 and args or { "Fettle" }
+    -- Fettle, its modules, the standalone host and the standalones' own
+    -- folders (their setup files). SealBark is not part of Fettle and keeps
+    -- its own check.
+    local targets = #args > 0 and args or { "Fettle", "Standalone", "Chinwag", "Huddle", "Larder" }
     if #args == 0 then
         for _, dir in ipairs(lines("find . -maxdepth 1 -type d -name 'Fettle_*' | sort")) do
             targets[#targets + 1] = (dir:gsub("^%./", ""))
@@ -179,6 +230,7 @@ local function check(file)
     f:close()
     local apis = apisFor(file)
     local values, structs = tracked(src, apis)
+    local checks = checksIn(src)
     local problems = {}
     local n = 0
     for line in (src .. "\n"):gmatch("([^\n]*)\n") do
@@ -188,8 +240,8 @@ local function check(file)
         -- them first.
         local raw = line:gsub("%-%-.*$", "")
         local code = raw
-        for _, name in ipairs(CHECKS) do
-            code = code:gsub("%f[%w_]" .. name .. "%s*%b()", "true")
+        for _, p in ipairs(checks) do
+            code = code:gsub(p .. "%s*%b()", "true")
         end
         code = code .. " "
         -- One secret check: issecretvalue is called only in Fettle/Secret.lua
