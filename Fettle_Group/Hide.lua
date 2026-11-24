@@ -10,8 +10,10 @@
 --
 --   party: PartyFrame and CompactPartyFrame (the game's party frames and
 --          its "raid-style" party frames), and the member frames inside
---   raid:  CompactRaidFrameManager (the raid tools panel at the left edge)
---          and CompactRaidFrameContainer (the raid frames)
+--   raid:  CompactRaidFrameContainer (the game's raid frames)
+--   raidTools: CompactRaidFrameManager (the raid tools panel at the left
+--          edge: markers, ready check, role check), its own choice so
+--          that Fettle's raid frames keep the game's leader tools
 
 local _, ns = ...
 local host = ns.host
@@ -25,7 +27,8 @@ local wanted = {}
 
 local FRAMES = {
     party = { "PartyFrame", "CompactPartyFrame" },
-    raid = { "CompactRaidFrameManager", "CompactRaidFrameContainer" },
+    raid = { "CompactRaidFrameContainer" },
+    raidTools = { "CompactRaidFrameManager" },
 }
 
 local function quiet(f)
@@ -64,7 +67,8 @@ local function hideFrame(name)
     done[name] = true
 end
 
--- Hide the game's frames for each key set in keys (party, raid), whether
+-- Hide the game's frames for each key set in keys (party, raid,
+-- raidTools), whether
 -- or not Fettle's frames show.
 function Hide.Apply(keys)
     for key in pairs(FRAMES) do wanted[key] = keys[key] and true or nil end

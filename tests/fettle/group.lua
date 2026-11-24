@@ -47,8 +47,8 @@ T.eq(header:GetAttribute("groupBy"), "ASSIGNEDROLE", "sorted by role")
 T.eq(header:GetAttribute("point"), "TOP", "grows down")
 T.eq(header:GetAttribute("yOffset"), -4, "with the spacing between")
 -- All five buttons made before any combat.
-T.eq(#ns.buttons, 5, "five buttons made up front")
-local b1 = ns.buttons[1]
+T.eq(#ns.kindButtons.party, 5, "five party buttons made up front")
+local b1 = ns.kindButtons.party[1]
 local f1 = b1.frame
 T.eq(f1.template, "SecureUnitButtonTemplate", "button template")
 T.eq(f1:GetName(), "FettleGroup_PartyUnitButton1", "named after the header")
@@ -85,7 +85,7 @@ local function units()
 end
 T.eq(units(), "party1,player,party2", "tank, healer (you), damage")
 local function buttonFor(unit)
-    for _, b in ipairs(ns.buttons) do if b.unit == unit then return b end end
+    for _, b in ipairs(ns.kindButtons.party) do if b.unit == unit then return b end end
 end
 local tank, rogue, me = buttonFor("party1"), buttonFor("party2"), buttonFor("player")
 T.eq(tank.name.text, "Tankard", "name")
@@ -319,7 +319,7 @@ ns.Apply()
 T.check(_G.PartyFrame.parent ~= UIParent and not _G.PartyFrame:IsShown(), "the game's party frame hidden by default")
 T.check(not _G.PartyFrame:IsEventRegistered("GROUP_ROSTER_UPDATE"), "and stops listening")
 T.check(not _G.PartyMemberFrame1:IsEventRegistered("UNIT_HEALTH"), "its member frames too")
-T.check(_G.CompactRaidFrameManager.parent == UIParent, "the game's raid frames stay by default")
+T.check(_G.CompactRaidFrameManager.parent == UIParent, "the game's raid tools stay by default")
 T.check(_G.CompactRaidFrameManager:IsEventRegistered("GROUP_ROSTER_UPDATE"), "and keep listening")
 -- The raid-style party frames, made later, hide too.
 _G.CompactPartyFrame_Generate()
@@ -339,7 +339,7 @@ T.check(_G.PartyFrame.parent == hiddenParent, "hidden again after combat")
 ---------------------------------------------------------------------------
 
 T.eq(ns.Which("party"), "fettle", "Fettle's party frames by default")
-T.eq(ns.Which("raid"), "game", "the game's raid frames by default")
+T.eq(ns.Which("raid"), "fettle", "Fettle's raid frames by default (raid.lua tests them)")
 local asked
 local realApply = ns.Hide.Apply
 ns.Hide.Apply = function(keys) asked = keys end
@@ -361,13 +361,7 @@ host.Print = function(_, msg) printed = msg end
 ns.SetWhich("party", "both")
 T.eq(printed, "The game's party frames come back after a /reload.", "reload note")
 printed = nil
--- Raid frames: the game's or hidden, for real.
-ns.SetWhich("raid", "none")
-T.check(_G.CompactRaidFrameManager.parent ~= UIParent and not _G.CompactRaidFrameManager:IsShown(), "raid tools hidden")
-T.check(_G.CompactRaidFrameContainer.parent ~= UIParent, "raid frames hidden")
-T.check(not _G.CompactRaidFrameManager:IsEventRegistered("GROUP_ROSTER_UPDATE"), "and stop listening")
-ns.SetWhich("raid", "game")
-T.eq(printed, "The game's raid frames come back after a /reload.", "raid reload note")
+-- Raid frames and raid tools: tests/fettle/raid.lua covers them.
 host.Print = realPrint
 ns.SetWhich("party", "fettle")
 
@@ -383,12 +377,9 @@ for _, e in ipairs(page.options) do
     if e.label == "Party frames shown" then partyWhich = e end
     if e.label == "Raid frames shown" then raidWhich = e end
 end
-T.eq(table.concat(tabs, ","), "Party,Size and bars,Raid frames", "tabs")
+T.eq(table.concat(tabs, ","), "Party,Party size,Raid,Raid layout,Raid size", "tabs")
 T.eq(#partyWhich.choices, 4, "party frames: four choices")
-T.eq(#raidWhich.choices, 2, "raid frames: the game's or hidden until Fettle has its own")
-T.eq(raidWhich.choices[1].value .. "," .. raidWhich.choices[2].value, "game,none", "those two")
-T.eq(raidWhich.get(), "game", "reads back")
-T.check(raidWhich.tip:find("raid tools", 1, true), "says the raid tools go too")
+T.eq(#raidWhich.choices, 4, "raid frames: four choices too, now Fettle has its own")
 partyWhich.set("both")
 T.eq(partyWhich.get(), "both", "party choice round-trips")
 partyWhich.set("fettle")

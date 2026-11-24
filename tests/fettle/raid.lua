@@ -1,0 +1,537 @@
+-- Raid frames on eight secure group headers (roadmap 3.2).
+local T = dofile("tests/lib/wow.lua")
+local function setup()
+    _G.Settings = {
+        RegisterCanvasLayoutCategory = function(frame, name) return { frame = frame, name = name } end,
+        RegisterAddOnCategory = function() end,
+    }
+    _G.GameTooltip = T.newObject("GameTooltip", "GameTooltip")
+    _G.PartyFrame = T.newObject("Frame", "PartyFrame", UIParent)
+    -- The game's raid tools panel and raid frames.
+    _G.CompactRaidFrameManager = T.newObject("Frame", "CompactRaidFrameManager", UIParent)
+    _G.CompactRaidFrameManager:RegisterEvent("GROUP_ROSTER_UPDATE")
+    _G.CompactRaidFrameManager:Show()
+    _G.CompactRaidFrameContainer = T.newObject("Frame", "CompactRaidFrameContainer", UIParent)
+    _G.CompactRaidFrameContainer:RegisterEvent("GROUP_ROSTER_UPDATE")
+    _G.CompactRaidFrameContainer:Show()
+    T.world.units.player = { name = "Tester", class = "PRIEST", isPlayer = true, health = 800, maxHealth = 1000,
+        power = 500, maxPower = 1000, powerType = 0, level = 60, role = "HEALER" }
+    T.world.player.role = "HEALER"
+    T.addon("Fettle_Options")
+    T.addon("Fettle_Group")
+end
+setup()
+local F = T.loadAddon("Fettle", { modulesOn = true })
+T.login()
+T.eq(F.Modules.state.Group.status, "loaded", "Group module loads")
+local ns = T.world.addons.Fettle_Group.ns
+local host = ns.host
+local db = host:GetDB()
+local headers = ns.raidHeaders
+local party = ns.header
+
+---------------------------------------------------------------------------
+-- The headers, made before any combat
+---------------------------------------------------------------------------
+
+T.eq(#headers, 8, "eight headers, one per raid group")
+for i, h in ipairs(headers) do
+    T.eq(h.template, "SecureGroupHeaderTemplate", "header " .. i .. " is a secure group header")
+    T.eq(h:GetAttribute("template"), "SecureUnitButtonTemplate", "its buttons are secure unit buttons")
+    T.eq(h:GetAttribute("showRaid"), true, "shows a raid")
+    T.eq(h:GetAttribute("showParty"), false, "never a party (the party frames do)")
+    T.eq(h:GetAttribute("showSolo"), false, "never alone")
+    T.eq(h:GetAttribute("groupFilter"), tostring(i), "by group: header " .. i .. " is group " .. i)
+    T.eq(h:GetAttribute("groupBy"), nil, "no grouping within a group")
+    T.eq(h:GetAttribute("sortMethod"), "INDEX", "in raid order")
+    T.eq(h:GetAttribute("startingIndex"), 1, "starting index back to 1 after making the buttons")
+    T.eq(h:GetAttribute("unitsPerColumn"), 5, "five a group")
+    T.eq(h:GetAttribute("maxColumns"), 1, "one column")
+    T.eq(h:GetAttribute("point"), "TOP", "grows down by default")
+    T.eq(h:GetAttribute("yOffset"), -2, "with the spacing between")
+    T.eq(h:GetAttribute("buttonWidth"), 72, "smaller buttons than the party's")
+    T.eq(h:GetAttribute("buttonHeight"), 36, "and shorter")
+    T.check(not h:IsShown(), "hidden until the state driver shows it")
+    T.eq(h.stateDrivers.visibility, "[group:raid] show; hide", "shown in a raid only")
+    for c = 1, 5 do
+        T.check(h:GetAttribute("child" .. c) ~= nil, ("header %d: button %d made up front"):format(i, c))
+    end
+    T.eq(h:GetAttribute("child6"), nil, "no more than five a header")
+end
+T.eq(#ns.kindButtons.raid, 40, "forty raid buttons made before any combat")
+T.eq(#ns.kindButtons.party, 5, "five party buttons")
+T.eq(#ns.buttons, 45, "every button in one list for group events")
+local r1 = ns.kindButtons.raid[1]
+T.eq(r1.frame:GetName(), "FettleGroup_Raid1UnitButton1", "named after its header")
+T.eq(r1.frame:GetAttribute("*type1"), "target", "left click targets")
+T.eq(r1.frame:GetAttribute("*type2"), "togglemenu", "right click opens the unit menu")
+T.check(ClickCastFrames[r1.frame], "registered for click-casting")
+T.eq(r1.frame.width, 72, "button width from the raid settings")
+T.eq(r1.frame.height, 36, "button height too")
+T.eq(r1.kind, "raid", "follows the raid settings")
+T.check(not r1.power:IsShown(), "no power bar by default in a raid")
+
+---------------------------------------------------------------------------
+-- Visibility: solo, party, raid
+---------------------------------------------------------------------------
+
+local function anyShown()
+    for _, h in ipairs(headers) do if h:IsShown() then return true end end
+    return false
+end
+T.runStateDrivers()
+T.check(not anyShown(), "solo: no raid frames")
+T.check(not party:IsShown(), "solo: no party frames")
+T.world.units.party1 = { name = "Tankard", class = "WARRIOR", isPlayer = true, health = 900, maxHealth = 1000, role = "TANK" }
+T.world.groupSize = 2
+T.fire("GROUP_ROSTER_UPDATE")
+T.runStateDrivers()
+T.check(not anyShown(), "party: no raid frames")
+T.check(party:IsShown(), "party: the party frames")
+T.world.units.party1 = nil
+
+-- A raid of 23: groups 1 to 4 full, three in group 5. You are raid1.
+local CLASSES = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID", "MONK" }
+local function makeRaid(n)
+    for i = 1, 40 do T.world.units["raid" .. i] = nil end
+    for i = 1, n do
+        T.world.units["raid" .. i] = {
+            name = i == 1 and "Tester" or ("Member" .. i), class = CLASSES[(i - 1) % #CLASSES + 1], isPlayer = true,
+            health = 100 * i, maxHealth = 5000, power = 10, maxPower = 100, powerType = 0, level = 60,
+            role = i == 1 and "HEALER" or "DAMAGER",
+        }
+    end
+    T.world.raid, T.world.groupSize = true, n
+    T.fire("GROUP_ROSTER_UPDATE")
+    T.runStateDrivers()
+end
+makeRaid(23)
+-- Roles: two tanks in groups 3 and 5, healers spread out.
+T.world.units.raid12.role = "TANK"
+T.world.units.raid22.role = "TANK"
+T.world.units.raid7.role = "HEALER"
+T.world.units.raid17.role = "HEALER"
+T.fire("GROUP_ROSTER_UPDATE")
+T.check(anyShown(), "raid: the raid frames show")
+T.check(not party:IsShown(), "raid: the party frames hide")
+local function headerList(h)
+    local out = {}
+    for c = 1, 5 do
+        local b = h:GetAttribute("child" .. c)
+        if b and b:IsShown() then out[#out + 1] = b:GetAttribute("unit") end
+    end
+    return table.concat(out, ",")
+end
+local function allLists()
+    local out = {}
+    for i, h in ipairs(headers) do out[i] = headerList(h) end
+    return out
+end
+local lists = allLists()
+T.eq(lists[1], "raid1,raid2,raid3,raid4,raid5", "group 1")
+T.eq(lists[3], "raid11,raid12,raid13,raid14,raid15", "group 3")
+T.eq(lists[5], "raid21,raid22,raid23", "group 5: three")
+T.eq(lists[6], "", "group 6: empty")
+local function buttonFor(unit)
+    for _, b in ipairs(ns.kindButtons.raid) do if b.unit == unit then return b end end
+end
+T.check(buttonFor("raid1") ~= nil, "you are in your raid frames")
+T.eq(buttonFor("raid1").name.text, "Tester", "your name")
+-- Someone moved to another group.
+T.world.units.raid2.subgroup = 6
+T.fire("GROUP_ROSTER_UPDATE")
+lists = allLists()
+T.eq(lists[1], "raid1,raid3,raid4,raid5", "moved out of group 1")
+T.eq(lists[6], "raid2", "into group 6")
+T.world.units.raid2.subgroup = nil
+T.fire("GROUP_ROSTER_UPDATE")
+
+-- By role: the whole raid sorted, five a block.
+db.raid.sortBy = "role"
+ns.Apply()
+T.runStateDrivers()
+for i, h in ipairs(headers) do
+    T.eq(h:GetAttribute("groupFilter"), "1,2,3,4,5,6,7,8", "by role: header " .. i .. " sees every group")
+    T.eq(h:GetAttribute("groupBy"), "ASSIGNEDROLE", "grouped by role")
+    T.eq(h:GetAttribute("groupingOrder"), "TANK,HEALER,DAMAGER,NONE", "tanks, healers, damage")
+    T.eq(h:GetAttribute("startingIndex"), (i - 1) * 5 + 1, "and shows its own five of the list")
+end
+lists = allLists()
+T.eq(lists[1], "raid12,raid22,raid1,raid7,raid17", "tanks then healers in the first block")
+T.eq(lists[2], "raid2,raid3,raid4,raid5,raid6", "then damage, in raid order")
+T.eq(lists[5], "raid20,raid21,raid23", "the last three in block five")
+T.eq(lists[6], "", "nothing after")
+local seen, count = {}, 0
+for _, l in ipairs(lists) do
+    for u in l:gmatch("[^,]+") do
+        T.check(not seen[u], u .. " shown once")
+        seen[u] = true
+        count = count + 1
+    end
+end
+T.eq(count, 23, "everyone once")
+-- A full raid fills all eight.
+makeRaid(40)
+lists = allLists()
+T.eq(lists[8], "raid36,raid37,raid38,raid39,raid40", "forty: the last block full")
+T.eq(lists[1], "raid1,raid2,raid3,raid4,raid5", "your healer role first (no tanks), then damage")
+-- Back by group.
+db.raid.sortBy = "group"
+ns.Apply()
+T.runStateDrivers()
+lists = allLists()
+T.eq(lists[8], "raid36,raid37,raid38,raid39,raid40", "group 8")
+T.eq(headers[8]:GetAttribute("groupFilter"), "8", "header 8 is group 8 again")
+T.eq(headers[8]:GetAttribute("startingIndex"), 1, "from its first member")
+-- Leaving the raid.
+T.world.raid, T.world.groupSize = nil, 0
+for i = 1, 40 do T.world.units["raid" .. i] = nil end
+T.fire("GROUP_ROSTER_UPDATE")
+T.runStateDrivers()
+T.check(not anyShown(), "out of the raid: hidden")
+T.eq(r1.unit, nil, "buttons forget their units")
+T.check(not r1.events.events.UNIT_HEALTH, "and stop listening")
+
+---------------------------------------------------------------------------
+-- Layout: growth, groups per line, sizes
+---------------------------------------------------------------------------
+
+local A = ns.raidAnchor
+-- Default: down, four groups a line, 72 x 36, 2 between frames, 6 between groups.
+T.eq(A.width, 4 * 72 + 3 * 6, "four groups side by side")
+T.eq(A.height, 2 * (5 * 36 + 4 * 2) + 6, "two lines of groups")
+local function pin(i) local p = headers[i].points[1]; return table.concat({ p[1], p[3], p[4], p[5] }, ",") end
+T.eq(pin(1), "TOPLEFT,TOPLEFT,0,0", "group 1 at the top left")
+T.eq(pin(2), "TOPLEFT,TOPLEFT,78,0", "group 2 next to it")
+T.eq(pin(5), "TOPLEFT,TOPLEFT,0,-194", "group 5 starts the second line")
+db.raid.growth = "up"
+ns.Apply()
+T.eq(headers[1]:GetAttribute("point"), "BOTTOM", "up: first frame at the bottom")
+T.eq(headers[1]:GetAttribute("yOffset"), 2, "the next above")
+T.eq(pin(5), "BOTTOMLEFT,BOTTOMLEFT,0,194", "lines stack upwards")
+db.raid.growth = "right"
+db.raid.groupsPerLine = 8
+ns.Apply()
+T.eq(headers[1]:GetAttribute("point"), "LEFT", "right: first frame on the left")
+T.eq(headers[1]:GetAttribute("xOffset"), 2, "the next to the right")
+T.eq(headers[1]:GetAttribute("yOffset"), 0, "on one line")
+T.eq(A.width, 5 * 72 + 4 * 2, "one column of groups, five frames wide")
+T.eq(A.height, 8 * 36 + 7 * 6, "eight groups stacked")
+T.eq(pin(3), "TOPLEFT,TOPLEFT,0,-84", "group 3 third from the top")
+db.raid.growth = "left"
+db.raid.groupsPerLine = 4
+ns.Apply()
+T.eq(headers[1]:GetAttribute("point"), "RIGHT", "left: first frame on the right")
+T.eq(headers[1]:GetAttribute("xOffset"), -2, "the next to the left")
+T.eq(pin(5), "TOPRIGHT,TOPRIGHT,-374,0", "the second column of groups to the left")
+T.eq(A.width, 2 * (5 * 72 + 4 * 2) + 6, "two columns of groups")
+db.raid.growth, db.raid.groupsPerLine = "down", 4
+db.raid.width, db.raid.height = 90, 40
+ns.Apply()
+T.eq(r1.frame.width, 90, "a new width reaches the buttons")
+T.eq(headers[4]:GetAttribute("buttonWidth"), 90, "and buttons made later")
+T.eq(r1:HealthHeight(), 38, "no power bar: health fills the button")
+db.raid.showPower = true
+ns.Apply()
+T.check(r1.power:IsShown(), "power bar on")
+db.raid.width, db.raid.height, db.raid.showPower = 72, 36, false
+ns.Apply()
+
+---------------------------------------------------------------------------
+-- What each button shows
+---------------------------------------------------------------------------
+
+makeRaid(10)
+T.world.units.raid1.leader = true
+T.world.units.raid2.name = "Tankardsonovich"
+T.world.units.raid2.role = "TANK"
+T.world.units.raid2.marker = 8
+T.world.units.raid3.name = "Åsaßjörnäll" -- letters of more than one byte
+T.fire("GROUP_ROSTER_UPDATE")
+local me, tank, nordic = buttonFor("raid1"), buttonFor("raid2"), buttonFor("raid3")
+T.eq(tank.name.text, "Tankar", "a short name: six letters by default")
+T.eq(nordic.name.text, "Åsaßjö", "six letters, not six bytes")
+T.eq(ns.Shorten("Bob", 6), "Bob", "a short name stays whole")
+T.eq(ns.Shorten("Tankardsonovich", 0), "Tankardsonovich", "0: the whole name")
+T.eq(tank.health.value, 200, "health")
+T.eq(tank.health.max, 5000, "max health")
+local hr, hg, hb = host:Color("health")
+T.check(tank.health.barColor ~= nil and not (tank.health.barColor[1] == hr and tank.health.barColor[2] == hg
+    and tank.health.barColor[3] == hb), "class coloured")
+T.eq(tank.role.atlas, "roleicon-tiny-tank", "role icon")
+T.check(tank.marker:IsShown(), "raid marker")
+T.eq(table.concat(tank.marker.texCoord, ","), "0.75,1,0.25,0.5", "the skull")
+T.check(me.leader:IsShown(), "the leader's crown")
+T.check(not tank.leader:IsShown(), "no crown for others")
+T.world.units.raid1.leader, T.world.units.raid2.leader = nil, true
+T.fire("PARTY_LEADER_CHANGED")
+T.check(not me.leader:IsShown() and tank.leader:IsShown(), "the crown moves on PARTY_LEADER_CHANGED")
+db.raid.showLeader = false
+ns.Apply()
+T.check(not tank.leader:IsShown(), "crown off in settings")
+db.raid.showLeader = true
+ns.Apply()
+db.raid.nameLength = 0
+ns.Apply()
+T.eq(tank.name.text, "Tankardsonovich", "name length 0: the whole name (the button cuts it)")
+db.raid.nameLength = 6
+ns.Apply()
+-- Offline, ghost, dead.
+T.world.units.raid3.offline = true
+T.fire("UNIT_CONNECTION", "raid3")
+T.eq(nordic.status.text, "Offline", "offline")
+T.eq(nordic.health.barColor[1], host:Color("dim"), "dimmed")
+T.world.units.raid3.offline, T.world.units.raid3.ghost = nil, true
+T.fire("UNIT_FLAGS", "raid3")
+T.eq(nordic.status.text, "Ghost", "ghost")
+T.world.units.raid3.ghost, T.world.units.raid3.dead = nil, true
+T.fire("UNIT_HEALTH", "raid3")
+T.eq(nordic.status.text, "Dead", "dead")
+T.world.units.raid3.dead = nil
+T.fire("UNIT_HEALTH", "raid3")
+T.eq(nordic.status.text, "", "alive again")
+-- Unit events per unit only, and no power events without a power bar.
+T.eq(tank.events.events.UNIT_HEALTH[1], "raid2", "health events for its own unit")
+T.check(not tank.events.events.UNIT_POWER_FREQUENT, "no power events without a power bar")
+T.world.units.raid2.health = 50
+T.fire("UNIT_HEALTH", "raid2")
+T.eq(tank.health.value, 50, "its health event updates it")
+T.eq(me.health.value, 100, "and no other")
+db.raid.showPower = true
+ns.Apply()
+T.eq(tank.events.events.UNIT_POWER_FREQUENT and tank.events.events.UNIT_POWER_FREQUENT[1], "raid2",
+    "power events once the power bar shows")
+db.raid.showPower = false
+ns.Apply()
+T.check(not tank.events.events.UNIT_POWER_FREQUENT, "and gone again without it")
+
+-- Secret values: identity secret in combat. Everything still draws.
+T.enterCombat()
+T.world.identitySecret = true
+T.world.units.raid2.health = 75
+T.fire("UNIT_HEALTH", "raid2")
+T.check(tank.health.secretAspects.BarValue, "secret health fed to the bar")
+T.fire("GROUP_ROSTER_UPDATE")
+T.check(tank.name.secretAspects.Text, "a secret name shows (whole: it can't be cut)")
+T.check(tank.health.barColor[1] == hr and tank.health.barColor[2] == hg and tank.health.barColor[3] == hb,
+    "secret class: the theme's health colour")
+T.check(not tank.role:IsShown(), "secret role: no icon")
+T.check(not tank.marker:IsShown(), "secret marker: no icon")
+T.check(not tank.leader:IsShown(), "secret leader: no crown")
+T.fire("PARTY_LEADER_CHANGED")
+T.check(not tank.leader:IsShown(), "still none after the leader event")
+T.world.identitySecret = false
+T.leaveCombat()
+T.fire("GROUP_ROSTER_UPDATE")
+T.check(tank.leader:IsShown() and tank.role:IsShown(), "back once readable")
+
+---------------------------------------------------------------------------
+-- Combat safety
+---------------------------------------------------------------------------
+
+T.enterCombat()
+T.world.secureCalls = {}
+-- People join, move and leave mid-fight: the headers (secure) move units;
+-- Fettle only draws.
+makeRaid(30)
+T.eq(buttonFor("raid30").name.text, "Member", "someone joining mid-fight gets a working frame")
+T.world.units.raid30.subgroup = 8
+T.fire("GROUP_ROSTER_UPDATE")
+T.eq(headerList(headers[8]), "raid30", "moved to group 8 mid-fight")
+T.fire("RAID_TARGET_UPDATE")
+T.fire("PLAYER_ROLES_ASSIGNED")
+T.fire("PARTY_LEADER_CHANGED")
+-- Settings changed in combat wait.
+db.raid.sortBy = "role"
+db.raid.width = 100
+db.raid.growth = "right"
+ns.Apply()
+SlashCmdList.FETTLE("")
+T.eq(#T.world.secureCalls, 0, "no protected calls in combat: " .. table.concat(T.world.secureCalls, ", "))
+T.eq(headers[2]:GetAttribute("groupFilter"), "2", "sorting waits for combat to end")
+T.eq(r1.frame.width, 72, "no resize in combat")
+T.leaveCombat()
+T.eq(headers[2]:GetAttribute("groupBy"), "ASSIGNEDROLE", "sorted by role after combat")
+T.eq(r1.frame.width, 100, "resized after combat")
+T.eq(headers[1]:GetAttribute("point"), "LEFT", "growth after combat")
+db.raid.sortBy, db.raid.width, db.raid.growth = "group", 72, "down"
+ns.Apply()
+
+---------------------------------------------------------------------------
+-- Which shows: Fettle's, the game's, both or neither; the raid tools
+---------------------------------------------------------------------------
+
+local C, M = _G.CompactRaidFrameContainer, _G.CompactRaidFrameManager
+T.eq(ns.Which("raid"), "fettle", "Fettle's raid frames by default")
+T.check(C.parent ~= UIParent and not C:IsVisible(), "the game's raid frames hidden by default")
+T.check(not C:IsEventRegistered("GROUP_ROSTER_UPDATE"), "and stop listening")
+T.eq(ns.Which("raidTools"), "game", "the game's raid tools by default")
+T.check(M.parent == UIParent and M:IsShown(), "the raid tools stay with Fettle's raid frames")
+T.check(M:IsEventRegistered("GROUP_ROSTER_UPDATE"), "and keep listening")
+local asked
+local realApply = ns.Hide.Apply
+ns.Hide.Apply = function(keys) asked = keys end
+ns.SetWhich("raid", "both")
+T.check(db.raid.enabled and not asked.raid, "both: Fettle's on, the game's kept")
+T.eq(headers[1].stateDrivers.visibility, "[group:raid] show; hide", "Fettle's headers on")
+ns.SetWhich("raid", "game")
+T.check(not db.raid.enabled and not asked.raid, "the game's: Fettle's off")
+for i, h in ipairs(headers) do
+    T.check(h.stateDrivers.visibility == nil and not h:IsShown(), "header " .. i .. " off")
+end
+ns.SetWhich("raid", "none")
+T.check(not db.raid.enabled and asked.raid, "neither: the game's hidden without Fettle's")
+T.check(not asked.raidTools, "the raid tools are their own choice")
+ns.SetWhich("raid", "fettle")
+T.check(db.raid.enabled and asked.raid and not asked.raidTools, "Fettle's: on, the game's raid frames hidden, tools kept")
+ns.SetWhich("raidTools", "none")
+T.check(asked.raidTools, "raid tools hidden when asked")
+ns.Hide.Apply = realApply
+ns.Apply()
+T.check(M.parent ~= UIParent and not M:IsVisible(), "the raid tools panel hidden for real")
+T.check(not M:IsEventRegistered("GROUP_ROSTER_UPDATE"), "and stops listening")
+local printed
+local realPrint = host.Print
+host.Print = function(_, msg) printed = msg end
+ns.SetWhich("raidTools", "game")
+T.eq(printed, "The game's raid tools come back after a /reload.", "raid tools reload note")
+ns.SetWhich("raid", "both")
+T.eq(printed, "The game's raid frames come back after a /reload.", "raid frames reload note")
+host.Print = realPrint
+ns.SetWhich("raid", "fettle")
+-- The game moving its raid frames back (Edit Mode) puts them back after combat.
+local hiddenParent = C.parent
+T.enterCombat()
+C:SetParent(UIParent)
+T.leaveCombat()
+T.check(C.parent == hiddenParent, "the game's raid frames hidden again after combat")
+
+---------------------------------------------------------------------------
+-- Settings page
+---------------------------------------------------------------------------
+
+local page = F.settingsPages.Group
+local tabs, byLabel = {}, {}
+for _, e in ipairs(page.options) do
+    if e.type == "tab" then tabs[#tabs + 1] = e.text end
+    if e.label then byLabel[e.label] = e end
+end
+T.eq(page.title, "Party and raid frames", "one page for both")
+T.eq(table.concat(tabs, ","), "Party,Party size,Raid,Raid layout,Raid size", "party and raid tabs")
+local raidWhich, toolsWhich = byLabel["Raid frames shown"], byLabel["Raid tools shown"]
+T.eq(#raidWhich.choices, 4, "raid frames: Fettle's, the game's, both, neither")
+T.eq(raidWhich.get(), "fettle", "reads back")
+raidWhich.set("both")
+T.eq(raidWhich.get(), "both", "round-trips")
+raidWhich.set("fettle")
+T.eq(#toolsWhich.choices, 2, "raid tools: the game's or hidden")
+T.eq(toolsWhich.choices[1].value .. "," .. toolsWhich.choices[2].value, "game,none", "those two")
+T.check(toolsWhich.tip:find("ready check", 1, true), "says what the raid tools are")
+T.eq(byLabel["Sort the raid"].key, "raid.sortBy", "sorting")
+T.eq(#byLabel["Sort the raid"].choices, 2, "by group or by role")
+T.eq(byLabel["Groups per line"].key, "raid.groupsPerLine", "groups per line")
+T.eq(byLabel["Letters of the name"].key, "raid.nameLength", "name length")
+T.eq(byLabel["Raid leader's crown"].key, "raid.showLeader", "leader crown")
+for _, e in ipairs(page.options) do
+    for _, field in ipairs({ "text", "tip" }) do
+        local s = e[field]
+        if s and e.type ~= "tab" and #s > 30 then
+            T.check(s:match("^%u") and s:match("[%.%)]$"), "a whole sentence: " .. s:sub(1, 40))
+        end
+    end
+end
+-- Rendered in the settings window: every tab fits.
+local Options = T.world.addons.Fettle_Options.ns.Options
+Options.Show("Group")
+local shown = Options.pages.Group
+local view = Options.HEIGHT - 29 - 8 - 36
+T.eq(#shown.controls.tabs.buttons, 5, "five tabs drawn")
+T.eq(shown.controls.tabs:GetHeight(), 26, "on one row")
+for _, b in ipairs(shown.controls.tabs.buttons) do
+    b:Click()
+    T.check(shown.content.height <= view - 30, ("%s fits (%d of %d px)"):format(b.label.text, shown.content.height, view))
+end
+-- A change from the page reaches the raid frames.
+db.raid.height = 40
+page.onChange(host, "raid.height", 40)
+T.eq(r1.frame.height, 40, "a change from the page applies")
+db.raid.height = 36
+ns.Apply()
+
+---------------------------------------------------------------------------
+-- Edit Mode and presets
+---------------------------------------------------------------------------
+
+local E = F.EditMode
+local point, x, y = E.Position("Group.raid")
+T.eq(table.concat({ point, x, y }, ","), "TOPLEFT,160,-200", "default (Damage): top left, right of the party frames")
+T.eq(A.points[1][1], "TOPLEFT", "placed there")
+T.check(E.ApplyPreset("Healer"), "the Healer layout applies")
+point, x, y = E.Position("Group.raid")
+T.eq(table.concat({ point, x, y }, ","), "BOTTOM,0,100", "healer: low in the middle")
+T.eq(A.points[1][1], "BOTTOM", "the raid frames moved")
+E.ApplyPreset("Tank")
+point, x, y = E.Position("Group.raid")
+T.eq(table.concat({ point, x, y }, ","), "TOPLEFT,20,-120", "tank: top left, out of the fight")
+T.enterCombat()
+T.world.secureCalls = {}
+E.ApplyPreset("DPS")
+T.eq(#T.world.secureCalls, 0, "no protected calls placing in combat")
+T.eq(A.points[1][1], "TOPLEFT", "not moved in combat")
+T.eq(A.points[1][4], 20, "still the tank place")
+T.leaveCombat()
+T.eq(A.points[1][4], 160, "moved after combat")
+for _, key in ipairs({ "Healer", "Tank" }) do
+    local p = ns.RAID_PRESETS[key]
+    T.check(type(p[1]) == "string" and type(p[2]) == "number" and type(p[3]) == "number", key .. " preset as { point, x, y }")
+end
+
+---------------------------------------------------------------------------
+-- Profiles
+---------------------------------------------------------------------------
+
+db.raid.width = 140
+ns.Apply()
+F.DB.CreateProfile("Raider")
+F.DB.char.override = "Raider"
+F.SetProfileChanged()
+T.eq(r1.frame.width, 72, "a new profile's raid defaults applied")
+
+---------------------------------------------------------------------------
+-- Raid frames off from the start: no raid buttons are made
+---------------------------------------------------------------------------
+
+-- The game's raid frames chosen (in the profile now in use), then a reload.
+ns.SetWhich("raid", "game")
+T.fire("PLAYER_LOGOUT")
+T.saveVariables("FettleDB", "FettleCharDB")
+local sv = T.world.sv
+sv.FettleDB.windowText = 1.3 -- and the biggest text size in windows (2.20)
+T.reset()
+setup()
+T.world.sv = sv
+F = T.loadAddon("Fettle", { modulesOn = true })
+T.login()
+ns = T.world.addons.Fettle_Group.ns
+T.eq(F.Modules.state.Group.status, "loaded", "loads again")
+T.eq(ns.Which("raid"), "game", "the choice was kept")
+T.eq(#ns.kindButtons.raid, 0, "the game's raid frames chosen: no raid buttons made")
+T.check(_G.CompactRaidFrameContainer.parent == UIParent, "and the game's raid frames stay")
+T.enterCombat()
+ns.SetWhich("raid", "fettle")
+T.eq(#ns.kindButtons.raid, 0, "picking Fettle's in combat makes nothing yet")
+T.leaveCombat()
+T.eq(#ns.kindButtons.raid, 40, "all forty made once combat ends")
+-- Every tab still fits at 130% text.
+T.eq(F.Kit.textScale(), 1.3, "130% text in windows")
+SlashCmdList.FETTLE("")
+Options = T.world.addons.Fettle_Options.ns.Options
+Options.Show("Group")
+shown = Options.pages.Group
+view = Options.HEIGHT - 29 - 8 - 36
+-- (The 100% check above keeps 30 px spare; at 130% the page only has to fit.)
+for _, b in ipairs(shown.controls.tabs.buttons) do
+    b:Click()
+    T.check(shown.content.height <= view, ("%s fits at 130%% (%d of %d px)"):format(b.label.text, shown.content.height, view))
+end
+T.done("raid")

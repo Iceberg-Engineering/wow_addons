@@ -1,8 +1,7 @@
--- Fettle_Group: party frames on the game's secure group header (roadmap
--- 3.1). Raid frames (3.2), healer tools (3.3 to 3.5) and full
+-- Fettle_Group: party frames (roadmap 3.1) and raid frames (3.2) on the
+-- game's secure group headers. Healer tools (3.3 to 3.5) and full
 -- click-casting support (3.6) come later. Settings follow the active
--- profile; the party frames' place follows the Edit Mode layout (core
--- bridge).
+-- profile; the frames' places follow the Edit Mode layout (core bridge).
 
 local _, ns = ...
 
@@ -15,8 +14,19 @@ local _, ns = ...
 --   showSolo           your frame while not in a group, for setting up
 --   sortByRole         tanks, then healers, then damage; otherwise party order
 --   growth             which way the frames line up: down, up, right, left
--- raid: the game's raid frames and raid tools. Fettle has no raid frames
--- until 3.2, so they stay the game's unless the player hides them.
+-- raid: Fettle's raid frames (1 to 40), eight headers of up to five each.
+--   enabled, hideGame  which shows: Fettle's by default, so the game's raid
+--                      frames (CompactRaidFrameContainer) are hidden while
+--                      this module is on (the module itself is opt-in)
+--   sortBy             "group" (each header is one raid group) or "role"
+--                      (tanks, then healers, then damage, in blocks of five)
+--   growth             which way the frames in a group line up
+--   groupsPerLine      groups in one row (or column, for frames that line
+--                      up sideways) before the next line of groups starts
+--   nameLength         letters of the name shown (0: as many as fit)
+-- raidTools: the game's raid tools panel (CompactRaidFrameManager: raid
+-- markers, ready check, role check). Fettle has no panel of its own, so it
+-- stays the game's unless the player hides it.
 ns.DEFAULTS = {
     party = {
         enabled = true, hideGame = true,
@@ -25,7 +35,13 @@ ns.DEFAULTS = {
         width = 120, height = 44, showPower = true, powerHeight = 6,
         showName = true, showRole = true, showRaidIcon = true,
     },
-    raid = { enabled = false, hideGame = false },
+    raid = {
+        enabled = true, hideGame = true,
+        sortBy = "group", growth = "down", groupsPerLine = 4, spacing = 2, groupSpacing = 6,
+        width = 72, height = 36, showPower = false, powerHeight = 4,
+        showName = true, nameLength = 6, showRole = true, showRaidIcon = true, showLeader = true,
+    },
+    raidTools = { enabled = false, hideGame = false },
     classColours = true, -- health in class colour
 }
 
