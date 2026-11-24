@@ -117,13 +117,13 @@ local printed
 local realPrint = ns.host.Print
 ns.host.Print = function(_, msg) printed = msg end
 ns.SetWhich("pet", "game")
-T.eq(printed, "The game's frame comes back after a /reload.", "pet frame asked back: reload note")
+T.eq(printed, "The game's pet frame comes back after a /reload.", "pet frame asked back: reload note")
 T.check(ns.Hide.Lifted(), "the container lifted again for it")
 -- Asking the player frame back keeps the container lifted (the player
 -- frame stays hidden until the reload).
 printed = nil
 ns.SetWhich("player", "both")
-T.eq(printed, "The game's frame comes back after a /reload.", "player frame asked back: reload note")
+T.eq(printed, "The game's player frame comes back after a /reload.", "player frame asked back: reload note")
 T.check(ns.Hide.Lifted(), "the container stays lifted until the reload")
 ns.host.Print = realPrint
 

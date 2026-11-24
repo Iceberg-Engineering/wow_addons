@@ -378,6 +378,6 @@ T.eq(printed, nil, "no reload note when nothing hidden comes back")
 ns.SetWhich("target", "none")
 T.check(_G.TargetFrame.parent ~= UIParent and not _G.TargetFrame:IsShown(), "and hidden by neither, without Fettle's")
 ns.SetWhich("target", "both")
-T.eq(printed, "The game's frame comes back after a /reload.", "back to the game's frame: told to reload")
+T.eq(printed, "The game's target frame comes back after a /reload.", "back to the game's frame: told to reload")
 ns.host.Print = realPrint
 T.done("units")

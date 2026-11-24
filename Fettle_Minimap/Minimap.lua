@@ -89,7 +89,7 @@ end
 local function piece(key)
     local p = ns.PIECE[key]
     return {
-        label = L[p.label], tip = L[p.tip], noun = L[p.noun], host = host, apply = apply,
+        label = L[p.label], tip = L[p.tip], noun = L[p.noun], plural = p.plural, host = host, apply = apply,
         settings = function() return host:GetDB()[key] end,
         -- Fettle puts the game's pieces back without a reload.
         wasHidden = function() return false end,
@@ -106,7 +106,7 @@ function ns.Which(key) return Which.Get(host:GetDB()[key]) end
 function ns.SetWhich(key, v)
     local p = ns.PIECE[key]
     change(key, function()
-        Which.Change({ settings = function() return host:GetDB()[key] end, apply = apply, host = host, noun = p.noun,
+        Which.Change({ settings = function() return host:GetDB()[key] end, apply = apply, host = host, noun = p.noun, plural = p.plural,
             wasHidden = function() return false end }, v)
     end)
 end

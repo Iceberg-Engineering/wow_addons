@@ -197,7 +197,7 @@ local function which(key, label)
     return {
         label = label, tip = w.tip, gameOnly = w.gameOnly, reloadNote = w.reloadNote,
         settings = function() return host:GetDB()[key] end, apply = apply,
-        wasHidden = function() return ns.Hide.WasHidden(key) end, host = host, noun = "frames",
+        wasHidden = function() return ns.Hide.WasHidden(key) end, host = host, noun = "frames", plural = true,
     }
 end
 function ns.Which(key) return Which.Get(host:GetDB()[key]) end

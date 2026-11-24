@@ -204,7 +204,7 @@ end)
 
 local Which = Fettle.Which
 local WHICH = {
-    label = L["XP and reputation bars shown"], host = host, apply = apply, noun = L["status bars"],
+    label = L["XP and reputation bars shown"], host = host, apply = apply, noun = L["status bars"], plural = true,
     tip = L["Fettle's: its own XP and reputation bars, which move in Edit Mode. The game's: its status bars at the bottom of the screen, which also carry honor and other bars Fettle doesn't have. Both, or neither."],
     settings = function() return host:GetDB() end,
     -- Fettle puts the game's bars back without a reload.

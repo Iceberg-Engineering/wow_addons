@@ -20,6 +20,10 @@ local function build()
     window.intro:SetText("Welcome to " .. F.NAME .. ". These parts change how the game works, so they start off. Tick the ones you want for all your characters; you can change this any time with /fettle.")
     window.note = Kit.Text(window, "body", 11, "muted")
     window.note:SetWidth(428)
+    -- The rows scroll when they would make the window taller than the
+    -- screen (11 parts at 130% text are about 1170 px).
+    window.scroll, window.list = Kit.Scroll(window)
+    window.list:SetWidth(460 - 8)
     window.go = Kit.Button(window, "Switch on", function()
         local keys = {}
         for _, m in ipairs(offered) do
@@ -45,30 +49,32 @@ local function build()
     window.later:SetPoint("RIGHT", window.go, "LEFT", -8, 0)
 end
 
-function F.ShowWelcome(list)
+function F.ShowWelcome(parts)
     if not window then build() end
     window.note:SetText("Parts load straight away (after combat, if you're fighting).")
-    offered = list
+    offered = parts
     -- The first row under the intro, however many lines it wraps to.
     local top = math.max(104, 42 + math.ceil(window.intro:GetStringHeight() or 42) + 14)
     window.rowTop = top -- (tests)
     -- Each row as the wizard's: the part's name on its switch, what it
     -- changes in a muted note under it, the next row under the note
     -- (UX R4-U10: the texts wrap to two or three lines).
-    local y = top
+    local y = 0
     for _, r in ipairs(rows) do
         r:Hide()
         r.note:Hide()
     end
-    for i, m in ipairs(list) do
+    local list = window.list
+    for i, m in ipairs(parts) do
         chosen[m.key] = false
         local r = rows[i]
         if not r then
             local index = i -- rows are reused; read the key at click time
-            r = Kit.Toggle(window, "", function()
+            r = Kit.Toggle(list, "", function()
                 return rows[index] and chosen[rows[index].key] or false
             end, function(on) chosen[rows[index].key] = on end, 420)
-            r.note = Kit.Text(window, "body", 11, "muted")
+            -- The same size as the General page's sentences (Kit.Render text).
+            r.note = Kit.Text(list, "body", 12, "muted")
             r.note:SetPoint("TOPLEFT", r, "BOTTOMLEFT", 38, 0)
             r.note:SetWidth(428 - 38)
             r.note:SetJustifyH("LEFT")
@@ -84,9 +90,20 @@ function F.ShowWelcome(list)
         r.note:Show()
         y = y + r:GetHeight() + math.ceil(r.note:GetStringHeight() or 14) + 10
     end
-    -- As tall as what it holds: the intro, the rows, the note and the buttons.
+    -- Under the rows: the note and the buttons (72 at 100%, as before).
     local noteH = math.ceil(window.note:GetStringHeight() or 14)
-    -- (72 under the rows at 100%, as before.)
-    window:SetHeight(y + math.max(72, 8 + noteH + 14 + window.go:GetHeight() + 12))
+    local under = math.max(72, 8 + noteH + 14 + window.go:GetHeight() + 12)
+    -- At most the screen's height less 80 px, in the window's own units.
+    local screen = UIParent:GetHeight() or 0
+    if screen <= 0 then screen = 768 end
+    local room = math.floor(screen / (Kit.windowScale() or 1)) - 80
+    local view = math.max(60, math.min(y, room - top - under))
+    list:SetHeight(math.max(1, y))
+    window.scroll:ClearAllPoints()
+    window.scroll:SetPoint("TOPLEFT", 0, -top)
+    window.scroll:SetSize(460 - 8, view)
+    window.scroll:Update()
+    window.listHeight, window.view = y, view -- (tests)
+    window:SetHeight(top + view + under)
     window:Show()
 end

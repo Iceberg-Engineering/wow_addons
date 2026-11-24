@@ -344,9 +344,13 @@ F.ShowWelcome({ { key = "LFG", title = "Huddle", optIn = "a group finder." },
 local ww = _G.FettleWelcomeWindow
 local introBottom = 42 + ww.intro:GetStringHeight()
 T.check(ww.intro:GetStringHeight() > 19 * 2, "the intro wraps at its width")
-local r1y = -select(3, ww.rows[1]:GetPoint(1))
-local r2y = -select(3, ww.rows[2]:GetPoint(1))
+-- Rows sit in a scroll area under the intro: their place in the window
+-- is the area's top plus theirs in it.
+T.eq(select(3, ww.scroll:GetPoint(1)), -ww.rowTop, "the rows' area starts at the first row's place")
+local r1y = ww.rowTop - select(3, ww.rows[1]:GetPoint(1))
+local r2y = ww.rowTop - select(3, ww.rows[2]:GetPoint(1))
 T.check(r1y >= introBottom, "the first row sits under the intro")
+T.eq(ww.view, ww.listHeight, "two parts: no scrolling")
 local r1note = ww.rows[1].note
 T.eq(select(2, r1note:GetPoint(1)), ww.rows[1], "each part's text hangs under its switch")
 T.check(r2y >= r1y + ww.rows[1]:GetHeight() + r1note:GetStringHeight(), "the next row under that text")

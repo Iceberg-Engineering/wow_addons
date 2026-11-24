@@ -46,6 +46,9 @@ end
 --   apply()        run after a change
 --   wasHidden()    true when the game's frame was hidden this session
 --   host, noun     for the reload note: "The game's <noun> comes back after a /reload."
+--                  Name the frame ("player frame", "action bar 1"): the
+--                  settings window's reload bar shows the note.
+--   plural         the noun is plural: "The game's <noun> come back ..."
 --   fettleOnly     only Fettle's or nothing (the game's can't be hidden alone)
 --   noBoth         Fettle's, the game's or neither (Which.NO_BOTH)
 --   gameOnly       only the game's or hidden (Fettle has no frame for it)
@@ -77,22 +80,27 @@ end
 
 -- Make the change an entry makes (also for modules' own callers): set,
 -- apply, and say when a hidden game frame needs a reload to come back.
--- Game frames asked back that wait for a /reload: [the frame's settings
--- table] = the reload note. Kept for the session only, so a reload clears
--- it; the settings window shows the note in its reload bar (R2.9, UX
--- R2UX-11).
+-- Game frames asked back this session: [host key and note] = { note,
+-- settings }. The frame waits for a /reload while its settings, read now
+-- (the active profile's), show the game's frame. Kept for the session
+-- only, so a reload clears it; the settings window shows the note in its
+-- reload bar (R2.9, UX R2UX-11). At most one entry per frame.
 local waiting = {}
+
+local function noteFor(o)
+    if o.reloadNote then return o.reloadNote end
+    local fmt = o.plural and L["The game's %s come back after a /reload."] or L["The game's %s comes back after a /reload."]
+    return fmt:format(o.noun)
+end
 
 function Which.Change(o, v)
     local s = o.settings()
     local back = Which.Set(s, v)
     o.apply()
     if back and o.wasHidden() then
-        local note = o.reloadNote or L["The game's %s comes back after a /reload."]:format(o.noun)
-        waiting[s] = note
+        local note = noteFor(o)
+        waiting[tostring(o.host and o.host.key) .. "\n" .. note] = { note = note, settings = o.settings }
         o.host:Print(note)
-    elseif s.hideGame then
-        waiting[s] = nil -- hidden again: it never came back, so no reload
     end
     -- Settings windows grey or bring back what depends on it, wherever
     -- the change was made (a slash command, the wizard).
@@ -100,18 +108,16 @@ function Which.Change(o, v)
 end
 
 -- The reload notes of game frames asked back and still waiting for a
--- /reload (one per note, in no set order). A frame whose choice hid it
--- again since no longer waits.
+-- /reload, in no set order. A frame whose choice now hides it (changed
+-- again, or another profile's) doesn't wait; it waits again if a later
+-- choice shows it.
 function Which.Waiting()
-    local notes, seen = {}, {}
-    for s, note in pairs(waiting) do
-        if s.hideGame then
-            waiting[s] = nil
-        elseif not seen[note] then
-            seen[note] = true
-            notes[#notes + 1] = note
-        end
+    local notes = {}
+    for _, w in pairs(waiting) do
+        local ok, s = pcall(w.settings)
+        if ok and type(s) == "table" and not s.hideGame then notes[#notes + 1] = w.note end
     end
+    table.sort(notes)
     return notes
 end
 
