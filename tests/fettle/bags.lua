@@ -241,11 +241,18 @@ T.world.uncached[7100] = true
 W.Refresh()
 T.eq(part(3, 2).level.text, "", "no item level while uncached")
 T.world.uncached[7100] = nil
-T.fire("GET_ITEM_INFO_RECEIVED", 7100, true)
-T.fire("GET_ITEM_INFO_RECEIVED", 7100, true)
-T.eq(part(3, 2).level.text, "", "redrawn after a short wait, once for a burst")
+local realRefresh, redraws = W.Refresh, 0
+W.Refresh = function(...) redraws = redraws + 1 return realRefresh(...) end
+for _ = 1, 5 do T.fire("GET_ITEM_INFO_RECEIVED", 7100, true) end
+T.eq(part(3, 2).level.text, "", "redrawn after a short wait")
+T.eq(redraws, 0, "not straight away")
 T.advance(0.2)
+T.eq(redraws, 1, "once for a burst of five")
 T.eq(part(3, 2).level.text, "40", "item level once the data arrived")
+T.fire("GET_ITEM_INFO_RECEIVED", 7100, true)
+T.advance(0.2)
+T.eq(redraws, 2, "and once for the next")
+W.Refresh = realRefresh
 T.world.bags[3][2] = nil
 W.Refresh()
 -- An item lock changes one slot.
@@ -510,6 +517,8 @@ end
 optionsWin:Hide()
 
 -- Secret-safe: item data that came back secret is drawn without logic on it.
+T.eq(part(1, 2).cooldown.cooldown[2], 60, "the potion's cooldown shows")
+local clearedBefore = part(1, 2).cooldown.cleared or 0
 T.world.bagsSecret, T.world.cooldownsSecret = true, true
 local ok, err = pcall(W.Refresh)
 T.check(ok, "secret item data draws: " .. tostring(err))
@@ -520,6 +529,8 @@ T.eq(W.SetSearch("cloth"), 0, "nor matched")
 W.SetSearch("")
 ok, err = pcall(W.UpdateCooldowns)
 T.check(ok, "a secret cooldown the client refuses doesn't error: " .. tostring(err))
+T.eq(part(1, 2).cooldown.cooldown, nil, "and its swipe is cleared, not left stale")
+T.check((part(1, 2).cooldown.cleared or 0) > clearedBefore, "through Clear")
 T.eq(ns.plain(T.Secret.new(3)), nil, "a secret value reads as nothing")
 T.eq(ns.plain(3), 3, "a plain one as itself")
 T.check(not ns.Item.IsJunk({ quality = 0, hasNoValue = T.Secret.new(false) }), "junk only when its price flag is readable")
