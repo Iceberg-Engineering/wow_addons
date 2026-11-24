@@ -129,3 +129,12 @@ end
 -- Key binding labels (Bindings.xml).
 BINDING_HEADER_FETTLE = ns.NAME
 BINDING_NAME_FETTLE_LFG_TOGGLE = "Open or close Huddle (Looking For Group)"
+-- Action bars 9 and 10 (Fettle_ActionBars): the game has no bindings for
+-- these slots. Fettle's bar clicks its button on these keys (override
+-- bindings, while the bar is on).
+for _, bar in ipairs({ 9, 10 }) do
+    _G["BINDING_HEADER_FETTLE_ACTIONBAR" .. bar] = ns.L["{name} action bar %d"]:format(bar)
+    for i = 1, 12 do
+        _G["BINDING_NAME_FETTLE_ACTIONBAR" .. bar .. "BUTTON" .. i] = ns.L["Action bar %d button %d"]:format(bar, i)
+    end
+end

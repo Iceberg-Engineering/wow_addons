@@ -337,10 +337,14 @@ local Which = Fettle.Which
 -- settings window's reload bar shows it): "action bar 1", "pet bar".
 local NOUN = {}
 for _, def in ipairs(ns.BARS) do NOUN[def.key] = def.label:lower() end
+-- Bars 9 and 10 have no game bar: Fettle's or not shown.
+local GAMELESS = {}
+for _, def in ipairs(ns.BARS) do GAMELESS[def.key] = #def.game == 0 end
 local function which(key, label, tip)
     return {
         label = label, tip = tip, settings = function() return host:GetDB()[key] end, apply = apply,
         wasHidden = function() return ns.Hide.WasHidden(key) end, host = host, noun = NOUN[key] or "bar",
+        fettleOnly = GAMELESS[key],
     }
 end
 function ns.Which(key) return Which.Get(host:GetDB()[key]) end
@@ -371,20 +375,23 @@ for _, def in ipairs(ns.BARS) do
     local tab = def.label:gsub("Action bar ", "Bar ")
     local bar = which(key, "Bar shown",
         "A game bar you hide comes back only after a reload. With Neither, the bar's keys still work the game's hidden bar. The game's vehicle and override bars always stay the game's.")
-    options[#options + 1] = { type = "tab", text = tab }
-    options[#options + 1] = Which.Entry(bar)
+    if GAMELESS[key] then
+        bar = which(key, "Bar shown", host.L["The game has no bar for these slots, so this bar is only {name}'s."])
+    end
     -- The bar's settings change only Fettle's bar: greyed out, saying so,
     -- with the game's or hidden (Which.Needs).
-    for _, e in ipairs(Which.Needs(bar, {
-        -- Ranges: ns.LIMITS (Setup.lua).
+    -- Ranges: ns.LIMITS (Setup.lua).
+    local layout = Which.Needs(bar, {
         { type = "slider", label = def.kind == "stance" and "Buttons (at most your number of forms)" or "Buttons", key = key .. ".buttons",
             step = 1 },
         { type = "slider", label = "Buttons per row", key = key .. ".perRow", step = 1 },
         { type = "slider", label = "Button size", key = key .. ".size", step = 1 },
         { type = "slider", label = "Spacing", key = key .. ".spacing", step = 1 },
+    })
+    local texts = Which.Needs(bar, {
         { type = "toggle", label = "Key bindings", key = key .. ".showHotkeys" },
         not def.kind and { type = "toggle", label = "Macro names", key = key .. ".showMacroText" } or nil,
-    })) do options[#options + 1] = e end
+    })
     -- When the bar shows (Visibility.lua). The custom conditions only
     -- with Custom picked.
     local shows = Which.Needs(bar, { type = "dropdown", label = "Shows", key = key .. ".visibility", choices = ns.VISIBILITY,
@@ -394,8 +401,25 @@ for _, def in ipairs(ns.BARS) do
     local fettle, needsWhy = custom.enabledWhen, custom.whyNot
     custom.enabledWhen = function() return fettle() and host:GetDB()[key].visibility == "custom" end
     custom.whyNot = function() return fettle() and "Only while \"Shows\" is Custom." or needsWhy end
-    options[#options + 1] = shows
-    options[#options + 1] = custom
+    local function add(list)
+        for _, e in ipairs(list) do options[#options + 1] = e end
+    end
+    options[#options + 1] = { type = "tab", text = tab }
+    if def.note then
+        -- Bars 9 and 10 say what their slots are, so the bar's settings
+        -- take two tabs (each fits the smallest window).
+        options[#options + 1] = { type = "text", text = host.L[def.note] }
+        options[#options + 1] = Which.Entry(bar)
+        add({ shows, custom })
+        add(texts)
+        options[#options + 1] = { type = "tab", text = tab .. " layout" }
+        add(layout)
+    else
+        options[#options + 1] = Which.Entry(bar)
+        add(layout)
+        add(texts)
+        add({ shows, custom })
+    end
 end
 
 host:AddSettingsPage({

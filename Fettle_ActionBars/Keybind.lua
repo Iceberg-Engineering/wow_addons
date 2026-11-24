@@ -3,7 +3,9 @@
 -- mouse button or the wheel: the key is bound to that button's game binding
 -- (ACTIONBUTTON1, MULTIACTIONBAR1BUTTON3, BONUSACTIONBUTTON2, ...), so it is
 -- the same key the game's own bar would use and it shows in the game's Key
--- Bindings too. This is the one place Fettle changes the player's own key
+-- Bindings too. Bars 9 and 10, which have no game bar, use Fettle's own
+-- bindings (FETTLE_ACTIONBAR9BUTTON1 and on, Fettle/Bindings.xml), listed
+-- under Fettle in the game's Key Bindings. This is the one place Fettle changes the player's own key
 -- bindings, on purpose (Fettle's bars otherwise only add override bindings).
 -- Right-click a button to clear its keys. Escape ends the mode, over a
 -- button or not (players press Escape to leave a mode; it never clears).
