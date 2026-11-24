@@ -87,14 +87,22 @@ local function checksIn(src)
         out[#out + 1] = "%f[%w_]Secret%(%)%." .. fn
     end
     -- Names bound to a check: "local a, b = X, Y" and "ns.a, ns.b = X, Y",
-    -- where each X is Secret.Fn or a name already known. Repeated so an
-    -- alias of an alias (local readable = ns.readable) is found too.
-    local known = {}
+    -- where each X is Secret.Fn or a name already known. Names bound to the
+    -- table itself (local S = ns.host:Secret(), or Fettle.Secret) count
+    -- too: S.Plain(...) is a check. Repeated so an alias of an alias (local
+    -- readable = ns.readable) is found too.
+    local known, tables = {}, {}
+    local function secretFn(fn) return fn and SECRET_FNS[fn] end
     local function isCheck(expr)
         expr = expr:gsub("%s", "")
-        local fn = expr:match("Secret%(?%)?%.([%w_]+)$")
-        if fn and SECRET_FNS[fn] then return true end
+        if secretFn(expr:match("%f[%w_]Secret%(?%)?%.([%w_]+)$")) then return true end
+        local tbl, fn = expr:match("^([%w_%.]+)%.([%w_]+)$")
+        if tbl and tables[tbl] and secretFn(fn) then return true end
         return known[expr] == true
+    end
+    local function isTable(expr)
+        expr = expr:gsub("%s", "")
+        return expr:find("%f[%w_]Secret%(?%)?$") ~= nil or tables[expr] == true
     end
     local changed = true
     while changed do
@@ -110,14 +118,20 @@ local function checksIn(src)
                 for i, n in ipairs(names) do
                     if exprs[i] and not known[n] and isCheck(exprs[i]) then
                         known[n], changed = true, true
+                    elseif exprs[i] and not tables[n] and isTable(exprs[i]) then
+                        tables[n], changed = true, true
                     end
                 end
             end
         end
     end
-    for name in pairs(known) do
+    local function add(name)
         local p = name:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0")
         out[#out + 1] = (name:find("%.") and "%f[%w_%.]" or "%f[%w_]") .. p .. "%f[^%w_]"
+    end
+    for name in pairs(known) do add(name) end
+    for name in pairs(tables) do
+        for fn in pairs(SECRET_FNS) do add(name .. "." .. fn) end
     end
     return out
 end
