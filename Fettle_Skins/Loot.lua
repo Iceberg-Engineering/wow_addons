@@ -139,11 +139,22 @@ end
 -- The loot window
 ---------------------------------------------------------------------------
 
+-- A part of a game frame by its parentKey, or nil where the frame (or
+-- the part on its way) isn't there: a game type or patch without one
+-- part must not stop the rest being styled (R4-S5). The kit's calls skip
+-- a nil.
+local function part(t, key, ...)
+    if type(t) ~= "table" then return nil end
+    local v = t[key]
+    if select("#", ...) == 0 then return v end
+    return part(v, ...)
+end
+
 -- The window's own chrome: done at apply (it never changes).
 local function window(style, f)
     if not ns.Plain(f) then return end
     -- GameFontNormal is shared by the whole interface: on the string.
-    local title = f.TitleContainer.TitleText
+    local title = part(f, "TitleContainer", "TitleText")
     style:Font(title, "head")
     style:TextColour(title, "accent")
     style:Dim(f.NineSlice, 1)
@@ -215,13 +226,12 @@ end
 local function bonus(style, f)
     if not ns.Plain(f) then return end
     style:Dim(f.Background, 1)
-    local prompt = f.PromptFrame
-    style:Font(prompt.InfoFrame.Label, "head")
-    style:Font(prompt.InfoFrame.Cost, "body")
-    style:Bar(prompt.Timer, "accent")
-    style:Font(f.RollingFrame.Label, "head")
-    style:Font(f.RollingFrame.LootSpinnerFinalText, "head")
-    style:Font(f.CurrentCountFrame.Text, "body")
+    style:Font(part(f, "PromptFrame", "InfoFrame", "Label"), "head")
+    style:Font(part(f, "PromptFrame", "InfoFrame", "Cost"), "body")
+    style:Bar(part(f, "PromptFrame", "Timer"), "accent")
+    style:Font(part(f, "RollingFrame", "Label"), "head")
+    style:Font(part(f, "RollingFrame", "LootSpinnerFinalText"), "head")
+    style:Font(part(f, "CurrentCountFrame", "Text"), "body")
     card(style, f, BONUS_CARD)
 end
 
@@ -238,20 +248,23 @@ end
 -- The skin
 ---------------------------------------------------------------------------
 
+-- Each frame in a protected call of its own, so an error in one (a part
+-- the lookups don't foresee) still leaves the others styled, and goes to
+-- the error handler.
 local function restyle()
     local style = skin.style
     wipe(styled)
     local f = frame("LootFrame")
     if f then
-        window(style, f)
-        lootElements(style, f)
+        ns.safe(window, style, f)
+        ns.safe(lootElements, style, f)
     end
     for _, name in ipairs(ROLLS) do
         local r = frame(name)
-        if r then roll(style, r) end
+        if r then ns.safe(roll, style, r) end
     end
     local b = frame(BONUS)
-    if b then bonus(style, b) end
+    if b then ns.safe(bonus, style, b) end
 end
 ns.RestyleLoot = restyle
 
