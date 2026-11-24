@@ -17,7 +17,10 @@ local WELL_RESTED_ID = 429959
 -- [spellId] = true/false: does this buff raise experience? A spell's text
 -- never changes, so each is read once per session. pending holds spells
 -- whose text hadn't loaded yet; only their SPELL_DATA_LOAD_RESULT matters.
-local givesXp, pending = {}, {}
+-- Each spell is asked for once: if its text is still empty after its load
+-- result (or the load failed), it counts as not raising experience, so a
+-- spell that never loads can't keep the reminder refreshing.
+local givesXp, pending, requested = {}, {}, {}
 ns.xpSpells, ns.xpPending = givesXp, pending -- (tests)
 
 local function raisesXp(spellId)
@@ -25,6 +28,11 @@ local function raisesXp(spellId)
     if known ~= nil then return known end
     local ok, desc = pcall(C_Spell.GetSpellDescription, spellId)
     if not ok or type(desc) ~= "string" or desc == "" then
+        if requested[spellId] then
+            if not pending[spellId] then givesXp[spellId] = false end -- loaded, still empty
+            return false
+        end
+        requested[spellId] = true
         pending[spellId] = true
         if C_Spell.RequestLoadSpellData then pcall(C_Spell.RequestLoadSpellData, spellId) end
         return false
@@ -34,10 +42,25 @@ local function raisesXp(spellId)
     return givesXp[spellId]
 end
 
+-- While a buff name falls back to English (its spell data not loaded yet),
+-- wait for that data too, so the localised name is picked up when it comes.
+local function awaitName(key)
+    if ns.Core.auraNames[key] then return end
+    for _, id in ipairs(ns.Core.AURA_IDS[key]) do
+        if not requested[id] then
+            requested[id] = true
+            pending[id] = true
+            if C_Spell.RequestLoadSpellData then pcall(C_Spell.RequestLoadSpellData, id) end
+        end
+    end
+end
+
 function ns.FindXpBuff()
     local buffs = ns.Core.PlayerBuffs()
     if not buffs then return nil, "unknown" end
     local wellFed, wellRestedName = ns.Core.AuraName("wellFed"), ns.Core.AuraName("wellRested")
+    awaitName("wellFed")
+    awaitName("wellRested")
     for _, aura in ipairs(buffs) do
         local name = type(aura.name) == "string" and aura.name or ""
         if name:find(wellFed, 1, true) then
@@ -257,6 +280,10 @@ events:SetScript("OnEvent", function(_, event, arg1, arg2)
     if event == "SPELL_DATA_LOAD_RESULT" then
         if not pending[arg1] then return end
         pending[arg1] = nil
+        if arg2 == false then
+            if givesXp[arg1] == nil then givesXp[arg1] = false end
+            return
+        end
     elseif event == "UNIT_AURA" and not ns.Core.AurasChanged(arg2) then
         return
     end
