@@ -69,7 +69,11 @@
 -- (every toast made). Each toast has the XML's animIn and waitAndAnimOut
 -- (Alpha animations on the toast itself) and plays them as the game does;
 -- drawnAlpha(region) is what shows while they play, leave(toast) the
--- cursor leaving it, addAlpha(group, how) another Alpha (how.target: a
+-- cursor leaving it (OnLeave: the global AlertFrame_ResumeOutAnimation,
+-- as the source has it), click(toast, button) a click on it (only with
+-- its mouse on and the cursor over it: a right-click dismisses it, a
+-- left-click opens its window, counted in opened; cursorOverNew: a toast
+-- made now appears under the cursor), addAlpha(group, how) another Alpha (how.target: a
 -- part), animState(alpha) an animation's from, to and target. A toast
 -- hides itself when waitAndAnimOut finishes, and its OnHide gives it back
 -- to its pool. A font of a string's own detaches it from its font object. Game code runs inside T.secure.
@@ -670,16 +674,41 @@ return function(T)
                 f.waitAndAnimOut:Play()
             end
         end
+        -- AlertFrame_ResumeOutAnimation: the outro after 1 s, for a toast
+        -- that manages its own outro (ContainedAlertFrame's
+        -- ManagesOwnOutroAnimation, true for the modelled templates).
+        _G.AlertFrame_ResumeOutAnimation = function(f)
+            if f:ManagesOwnOutroAnimation() then
+                f.waitAndAnimOut.animOut:SetStartDelay(1)
+                f.waitAndAnimOut:Play()
+            end
+        end
         -- The cursor leaves a toast: AlertFrameTemplate's OnLeave
-        -- (AlertFrame_ResumeOutAnimation) plays the outro after 1 s; a toast
-        -- with its mouse off gets no OnLeave.
+        -- (AlertFrame_ResumeOutAnimation); a toast with its mouse off gets
+        -- no OnLeave.
         made.leave = function(f)
             f.mouseOver = false
             if not f:IsMouseEnabled() then return end
+            T.secure(function() _G.AlertFrame_ResumeOutAnimation(f) end)
+        end
+        -- A click on a toast (registerForClicks LeftButtonUp,
+        -- RightButtonUp), only if it takes the mouse: AlertFrame_OnClick
+        -- hides it on a right-click (outros stopped); a left-click runs the
+        -- system's own OnClick, which opens its window (counted in
+        -- made.opened). Returns "none" when the click doesn't reach it.
+        made.opened = 0
+        made.click = function(f, button)
+            if not (f:IsVisible() and f:IsMouseEnabled() and f:IsMouseOver()) then return "none" end
             T.secure(function()
-                f.waitAndAnimOut.animOut:SetStartDelay(1)
-                f.waitAndAnimOut:Play()
+                if button == "RightButton" then
+                    f.animIn:Stop()
+                    f.waitAndAnimOut:Stop()
+                    f:Hide()
+                else
+                    made.opened = made.opened + 1
+                end
             end)
+            return button == "RightButton" and "dismissed" or "opened"
         end
 
         local function system(template)
@@ -695,6 +724,9 @@ return function(T)
                     templates[template](f)
                     toastAnimations(f)
                     f.mouse = true -- AlertFrameTemplate: registerForClicks
+                    -- ContainedAlertFrame (C): its queue plays the outro.
+                    f.ManagesOwnOutroAnimation = function() return true end
+                    f.mouseOver = made.cursorOverNew -- where the cursor is
                     sealed(f)
                     for _, k in ipairs(TOAST_KEYS) do made.keys[f][k] = true end
                     f.queue = self
