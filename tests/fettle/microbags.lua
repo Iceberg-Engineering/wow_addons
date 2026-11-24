@@ -14,7 +14,7 @@ local settingsStub = T.settingsStub
 -- Secure hooks run as addon code (T.trackHooks). The keys they add are
 -- remembered: they are the only keys addon code may add to the game's
 -- frames.
-local hooked
+local hooked, hookCount
 
 local game
 local function world(opts)
@@ -22,7 +22,7 @@ local function world(opts)
     T.installTooltip()
     T.installDataBars()
     game = T.installMicroBags(opts)
-    hooked = T.trackHooks()
+    hooked, hookCount = T.trackHooks()
     W = T.world
 end
 
@@ -395,6 +395,56 @@ ns.SetMicroWhich("fettle")
 ns.SetBagsWhich("fettle")
 T.check(allIn(game.micro, micro.inner) and allIn(game.bags, bags.inner), "Fettle's again")
 T.eq(W.taintedMenuLayouts, 0, "and through all of it, no game layout from Fettle's code")
+
+---------------------------------------------------------------------------
+-- The game's own bag bar in Edit Mode: held while it isn't the game's
+-- (else its empty "Bags" box shows beside Fettle's bag bar)
+---------------------------------------------------------------------------
+local Hide = ns.Hide
+local function bagsBarHeld()
+    return Hide.IsHidden(BagsBar) and BagsBar:GetParent() == Hide.Parent() and not BagsBar:IsVisible()
+end
+T.check(bagsBarHeld(), "Fettle's: the game's empty BagsBar held, out of sight (and its Edit Mode box)")
+T.check(BagsBar:IsShown(), "only moved: BagsBar itself is never hidden or shown")
+T.check(allIn(game.bags, bags.inner), "its buttons in Fettle's bar")
+ns.Apply()
+ns.Apply()
+T.check(bagsBarHeld(), "applied again: still held")
+T.eq(hookCount[BagsBar] and hookCount[BagsBar].SetParent, 1, "held once: one SetParent guard")
+ns.SetBagsWhich("game")
+T.check(not Hide.IsHidden(BagsBar) and BagsBar:GetParent() == UIParent and BagsBar:IsVisible(),
+    "the game's: BagsBar back under UIParent, shown, no reload")
+T.check(allIn(game.bags, BagsBar), "with its buttons")
+ns.SetBagsWhich("none")
+T.check(bagsBarHeld(), "hidden: held again")
+T.check(allIn(game.bags, Hidden), "its buttons in Fettle's off-screen frame")
+ns.SetBagsWhich("game")
+T.check(not Hide.IsHidden(BagsBar) and BagsBar:GetParent() == UIParent, "and released again")
+ns.SetBagsWhich("fettle")
+T.check(bagsBarHeld(), "Fettle's: held")
+T.eq(hookCount[BagsBar].SetParent, 1, "still one guard after three holds")
+-- The game moves it (ContainerFrame_SetFullScreenFrame): hidden again.
+T.secure(function() BagsBar:SetParent(UIParent) end)
+T.check(bagsBarHeld(), "the game reparenting it: the guard puts it back")
+-- In combat: the choice waits, BagsBar with it.
+T.enterCombat()
+ns.SetBagsWhich("game")
+T.check(bagsBarHeld(), "picked in combat: still held")
+T.leaveCombat()
+T.check(BagsBar:GetParent() == UIParent and allIn(game.bags, BagsBar), "after combat: the game's bar and buttons")
+ns.SetBagsWhich("fettle")
+T.check(bagsBarHeld(), "and held again")
+-- The micro menu's container stays: the queue status eye is its child.
+for _, v in ipairs({ "fettle", "none", "game", "fettle" }) do
+    ns.SetMicroWhich(v)
+    T.check(not Hide.IsHidden(MicroMenuContainer) and MicroMenuContainer:GetParent() == UIParent
+        and MicroMenuContainer:IsVisible(), v .. ": MicroMenuContainer never held")
+end
+T.check(QueueStatusButton:GetParent() == MicroMenuContainer, "so the queue eye stays where the game put it")
+T.secure(function() QueueStatusButton:Show() end)
+T.check(QueueStatusButton:IsVisible(), "and shows when the game shows it")
+T.secure(function() QueueStatusButton:Hide() end)
+T.eq(W.taintedMenuLayouts, 0, "no game layout from Fettle's code")
 
 ---------------------------------------------------------------------------
 -- Nothing protected in combat; one queued pass per bar

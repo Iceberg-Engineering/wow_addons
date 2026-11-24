@@ -3455,9 +3455,13 @@ end
 --     MicroButtonFrame borrows the menu as it shows; at the end the frame
 --     hides and nothing resets the menu (12.x has no reset there);
 --     T.endPetBattle({ reset = true }) resets it as the vehicle bar does.
+--   * QueueStatusButton (the queue status eye, QueueStatusFrame.xml) is a
+--     child of MicroMenuContainer, hidden until a queue.
 --   * BagsBar:Layout anchors the backpack to the bar, the fold arrow to the
 --     backpack and each shown bag slot to the one before, by name,
 --     wherever they are. Game rule BagsUIDisabled hides BagsBar at load.
+--     BagsBar and MicroMenuContainer are Edit Mode systems: their boxes
+--     show in Edit Mode while they do.
 -- opts.rules: game rules on ({ StoreDisabled = true, ... }, by
 -- Enum.GameRule name; WoW Forever has several). opts.legacy: a
 -- LegacyMicroButton, added before the game menu button.
@@ -3554,6 +3558,9 @@ function T.installMicroBags(opts)
     container = newObject("Frame", "MicroMenuContainer", UIParent)
     menu = newObject("Frame", "MicroMenu", container)
     home = menu
+    local eye = newObject("Button", "QueueStatusButton", container)
+    eye:SetSize(45, 45)
+    eye.shown = false
     menu.numButtons, menu.stride = 0, 0
     -- GridLayoutFrameMixin.Layout over the children with a layoutIndex.
     function menu.Layout(self)
