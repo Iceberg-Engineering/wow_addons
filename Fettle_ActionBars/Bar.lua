@@ -111,7 +111,8 @@ function Bar:Bind()
     host:RunOutOfCombat(function()
         ClearOverrideBindings(self.header)
         if not self.on then return end
-        local n = self:Settings().buttons
+        if C_PetBattles and C_PetBattles.IsInBattle() then return end
+        local n = math.max(1, math.min(#self.buttons, self:Settings().buttons))
         for i, btn in ipairs(self.buttons) do
             if i > n then break end
             local keys = { GetBindingKey(self.def.binding .. i) }
@@ -127,9 +128,14 @@ function Bar:Update()
     for _, btn in ipairs(self.buttons) do btn:Update() end
 end
 
+-- Buttons past the bar's button count are hidden: skipped.
 function Bar:Each(method)
     if not self.on then return end
-    for _, btn in ipairs(self.buttons) do btn[method](btn) end
+    local n = self:Settings().buttons
+    for i, btn in ipairs(self.buttons) do
+        if i > n then break end
+        btn[method](btn)
+    end
 end
 
 function Bar:Style()

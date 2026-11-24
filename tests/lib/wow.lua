@@ -184,6 +184,7 @@ function Frame:UnregisterEvent(e) self.events[e] = nil end
 function Frame:UnregisterAllEvents() self.events = {} end
 function Frame:IsEventRegistered(e) return self.events[e] ~= nil end
 function Frame:SetAttribute(k, v) self.attributes[k] = v end
+function Frame:CallMethod(name, ...) local fn = rawget(self, name); if fn then return fn(self, ...) end end
 function Frame:GetAttribute(k) return self.attributes[k] end
 function Frame:SetText(t)
     self.secretAspects.Text = Secret.is(t) or nil
