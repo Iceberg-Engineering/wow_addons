@@ -21,7 +21,7 @@ end
 ns.DEFAULTS = {
     player = frameDefaults(220, "percent", false),
     target = frameDefaults(220, "both", false),
-    targettarget = frameDefaults(120, "none", false, 24, true), -- the game's goes with its target frame
+    targettarget = frameDefaults(120, "percent", false, 24, true), -- the game's goes with its target frame
     focus = frameDefaults(160, "percent", true, 32),
     pet = frameDefaults(120, "none", true, 24, true),
     -- Cast bars (own frames, moved in Edit Mode). hideGame: hide the game's

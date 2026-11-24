@@ -109,12 +109,17 @@ function UnitFrame:Layout()
         self.power:SetPoint("BOTTOMRIGHT", -PAD, PAD)
         self.power:SetHeight(math.max(1, powerH))
         self.power:SetShown(powerH > 0)
+        -- Level first, inside the health bar; the name after it.
+        self.level:ClearAllPoints()
+        self.level:SetPoint("LEFT", self.health, "LEFT", 6, 0)
         self.name:ClearAllPoints()
-        self.name:SetPoint("LEFT", self.health, "LEFT", 6, 0)
+        if s.showLevel then
+            self.name:SetPoint("LEFT", self.level, "RIGHT", 4, 0)
+        else
+            self.name:SetPoint("LEFT", self.health, "LEFT", 6, 0)
+        end
         -- Room for the health text only when there is one.
         self.name:SetPoint("RIGHT", self.health, "RIGHT", s.healthText == "none" and -6 or -60, 0)
-        self.level:ClearAllPoints()
-        self.level:SetPoint("BOTTOMLEFT", f, "TOPLEFT", 2, 2)
         self.healthText:ClearAllPoints()
         self.healthText:SetPoint("RIGHT", self.health, "RIGHT", -6, 0)
         self.status:ClearAllPoints()
@@ -136,7 +141,7 @@ function UnitFrame:Style()
     host:SetFont(self.healthText, "body", 11, "OUTLINE")
     host:SetFont(self.status, "bodyBold", 12, "OUTLINE")
     self.name:SetTextColor(host:Color("text"))
-    self.level:SetTextColor(host:Color("muted"))
+    self.level:SetTextColor(host:Color("text")) -- on the coloured bar now: muted would be hard to read
     self.healthText:SetTextColor(host:Color("text"))
     self.status:SetTextColor(host:Color("muted"))
     self:Update()
