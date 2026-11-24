@@ -4,8 +4,8 @@
 -- for the bank its BankFrame, is moved under a hidden frame, so it never
 -- shows, even for a moment, when the game opens it. Nothing else is
 -- changed: its events, its functions and its fields stay the game's, so it
--- keeps track of itself as usual (BankFrame stays "shown" at a banker, so
--- the game's item buttons still move items to and from the bank). Picking
+-- keeps track of itself as usual (BankFrame stays "shown" at a banker, but
+-- its OnShow never runs, so it has no bank type: Deposit.lua). Picking
 -- the game's bags or bank again puts each back under the parent it had,
 -- out of combat, with no reload.
 
@@ -50,8 +50,12 @@ function Hide.Apply(on)
 end
 
 -- on: the game's bank (BankFrame) is hidden (true) or the game's own.
+-- Right-click at the banker follows (Deposit.lua).
 function Hide.ApplyBank(on)
-    ns.host:RunOutOfCombat(function() apply(Hide.BankNames(), "bank", on and true or false) end, "hideBank")
+    ns.host:RunOutOfCombat(function()
+        apply(Hide.BankNames(), "bank", on and true or false)
+        ns.Deposit.Update()
+    end, "hideBank")
 end
 
 -- When Fettle's window closes (its close button, Esc, a bag key), close

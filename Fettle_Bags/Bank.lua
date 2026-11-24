@@ -12,14 +12,18 @@
 --     unlocked.
 -- Each slot is the same item button as in the bag window, under a parent
 -- per bank bag or tab with SetID, so right-click moves an item between the
--- bags and the bank: the game's template does it, not Fettle. While the
--- game's BankFrame is hidden it is still "shown" to the game (Hide.lua),
--- so the game's click code still knows the bank is open; right-click
--- deposits into the bank the game's own bank window has picked (normally
--- the character bank), not the tab shown in Fettle's. Hiding the game's
--- bank is not yet confirmed in game, so the bank starts as "both": the
--- game's bank and Fettle's side by side. Buying bank tabs and changing a
--- tab's settings stay in the game's bank window.
+-- bags and the bank: the game's template does it, not Fettle. With the
+-- game's bank showing too ("both"), right-click deposits into the bank the
+-- game's own bank window has picked, not the tab shown in Fettle's. With
+-- the game's bank hidden, the game's click has no bank type (its BankFrame
+-- picks one only in OnShow, which never runs there), so on a bag slot a
+-- frame of Fettle's own takes the right-click and stores the item into the
+-- bank of the tab Fettle's window shows (Deposit.lua, R3.2). The game's
+-- bank is hidden only while the game's bags are hidden too: their slots
+-- have no catcher, and their right-click would use the item. Hiding the
+-- game's bank is not yet confirmed in game, so the bank starts as "both":
+-- the game's bank and Fettle's side by side. Buying bank tabs and changing
+-- a tab's settings stay in the game's bank window.
 --
 -- The game's BankFrame is never moved under the hidden frame while it
 -- shows at a banker: its OnHide ends the talk with the banker. Picked
@@ -54,6 +58,17 @@ local closing = false   -- the window is closing because the banker closed
 local function db() return host:GetDB() end
 
 local bankType = ns.BankType
+
+-- Is the game's bank hidden (Fettle's alone, or Neither)? Only while the
+-- game's bags are hidden too, and where right-click can be caught
+-- (Deposit.lua): otherwise a right-click on a bag item at the banker would
+-- use or equip it.
+function ns.BankHidesGame()
+    local s = db()
+    if not (s.bank.hideGame and s.hideGame and not ns.overlap) then return false end
+    if Bank.IsModern() and not ns.Deposit.Supported() then return false end
+    return true
+end
 
 function Bank.IsModern() return ns.EnumValue("BagIndex", "CharacterBankTab_1") ~= nil end
 
@@ -265,7 +280,7 @@ BankWindow = ns.NewWindow({
     pointKey = "bankPoint",
     defaultPoint = function(win)
         -- Both banks show: start clear of the game's, on the left.
-        local x = db().bank.hideGame and 40 or Bank.BESIDE_GAME
+        local x = ns.BankHidesGame() and 40 or Bank.BESIDE_GAME
         win:SetPoint("TOPLEFT", UIParent, "TOPLEFT", x, -100)
     end,
     bags = currentBags,
@@ -354,7 +369,7 @@ local function show()
     -- The game's bank, hidden, never opens the bags (its OnShow doesn't
     -- run), so Fettle's bank opens Fettle's bags, and closes them again
     -- with the banker if it opened them.
-    if db().bank.hideGame then ns.OpenBagsFor(Bank.OPENER) end
+    if ns.BankHidesGame() then ns.OpenBagsFor(Bank.OPENER) end
 end
 
 local function hide()
@@ -368,12 +383,14 @@ function Bank.OnOpen()
     Bank.atBanker = true
     -- (The game's BankFrame may have been made since the last apply.)
     Bank.ApplyHide()
+    ns.Deposit.Update()
     if ns.BankActive() then show() end
 end
 
 function Bank.OnClose()
     if not Bank.atBanker then return end
     Bank.atBanker = false
+    ns.Deposit.Update()
     hide()
     ns.CloseBagsFor(Bank.OPENER)
     -- (BANKFRAME_CLOSED comes before the game hides its bank: a pending
@@ -390,7 +407,7 @@ end
 -- frame, outside the game's call.
 local hooked = false
 local function applyHide()
-    local want = db().bank.hideGame and not ns.overlap and true or false
+    local want = ns.BankHidesGame()
     local f = _G.BankFrame
     if want and not ns.Hide.IsBankHidden() and type(f) == "table" and f.IsVisible and f:IsVisible() then
         if not hooked and f.HookScript then

@@ -62,6 +62,8 @@ local function headingHeight() return Kit.px(18) + 4 end
 --   minWidth, onBuild(win), onShow(), onHide(), onFooter()
 --   passive        bag events are followed only while it shows (the bank:
 --                  its bags can only be read at a banker)
+--   deposit        its slots get a right-click catcher for the bank
+--                  (Deposit.lua; the bag window)
 -- The anchor points a saved position may name (R2.5).
 local POINTS = {
     CENTER = true, TOP = true, BOTTOM = true, LEFT = true, RIGHT = true,
@@ -233,7 +235,7 @@ function ns.NewWindow(o)
             for slot = 1, n do
                 local b = list[slot]
                 if not b then
-                    b = Item.New(parent)
+                    b = Item.New(parent, o.deposit)
                     list[slot] = b
                 end
                 Item.Place(b, bag, slot)
@@ -486,6 +488,7 @@ Window = ns.NewWindow({
     columns = function() return db().columns end,
     categories = function() return db().categories end,
     money = true,
+    deposit = true,
     sort = function() ns.Sort.Bags() end,
     canSort = function() return ns.Sort.CanSortBags() end,
     sortTip = L["Sorts the items in your bags, as the game's own clean-up button does. Not in combat."],

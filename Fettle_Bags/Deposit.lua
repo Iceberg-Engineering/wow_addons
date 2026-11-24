@@ -1,0 +1,151 @@
+-- Fettle_Bags: right-click at a banker stores the item when the game's bank
+-- is hidden (roadmap R3.2, review finding R3-2).
+--
+-- What the 12.x source shows (Blizzard_UIPanels_Game/Mainline, live
+-- 12.1.5; the forever branch loads the same ContainerFrame.lua): the item
+-- button's right-click ends in
+--   C_Container.UseContainerItem(bag, slot, nil, BankFrame:GetActiveBankType(), false)
+-- and BankFrame:GetActiveBankType() is
+--   self.BankPanel:IsShown() and self.BankPanel:GetActiveBankType() or nil.
+-- BankPanel is hidden in its XML and gets a bank type only from SetTab,
+-- which only BankFrameMixin:OnShow runs (SelectDefaultTab). Under Fettle's
+-- hidden parent the game's bank is never visible, so its OnShow never runs:
+-- the bank type is nil (or stale, from the last time the game's bank
+-- showed), and with no bank type UseContainerItem uses or equips the item.
+--
+-- Writing the game's bank type (BankFrame:SetTab, BankPanel:SetBankType)
+-- would write fields on a game frame from addon code, and every later
+-- click would read them: the game's click would be tainted. So Fettle
+-- doesn't make the game's click work. Instead, on Fettle's own bag slots,
+-- a frame of Fettle's own (the catcher) lies over each item button while
+-- the game's bank is hidden at a banker. It takes only right-clicks: its
+-- mouse motion is off (pointing still reaches the item button, so its
+-- tooltip shows) and left, middle and side clicks pass through to the item
+-- button (SetPassThroughButtons), so picking up, dragging and dropping
+-- stay the game's. A plain right-click on it calls
+--   C_Container.UseContainerItem(bag, slot, nil, bankType, false)
+-- from Fettle's code, out of combat only, with the bank type of the tab
+-- shown in Fettle's bank window (the character bank, or the warband bank
+-- on a warband tab; the character bank when Fettle's bank window isn't
+-- open). The game's click code never runs for that click, so nothing of
+-- the game's is read or written. A modified right-click does nothing (the
+-- game's own modified right-click never deposits either). In combat it
+-- does nothing but say so: the bank can't be used in combat, and the
+-- catcher keeps the click from using the item.
+--
+-- The catcher is a child of the item button (as Fettle's drawing overlay
+-- is): no field of the button is written and no script hooked. Catchers
+-- are made with the bag window's buttons, out of combat; showing and
+-- hiding them (plain frames) works in combat.
+--
+-- The bank window's own slots get no catcher: right-click on an item in
+-- the bank brings it back to the bags with no bank type (the game's own
+-- bank buttons call UseContainerItem(tab, slot) too).
+--
+-- Older clients (no bank tabs) need none: their right-click passes no
+-- bank type, only "reagent bank open" (BankFrame.selectedTab == 2), and
+-- stores the item in the bank whenever the bank is open.
+
+local _, ns = ...
+local host = ns.host
+local L = host.L
+
+local Deposit = {}
+ns.Deposit = Deposit
+
+Deposit.active = false -- catchers shown
+
+-- Can this client make a frame that takes right-clicks only? (Without it a
+-- catcher would also take left-clicks and pointing, so the game's bank is
+-- not hidden at all: Bank.lua, ns.BankHidesGame.)
+local supported
+function Deposit.Supported()
+    if supported == nil then
+        local f = CreateFrame("Button")
+        supported = type(f.SetPassThroughButtons) == "function" and type(f.SetMouseMotionEnabled) == "function"
+            and type(f.SetMouseClickEnabled) == "function"
+        f:Hide()
+    end
+    return supported
+end
+
+-- Catchers are needed while the game's 12.x bank is hidden at a banker.
+function Deposit.Wanted()
+    local Bank = ns.Bank
+    return Bank.atBanker and Bank.IsModern() and ns.Hide.IsBankHidden() and Deposit.Supported() and true or false
+end
+
+-- Show or hide every catcher. Plain frames: fine in combat.
+function Deposit.Update()
+    local on = Deposit.Wanted()
+    Deposit.active = on
+    for _, p in pairs(ns.Item.parts) do
+        if p.catch then p.catch:SetShown(on) end
+    end
+end
+
+-- The bank a right-click stores into: the tab shown in Fettle's bank
+-- window, or the character bank.
+function Deposit.BankType()
+    local Bank, BankWindow = ns.Bank, ns.BankWindow
+    local v = BankWindow.IsShown() and Bank.Current() or nil
+    if v and v.kind == "account" then return ns.BankType("account") end
+    return ns.BankType("character")
+end
+
+-- Storing a refundable item in the warband bank ends its refund; the
+-- game asks first (ACCOUNT_BANK_DEPOSIT_NO_REFUND_CONFIRM, a game dialog
+-- Fettle doesn't open from its own code), so Fettle leaves it.
+local function refundable(bag, slot)
+    if not (ItemLocation and ItemLocation.CreateFromBagAndSlot and C_Item and C_Item.CanBeRefunded) then return false end
+    local ok, can = pcall(function()
+        return C_Item.CanBeRefunded(ItemLocation:CreateFromBagAndSlot(bag, slot))
+    end)
+    return ok and ns.plain(can) == true
+end
+
+-- A right-click on a catcher (owner: the item button under it). Returns
+-- true when the game was asked to store the item.
+function Deposit.Click(owner)
+    local p = ns.Item.parts[owner]
+    if not p or not p.bag then return false end
+    -- As the game: a modified click is not a deposit (here it does
+    -- nothing; a modified right-click is the game's again away from the
+    -- banker).
+    if IsModifiedClick() then return false end
+    if not C_Container.GetContainerItemInfo(p.bag, p.slot) then return false end
+    if InCombatLockdown() then
+        host:Print(L["You can't move items into the bank in combat. Try again when combat ends."])
+        return false
+    end
+    -- (The banker closed since the catcher showed: nothing to store into.)
+    if not Deposit.Wanted() then
+        Deposit.Update()
+        return false
+    end
+    local bankType = Deposit.BankType()
+    if bankType == ns.BankType("account") and refundable(p.bag, p.slot) then
+        host:Print(L["This item can still be refunded, and storing it in the warband bank would end that. It stays in your bags."])
+        return false
+    end
+    C_Container.UseContainerItem(p.bag, p.slot, nil, bankType, false)
+    return true
+end
+
+-- A catcher over a bag slot (Item.New, for the bag window's buttons), or
+-- nil where the client can't make one.
+function Deposit.NewCatcher(owner)
+    if not Deposit.Supported() then return nil end
+    local c = CreateFrame("Button", nil, owner)
+    c:SetAllPoints()
+    c:SetFrameLevel((owner:GetFrameLevel() or 1) + 4)
+    c:SetMouseClickEnabled(true)
+    c:SetMouseMotionEnabled(false)
+    c:SetPassThroughButtons("LeftButton", "MiddleButton", "Button4", "Button5")
+    c:RegisterForClicks("RightButtonUp")
+    c:SetScript("OnClick", function(_, button)
+        if button == "RightButton" then Deposit.Click(owner) end
+    end)
+    c:SetShown(Deposit.active)
+    return c
+end

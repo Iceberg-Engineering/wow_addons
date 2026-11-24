@@ -183,6 +183,8 @@ T.newObject = newObject
 -- Code the game runs securely (the group header's own updates, state
 -- drivers) runs inside T.secure(fn) and is not recorded.
 local secureDepth = 0
+-- True while the game's own (secure) code runs.
+function T.isSecure() return secureDepth > 0 end
 function T.secure(fn, ...)
     secureDepth = secureDepth + 1
     local ok, err = pcall(fn, ...)
@@ -524,6 +526,22 @@ function Frame:CreateMaskTexture(name) return newObject("MaskTexture", name, sel
 function Frame:CreateAnimationGroup() return newObject("AnimationGroup", nil, self) end
 function Frame:EnableMouse(on) self.mouse = on end
 function Frame:IsMouseEnabled() return self.mouse ~= false and self.mouse ~= nil end
+-- Clicks and motion apart, as the client: SetMouseClickEnabled and
+-- SetMouseMotionEnabled each override half of EnableMouse, and
+-- SetPassThroughButtons lets those buttons' clicks reach the frame below.
+-- T.mouseClick (tests/lib/containerclick.lua) reads them.
+function Frame:SetMouseClickEnabled(on) self.mouseClick = on and true or false end
+function Frame:SetMouseMotionEnabled(on) self.mouseMotion = on and true or false end
+function Frame:IsMouseClickEnabled()
+    if self.mouseClick ~= nil then return self.mouseClick end
+    return self.mouse == true
+end
+function Frame:IsMouseMotionEnabled()
+    if self.mouseMotion ~= nil then return self.mouseMotion end
+    return self.mouse == true
+end
+function Frame:SetPassThroughButtons(...) self.passThrough = { ... } end
+function Frame:GetPassThroughButtons() return unpack(self.passThrough or {}) end
 function Frame:EnableMouseWheel(on) self.mouseWheel = on end
 function Frame:SetMovable(on) self.movable = on end
 function Frame:IsMovable() return self.movable end
@@ -1481,7 +1499,7 @@ function T.reset()
         SetSortBagsRightToLeft = function(v) W.sortRightToLeft = v end,
         -- At a merchant this sells the item; anywhere else it is "used".
         UseContainerItem = function(bag, slot)
-            if W.combat then W.secureCalls[#W.secureCalls + 1] = "UseContainerItem" end
+            if W.combat and secureDepth == 0 then W.secureCalls[#W.secureCalls + 1] = "UseContainerItem" end
             W.used[#W.used + 1] = bag .. ":" .. slot
             local it = bagItem(bag, slot)
             if it and W.merchant then

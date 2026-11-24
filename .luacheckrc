@@ -66,7 +66,8 @@ for _, name in ipairs(FETTLE_API) do GROUP_API[#GROUP_API + 1] = name end
 files["Fettle_Group/**"] = { read_globals = GROUP_API }
 local BAGS_API = { "NUM_BAG_SLOTS", "NUM_CONTAINER_FRAMES", "C_NewItems", "GetMoney", "GetCoinTextureString",
     "NUM_TOTAL_EQUIPPED_BAG_SLOTS", "NUM_BANKBAGSLOTS", "BANK_CONTAINER", "REAGENTBANK_CONTAINER", "C_Bank",
-    "IsReagentBankUnlocked", "DepositReagentBank", "CloseBankFrame", "C_PlayerInteractionManager" }
+    "IsReagentBankUnlocked", "DepositReagentBank", "CloseBankFrame", "C_PlayerInteractionManager", "IsModifiedClick",
+    "ItemLocation" }
 for _, name in ipairs(FETTLE_API) do BAGS_API[#BAGS_API + 1] = name end
 files["Fettle_Bags/**"] = { read_globals = BAGS_API }
 local MINIMAP_API = {
