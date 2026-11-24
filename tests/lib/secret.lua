@@ -29,6 +29,22 @@
 -- a secret is compared with nil on that line (`v == nil`, `nil ~= v`).
 -- Line-level: keep the issecretvalue check on an earlier line than the
 -- comparison it guards, so the hook sees only comparisons that run.
+--
+-- Its blind spots (it reads the source line and the running function's
+-- locals, nothing more):
+--   * same-line assignment: in `local v = f(); if v == nil`, or any line
+--     that sets the local and compares it, the hook runs before the line,
+--     so it sees the old value (often nil, so nothing raised);
+--   * upvalues and fields: `self.v == nil`, `t[k] == nil`, or a closure's
+--     upvalue compared with nil are not locals, so they are not checked
+--     (pass the value in as a parameter, as the probe does);
+--   * call results: `f() == nil` compares a value no local holds;
+--   * multi-line comparisons: `v` on one line and `== nil` on the next;
+--   * short-circuits: `isSecret(v) or v == nil` on one line raises even
+--     though the comparison never runs (a false alarm, not a miss);
+--   * coroutines: debug.sethook sets the hook for the running coroutine
+--     only, so code run in another coroutine is not checked.
+-- The lint (tools/check_secrets.lua) and review cover the rest.
 
 local Secret = {}
 local rawtype = type
@@ -84,8 +100,8 @@ end
 
 -- Install the strict-nil hook for source files whose chunk name matches
 -- the Lua pattern `filePattern` (for example "UnitBars%.lua$"). Returns a
--- function that removes it. Slow (a hook on every line): scope it to the
--- checks that need it.
+-- function that removes it. A hook on every line: scope it to the checks
+-- that need it.
 local sources = {}
 local function sourceLines(source)
     local lines = sources[source]
