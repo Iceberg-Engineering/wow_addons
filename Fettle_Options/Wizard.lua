@@ -22,8 +22,10 @@ local function text(parent, words, y, size, token)
     t:SetPoint("TOPLEFT", PAD, y)
     t:SetPoint("TOPRIGHT", -PAD, y)
     t:SetJustifyH("LEFT")
+    t:SetWidth(WIDTH - 2 * PAD) -- measured wrapped, before the page is shown
     t:SetText(words)
-    return t, y - (t:GetStringHeight() or 16) - 10
+    local h = t:GetStringHeight()
+    return t, y - ((h and h > 0) and h or 16) - 10
 end
 
 -- Toggles are reused (frames are never freed): pool[i] for the i-th row.
@@ -252,7 +254,7 @@ local function finish()
     if r.presetLater then F.Print(L["Couldn't place the frames yet: Edit Mode hasn't loaded. Pick the layout again with /fettle wizard."]) end
     if r.made > 0 then F.Print(L["Made a profile for each role. /fettle profile lists them."]) end
     if #r.rolesKept > 0 then
-        F.Print(L["Roles that already had a profile kept it: %s."]:format(table.concat(r.rolesKept, ", ")))
+        F.Print(L["Roles that already had a profile kept it (%s)."]:format(table.concat(r.rolesKept, ", ")))
     end
     if r.took < #list then
         F.Print(L["Some addons couldn't be moved. /fettle takeover says why."])
@@ -296,7 +298,7 @@ local function build()
     window.head:SetPoint("TOPLEFT", PAD, -42)
     window.note = Kit.Text(window, "body", 11, "warn")
     window.note:SetPoint("BOTTOMLEFT", PAD, px(24) + 18)
-    window.note:SetPoint("RIGHT", -PAD, 0)
+    window.note:SetPoint("BOTTOMRIGHT", -PAD, px(24) + 18)
     for key, page in pairs(pages) do
         local f = CreateFrame("Frame", nil, window)
         f:SetPoint("TOPLEFT", 0, TOP)
@@ -319,6 +321,8 @@ local function build()
     window.back:SetPoint("BOTTOMLEFT", 12, 12)
     -- Closed without Finish: nothing changes, so the theme goes back too.
     window:HookScript("OnHide", function()
+        -- Still shown: the whole interface was hidden (Alt+Z, a cinematic).
+        if window:IsShown() then return end
         if not window.finished and choice.theme and F.DB.ActiveProfile().theme ~= choice.theme then
             F.Themes.Set(choice.theme)
         end
