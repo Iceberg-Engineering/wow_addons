@@ -199,7 +199,7 @@ local shown = Options.pages.Group
 local tabs = shown.controls.tabs
 local names = {}
 for _, b in ipairs(tabs.buttons) do names[#names + 1] = b.label.text end
-T.eq(names[#names], "Clicks", "a Clicks tab, last")
+T.eq(names[#names], "Healing", "a Healing tab (heals and click-casting), last")
 tabs.buttons[#tabs.buttons]:Click()
 local note, button
 for i, entry in ipairs(shown.entries) do

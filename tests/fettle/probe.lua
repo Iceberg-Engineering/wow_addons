@@ -17,6 +17,16 @@ T.check(text:find("nocombat/none | UnitHealth(player) | ok: SECRET", 1, true), "
 T.check(text:find("aura field spellId (player,HELPFUL) | ok: number", 1, true), "aura fields readable out of combat")
 T.check(text:find("Frame:SetShown(UnitInRange) (expected to fail) | ERROR", 1, true), "SetShown with a secret recorded as an error")
 T.check(not text:find("PROBE BUG", 1, true), "no probe bugs out of combat")
+-- The heal prediction calculator (3.3): methods, default modes, enums and
+-- what each read returns.
+T.check(text:find("calculator:GetDamageAbsorbs exists | true", 1, true), "calculator methods recorded")
+T.check(text:find("calculator:GetDamageAbsorbClampMode() default | 2", 1, true), "a fresh calculator's clamp mode recorded")
+T.check(text:find("Enum.UnitDamageAbsorbClampMode | MaximumHealth=2,MissingHealth=0,MissingHealthWithoutIncomingHeals=1", 1, true),
+    "the clamp mode enum recorded")
+T.check(text:find("calculator:GetIncomingHeals() after (player,player) | ok: number,number,number,boolean", 1, true),
+    "the incoming heals' four values recorded")
+T.check(text:find("calculator:GetDamageAbsorbs() after (player,player) | ok: number,boolean", 1, true),
+    "the absorbs' two values recorded")
 
 -- In combat with restricted auras that error, the probe records errors and
 -- never throws itself.

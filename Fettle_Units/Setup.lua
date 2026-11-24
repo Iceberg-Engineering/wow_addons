@@ -35,6 +35,11 @@ ns.DEFAULTS = {
     -- hideGame: hide the game's own class power bar on the player frame.
     classPower = { enabled = true, width = 220, height = 10, hideGame = true },
     classColours = true,    -- health in class colour (players) or reaction colour (NPCs)
+    -- Heal prediction and absorbs (roadmap 3.3) on the player, target and
+    -- focus frames, one set for all three: incoming heals (splitHeals:
+    -- yours apart from others'), absorb shields with the over-absorb glow,
+    -- heal absorbs.
+    heals = true, splitHeals = false, absorbs = true, healAbsorbs = true,
 }
 
 ns.host = Fettle.NewHost("Units", { defaults = ns.DEFAULTS })

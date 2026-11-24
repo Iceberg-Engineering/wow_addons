@@ -137,7 +137,7 @@ local tabs = page.controls.tabs
 T.check(tabs ~= nil, "Unit frames page has tabs")
 local names = {}
 for _, b in ipairs(tabs.buttons) do names[#names + 1] = b.label.text end
-T.eq(table.concat(names, ","), "Player,Target,Target of target,Focus,Pet,Player cast bar,Target cast bar,Focus cast bar,Class power", "the tabs")
+T.eq(table.concat(names, ","), "Player,Target,Target of target,Focus,Pet,Player cast bar,Target cast bar,Focus cast bar,Class power,Heals and absorbs", "the tabs")
 local first = page.content.height
 tabs.buttons[6]:Click()
 T.check(page.content.height ~= first, "the scroll area follows the tab's height")

@@ -211,6 +211,22 @@ local GROWTH_CHOICES = {
     { value = "right", text = L["To the right"] },
     { value = "left", text = L["To the left"] },
 }
+-- Heal prediction and absorbs (3.3): one set for party and raid, on the
+-- Healing tab with click-casting (a seventh tab would wrap the tab row at
+-- 130% text).
+local HEALING = {
+    { type = "header", text = L["Heals and absorbs"] },
+    { type = "toggle", label = L["Incoming heals"], key = "heals",
+        tip = L["Heals on their way to someone show after their health, so you can see what will land. The colours come from your theme, and you can change them on the Themes page."] },
+    { type = "toggle", label = L["Your heals apart from others'"], key = "splitHeals",
+        tip = L["Your own incoming heals show in one colour and everyone else's in another. If the game keeps the amounts secret and can't split them itself, they show together."] },
+    { type = "toggle", label = L["Absorb shields"], key = "absorbs",
+        tip = L["Shields that soak up damage show after the health and incoming heals. A shield bigger than the missing health lights up the end of the bar."] },
+    { type = "toggle", label = L["Heal absorbs"], key = "healAbsorbs",
+        tip = L["Effects that soak up healing show over the end of the health, so you can see how much healing they will take."] },
+    { type = "header", text = L["Click-casting"] },
+}
+
 local SORT_CHOICES = {
     { value = "group", text = L["By raid group"] },
     { value = "role", text = L["Tanks, then healers, then damage"] },
@@ -284,10 +300,11 @@ local options = {
     { type = "toggle", label = L["Name"], key = "raid.showName" },
     { type = "slider", label = L["Letters of the name"], key = "raid.nameLength", min = 0, max = 12, step = 1,
         tip = L["At 0 the name shows as far as it fits. In combat the game may keep names secret, and then they show whole."] },
-    { type = "tab", text = L["Clicks"] },
-    clickNote,
-    { type = "text", text = L["Without a binding, left-click targets and right-click opens the unit menu. A click-casting binding on the same click takes its place."] },
 }
+options[#options + 1] = { type = "tab", text = L["Healing"] }
+for _, e in ipairs(HEALING) do options[#options + 1] = e end
+options[#options + 1] = clickNote
+options[#options + 1] = { type = "text", text = L["Without a binding, left-click targets and right-click opens the unit menu. A click-casting binding on the same click takes its place."] }
 -- The button only where the game has Click Bindings.
 if ClickCast.GameAvailable() then
     options[#options + 1] = { type = "button", label = L["Open the game's Click Bindings"], onClick = function() ns.OpenClickBindings() end }

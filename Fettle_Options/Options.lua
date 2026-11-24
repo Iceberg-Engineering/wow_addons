@@ -244,6 +244,8 @@ local TOKEN_WORDS = {
     muted = "Quiet text", dim = "Faint text", accent = "Accent", accentHi = "Accent under the mouse",
     onAccent = "Text on the accent", warn = "Warning", bad = "Bad (errors, interrupted)", good = "Good",
     health = "Health", mana = "Mana",
+    heal = "Incoming heals (yours, when split)", healOther = "Others' incoming heals", absorb = "Absorb shields",
+    healAbsorb = "Heal absorbs",
 }
 local FONT_ROLES = {
     { key = "body", label = "Text" }, { key = "bodyBold", label = "Bold text" },
@@ -288,7 +290,7 @@ local function change(fn)
 end
 
 -- Colours that may be see-through (backgrounds); text and bars stay solid.
-local ALPHA = { bg = true, surface = true, surface2 = true, tint = true }
+local ALPHA = { bg = true, surface = true, surface2 = true, tint = true, heal = true, healOther = true, absorb = true, healAbsorb = true }
 
 local function themesEntries()
     local T = F.Themes

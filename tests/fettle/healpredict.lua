@@ -1,0 +1,685 @@
+-- Heal prediction and absorbs (roadmap 3.3): the core's overlays
+-- (Fettle.UnitBars.NewPrediction) on the party, raid and unit frames.
+-- Secret values, where each piece lines up, the toggles and the events.
+local T = dofile("tests/lib/wow.lua")
+local Secret = T.Secret
+
+local function setup(opts)
+    opts = opts or {}
+    _G.Settings = {
+        RegisterCanvasLayoutCategory = function(frame, name) return { frame = frame, name = name } end,
+        RegisterAddOnCategory = function() end,
+    }
+    _G.GameTooltip = T.newObject("GameTooltip", "GameTooltip")
+    _G.PartyFrame = T.newObject("Frame", "PartyFrame", UIParent)
+    _G.CompactRaidFrameManager = T.newObject("Frame", "CompactRaidFrameManager", UIParent)
+    _G.CompactRaidFrameContainer = T.newObject("Frame", "CompactRaidFrameContainer", UIParent)
+    if opts.oldClient then
+        -- A client without the calculator: the plain getters only.
+        _G.CreateUnitHealPredictionCalculator = nil
+        _G.UnitGetDetailedHealPrediction = nil
+    end
+    -- A calculator that goes wrong: each given the mock's own to wrap.
+    if opts.calculator then
+        _G.CreateUnitHealPredictionCalculator = opts.calculator(_G.CreateUnitHealPredictionCalculator)
+    end
+    if opts.detailed then
+        _G.UnitGetDetailedHealPrediction = opts.detailed(_G.UnitGetDetailedHealPrediction)
+    end
+    T.world.units.player = { name = "Tester", class = "PRIEST", isPlayer = true, health = 800, maxHealth = 1000,
+        power = 500, maxPower = 1000, powerType = 0, level = 60, role = "HEALER" }
+    T.world.player.role = "HEALER"
+    T.addon("Fettle_Options")
+    T.addon("Fettle_Group")
+    T.addon("Fettle_Units")
+end
+
+---------------------------------------------------------------------------
+-- The secret mock has teeth: maths and comparisons on a secret raise
+---------------------------------------------------------------------------
+
+local s = Secret.new(5)
+T.raises(function() return s + 1 end, "arithmetic", "a secret refuses addition")
+T.raises(function() return 1 - s end, "arithmetic", "and subtraction from it")
+T.raises(function() return s * 2 end, "arithmetic", "and multiplication")
+T.raises(function() return s / 2 end, "arithmetic", "and division")
+T.raises(function() return -s end, "arithmetic", "and negation")
+T.raises(function() return s < 3 end, "compare", "a secret refuses ordering against a number")
+T.raises(function() return 3 <= s end, "compare", "from either side")
+T.raises(function() return s < Secret.new(3) end, "compare", "and against another secret")
+T.raises(function() return s == Secret.new(5) end, "compare", "two secrets refuse equality")
+T.raises(function() return "x" .. s end, "concatenate", "a secret refuses concatenation")
+T.raises(function() return tostring(s) end, "string", "and tostring")
+T.raises(function() return math.min(s, 3) end, nil, "math.min refuses a secret")
+
+setup()
+local F = T.loadAddon("Fettle", { modulesOn = true })
+T.login()
+T.eq(F.Modules.state.Group.status, "loaded", "Group loads")
+T.eq(F.Modules.state.Units.status, "loaded", "Units loads")
+local ns = T.world.addons.Fettle_Group.ns
+local host = ns.host
+local db = host:GetDB()
+local UnitBars = Fettle.UnitBars
+
+-- A party: you and a tank.
+T.world.units.party1 = { name = "Tankard", class = "WARRIOR", isPlayer = true, health = 600, maxHealth = 1000,
+    power = 20, maxPower = 100, powerType = 1, level = 60, role = "TANK",
+    heals = 200, myHeals = 50, absorbs = 300, healAbsorbs = 100 }
+T.world.groupSize = 2
+T.fire("GROUP_ROSTER_UPDATE")
+T.runStateDrivers()
+local function buttonFor(unit, kind)
+    for _, b in ipairs(ns.kindButtons[kind or "party"]) do if b.unit == unit then return b end end
+end
+local tank = buttonFor("party1")
+T.check(tank ~= nil and tank.frame:IsVisible(), "the tank's party frame shows")
+local p = tank.predict
+T.check(p ~= nil, "every button has the overlays")
+
+---------------------------------------------------------------------------
+-- Defaults and structure
+---------------------------------------------------------------------------
+
+-- One set for party and raid.
+T.eq(db.heals, true, "incoming heals on by default")
+T.eq(db.splitHeals, false, "one colour for all heals by default")
+T.eq(db.absorbs, true, "absorbs on by default")
+T.eq(db.healAbsorbs, true, "heal absorbs on by default")
+local health = tank.health
+local fill = health:GetStatusBarTexture()
+T.eq(health:DoesClipChildren(), true, "the health bar clips its children: nothing draws past its ends")
+for _, name in ipairs({ "mine", "others", "absorb", "healAbsorb" }) do
+    local bar = p[name]
+    T.eq(bar:GetObjectType(), "StatusBar", name .. " is a StatusBar (it takes secret values)")
+    T.eq(bar:GetParent(), health, name .. " is a child of the health bar (clipped by it)")
+    T.eq(bar:GetWidth(), db.party.width - 2, name .. " is as wide as the health bar, from the settings")
+    T.check(bar.scripts.OnUpdate == nil, name .. " has no OnUpdate")
+end
+-- The chain: each from the end of the fill before it.
+local function pointOf(region, i)
+    local pt = region.points[i or 1]
+    return pt and pt[1], pt and pt[2], pt and pt[3]
+end
+local a, rel, b = pointOf(p.mine)
+T.check(a == "TOPLEFT" and rel == fill and b == "TOPRIGHT", "your heals start at the end of the health fill")
+a, rel, b = pointOf(p.mine, 2)
+T.check(a == "BOTTOMLEFT" and rel == fill and b == "BOTTOMRIGHT", "and run its full height")
+a, rel, b = pointOf(p.others)
+T.check(a == "TOPLEFT" and rel == p.mine:GetStatusBarTexture() and b == "TOPRIGHT", "others' heals after yours")
+a, rel, b = pointOf(p.absorb)
+T.check(a == "TOPLEFT" and rel == p.others:GetStatusBarTexture() and b == "TOPRIGHT", "absorbs after the heals")
+a, rel, b = pointOf(p.healAbsorb)
+T.check(a == "TOPRIGHT" and rel == fill and b == "TOPRIGHT", "heal absorbs end where the health fill ends")
+T.eq(p.healAbsorb:GetReverseFill(), true, "and fill back over it")
+a, rel, b = pointOf(p.glow)
+T.check(a == "TOPRIGHT" and rel == health and b == "TOPRIGHT", "the glow sits at the health bar's right end")
+T.eq(p.glow:GetWidth(), UnitBars.GLOW_WIDTH, "a thin line")
+T.eq(p.glow:GetParent(), p.absorb, "on the absorb bar, so it hides with it")
+-- The overlays draw under the texts.
+T.check(tank.name:GetParent():GetFrameLevel() > health:GetFrameLevel() + 1, "names stay above the overlays")
+-- Events for its own unit only.
+for _, e in ipairs(UnitBars.PREDICTION_EVENTS) do
+    local reg = tank.events.events[e]
+    T.check(type(reg) == "table" and reg[1] == "party1" and reg[2] == nil, e .. " registered for party1 only")
+end
+T.check(type(tank.events.events.UNIT_MAXHEALTH) == "table", "UNIT_MAXHEALTH too")
+T.eq(T.world.calculatorsMade, 1, "one calculator shared by every bar")
+-- Its modes set to draw as the game's own frames do (the mock's defaults
+-- are the other choice each time).
+local calc = T.world.calculator
+T.eq(calc:GetDamageAbsorbClampMode(), Enum.UnitDamageAbsorbClampMode.MissingHealth,
+    "absorbs clamped to the health missing after incoming heals")
+T.eq(calc:GetHealAbsorbClampMode(), Enum.UnitHealAbsorbClampMode.CurrentHealth, "heal absorbs to the health there is")
+T.eq(calc:GetHealAbsorbMode(), Enum.UnitHealAbsorbMode.Total, "heal absorbs in full, not less incoming heals")
+T.eq(calc:GetIncomingHealClampMode(), Enum.UnitIncomingHealClampMode.MissingHealth, "heals clamped to the missing health")
+T.eq(calc:GetMaximumHealthMode(), T.world.calculatorDefaults.maximumHealth, "the maximum health mode left alone")
+
+---------------------------------------------------------------------------
+-- Where things land: a small layout resolver over the mock's anchors
+---------------------------------------------------------------------------
+
+-- Horizontal extents in health bar pixels (0 is its left edge). A bar's
+-- fill is width * value / max, from the left, or from the right when it
+-- fills in reverse.
+local W = db.party.width - 2
+local function frac(bar)
+    local lo, hi, v = bar.min or 0, bar.max or 1, bar.value or 0
+    if hi <= lo then return 0 end
+    return math.max(0, math.min(1, (v - lo) / (hi - lo)))
+end
+local range
+local function fillRange(bar)
+    local l, r = range(bar)
+    local w = (r - l) * frac(bar)
+    if bar.reverseFill then return r - w, r end
+    return l, l + w
+end
+function range(region)
+    if region == health then return 0, W end
+    if region.kind == "Texture" and region.parent and region.parent:GetObjectType() == "StatusBar"
+        and region.parent.barTexture == region then
+        return fillRange(region.parent)
+    end
+    local pt = region.points[1]
+    local _, rl = range(pt[2])
+    if pt[1] == "TOPRIGHT" then return rl - region.width, rl end -- right edge on its anchor's right
+    return rl, rl + region.width -- left edge on its anchor's right
+end
+local function visible(region)
+    local l, r = fillRange(region)
+    l, r = math.max(l, 0), math.min(r, W)
+    if r < l then r = l end
+    return l, r
+end
+local function near(x, y) return math.abs(x - y) < 0.001 end
+local function at(px) return W * px / 1000 end
+
+-- Out of combat, split off: health 600 of 1000, heals 200 (50 yours),
+-- absorbs 300, heal absorbs 100.
+local hl, hr = fillRange(health)
+T.check(near(hl, 0) and near(hr, at(600)), "health fill: 0 to 600")
+local l, r = visible(p.mine)
+T.check(near(l, at(600)) and near(r, at(600)), "split off: your bar empty")
+l, r = visible(p.others)
+T.check(near(l, at(600)) and near(r, at(800)), ("all heals from 600 to 800 (got %.1f to %.1f)"):format(l, r))
+T.eq(p.others.barColor[1], F.theme.heal[1], "in the heal colour")
+l, r = visible(p.absorb)
+T.check(near(l, at(800)) and near(r, W), ("the absorb from 800, cut off at the bar's end (got %.1f to %.1f)"):format(l, r))
+T.eq(p.absorb.value, 200, "the calculator gives only the 200 missing after heals (as the game's frames draw it)")
+T.eq(p.glow:GetAlpha(), 1, "the absorb doesn't fit: the glow lights up")
+l, r = visible(p.healAbsorb)
+T.check(near(l, at(500)) and near(r, at(600)), ("the heal absorb over the last 100 of the health (got %.1f to %.1f)"):format(l, r))
+T.check(p.mine:IsShown() and p.others:IsShown() and p.absorb:IsShown() and p.healAbsorb:IsShown(), "all shown")
+
+-- Split on.
+db.splitHeals = true
+ns.Apply(); T.runStateDrivers()
+l, r = visible(p.mine)
+T.check(near(l, at(600)) and near(r, at(650)), "split: yours 600 to 650")
+l, r = visible(p.others)
+T.check(near(l, at(650)) and near(r, at(800)), "others' 650 to 800")
+T.eq(p.others.barColor[1], F.theme.healOther[1], "others' in their own colour")
+T.eq(p.mine.barColor[1], F.theme.heal[1], "yours in the heal colour")
+l = visible(p.absorb)
+T.check(near(l, at(800)), "the absorb still after all heals")
+
+-- A shield that fits: no glow.
+T.world.units.party1.absorbs = 100
+T.fire("UNIT_ABSORB_AMOUNT_CHANGED", "party1")
+l, r = visible(p.absorb)
+T.check(near(l, at(800)) and near(r, at(900)), "a shield of 100: 800 to 900")
+T.eq(p.glow:GetAlpha(), 0, "fits: no glow")
+-- Health changes: the overlays follow the fill with no update of their own
+-- (they are anchored to it); the glow is checked again.
+T.world.units.party1.health = 750
+T.fire("UNIT_HEALTH", "party1")
+l, r = visible(p.others)
+T.check(near(l, at(800)) and near(r, at(950)), "healed to 750: the heals move along")
+T.eq(p.glow:GetAlpha(), 1, "and now the shield doesn't fit: glow")
+T.world.units.party1.health = 600
+T.fire("UNIT_HEALTH", "party1")
+T.eq(p.glow:GetAlpha(), 0, "back to 600: no glow")
+-- Max health changes: every overlay's range follows.
+T.world.units.party1.maxHealth = 2000
+T.fire("UNIT_MAXHEALTH", "party1")
+for _, name in ipairs({ "mine", "others", "absorb", "healAbsorb" }) do
+    T.eq(p[name].max, 2000, name .. " range follows max health")
+end
+T.world.units.party1.maxHealth = 1000
+T.fire("UNIT_MAXHEALTH", "party1")
+-- Heals change.
+T.world.units.party1.heals, T.world.units.party1.myHeals = 0, 0
+T.fire("UNIT_HEAL_PREDICTION", "party1")
+l, r = visible(p.others)
+T.check(near(l, r), "no heals: nothing drawn")
+l = visible(p.absorb)
+T.check(near(l, at(600)), "the absorb starts at the health fill's end")
+T.world.units.party1.heals, T.world.units.party1.myHeals = 200, 50
+T.fire("UNIT_HEAL_PREDICTION", "party1")
+T.world.units.party1.healAbsorbs = 300
+T.fire("UNIT_HEAL_ABSORB_AMOUNT_CHANGED", "party1")
+l, r = visible(p.healAbsorb)
+T.check(near(l, at(300)) and near(r, at(600)), "heal absorb 300: 300 to 600")
+T.world.units.party1.healAbsorbs = 100
+T.fire("UNIT_HEAL_ABSORB_AMOUNT_CHANGED", "party1")
+
+---------------------------------------------------------------------------
+-- In combat: every amount secret, straight to the bars
+---------------------------------------------------------------------------
+
+T.enterCombat()
+T.world.units.party1.absorbs = 300
+T.fire("UNIT_ABSORB_AMOUNT_CHANGED", "party1")
+T.fire("UNIT_HEAL_PREDICTION", "party1")
+T.fire("UNIT_HEAL_ABSORB_AMOUNT_CHANGED", "party1")
+T.fire("UNIT_HEALTH", "party1")
+T.fire("UNIT_MAXHEALTH", "party1")
+for _, name in ipairs({ "mine", "others", "absorb", "healAbsorb" }) do
+    T.check(p[name].secretAspects.BarValue, name .. " was given secret values (and no error)")
+end
+T.check(Secret.is(p.absorb:GetValue()), "reading the absorb bar back gives a secret")
+T.check(p.glow.secretAspects.Alpha, "the glow's alpha comes from the game's secret answer")
+T.eq(p.glow.alpha, 1, "which says the shield doesn't fit")
+l, r = visible(p.mine)
+T.check(near(l, at(600)) and near(r, at(650)), "the split still works in combat (the game's calculator splits)")
+l = visible(p.absorb)
+T.check(near(l, at(800)), "the absorb lines up the same in combat")
+T.eq(#T.world.secureCalls, 0, "no protected calls")
+T.leaveCombat()
+
+---------------------------------------------------------------------------
+-- Hidden buttons skip their events (3.2); OnShow catches up
+---------------------------------------------------------------------------
+
+ns.header:Hide()
+T.check(not tank.frame:IsVisible(), "party frames hidden")
+local calls = T.world.predictionCalls
+T.world.units.party1.absorbs = 50
+T.fire("UNIT_ABSORB_AMOUNT_CHANGED", "party1")
+T.fire("UNIT_HEAL_PREDICTION", "party1")
+T.fire("UNIT_HEALTH", "party1")
+T.eq(T.world.predictionCalls, calls, "a hidden button asks the game for nothing")
+ns.header:Show()
+T.check(T.world.predictionCalls > calls, "shown again: it catches up")
+l, r = visible(p.absorb)
+T.check(near(l, at(800)) and near(r, at(850)), "with the new absorb")
+
+-- Event cost: one call to the game per prediction event, and only for its
+-- own unit.
+T.world.units.party2 = { name = "Stabby", class = "ROGUE", isPlayer = true, health = 400, maxHealth = 800, role = "DAMAGER" }
+T.world.groupSize = 3
+T.fire("GROUP_ROSTER_UPDATE")
+calls = T.world.predictionCalls
+T.fire("UNIT_HEAL_PREDICTION", "party1")
+T.eq(T.world.predictionCalls - calls, 1, "one event for one unit: one call to the game")
+
+---------------------------------------------------------------------------
+-- Toggles
+---------------------------------------------------------------------------
+
+db.heals = false
+ns.Apply(); T.runStateDrivers()
+l, r = visible(p.others)
+T.check(near(l, r), "incoming heals off: none drawn")
+l = visible(p.absorb)
+T.check(near(l, at(600)), "absorbs then start at the health fill's end")
+db.heals = true
+db.absorbs = false
+ns.Apply(); T.runStateDrivers()
+T.check(not p.absorb:IsShown(), "absorbs off: hidden, glow with them")
+calls = T.world.predictionCalls
+T.fire("UNIT_HEALTH", "party1")
+T.eq(T.world.predictionCalls, calls, "without absorbs, a health change doesn't redraw the overlays")
+db.absorbs = true
+db.healAbsorbs = false
+ns.Apply(); T.runStateDrivers()
+T.check(not p.healAbsorb:IsShown(), "heal absorbs off: hidden")
+T.check(p.absorb:IsShown(), "absorbs back")
+-- Everything off: no overlays and no prediction events.
+db.heals, db.absorbs = false, false
+ns.Apply(); T.runStateDrivers()
+for _, name in ipairs({ "mine", "others", "absorb", "healAbsorb" }) do
+    T.check(not p[name]:IsShown(), name .. " hidden with everything off")
+end
+for _, e in ipairs(UnitBars.PREDICTION_EVENTS) do
+    T.check(tank.events.events[e] == nil, e .. " not registered with everything off")
+end
+T.check(tank.events.events.UNIT_HEALTH ~= nil, "health events stay")
+calls = T.world.predictionCalls
+T.fire("UNIT_MAXHEALTH", "party1")
+T.eq(T.world.predictionCalls, calls, "and nothing asked of the game")
+db.heals, db.absorbs, db.healAbsorbs, db.splitHeals = true, true, true, false
+ns.Apply(); T.runStateDrivers()
+T.check(type(tank.events.events.UNIT_HEAL_PREDICTION) == "table", "back on: registered again")
+T.check(p.absorb:IsShown(), "and shown")
+
+-- Theme: the colours follow it.
+F.Themes.Set("neutral")
+T.eq(p.others.barColor[1], F.theme.heal[1], "a new theme: heal colour")
+T.eq(p.absorb.barColor[1], F.theme.absorb[1], "absorb colour")
+T.eq(p.healAbsorb.barColor[1], F.theme.healAbsorb[1], "heal absorb colour")
+T.eq(p.glow.color[1], F.theme.absorb[1], "glow in the absorb colour")
+T.eq(p.glow.color[4], 1, "at full strength")
+F.Themes.Set("raidsage")
+for _, token in ipairs({ "heal", "healOther", "absorb", "healAbsorb" }) do
+    T.check(type(F.Themes.builtin.raidsage[token]) == "table" and type(F.Themes.builtin.neutral[token]) == "table",
+        token .. " in both built-in themes")
+end
+
+-- Width follows the size settings.
+db.party.width = 200
+ns.Apply(); T.runStateDrivers()
+T.eq(p.absorb:GetWidth(), 198, "a wider frame: wider overlays")
+db.party.width = 120
+ns.Apply(); T.runStateDrivers()
+
+-- No unit: overlays cleared.
+T.world.units.party2 = nil
+T.world.groupSize = 2
+T.fire("GROUP_ROSTER_UPDATE")
+local spare
+for _, bt in ipairs(ns.kindButtons.party) do if bt.unit == nil and bt.predict.absorb.value ~= nil then spare = bt end end
+if spare then T.check(not spare.predict.absorb:IsShown(), "a button with no unit shows no overlays") end
+
+---------------------------------------------------------------------------
+-- Raid buttons follow the same settings
+---------------------------------------------------------------------------
+
+T.world.units.party1 = nil
+for i = 1, 10 do
+    T.world.units["raid" .. i] = { name = i == 1 and "Tester" or ("Member" .. i), class = "MAGE", isPlayer = true,
+        health = 500, maxHealth = 1000, role = "DAMAGER", heals = 100, myHeals = 100, absorbs = 50, healAbsorbs = 0 }
+end
+T.world.raid, T.world.groupSize = true, 10
+T.fire("GROUP_ROSTER_UPDATE")
+T.runStateDrivers()
+local r3 = buttonFor("raid3", "raid")
+T.check(r3 ~= nil and r3.frame:IsVisible(), "a raid button shows")
+T.eq(r3.predict.absorb:GetWidth(), db.raid.width - 2, "raid overlays as wide as the raid health bar")
+T.eq(r3.predict.absorb.value, 50, "the raid button's absorb")
+db.absorbs = false
+ns.Apply(); T.runStateDrivers()
+T.check(not r3.predict.absorb:IsShown(), "absorbs off on the raid frames too")
+db.absorbs = true
+ns.Apply(); T.runStateDrivers()
+
+---------------------------------------------------------------------------
+-- Unit frames: player, target and focus share the overlays
+---------------------------------------------------------------------------
+
+local uns = T.world.addons.Fettle_Units.ns
+local udb = uns.host:GetDB()
+local pf = uns.frames.player
+T.check(pf.predict ~= nil, "the player frame has the overlays")
+T.check(uns.frames.target.predict ~= nil and uns.frames.focus.predict ~= nil, "target and focus too")
+T.check(uns.frames.targettarget.predict == nil and uns.frames.pet.predict == nil, "target of target and pet don't")
+T.eq(pf.predict.absorb:GetWidth(), udb.player.width - 2, "as wide as the player's health bar")
+T.eq(pf.health:DoesClipChildren(), true, "the player's health bar clips them")
+local reg = pf.events.events.UNIT_HEAL_PREDICTION
+T.check(type(reg) == "table" and reg[1] == "player" and reg[2] == "vehicle", "player prediction events, the vehicle too")
+T.world.units.player.absorbs = 150
+T.fire("UNIT_ABSORB_AMOUNT_CHANGED", "player")
+T.eq(pf.predict.absorb.value, 150, "the player's absorb")
+T.eq(pf.predict.absorb.max, 1000, "out of the player's max health")
+T.eq(pf.predict.glow:GetAlpha(), 0, "it fits in the 200 missing: no glow")
+-- A health change alone redraws the glow on a unit frame too.
+T.world.units.player.health = 900
+T.fire("UNIT_HEALTH", "player")
+T.eq(pf.predict.glow:GetAlpha(), 1, "healed to 900: the shield no longer fits, glow")
+T.world.units.player.health = 800
+T.fire("UNIT_HEALTH", "player")
+T.eq(pf.predict.glow:GetAlpha(), 0, "back to 800: no glow")
+-- A new maximum: the overlays' range follows on a unit frame too.
+T.world.units.player.maxHealth = 2000
+T.fire("UNIT_MAXHEALTH", "player")
+T.eq(pf.predict.absorb.max, 2000, "the player's max health up: the overlays' range follows")
+T.eq(pf.predict.healAbsorb.max, 2000, "every overlay's")
+T.world.units.player.maxHealth = 1000
+T.fire("UNIT_MAXHEALTH", "player")
+-- Out of a vehicle, the player frame ignores the vehicle's prediction
+-- events (it registers both units, and shows only one).
+local pcalls = T.world.predictionCalls
+for _, e in ipairs(UnitBars.PREDICTION_EVENTS) do T.fire(e, "vehicle") end
+T.eq(T.world.predictionCalls, pcalls, "the vehicle's prediction events, out of a vehicle: nothing asked")
+T.fire("UNIT_ABSORB_AMOUNT_CHANGED", "player")
+T.check(T.world.predictionCalls > pcalls, "the player's own: redrawn")
+T.check(uns.frames.target.events.events.UNIT_HEAL_PREDICTION[1] == "target", "target's for the target")
+udb.absorbs = false
+uns.Apply()
+T.check(not pf.predict.absorb:IsShown(), "unit frames: absorbs off")
+udb.heals, udb.healAbsorbs = false, false
+uns.Apply()
+T.check(pf.events.events.UNIT_HEAL_PREDICTION == nil, "everything off: no prediction events")
+udb.heals, udb.absorbs, udb.healAbsorbs = true, true, true
+uns.Apply()
+T.check(pf.predict.absorb:IsShown(), "back on")
+T.enterCombat()
+T.fire("UNIT_ABSORB_AMOUNT_CHANGED", "player")
+T.check(pf.predict.absorb.secretAspects.BarValue, "the player's absorb secret in combat, no error")
+T.leaveCombat()
+
+---------------------------------------------------------------------------
+-- Settings pages
+---------------------------------------------------------------------------
+
+-- The keys on a tab, checking its texts and tips are whole sentences.
+local function tabKeys(options, tabName)
+    local inTab, keys = false, {}
+    for _, e in ipairs(options) do
+        if e.type == "tab" then inTab = e.text == tabName end
+        if inTab and e.type ~= "tab" then
+            if e.key then keys[#keys + 1] = e.key end
+            for _, field in ipairs({ "text", "tip" }) do
+                local str = e[field]
+                if type(str) == "string" and str ~= "" and e.type ~= "header" then -- (a note filled in when shown is empty here)
+                    T.check(str:match("^%u") and str:match("[%.%)]$"), tabName .. ": a whole sentence: " .. str:sub(1, 40))
+                end
+            end
+            if e.type == "toggle" then
+                T.check(type(e.tip) == "string", tabName .. ": " .. e.label .. " says what it does")
+            end
+        end
+    end
+    return table.concat(keys, ",")
+end
+local page = F.settingsPages.Group
+T.eq(tabKeys(page.options, "Healing"),
+    "heals,splitHeals,absorbs,healAbsorbs",
+    "the Healing tab: four toggles for party and raid, before click-casting")
+local upage = F.settingsPages.Units
+T.eq(tabKeys(upage.options, "Heals and absorbs"), "heals,splitHeals,absorbs,healAbsorbs",
+    "the unit frames' Heals and absorbs tab")
+-- Every word on those tabs goes through L: the source has no bare string
+-- in a healing entry.
+for _, file in ipairs({ "Fettle_Group/Group.lua", "Fettle_Units/Units.lua" }) do
+    local src = assert(io.open(file)):read("*a")
+    for line in src:gmatch("[^\n]+") do
+        if line:find("heals\"") or line:find("bsorbs\"") or line:find("Heals and absorbs") or line:find("Healing") then
+            for field, str in line:gmatch("(%a+) = (\"[^\"]*\")") do
+                if field == "label" or field == "text" or field == "tip" then
+                    T.check(false, file .. ": " .. field .. " " .. str .. " is not through L")
+                end
+            end
+        end
+    end
+end
+
+-- Rendered: the tabs fit the window at 100% (with room) and at 130%.
+local function fits(pageKey, tabName, slack, label)
+    SlashCmdList.FETTLE("")
+    local Options = T.world.addons.Fettle_Options.ns.Options
+    Options.Show(pageKey)
+    local shown = Options.pages[pageKey]
+    local view = Options.HEIGHT - 29 - 8 - 36
+    local found
+    for _, bt in ipairs(shown.controls.tabs.buttons) do
+        if bt.label.text == tabName then found = bt end
+    end
+    T.check(found ~= nil, label .. ": the " .. tabName .. " tab is drawn")
+    if not found then return end
+    found:Click()
+    T.check(shown.content.height <= view - slack, ("%s: %s fits (%d of %d px)"):format(label, tabName, shown.content.height, view - slack))
+    return shown
+end
+local shown = fits("Group", "Healing", 30, "100%")
+T.eq(shown.controls.tabs:GetHeight(), 26, "the party and raid tabs stay on one row")
+fits("Units", "Heals and absorbs", 30, "100%")
+-- Toggling from the page reaches the frames.
+db.absorbs = false
+page.onChange(host, "absorbs", false)
+T.runStateDrivers()
+T.eq(r3.predict.absorb:IsShown(), false, "a toggle on the page applies")
+db.absorbs = true
+page.onChange(host, "absorbs", true)
+
+---------------------------------------------------------------------------
+-- At 130% text, after a reload
+---------------------------------------------------------------------------
+
+T.fire("PLAYER_LOGOUT")
+T.saveVariables("FettleDB", "FettleCharDB")
+local sv = T.world.sv
+sv.FettleDB.windowText = 1.3
+T.reset()
+setup()
+T.world.sv = sv
+F = T.loadAddon("Fettle", { modulesOn = true })
+T.login()
+T.eq(F.Kit.textScale(), 1.3, "130% text in windows")
+fits("Group", "Healing", 0, "130%")
+fits("Units", "Heals and absorbs", 0, "130%")
+
+---------------------------------------------------------------------------
+-- An older client: no calculator, the plain getters
+---------------------------------------------------------------------------
+
+T.reset()
+setup({ oldClient = true })
+F = T.loadAddon("Fettle", { modulesOn = true })
+T.login()
+ns = T.world.addons.Fettle_Group.ns
+db = ns.host:GetDB()
+T.eq(Fettle.UnitBars.PredictionCalculator(), nil, "no calculator on this client")
+T.world.healthReadable = true -- a client without secret health
+T.world.units.party1 = { name = "Tankard", class = "WARRIOR", isPlayer = true, health = 600, maxHealth = 1000,
+    role = "TANK", heals = 200, myHeals = 50, absorbs = 300, healAbsorbs = 100 }
+T.world.groupSize = 2
+db.splitHeals = true
+ns.Apply(); T.runStateDrivers()
+T.fire("GROUP_ROSTER_UPDATE")
+T.runStateDrivers()
+tank = buttonFor("party1")
+p = tank.predict
+health = tank.health
+fill = health:GetStatusBarTexture()
+W = db.party.width - 2
+l, r = visible(p.mine)
+T.check(near(l, at(600)) and near(r, at(650)), "readable values: yours worked out (600 to 650)")
+l, r = visible(p.others)
+T.check(near(l, at(650)) and near(r, at(800)), "others' = all less yours (650 to 800)")
+T.eq(p.glow:GetAlpha(), 1, "the glow worked out from readable values")
+local _, ar = fillRange(p.absorb)
+T.check(ar > W, "the getters' absorb would run on past the end: the clipping cuts it")
+-- No absorb at all: no glow, however full the heals.
+T.world.units.party1.absorbs = 0
+T.world.units.party1.health = 900
+T.fire("UNIT_ABSORB_AMOUNT_CHANGED", "party1")
+T.eq(p.glow:GetAlpha(), 0, "no absorb: no glow, though health and heals pass the maximum")
+T.world.units.party1.absorbs = 300
+T.world.units.party1.health = 600
+T.fire("UNIT_ABSORB_AMOUNT_CHANGED", "party1")
+T.eq(p.glow:GetAlpha(), 1, "the absorb back: glow")
+l, r = visible(p.healAbsorb)
+T.check(near(l, at(500)) and near(r, at(600)), "heal absorb")
+-- More of yours than all (a stale event): yours capped at all.
+T.world.units.party1.myHeals = 500
+T.fire("UNIT_HEAL_PREDICTION", "party1")
+l, r = visible(p.mine)
+T.check(near(r, at(800)), "yours never more than all heals")
+l, r = visible(p.others)
+T.check(near(l, r), "and others' none")
+T.world.units.party1.myHeals = 50
+-- Nothing coming: UnitGetIncomingHeals answers nil.
+T.world.units.party1.heals, T.world.units.party1.myHeals = nil, nil
+T.fire("UNIT_HEAL_PREDICTION", "party1")
+l, r = visible(p.others)
+T.check(near(l, r), "nil heals draw nothing")
+T.world.units.party1.heals, T.world.units.party1.myHeals = 200, 50
+-- Secret amounts: no maths, all heals together, no glow, and no error
+-- (the secrets raise on any maths or comparison).
+T.world.healthReadable = false
+T.enterCombat()
+T.fire("UNIT_HEAL_PREDICTION", "party1")
+T.fire("UNIT_ABSORB_AMOUNT_CHANGED", "party1")
+T.fire("UNIT_HEAL_ABSORB_AMOUNT_CHANGED", "party1")
+T.fire("UNIT_HEALTH", "party1")
+l, r = visible(p.mine)
+T.check(near(l, r), "secret: no split, your bar empty")
+l, r = visible(p.others)
+T.check(near(l, at(600)) and near(r, at(800)), "all heals together, straight to the bar")
+T.check(p.others.secretAspects.BarValue, "given as secrets")
+T.eq(p.glow:GetAlpha(), 0, "the glow can't be known: off")
+l, r = visible(p.absorb)
+T.check(near(l, at(800)) and near(r, W), "the absorb still lines up")
+T.leaveCombat()
+-- Readable again out of combat (health still secret here): split back,
+-- glow unknown.
+T.fire("UNIT_HEAL_PREDICTION", "party1")
+l, r = visible(p.mine)
+T.check(near(r, at(650)), "out of combat: split again")
+T.eq(p.glow:GetAlpha(), 0, "secret health: no glow")
+
+---------------------------------------------------------------------------
+-- A calculator that goes wrong: dropped, the plain getters take over, and
+-- the rest of each frame still draws
+---------------------------------------------------------------------------
+
+local boom = function() error("boom") end
+local function brokenCalculator(label, opts)
+    T.reset()
+    setup(opts)
+    F = T.loadAddon("Fettle", { modulesOn = true })
+    T.login()
+    ns = T.world.addons.Fettle_Group.ns
+    db = ns.host:GetDB()
+    T.world.healthReadable = true
+    T.world.units.party1 = { name = "Tankard", class = "WARRIOR", isPlayer = true, health = 600, maxHealth = 1000,
+        power = 20, maxPower = 100, powerType = 1, level = 60, role = "TANK",
+        heals = 200, myHeals = 50, absorbs = 300, healAbsorbs = 100 }
+    T.world.groupSize = 2
+    T.fire("GROUP_ROSTER_UPDATE")
+    T.runStateDrivers()
+    tank = buttonFor("party1")
+    T.check(tank ~= nil and tank.frame:IsVisible(), label .. ": the tank's frame shows")
+    if not tank then return end
+    p, health = tank.predict, tank.health
+    W = db.party.width - 2
+    T.eq(Fettle.UnitBars.PredictionCalculator(), nil, label .. ": the calculator is not used")
+    l, r = visible(p.others)
+    T.check(near(l, at(600)) and near(r, at(800)), label .. ": heals from the getters, 600 to 800")
+    T.eq(p.absorb.value, 300, label .. ": the absorb from the getters")
+    T.eq(p.healAbsorb.value, 100, label .. ": the heal absorb too")
+    T.eq(tank.power.value, 20, label .. ": the power bar still drawn")
+    T.check(tank.role:IsShown(), label .. ": and the role icon")
+    T.world.units.party1.absorbs = 50
+    T.fire("UNIT_ABSORB_AMOUNT_CHANGED", "party1")
+    T.eq(p.absorb.value, 50, label .. ": later events draw from the getters")
+    local pf = T.world.addons.Fettle_Units.ns.frames.player
+    T.eq(pf.health.value, 800, label .. ": the player frame's health still drawn")
+end
+brokenCalculator("a calculator missing a method", { calculator = function()
+    return function()
+        T.world.calculatorsMade = (T.world.calculatorsMade or 0) + 1
+        return { isCalculator = true,
+            GetIncomingHeals = function() T.world.brokenReads = (T.world.brokenReads or 0) + 1; return 0, 0, 0, false end,
+            GetDamageAbsorbs = function() return 0, false end }
+    end
+end })
+T.eq(T.world.calculatorsMade, 1, "made once, not again for every bar")
+T.eq(T.world.brokenReads, nil, "checked before use: never read")
+brokenCalculator("a calculator whose method errors", { calculator = function(make)
+    return function()
+        local c = make()
+        c.GetDamageAbsorbs = boom
+        return c
+    end
+end })
+T.eq(T.world.calculatorsMade, 1, "dropped after its first error, not made again")
+brokenCalculator("a calculator that can't be made", { calculator = function() return boom end })
+brokenCalculator("a calculator whose setter errors", { calculator = function(make)
+    return function()
+        local c = make()
+        c.SetDamageAbsorbClampMode = boom
+        return c
+    end
+end })
+local errorsBefore
+brokenCalculator("UnitGetDetailedHealPrediction erroring", { detailed = function()
+    return function(...) T.world.detailedCalls = (T.world.detailedCalls or 0) + 1; error("boom") end
+end })
+errorsBefore = T.world.detailedCalls
+T.fire("UNIT_HEAL_PREDICTION", "party1")
+T.eq(T.world.detailedCalls, errorsBefore, "not asked again once it has failed")
+
+T.done("healpredict")

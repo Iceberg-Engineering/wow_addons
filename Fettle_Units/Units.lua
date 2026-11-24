@@ -172,6 +172,18 @@ for _, e in ipairs({
     whichEntry("classPower", "Bar shown", L["The game's class power bar stays when you hide the game's player frame. A game bar you hide comes back only after a reload."], true),
     { type = "slider", label = "Width", key = "classPower.width", min = 60, max = 400, step = 2 },
     { type = "slider", label = "Height", key = "classPower.height", min = 4, max = 30, step = 1 },
+    -- Heal prediction and absorbs (roadmap 3.3), one set for the player,
+    -- target and focus frames.
+    { type = "tab", text = L["Heals and absorbs"] },
+    { type = "text", text = L["These show on the player, target and focus frames. The colours come from your theme, and you can change them on the Themes page."] },
+    { type = "toggle", label = L["Incoming heals"], key = "heals",
+        tip = L["Heals on their way to someone show after their health, so you can see what will land."] },
+    { type = "toggle", label = L["Your heals apart from others'"], key = "splitHeals",
+        tip = L["Your own incoming heals show in one colour and everyone else's in another. If the game keeps the amounts secret and can't split them itself, they show together."] },
+    { type = "toggle", label = L["Absorb shields"], key = "absorbs",
+        tip = L["Shields that soak up damage show after the health and incoming heals. A shield bigger than the missing health lights up the end of the bar."] },
+    { type = "toggle", label = L["Heal absorbs"], key = "healAbsorbs",
+        tip = L["Effects that soak up healing show over the end of the health, so you can see how much healing they will take."] },
 }) do options[#options + 1] = e end
 
 host:AddSettingsPage({
