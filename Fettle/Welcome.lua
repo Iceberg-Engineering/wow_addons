@@ -80,6 +80,11 @@ end
 -- once it opened: closing it early doesn't bring it back next login.
 -- quiet: no welcome line in chat.
 function Welcome.Show(quiet)
+    -- Saved settings held (see DB migrations): nothing chosen would last.
+    if ns.DB.Held() then
+        ns.Print(ns.L["Can't open the setup guide this session: your settings can't be saved right now (see the message at login)."])
+        return
+    end
     if not quiet then
         ns.Print(ns.L["Welcome! A short setup guide is opening. Type /fettle for settings any time."])
     end

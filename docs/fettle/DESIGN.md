@@ -249,7 +249,7 @@ This is the biggest taint risk in the project, so every replaced frame is listed
 ### Coexistence with standalone and other addons
 
 - If standalone Chinwag, Huddle or Larder is enabled, Fettle keeps its matching module off and offers the migration above. Two copies of the same feature never run together.
-- From round 3, Bagnon and other known bag addons are detected when Bags exists; the wizard offers to switch off Fettle's Bags module or tells the user to disable the other addon. The same goes for other raid frame addons once Group exists.
+- The wizard names a running addon that does a part's job (`Wizard.OVERLAPS`: bag addons such as Bagnon, bar, unit frame and raid frame addons, ElvUI) and suggests leaving that part off or switching the other addon off. The list covers parts that are not built yet, so they are flagged as soon as they ship.
 - Questie: the tracker skin restyles Blizzard's objective tracker, which Questie writes into, so Questie keeps working. Quest map pins live on Blizzard's world map, which Fettle restyles but does not move or rescale.
 - Attune: no overlap.
 - Clique works on Fettle's group frames (see click-casting below).
@@ -369,13 +369,13 @@ How the code stays inside it:
 
 ## First-run wizard
 
-Pages in `Fettle_Options/Wizard.lua`, logic in `Fettle/Wizard.lua`. Opens on the first login on an account (after the takeover prompt had its turn, as the round 1 welcome did) and with `/fettle wizard` (`/fettle welcome` does the same). Up to five short pages; every page after the first has Skip, which leaves that part as it is, and nothing but the theme changes before Finish:
+Pages in `Fettle_Options/Wizard.lua`, logic in `Fettle/Wizard.lua`. Opens on the first login on an account (after the takeover prompt had its turn, as the round 1 welcome did) and with `/fettle wizard` (`/fettle welcome` does the same). Up to five short pages; every page after the first has Skip, which leaves that part as it is. Nothing but the theme changes before Finish, and closing the wizard without Finish puts the theme back. Opening it again while it is open keeps its place. While saved settings are held (see migrations) it doesn't open and says why.
 
 1. Welcome and what Fettle is.
 2. Theme: every built-in and custom theme. The pick is used at once, so the wizard itself is the preview; Skip puts the old one back.
-3. Parts: every module that is installed and can load, ticked as it is now (opt-in modules start off and say what they change). A module a running standalone covers is left for page 5. When another addon that does the same job is running (`Wizard.OVERLAPS`: ElvUI, Bartender4, Dominos, ShadowedUnitFrames, Bagnon and others), the part says so and suggests leaving it off. Switching off a part that is loaded takes effect after a reload, and Finish says so.
-4. Layout preset and profiles. Keep the frames where they are (the starting choice), or Damage (where Fettle's frames start), Healer (unit frames out to the sides and up, leaving the middle for group frames) or Tank (unit frames closer in). A preset belongs to the Edit Mode layout in use (`FettleDB.presets[<layout>]`, like positions): each frame's preset place comes from `host:AddMovable(..., { presets })`, moves saved in that layout are reset, a frame with no saved position sits at its preset place, and Reset in Edit Mode goes back there. A new layout starts with the previous one's preset as it does with its positions. A tick makes a profile per role (Tank, Healer, Damage, copies of the active profile) and uses each for its role (`Profiles.SetRole`).
-5. Take over from Chinwag, Huddle or Larder, shown only when one is running (all of them ticked, including ones declined before). Finish then reads "Finish and reload".
+3. Parts: every module that is installed and can load, ticked as it is now (opt-in modules start off and say what they change). The list scrolls past 300 px, and each row is as tall as its note. A module a running standalone covers is left for page 5. When another addon that does the same job is running (`Wizard.OVERLAPS`: ElvUI, Bartender4, Dominos, ShadowedUnitFrames, Bagnon and others), the part says so and suggests leaving it off. Switching off a part that is loaded takes effect after a reload, and Finish says so.
+4. Layout preset and profiles. Keep the frames where they are (the starting choice), or Damage (where Fettle's frames start), Healer (unit frames out to the sides and up, leaving the middle for group frames) or Tank (unit frames closer in). A preset belongs to the Edit Mode layout in use (`FettleDB.presets[<layout>]`, like positions): each frame's preset place comes from `host:AddMovable(..., { presets })`, moves saved in that layout are reset, a frame with no saved position sits at its preset place, and Reset in Edit Mode goes back there. A new layout starts with the previous one's preset as it does with its positions. A tick makes a profile per role (Tank, Healer, Damage, copies of the active profile) and uses each for a role that has no profile yet (`Profiles.SetRole`); a role the player already gave a profile keeps it, and Finish says so. Exporting a profile with positions carries the preset, and importing with positions uses it.
+5. Take over from Chinwag, Huddle or Larder, shown only when one is running: ticked, except ones the player said to keep before. Finish reads "Finish and reload" while one is ticked, and one left unticked counts as kept (the login prompt stops asking).
 
 The wizard counts as seen once it opened (`FettleDB.welcomed`); closing it early doesn't bring it back. Without `Fettle_Options` it says so once and tries again quietly at later logins. A part no welcome offered yet (it was covered by a standalone on the first character) is offered on its own in a small prompt on a later login (`welcomeOffered`, `Fettle_Options/Welcome.lua`). A part switched off in the game's AddOns list is not offered.
 
@@ -428,9 +428,9 @@ One row per part of Fettle, kept as each part's items merge. Item-by-item status
 | Aura and secrets probe tool | Merged |
 | Probe in-game runs (Linus) | Not started |
 | Core | Merged |
-| Options (settings window, welcome) | Merged; first-run wizard In review (2.12) |
+| Options (settings window, welcome) | Merged |
 | Profiles: manage, per spec and role (2.10) | Merged |
-| First-run wizard | Not started (2.12) |
+| First-run wizard | In review (2.12) |
 | Edit Mode bridge | Merged |
 | Chat (from Chinwag) | Merged |
 | LFG (from Huddle) | Merged |

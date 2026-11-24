@@ -68,6 +68,9 @@ function Share.Export(name, opts)
         local key = ns.EditMode.ActiveLayoutKey()
         local layout = key and rawget(ns.DB.account.layouts, key)
         if type(layout) == "table" and next(layout) then data.layout = rawCopy(layout) end
+        -- The layout preset the frames with no saved place sit by (wizard).
+        local preset = ns.EditMode.Preset()
+        if preset ~= "DPS" then data.preset = preset end
     end
     local enc = E()
     local ok, out = pcall(function()
@@ -246,6 +249,12 @@ function Share.Decode(text)
     if name == "" then name = "Imported" end
     local result = { name = name, profile = profile, modules = modules, theme = cleanTheme(data.theme),
         layout = cleanLayout(data.layout) }
+    -- A layout preset (the wizard's), only one Fettle knows.
+    if type(data.preset) == "string" and ns.Wizard then
+        for _, pr in ipairs(ns.Wizard.PRESETS) do
+            if pr.key == data.preset and pr.key ~= "DPS" then result.preset = pr.key end
+        end
+    end
     result.themeName = profile.theme
     -- A theme only travels with a profile that uses a custom one.
     if result.theme and (not profile.theme or ns.Themes.builtin[profile.theme:lower()]) then result.theme = nil end
@@ -266,6 +275,7 @@ function Share.Describe(d)
         for _ in pairs(d.layout) do n = n + 1 end
         parts[#parts + 1] = ("positions for %d frame%s"):format(n, n == 1 and "" or "s")
     end
+    if d.preset then parts[#parts + 1] = "the " .. d.preset .. " layout" end
     return ("Profile %s: %s."):format(d.name, table.concat(parts, "; "))
 end
 
@@ -303,11 +313,13 @@ function Share.Import(d, name, opts)
         themeKey = themeName
     end
     if themeKey and ns.Themes.Find(themeKey) then p.theme = ns.Themes.Find(themeKey) end
-    if opts.layout and d.layout and ns.EditMode then
+    if opts.layout and (d.layout or d.preset) and ns.EditMode then
         local key = ns.EditMode.ActiveLayoutKey()
         if key then
+            -- The string's preset first (it wipes saved moves), then its moves.
+            if d.preset then ns.EditMode.ApplyPreset(d.preset) end
             local layout = ns.DB.GetLayout(key)
-            for k, pos in pairs(d.layout) do layout[k] = { pos[1], pos[2], pos[3], pos[4] } end
+            for k, pos in pairs(d.layout or {}) do layout[k] = { pos[1], pos[2], pos[3], pos[4] } end
             ns.EditMode.PlaceAll()
         end
     end

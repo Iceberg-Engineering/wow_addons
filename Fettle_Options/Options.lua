@@ -720,7 +720,7 @@ local function textPanel()
         else
             self.status:SetText(self.why and ("|cffff6b6b" .. self.why .. "|r") or "")
         end
-        self.layout:SetShown(not self.readOnly and d ~= nil and d.layout ~= nil)
+        self.layout:SetShown(not self.readOnly and d ~= nil and (d.layout ~= nil or d.preset ~= nil))
         self.layout:Refresh()
         self.go:SetShown(not self.readOnly)
         self.go:SetLabel(d and "Import" or "Check")

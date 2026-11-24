@@ -63,18 +63,23 @@ Wizard.PRESETS = {
 Wizard.ROLE_PROFILES = { TANK = "Tank", HEALER = "Healer", DAMAGER = "Damage" }
 
 -- Make a profile for each role (a copy of the active one, unless one of
--- that name exists) and use it for that role. Returns how many were made.
+-- that name exists) and use it for that role, for roles that have no
+-- profile yet. Returns how many were made, and the roles that kept the
+-- profile they had (by profile name).
 function Wizard.MakeRoleProfiles()
-    local made = 0
+    local made, kept = 0, {}
     local from = ns.DB.ActiveProfileName()
     for _, role in ipairs(ns.Profiles.ROLES) do
-        local name = Wizard.ROLE_PROFILES[role]
-        if not ns.DB.ProfileExists(name) then
-            if ns.Profiles.Create(name, from) then made = made + 1 end
+        local had = rawget(ns.DB.account.assign.role, role)
+        if had and ns.DB.ProfileExists(had) then
+            kept[#kept + 1] = had
+        else
+            local name = Wizard.ROLE_PROFILES[role]
+            if not ns.DB.ProfileExists(name) and ns.Profiles.Create(name, from) then made = made + 1 end
+            if ns.DB.ProfileExists(name) then ns.Profiles.SetRole(role, name) end
         end
-        if ns.DB.ProfileExists(name) then ns.Profiles.SetRole(role, name) end
     end
-    return made
+    return made, kept
 end
 
 -- Apply the wizard's choices:
@@ -86,7 +91,7 @@ end
 -- that need a reload to go), reload (true when one is needed), presetLater
 -- (the Edit Mode layout wasn't known yet), took (how many taken over).
 function Wizard.Finish(choices)
-    local r = { loaded = {}, later = {}, failed = {}, off = {}, reload = false, took = 0, made = 0 }
+    local r = { loaded = {}, later = {}, failed = {}, off = {}, reload = false, took = 0, made = 0, rolesKept = {} }
     local on = {}
     for _, m in ipairs(ns.Modules.list) do
         local want = choices.modules and choices.modules[m.key]
@@ -103,7 +108,7 @@ function Wizard.Finish(choices)
     if choices.preset then
         if not ns.EditMode.ApplyPreset(choices.preset) then r.presetLater = true end
     end
-    if choices.roles then r.made = Wizard.MakeRoleProfiles() end
+    if choices.roles then r.made, r.rolesKept = Wizard.MakeRoleProfiles() end
     if choices.takeover and #choices.takeover > 0 then
         r.took = ns.Takeover.Run(choices.takeover)
         if r.took > 0 then r.reload = true end
