@@ -311,7 +311,7 @@ end
 -- when the file is refused (missing or not loaded yet).
 function Themes.SetFont(fs, which, size, flags)
     local t = ns.theme or Themes.builtin.raidsage
-    local file = t.fonts[which or "body"] or t.fonts.body
+    local file = Themes.Font(which)
     size = size or t.fontSize
     if not fs:SetFont(file, size, flags or "") then
         fs:SetFont(STANDARD_TEXT_FONT, size, flags or "")
@@ -393,6 +393,64 @@ function Themes.WireKit(Kit)
 end
 
 ns.bus.On("SIZES_CHANGED", function() if ns.Kit then ns.Kit.Resize() end end)
+
+-- Fonts and text size for all of Fettle (roadmap 2.23), account-wide like
+-- the window size. A font chosen here is used over every theme's; one left
+-- unset follows the theme. Only the files Fettle offers are taken.
+Themes.FONT_ROLES = { "body", "bodyBold", "head", "mono" }
+local ROLE = { body = true, bodyBold = true, head = true, mono = true }
+local function offered(file)
+    for _, ch in ipairs(Themes.FONT_CHOICES) do
+        if ch.value == file then return true end
+    end
+end
+
+-- The font file in use for a role.
+function Themes.Font(which)
+    which = ROLE[which] and which or "body"
+    local chosen = ns.DB.account and rawget(ns.DB.account, "fonts")
+    local file = type(chosen) == "table" and chosen[which]
+    if type(file) == "string" and offered(file) then return file end
+    local t = ns.theme or Themes.builtin.raidsage
+    return t.fonts[which] or t.fonts.body
+end
+
+-- The font chosen for a role, or nil when it follows the theme.
+function Themes.ChosenFont(which)
+    local chosen = ns.DB.account.fonts
+    local file = ROLE[which] and type(chosen) == "table" and chosen[which]
+    return type(file) == "string" and offered(file) and file or nil
+end
+
+-- Choose a font for a role (nil or "" follows the theme again). Every
+-- window and frame restyles.
+function Themes.SetChosenFont(which, file)
+    if not ROLE[which] then return false end
+    if file == "" then file = nil end
+    if file ~= nil and not offered(file) then return false end
+    ns.DB.account.fonts[which] = file
+    Themes.Apply(true)
+    return true
+end
+
+function Themes.ResetFonts()
+    wipe(ns.DB.account.fonts)
+    Themes.Apply(true)
+end
+
+-- Text on Fettle's frames in the world (unit frames, cast bars and those
+-- to come), apart from the window size: these frames are laid out around
+-- their text, so they need no reflow.
+Themes.FRAME_TEXT_SCALES = { 0.8, 0.9, 1, 1.1, 1.25, 1.5 }
+function Themes.FrameText()
+    local a = ns.DB.account
+    return nearest(Themes.FRAME_TEXT_SCALES, a and a.frameText)
+end
+
+function Themes.SetFrameText(v)
+    ns.DB.account.frameText = nearest(Themes.FRAME_TEXT_SCALES, v)
+    Themes.Apply(true)
+end
 
 -- /fettle scale <percent>
 local function pct(x) return math.floor(x * 100 + 0.5) end

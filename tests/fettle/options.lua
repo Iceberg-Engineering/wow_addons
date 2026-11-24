@@ -198,7 +198,7 @@ for _, child in ipairs(win.children) do
 end
 T.eq(navOrder[1], "General", "General first")
 T.eq(navOrder[#navOrder], "About", "About last")
-T.eq(table.concat(navOrder, ","), "General,Profiles,Themes,Unit frames,Bags,XP, reputation and menu bars,About", "General, Profiles, modules in list order")
+T.eq(table.concat(navOrder, ","), "General,Profiles,Themes,Fonts and text,Unit frames,Bags,XP, reputation and menu bars,About", "General, Profiles, modules in list order")
 -- Module code that throws never breaks the window.
 errors = {}
 F.NewHost("Minimap", {}):AddSettingsPage({ options = {

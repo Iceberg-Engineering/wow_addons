@@ -355,11 +355,56 @@ local function themesEntries()
             end }
     end
     entries[#entries + 1] = { type = "header", text = "Fonts" }
+    entries[#entries + 1] = { type = "text", text = "", refresh = function(w)
+        w:SetText(next(F.DB.account.fonts) and "Fonts chosen on the Fonts and text page are used over these." or "")
+    end }
     for _, role in ipairs(FONT_ROLES) do
         entries[#entries + 1] = { type = "dropdown", label = role.label, choices = T.FONT_CHOICES,
             get = function() return T.Resolve(edited()).fonts[role.key] end,
             set = function(file) change(function(key) T.SetValue(key, "fonts", { [role.key] = file }) end) end }
     end
+    return entries
+end
+
+-- Fonts and text page (roadmap 2.23): one place for the fonts and text
+-- sizes of all of Fettle, for every character.
+local function fontChoices()
+    local out = { { value = "", text = "From the theme" } }
+    for _, ch in ipairs(F.Themes.FONT_CHOICES) do out[#out + 1] = ch end
+    return out
+end
+
+local function frameTextChoices()
+    local out = {}
+    for _, x in ipairs(F.Themes.FRAME_TEXT_SCALES) do
+        local pct = math.floor(x * 100 + 0.5)
+        out[#out + 1] = { value = x, text = pct == 100 and "100% (normal)" or (pct .. "%") }
+    end
+    return out
+end
+
+local function textEntries()
+    local T = F.Themes
+    local entries = {
+        { type = "text", text = "For all of Fettle and all your characters. A font left on \"From the theme\" follows the theme each profile uses." },
+        { type = "header", text = "Fonts" },
+    }
+    for _, role in ipairs(FONT_ROLES) do
+        entries[#entries + 1] = { type = "dropdown", label = role.label, choices = fontChoices,
+            get = function() return T.ChosenFont(role.key) or "" end,
+            set = function(file) T.SetChosenFont(role.key, file) end }
+    end
+    entries[#entries + 1] = { type = "button", label = "Use the theme's fonts", onClick = function()
+        T.ResetFonts()
+        Options.Refresh()
+    end }
+    entries[#entries + 1] = { type = "header", text = "Sizes" }
+    entries[#entries + 1] = { type = "dropdown", label = "Text on frames (unit frames, cast bars)", choices = frameTextChoices,
+        get = function() return T.FrameText() end,
+        set = function(v) T.SetFrameText(v) end }
+    entries[#entries + 1] = { type = "dropdown", label = "Windows and their text", choices = sizeChoices,
+        get = function() return T.WindowScale() end,
+        set = function(v) T.SetWindowScale(v) end }
     return entries
 end
 
@@ -387,7 +432,7 @@ local function collectModulePages()
     end
     wipe(order)
     for key in pairs(pages) do
-        if key ~= "general" and key ~= "profiles" and key ~= "themes" and key ~= "about" then order[#order + 1] = key end
+        if key ~= "general" and key ~= "profiles" and key ~= "themes" and key ~= "text" and key ~= "about" then order[#order + 1] = key end
     end
     table.sort(order, function(a, b)
         local ma, mb = F.Modules.byKey[a], F.Modules.byKey[b]
@@ -395,6 +440,7 @@ local function collectModulePages()
         if oa ~= ob then return oa < ob end
         return a < b
     end)
+    table.insert(order, 1, "text")
     table.insert(order, 1, "themes")
     table.insert(order, 1, "profiles")
     table.insert(order, 1, "general")
@@ -541,6 +587,7 @@ local function createWindow()
     addPage("general", "General", generalEntries())
     addPage("profiles", "Profiles", profilesEntries())
     addPage("themes", "Themes", themesEntries())
+    addPage("text", "Fonts and text", textEntries())
     addPage("about", "About", aboutEntries())
 
     F.bus.On("THEME_CHANGED", function()

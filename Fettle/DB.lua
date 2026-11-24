@@ -25,6 +25,8 @@ DB.ACCOUNT = {
     welcomeBlocked = false, -- said once that Fettle_Options can't load for it
     modules = {},        -- [moduleKey] = true/false (account-wide on/off)
     windowScale = 1,     -- Fettle's windows, as a factor (Theme.lua, Themes.WindowScale)
+    fonts = {},          -- [body|bodyBold|head|mono] = font file over every theme's (Theme.lua, Themes.Font)
+    frameText = 1,       -- text on Fettle's frames in the world, as a factor (Themes.FrameText)
     minimap = { hide = false, angle = 165 }, -- the minimap button (Minimap.lua; keep the angle in step)
     global = {},         -- [moduleKey] = settings, for global-scope modules
     profiles = { ["?"] = { theme = "raidsage" } }, -- [profileName][moduleKey] = settings; .theme = theme name
@@ -184,7 +186,7 @@ end
 -- Saved sections that must be tables (or, for a few fields, a given type).
 -- A damaged file, a hand edit or a downgrade can leave something else there,
 -- and then the first read would stop Fettle loading in every session.
-local ACCOUNT_TABLES = { "modules", "global", "profiles", "themes", "layouts", "assign", "minimap" }
+local ACCOUNT_TABLES = { "modules", "global", "profiles", "themes", "layouts", "assign", "minimap", "fonts" }
 local ASSIGN_TABLES = { "role", "spec" }
 local CHAR_TABLES = { "modules", "char", "data", "migrated", "declined" }
 
@@ -237,10 +239,12 @@ function DB.Repair(account, char)
         end
     end
     repairEntries(rawget(account, "themes"), "themes.", fixed)
-    local scale = rawget(account, "windowScale")
-    if scale ~= nil and (type(scale) ~= "number" or scale ~= scale) then
-        account.windowScale = nil
-        fixed[#fixed + 1] = "windowScale"
+    for _, key in ipairs({ "windowScale", "frameText" }) do
+        local scale = rawget(account, key)
+        if scale ~= nil and (type(scale) ~= "number" or scale ~= scale) then
+            account[key] = nil
+            fixed[#fixed + 1] = key
+        end
     end
     repairTables(char, CHAR_TABLES, "character ", fixed)
     local o = rawget(char, "override")
