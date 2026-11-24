@@ -321,6 +321,8 @@ end
 function UnitFrame:Update()
     self:ClearMarks() -- anything marked is drawn here already
     self.display = self:DisplayUnit()
+    -- A new unit under the pointer: its tooltip, if this frame has it.
+    UnitBars.RefreshTooltip(self.frame, self.display)
     if not UnitExists(self.display) then return end
     self:UpdateName()
     self:UpdateLevel()

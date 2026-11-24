@@ -23,7 +23,7 @@ W.player.role = "HEALER"
 local before = {}
 for k in pairs(tip) do before[k] = true end
 local MOCK = { shown = true, points = true, owner = true, anchor = true, numLines = true, unit = true,
-    setUnits = true, secretAspects = true, scripts = true, hooks = true, children = true }
+    setUnits = true, forbidden = true, secretAspects = true, scripts = true, hooks = true, children = true }
 local function fieldsWritten()
     local bad = {}
     for k in pairs(tip) do
@@ -60,7 +60,7 @@ T.hover(pf)
 T.check(tip:IsShown(), "mouseover shows the tooltip")
 T.eq(tip.owner, pf, "owned by the frame (GameTooltip_SetDefaultAnchor)")
 T.eq(tip.unit, "player", "for the frame's unit (SetUnit)")
-T.eq(tip.setUnits, 1, "filled once: no 0.2 s refresh asked for (no UpdateTooltip)")
+T.eq(tip.setUnits, 1, "filled once on mouseover")
 T.check(T.tipLines():find("Tester", 1, true) ~= nil, "the game's lines")
 T.eq(tip.points[#tip.points][2], spot, "placed at the Tooltip module's spot")
 leave(pf)
@@ -192,8 +192,84 @@ T.check(not tip:IsShown(), "with unit tooltips hidden: not shown on the frames e
 tipNS.SetWhich("fettle")
 
 T.eq(fieldsWritten(), "", "no field written on the game's tooltip")
+-- No 0.2 s polling: refreshed from the frames' own redraws instead (below).
 for _, f in ipairs({ pf, r2.frame }) do
     T.eq(rawget(f, "UpdateTooltip"), nil, "no UpdateTooltip polling on " .. f:GetName())
 end
+
+---------------------------------------------------------------------------
+-- The unit changing under the pointer: the tooltip follows
+---------------------------------------------------------------------------
+
+-- Tab-targeting while pointing at the target frame.
+W.units.target = { name = "Gnoll", isPlayer = false, health = 50, maxHealth = 100, level = 20 }
+T.fire("PLAYER_TARGET_CHANGED")
+T.hover(tf)
+T.check(T.tipLines():find("Gnoll", 1, true) ~= nil, "the first target's tooltip")
+W.units.target = { name = "Kobold", isPlayer = false, health = 50, maxHealth = 100, level = 21 }
+T.fire("PLAYER_TARGET_CHANGED")
+T.check(tip:IsShown() and T.tipLines():find("Kobold", 1, true) ~= nil, "a new target under the pointer: its tooltip")
+T.check(T.tipLines():find("Gnoll", 1, true) == nil, "the old one's lines gone")
+W.units.target = nil
+T.fire("PLAYER_TARGET_CHANGED")
+T.check(not tip:IsShown(), "target cleared under the pointer: the tooltip goes")
+leave(tf)
+-- Another frame's tooltip is left alone by a target change.
+W.units.target = { name = "Gnoll", isPlayer = false, health = 50, maxHealth = 100, level = 20 }
+T.hover(pf)
+local filled = tip.setUnits
+T.fire("PLAYER_TARGET_CHANGED")
+T.eq(tip.unit, "player", "pointing at the player frame: a target change keeps its tooltip")
+T.eq(tip.setUnits, filled, "and doesn't fill it again")
+leave(pf)
+
+-- A header moving raid members between buttons in combat.
+T.enterCombat()
+W.secureCalls = {}
+T.hover(r2.frame)
+T.check(T.tipLines():find("Member2", 1, true) ~= nil, "raid button 2: Member2")
+W.units.raid2 = { name = "Swapped", class = "ROGUE", isPlayer = true, health = 100, maxHealth = 100, level = 60, guid = "Player-swapped" }
+T.fire("GROUP_ROSTER_UPDATE")
+T.nextFrame()
+T.check(tip:IsShown() and T.tipLines():find("Swapped", 1, true) ~= nil, "someone else on the button in combat: their tooltip")
+T.eq(#W.secureCalls, 0, "with no protected call")
+leave(r2.frame)
+T.leaveCombat()
+
+-- Entering and leaving a vehicle while pointing at the player frame.
+W.units.vehicle = { name = "Siege Engine", isPlayer = false, health = 1, maxHealth = 1 }
+T.hover(pf)
+T.eq(tip.unit, "player", "you, before the vehicle")
+local realVehicle = _G.UnitHasVehiclePlayerFrameUI
+_G.UnitHasVehiclePlayerFrameUI = function() return true end
+T.fire("UNIT_ENTERED_VEHICLE", "player")
+T.eq(tip.unit, "vehicle", "in the vehicle: the vehicle's tooltip")
+T.check(T.tipLines():find("Siege Engine", 1, true) ~= nil, "with its lines")
+_G.UnitHasVehiclePlayerFrameUI = function() return false end
+T.fire("UNIT_EXITED_VEHICLE", "player")
+T.eq(tip.unit, "player", "out of it: yours again")
+leave(pf)
+_G.UnitHasVehiclePlayerFrameUI = realVehicle
+W.units.vehicle = nil
+
+---------------------------------------------------------------------------
+-- A forbidden tooltip is never touched
+---------------------------------------------------------------------------
+tip:Hide()
+tip.forbidden = true
+local calls = tip.setUnits
+T.hover(pf)
+T.check(not tip:IsShown(), "forbidden: no tooltip")
+T.eq(tip.setUnits, calls, "no SetUnit on a forbidden tooltip")
+tip:SetOwner(pf, "ANCHOR_NONE")
+tip:Show()
+leave(pf)
+T.check(tip:IsShown(), "and leaving doesn't hide it")
+tip:SetOwner(tf, "ANCHOR_NONE")
+tip:Show()
+T.fire("PLAYER_TARGET_CHANGED")
+T.eq(tip.setUnits, calls, "nor does a redraw fill it")
+tip.forbidden = nil
+tip:Hide()
 
 T.done("unit_tooltips")

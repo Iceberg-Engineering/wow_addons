@@ -156,11 +156,19 @@ end
 -- GameTooltip:SetUnit(unit), whose data handler runs the post-calls and
 -- shows it; UnitFrame_OnLeave fades it out. Fettle does the same from a
 -- HookScript on its own buttons (the secure templates have no OnEnter of
--- their own), with no protected call, so it works in combat. What Fettle
--- leaves out: UnitFrame_OnEnter reads self.unit and writes
--- self.UpdateTooltip, which GameTooltip's OnUpdate then calls every 0.2 s
--- to fill the tooltip again; the tooltip's own health bar follows its
--- unit by itself, so Fettle skips that polling.
+-- their own), with no protected call, so it works in combat.
+--
+-- What is different: UnitFrame_OnEnter also writes self.UpdateTooltip,
+-- which GameTooltip's OnUpdate then calls every 0.2 s while the pointer
+-- stays, filling the tooltip again. Without it the text would keep the
+-- old unit when the unit behind the frame changes under the pointer (a
+-- new target, a header moving raid members in combat, a vehicle). Fettle
+-- keeps no polling: each frame calls RefreshTooltip from its own full
+-- redraw, which already runs on exactly those changes, and that fills the
+-- tooltip again only while this frame owns the shown tooltip. What is
+-- still not refreshed: lines that change while the unit stays the same
+-- (its target, say); the health bar under the tooltip follows its unit
+-- by itself.
 --
 -- Going through GameTooltip_SetDefaultAnchor is what lets the Tooltip
 -- module place it (its secure hook moves tooltips whose owner has a
@@ -186,6 +194,16 @@ function UnitBars.HideTooltip(owner)
     if not tip or (tip.IsForbidden and tip:IsForbidden()) then return end
     if tip:GetOwner() ~= owner then return end
     if tip.FadeOut then tip:FadeOut() else tip:Hide() end
+end
+
+-- The unit behind owner changed (its full redraw): while owner's tooltip
+-- shows, fill it for the new unit, or hide it when there is none. One
+-- GetOwner call otherwise.
+function UnitBars.RefreshTooltip(owner, unit)
+    local tip = _G.GameTooltip
+    if not tip or not tip.GetOwner or (tip.IsForbidden and tip:IsForbidden()) then return end
+    if tip:GetOwner() ~= owner or not tip:IsShown() then return end
+    if not UnitBars.ShowTooltip(owner, unit) then UnitBars.HideTooltip(owner) end
 end
 
 -- Give one of Fettle's own unit buttons the tooltip. unitOf(frame): the

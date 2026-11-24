@@ -324,6 +324,8 @@ end
 function Button:Update()
     self:ClearMarks()
     local unit = self.unit
+    -- Someone else under the pointer: their tooltip, if this button has it.
+    UnitBars.RefreshTooltip(self.frame, unit)
     if not unit or not self.frame:IsVisible() or not UnitExists(unit) then
         self.guid, self.drawn = nil, false -- nobody drawn: the next SetUnit redraws
         return

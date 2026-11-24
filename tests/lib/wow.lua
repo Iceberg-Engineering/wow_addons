@@ -2458,7 +2458,11 @@ function T.installGameTooltips()
             self.owner, self.anchor, self.points = owner, anchor, {}
             self:ClearLines()
         end
-        tip.GetOwner = function(self) return self.owner end
+        -- A forbidden tooltip (the game's protected UI) refuses addon code.
+        tip.GetOwner = function(self)
+            assert(not self.forbidden, "GetOwner() on a forbidden tooltip")
+            return self.owner
+        end
         -- Changes how the tooltip is anchored without clearing it.
         tip.SetAnchorType = function(self, anchor) self.anchor = anchor end
         tip.ClearLines = function(self)
