@@ -17,6 +17,8 @@ local _, ns = ...
 --   fettle   Fettle has its own version of the piece
 --   move     Fettle's version is the game's frame, moved (the map itself,
 --            the addon menu): there is no "both", and Fettle's never hides it
+--   (every piece has a Fettle version, so each is Fettle's, the game's,
+--   both or hidden, or with move Fettle's, the game's or hidden)
 --   noun     for the reload note (Fettle.Which)
 ns.PIECES = {
     { key = "map", label = "Minimap shown", fettle = true, move = true, noun = "minimap",
@@ -49,20 +51,20 @@ ns.PIECES = {
     { key = "compartment", label = "Addon menu", fettle = true, move = true, noun = "addon menu",
         game = { "AddonCompartmentFrame" },
         tip = "Fettle's: the game's addon menu moves next to Fettle's addon drawer. The game's: it stays where the game puts it." },
-    { key = "landing", label = "Expansion button", noun = "expansion button",
+    { key = "landing", label = "Expansion button", fettle = true, noun = "expansion button",
         game = { "ExpansionLandingPageMinimapButton" },
-        tip = "Fettle has no version of this one: show the game's or hide it." },
-    { key = "worldmap", label = "World map button", noun = "world map button",
+        tip = "Fettle's is a small button on the map that shows when the game's would and does what the game's does." },
+    -- Only on classic-style clients; skipped where the game has none.
+    { key = "worldmap", label = "World map button", fettle = true, noun = "world map button",
         game = { "MiniMapWorldMapButton" },
-        tip = "Fettle has no version of this one: show the game's or hide it." },
+        tip = "Fettle's is a small button on the map that does what the game's does." },
 }
 ns.PIECE = {}
 for _, p in ipairs(ns.PIECES) do ns.PIECE[p.key] = p end
 
 -- enabled: Fettle's version shows; hideGame: the game's is hidden (the
 -- four-way choice, Fettle.Which). With the module on, Fettle's map and
--- pieces show in place of the game's; the two buttons Fettle has no
--- version of stay the game's until the player picks.
+-- pieces show in place of the game's.
 local function piece(fettle)
     return { enabled = fettle, hideGame = fettle }
 end
@@ -70,7 +72,7 @@ end
 ns.DEFAULTS = {
     map = piece(true), border = piece(true), zoom = piece(true), zone = piece(true), difficulty = piece(true),
     clock = piece(true), calendar = piece(true), tracking = piece(true), mail = piece(true),
-    compartment = piece(true), landing = piece(false), worldmap = piece(false),
+    compartment = piece(true), landing = piece(true), worldmap = piece(true),
     shape = "square", -- "square" or "round"
     size = 180,       -- Fettle's map, in pixels before its Edit Mode scale
     clock24 = true,   -- 14:05 rather than 2:05 PM

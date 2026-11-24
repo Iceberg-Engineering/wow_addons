@@ -11,10 +11,18 @@
 --   * secret == 0 / secret ~= x     (__eq only runs between two tables)
 --   * t[secret]                     (indexing another table with a secret key)
 --   * if secret then                (truthiness)
+--   * secret == "text" also compares false without error, so a missing
+--     check shows up only through what the code does next: tests assert
+--     the visible result (a text hidden, a timer not started).
+--
+-- type(secret) answers like the client: the type of the value behind it
+-- ("string", "number", "boolean"), so `type(v) == "string"` is no secrecy
+-- check. T.reset installs Secret.type as the global type.
 --
 -- Test helpers print secrets with T.show(), which never calls tostring.
 
 local Secret = {}
+local rawtype = type
 
 local mt = {}
 local function deny(op)
@@ -39,7 +47,7 @@ local real = setmetatable({}, { __mode = "k" })
 -- Wrap a plain value as a secret. The real value is kept for widget mocks.
 function Secret.new(value)
     local s = newproxy and newproxy(true) or {}
-    if type(s) == "userdata" then
+    if rawtype(s) == "userdata" then
         local m = getmetatable(s)
         for k, v in pairs(mt) do m[k] = v end
     else
@@ -50,7 +58,13 @@ function Secret.new(value)
 end
 
 function Secret.is(v)
-    return real[v] ~= nil or (type(v) == "userdata" and getmetatable(v) == "secret")
+    return real[v] ~= nil or (rawtype(v) == "userdata" and getmetatable(v) == "secret")
+end
+
+-- type() as the client answers it for a secret: the hidden value's type.
+function Secret.type(v)
+    if real[v] ~= nil then return rawtype(real[v]) end
+    return rawtype(v)
 end
 
 -- The value behind a secret, for widget mocks and assertions only.

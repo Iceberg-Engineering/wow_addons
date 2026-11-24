@@ -169,6 +169,17 @@ function Drawer.ScanSoon()
     end)
 end
 
+-- The minimap changed shape: LibDBIcon places the buttons still on the
+-- minimap (kept, or the drawer off) for the new shape.
+function Drawer.ShapeChanged()
+    local lib = LibStub and LibStub("LibDBIcon-1.0", true)
+    if not (lib and lib.Refresh) then return end
+    for _, f in ipairs({ Minimap:GetChildren() }) do
+        local mine, name = isAddonButton(f)
+        if mine and not held[f] then pcall(lib.Refresh, lib, name:sub(#PREFIX + 1)) end
+    end
+end
+
 function Drawer.Count()
     local n = 0
     for _ in pairs(held) do n = n + 1 end

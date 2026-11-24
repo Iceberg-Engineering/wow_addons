@@ -39,7 +39,14 @@ local function hook(h)
     end)
     hooksecurefunc(f, "SetPoint", function(_, ...)
         if h.taken and not h.busy then
-            h.points[#h.points + 1] = { ... }
+            -- A frame has one anchor per point: the same point again
+            -- replaces it, so the list never grows past the nine points.
+            local p = { ... }
+            local at = #h.points + 1
+            for i, q in ipairs(h.points) do
+                if q[1] == p[1] then at = i break end
+            end
+            if at <= 9 then h.points[at] = p end
             ns.host:RunOutOfCombat(function()
                 if h.taken then run(h) end
             end, h.key .. ".again")

@@ -44,12 +44,11 @@ local state = Map.state
 
 -- The map's size in its own units: the holder's size in screen space,
 -- whatever the scales of the holder (Edit Mode) and the game's frames
--- around the map (its Edit Mode size).
+-- around the map (the game's own Edit Mode minimap size).
 local function mapSize(size)
     local ok, ratio = pcall(function()
-        local parent = Minimap:GetParent()
         local mine = holder:GetEffectiveScale()
-        local theirs = parent and parent:GetEffectiveScale() or 1
+        local theirs = Minimap:GetEffectiveScale()
         if type(mine) ~= "number" or type(theirs) ~= "number" or theirs <= 0 or mine <= 0 then return 1 end
         return mine / theirs
     end)
@@ -65,10 +64,13 @@ local function place(f)
     f:SetSize(s, s)
 end
 
--- Other addons' buttons (and Fettle's own) follow the new shape.
+-- Other addons' buttons (and Fettle's own) follow the new shape: Fettle's
+-- button is placed again, and LibDBIcon places the buttons kept on the
+-- minimap (Drawer.ShapeChanged).
 local function shapeChanged()
     local button = Fettle.MinimapButton
     if button and button.Refresh then pcall(button.Refresh) end
+    if ns.Drawer and ns.Drawer.ShapeChanged then ns.Drawer.ShapeChanged() end
 end
 
 local function setMask(square)
@@ -99,11 +101,20 @@ end
 function Map.Apply(db)
     style(db)
     local fettle = db.map.enabled
-    holder:SetShown(fettle)
     host:RunOutOfCombat(function()
+        holder:SetShown(fettle)
         local square = fettle and db.shape ~= "round"
+        local cluster = ns.Resolve("MinimapCluster")
         if fettle then
-            if not state.taken then state.gameSize = { Minimap:GetSize() } end
+            if not state.taken then
+                state.gameSize = { Minimap:GetSize() }
+                -- The game's minimap area, empty now, must not take clicks
+                -- at the top right of the screen.
+                if cluster then
+                    state.clusterMouse = cluster:IsMouseEnabled()
+                    cluster:EnableMouse(false)
+                end
+            end
             state.taken = true
             ns.Anchor.Take(Minimap, "map", place)
             setMask(square)
@@ -115,6 +126,8 @@ function Map.Apply(db)
             if s and s[1] and s[2] then Minimap:SetSize(s[1], s[2]) end
             if state.masked then setMask(false) end
             state.masked = false
+            if cluster and state.clusterMouse ~= nil then cluster:EnableMouse(state.clusterMouse) end
+            state.clusterMouse = nil
         end
         if square ~= state.square then
             state.square = square
@@ -123,10 +136,20 @@ function Map.Apply(db)
     end, "map")
 end
 
--- The holder's scale changed (Edit Mode): size the map to match.
-hooksecurefunc(holder, "SetScale", function()
+-- A scale changed: the holder's (Fettle's Edit Mode) or one of the game's
+-- frames the map sits in (the game's Edit Mode minimap size, on
+-- MinimapCluster.MinimapContainer and the cluster): size the map to match.
+local function rescaled()
     if state.taken then ns.Anchor.Refresh(Minimap) end
-end)
+end
+hooksecurefunc(holder, "SetScale", rescaled)
+do
+    local f, n = Minimap:GetParent(), 0
+    while f and f ~= UIParent and n < 4 do
+        hooksecurefunc(f, "SetScale", rescaled)
+        f, n = f:GetParent(), n + 1
+    end
+end
 
 -- The Blizzard map some zones use loads on demand: mask it too.
 function Map.HybridLoaded()
