@@ -743,7 +743,8 @@ do
     check(entry("Dungeons") and entry("Raids"), "category menu lists the categories")
     eq(entry("Dungeons").kind, "radio", "as radio choices")
     eq(entry("Dungeons").isOn(), true, "Dungeons is the current one")
-    ns.GetDB().filters.activities = { [10] = true }
+    -- A Raids pick, so only the category switch (not the pruning) clears it.
+    ns.GetDB().filters.activities = { [20] = true }
     local searchesBefore = #W.searches
     entry("Raids").click()
     eq(ns.GetDB().categoryID, 114, "picking Raids saves it")
@@ -824,6 +825,12 @@ do
     eq(W.invites[#W.invites], "Tanky", "Group Invite from the menu invites")
     entry("Send Message").click()
     eq(W.tells[#W.tells], "Tanky", "Send Message from the menu whispers")
+    local realCanWhisper = ns.Core.CanWhisper
+    ns.Core.CanWhisper = function() return false end
+    tankRow.scripts.OnClick(tankRow, "RightButton")
+    eq(entry("Send Message").enabled, false, "Send Message greyed out when you can't whisper them")
+    ns.Core.CanWhisper = realCanWhisper
+    tankRow.scripts.OnClick(tankRow, "RightButton")
     eq(entry("Group Invite").enabled, true, "invite offered when you can invite")
     -- In a group you don't lead: invite greyed out.
     W.inGroup, W.leader = true, false
@@ -857,12 +864,18 @@ do
     check(all:find("Looking for: Tank", 1, true), "tooltip says which roles the group wants")
     check(all:find("The Deadmines", 1, true), "tooltip names the dungeon")
     check(all:find("Listed ", 1, true), "tooltip says how long it has been listed")
+    check(all:find(ns.Core.MoodName(3), 1, true), "tooltip gives the group's mood")
     check(shown, "and the tooltip shows")
     lines = {}
     tankRow.scripts.OnEnter(tankRow)
     all = table.concat(lines, "\n")
     check(all:find("Can play: Tank", 1, true), "solo tooltip lists the roles")
     check(all:find("Double-click to whisper", 1, true), "and how to whisper")
+    lines = {}
+    tankRow.row.self = true
+    tankRow.scripts.OnEnter(tankRow)
+    tankRow.row.self = nil
+    check(not table.concat(lines, "\n"):find("Double-click", 1, true), "no whisper hint on your own row")
     GameTooltip.AddLine, GameTooltip.AddDoubleLine, GameTooltip.SetOwner, GameTooltip.Show = saved[1], saved[2], saved[3], saved[4]
 
     -- A search that never answers lets the button work again after 6 s; a
