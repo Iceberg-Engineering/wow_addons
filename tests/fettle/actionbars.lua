@@ -63,6 +63,10 @@ end
 local b1 = bar1.buttons[1].frame
 T.eq(b1.template, "SecureActionButtonTemplate", "secure action button")
 T.eq(b1:GetAttribute("type"), "action", "type action")
+-- The game's mouseover, self and focus cast settings work on Fettle's buttons.
+T.eq(b1:GetAttribute("checkmouseovercast"), true, "mouseover cast honoured")
+T.eq(b1:GetAttribute("checkselfcast"), true, "self cast honoured")
+T.eq(b1:GetAttribute("checkfocuscast"), true, "focus cast honoured")
 T.eq(b1:GetAttribute("action"), 1, "bar 1 starts at slot 1")
 T.eq(bar2.buttons[1].frame:GetAttribute("action"), 61, "bar 2 is slots 61 to 72")
 T.eq(ns.bars.bar3.buttons[12].frame:GetAttribute("action"), 60, "bar 3 is slots 49 to 60")

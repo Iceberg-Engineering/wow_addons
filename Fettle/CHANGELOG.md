@@ -87,6 +87,7 @@ Fettle's first release: a complete, lightweight replacement for the game's inter
 - The game's vehicle bar still shows in a vehicle, and in pet battles your keys work the battle as usual.
 - Keybind mode: press Keybind mode on the Action bars page (or type `/fettle bind`), point at any of Fettle's buttons and press a key, mouse button or wheel, with Shift, Ctrl, Alt or Cmd if you like. Fettle tells you if the key was already in use. Right-click a button to clear its keys; Escape or Done ends keybind mode. The keys are the game's own bindings, so they also show in the game's Key Bindings.
 - Smoother action bars. Looting, using a potion or a global cooldown now redraws only what changed (an item count, a cooldown) instead of every button; changing form redraws bar 1 once; dragging a settings slider redoes only that bar. Bars 6 to 8 are made only once you switch them on.
+- The game's Mouseover Cast, Self Cast and Focus Cast settings now work on Fettle's action buttons, as on the game's.
 
 ### Bags and bank
 

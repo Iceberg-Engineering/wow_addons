@@ -79,6 +79,12 @@ function ns.NewButton(bar, index)
     local self, b = Button.Create(Button, bar, index)
     b:SetAttribute("type", "action")
     b:SetAttribute("action", bar.def.slot + index - 1)
+    -- The game's own self cast, focus cast and mouseover cast settings, as
+    -- its action buttons (Blizzard_ActionBar/Shared/ActionButton.lua): the
+    -- secure click code honours them only where these are set.
+    b:SetAttribute("checkselfcast", true)
+    b:SetAttribute("checkfocuscast", true)
+    b:SetAttribute("checkmouseovercast", true)
 
     -- Drag spells on and off, out of combat, as the game's bars do (the
     -- "Lock action bars" option needs the pick-up modifier).
