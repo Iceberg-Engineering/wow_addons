@@ -92,6 +92,36 @@ Items in the first table block release 0.1.0 (1.16). The second table can follow
 | 2.24 | Every frame can be replaced or just hidden: one choice per frame (Fettle's, the game's, both, hidden) for the unit frames, cast bars and class power, and the rule for every later module [Linus, 2026-11-24] | 2.1 | Merged |
 | 2.25 | One core helper for the "which shows" choice (Fettle's, the game's, both, neither): the settings entry, the reload note and the read and write of `enabled` and `hideGame`, used by Units and ActionBars and every later module instead of a copy each [from the 2.5 review] | 2.24 | Merged |
 
+## Round 2 review follow-ups
+
+From the round 2 project review (2026-11-24, at `b28d4a1`; reports in the project files under `fettle/reviews/round2-*.md`: security and reliability, performance and cost, code quality and ops, accessibility and UX). Ordered by priority. The first block comes before Fettle's first release; the rest can follow it.
+
+**Before the first release**
+
+| # | Item | Depends on | Status |
+| --- | --- | --- | --- |
+| R2.1 | Decide what Fettle's first release is. Fettle's `0.1.0 (unreleased)` changelog already holds all of round 2, while this roadmap still says round 1 is 0.1.0 and round 2 is 0.2.0; 1.16 and 2.13 are planned again (one release, or the heading split) so the release checks allow it [quality H1] | | Not started |
+| R2.2 | Keybind mode's Escape ends the mode instead of clearing the button under the pointer (clearing moves to right-click or a Clear key, with a line in chat) [UX High] | 2.8 | Not started |
+| R2.3 | Chinwag's settings fit the screen at every window size and the game's largest UI scale (tabs or a shorter page) [UX High] | 2.22 | Not started |
+| R2.4 | The four-choice rule everywhere. The game's pet frame, class power bar and target cast bar get their own choice instead of going with their parent frame; Chat offers both and neither; Huddle's three modes live in Fettle's settings too [UX Medium] | 2.25 | Not started |
+| R2.5 | Imported and saved settings can't break a module. Module settings checked against their defaults (`DB.RegisterDefaults` and the standalone host), numbers clamped to the settings' own limits, positions and theme tokens validated where they are read, the 64 KB cap applied before decompressing [R2-1, R2-2, R2-5, R2-6, R2-7, R2-8] | | Not started |
+| R2.6 | Chat on the shared mock client, with tests for its first-run import, colour changes, channel joins, tab menu and colour swatches [quality H2] | 2.19 | Not started |
+| R2.7 | Memory inside budget, with a gate. A budget test in CI; options-only code (theme editor, wizard, Share, the settings half of the kit) moves out of the core into Fettle_Options, and the standalones ship only the runtime part of the kit [P2-01, P2-02] | R1.15 | Not started |
+| R2.8 | One in-game taint pass (`/console taintLog 1`): opening Edit Mode from the minimap button and the addon compartment, and hiding the pet and stance bars (`RemoveManagedFrame`) [R2-3, R2-4] | 1.4b | Not started |
+| R2.9 | First run is clear. The General page says what each part changes; closing the wizard with Escape says `/fettle wizard` brings it back; the reload note for a game frame asked back shows in the settings window, not only in chat [UX Medium] | 2.12 | Not started |
+
+**After the first release**
+
+| # | Item | Depends on | Status |
+| --- | --- | --- | --- |
+| R2.10 | Action bars redraw only what changed: by event instead of every button on every bag update or global cooldown, bar 1 once per page change, bars 6 to 8 built when first switched on, settings sliders that redo only the changed bar [P2-04, P2-05, P2-06, P2-09] | 2.5 | Not started |
+| R2.11 | `/fettle perf` checks each module against its budget, charges settings and kit use to the right module, and watches garbage [P2-03] | R2.7 | Not started |
+| R2.12 | One way to hide a game frame. A core helper used by Units, ActionBars, Group and Bags, with the SetParent guard everywhere [quality M6] | | Not started |
+| R2.13 | Every player-facing string through `L`, with a lint; one Print, help and settings-stub helper on the host for every module [quality M4, M7; UX] | | Not started |
+| R2.14 | Releases you can trust: the release checks that the tagged commit passed CI, a dry run, the missing Larder and 0.2.1 tags, and CurseForge and Wago uploads [quality M1 to M3] | R1.8 | Not started |
+| R2.15 | Unit frames show a tooltip on mouseover; sliders get bigger hit areas and arrow keys; "can't be interrupted" also shown by a shape, not only a grey wash [UX Medium] | | Not started |
+| R2.16 | Smaller things: one shared aura walk for Larder and its reminder, LFG keeps its row cache on roster changes, Edit Mode layouts pruned and other players' spec changes ignored, chat history capped, `OnDBReady` errors kept apart from module loading, Chat's `whisperMode` restored when it unloads, dead code and duplicate copy helpers removed, docs and README brought up to date [P2-07, P2-08 to P2-16, R2-9, R2-10, quality Low, UX Low] | | Not started |
+
 ## Round 3: group frames and bags (Fettle 0.3.0)
 
 | # | Item | Depends on | Status |
