@@ -840,6 +840,9 @@ end
 function Frame:SetMinMaxValues(lo, hi)
     if Secret.is(lo) or Secret.is(hi) then self.secretAspects.BarValue = true end
     self.min, self.max = Secret.reveal(lo), Secret.reveal(hi)
+    -- Also lets go of a timer duration (the game's EncounterTimeline resets
+    -- its timer bars with SetMinMaxValues(0, 0) for that).
+    self.timerDuration, self.timerDirection, self.timerInterpolation = nil, nil, nil
 end
 function Frame:GetMinMaxValues()
     if self.secretAspects.BarValue then return Secret.new(self.min), Secret.new(self.max) end
@@ -996,7 +999,14 @@ function Frame:SetCooldown(start, duration)
     if Secret.is(start) or Secret.is(duration) then self.secretAspects.Cooldown = true end
     self.cooldown = { Secret.reveal(start), Secret.reveal(duration) }
 end
-function Frame:SetTimerDuration(d) self.timerDuration = d end -- secrets refused by the guard above
+-- Secrets refused by the guard above. A duration object is a plain object
+-- (secret times inside it are fine); W.timerRefused makes the bar refuse
+-- every duration, for the fallback path.
+function Frame:SetTimerDuration(d, interpolation, direction)
+    if d == nil then error("SetTimerDuration: bad argument #1 (LuaDurationObject expected, got nil)", 2) end
+    if T.world and T.world.timerRefused then error("SetTimerDuration: refused", 2) end
+    self.timerDuration, self.timerInterpolation, self.timerDirection = d, interpolation or 0, direction or 0
+end
 function Frame:SetCooldownFromExpirationTime(expiration, duration)
     if Secret.is(expiration) or Secret.is(duration) then self.secretAspects.Cooldown = true end
     self.cooldown = { Secret.reveal(expiration) - Secret.reveal(duration), Secret.reveal(duration) }
@@ -1585,6 +1595,39 @@ function T.reset()
         return m(c.name), m(c.name), m(c.icon), m(c.startMs), m(c.endMs), false,
             m(c.notInterruptible or false), m(c.spellID or 1), c.empowered or false, c.stages or 0, 1
     end
+    -- Cast duration objects (12.x): only methods, no fields. Built from
+    -- secret times the object is still a plain object that says so
+    -- (HasSecretValues); W.castDurationSecret hands it out as a secret
+    -- itself, which SetTimerDuration then refuses.
+    local function castDuration(c, extraMs)
+        if not c then return nil end
+        local secret = W.castsSecret
+        local startMs, endMs = c.startMs, c.endMs + (extraMs or 0)
+        local d = setmetatable({}, { __index = {
+            HasSecretValues = function() return secret end,
+            GetStartTime = function() return Secret.maybe(secret, startMs / 1000) end,
+            GetEndTime = function() return Secret.maybe(secret, endMs / 1000) end,
+            GetTotalDuration = function() return Secret.maybe(secret, (endMs - startMs) / 1000) end,
+            GetRemainingDuration = function() return Secret.maybe(secret, endMs / 1000 - W.now) end,
+        }, __newindex = function() error("duration objects are read-only", 2) end })
+        return Secret.maybe(W.castDurationSecret, d)
+    end
+    _G.UnitCastingDuration = function(u)
+        local d = unit(u)
+        return castDuration(d and d.cast)
+    end
+    _G.UnitChannelDuration = function(u)
+        local d = unit(u)
+        return castDuration(d and d.channel)
+    end
+    _G.UnitEmpoweredChannelDuration = function(u, includeHold)
+        local d = unit(u)
+        local c = d and d.channel
+        local hold = (includeHold ~= false and _G.GetUnitEmpowerHoldAtMaxTime) and _G.GetUnitEmpowerHoldAtMaxTime(u) or 0
+        return castDuration(c, hold)
+    end
+    _G.Enum.StatusBarTimerDirection = { ElapsedTime = 0, RemainingTime = 1 }
+    _G.Enum.StatusBarInterpolation = { Immediate = 0, ExponentialEaseOut = 1 }
     _G.IsInInstance = function() return W.instance ~= nil, W.instance or "none" end
     -- Groups: W.groupSize counts everyone, the player too (0 when solo);
     -- W.raid for a raid. Party members are W.units.party1 .. party4.
