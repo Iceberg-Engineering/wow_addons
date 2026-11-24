@@ -271,6 +271,24 @@ gd:Hide()
 addonRuns(gd.Show, gd)
 T.eq(T.fieldsWritten({ gd }, knownD), "GameD.activeSubframe, GameD.mixedIn, GameD.shownBy, GameD.tailWritten",
     "an addon calling the mock's game code, Mixin, or a handler run by a widget method: the addon's writes")
+-- The game's own script handler, run by a widget method: judged by who
+-- called the widget method. The test calling Show() stands for the game
+-- (not reported); an addon calling Show() taints the game's OnShow
+-- (reported). A widget method the handler calls is still the widget's own.
+local gs = CreateFrame("Frame", "GameS")
+T.gameScript(gs, "OnShow", function(self)
+    self.gameOnShowField = (self.gameOnShowField or 0) + 1
+    self:SetID(7)
+end)
+gs:Hide()
+local knownS = T.rememberFields({ gs })
+gs:Show()
+T.eq(T.fieldsWritten({ gs }, knownS), "", "the game's OnShow run by the test's Show(): the game's own write")
+gs:Hide()
+gs.gameOnShowField, gs.id = nil, nil
+addonRuns(gs.Show, gs)
+T.eq(T.fieldsWritten({ gs }, knownS), "GameS.gameOnShowField",
+    "the game's OnShow run by an addon's Show(): tainted, reported (its SetID still the widget's own)")
 -- A per-area mock's own widget method (T.widgetMethods): the widget's own.
 local ge = CreateFrame("Frame", "GameE")
 ge.SetThing = function(self, v) self.thing = v end

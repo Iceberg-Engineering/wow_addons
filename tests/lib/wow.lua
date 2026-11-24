@@ -139,6 +139,12 @@ local wrapped = {} -- [kind][method] = function
 -- one of them writes is the widget's own state (see frameMT.__newindex).
 local widgetMethod = setmetatable({}, { __mode = "k" })
 local function pass(...) return ... end
+-- Runs a script handler (an addon's or the game's): the boundary the
+-- stack walk in frameMT.__newindex looks for. Whatever a handler writes is
+-- judged by who caused the script to run, not by the widget method that
+-- ran it (the game's OnShow runs tainted when an addon called Show).
+local function scriptCall(fn, ...) return pass(fn(...)) end
+T.scriptCall = scriptCall
 local function guard(kind, method, fn)
     wrapped[kind] = wrapped[kind] or {}
     local w = wrapped[kind][method]
@@ -200,10 +206,15 @@ local getinfo = debug.getinfo
 
 local function mockWrites()
     local level = 3 -- 1 this function, 2 __newindex, 3 the writer
+    local inScript = false
     while true do
         local info = getinfo(level, "Sf")
         if not info then return true end
-        if widgetMethod[info.func] then return true end
+        -- A widget method ends the walk (its writes are the widget's own)
+        -- unless a script handler ran in between: then the handler's write
+        -- is judged by who called the widget method, further up.
+        if info.func == scriptCall then inScript = true end
+        if widgetMethod[info.func] and not inScript then return true end
         local src = info.source
         if src:sub(1, 1) == "@" and not src:find("^@tests/") then return false end
         -- A tail call hides who made it: it may have been an addon.
@@ -343,7 +354,7 @@ end
 function T.insecure(fn, ...)
     local depth = secureDepth
     secureDepth = 0
-    local ok, err = pcall(fn, ...)
+    local ok, err = pcall(scriptCall, fn, ...)
     secureDepth = depth
     if not ok then error(err, 0) end
 end
@@ -499,7 +510,7 @@ end
 local function run(f, script)
     local fn = f.scripts[script]
     if not fn then return end
-    if isGame(f, script) then fn(f) else T.insecure(fn, f) end
+    if isGame(f, script) then scriptCall(fn, f) else T.insecure(fn, f) end
 end
 local function toChildren(f, script)
     for _, c in ipairs(f.children) do
@@ -817,13 +828,13 @@ function Frame:SetMotionScriptsWhileDisabled(on) self.motionWhileDisabled = on e
 -- with motion scripts while disabled switched on.
 function T.hover(frame)
     if frame.enabled == false and not frame.motionWhileDisabled then return end
-    if frame.scripts.OnEnter then frame.scripts.OnEnter(frame) end
+    if frame.scripts.OnEnter then scriptCall(frame.scripts.OnEnter, frame) end
 end
 function Frame:Enable() self.enabled = true end
 function Frame:Disable() self.enabled = false end
 function Frame:IsEnabled() return self.enabled ~= false end
 function Frame:Click(button)
-    if self.scripts.OnClick then self.scripts.OnClick(self, button or "LeftButton", true) end
+    if self.scripts.OnClick then scriptCall(self.scripts.OnClick, self, button or "LeftButton", true) end
 end
 -- Like the client: GetChildren gives the child frames, GetRegions the
 -- textures and font strings (animation groups are neither).
@@ -2176,7 +2187,7 @@ function T.fire(event, ...)
                 pass = false
                 for _, u in ipairs(reg) do if u == unit then pass = true end end
             end
-            if pass then f.scripts.OnEvent(f, event, ...) end
+            if pass then scriptCall(f.scripts.OnEvent, f, event, ...) end
         end
     end
 end
@@ -2687,7 +2698,7 @@ function T.installGameTooltips()
                 line(i, "Right"):SetText(nil)
             end
             self.numLines, self.unit, self.item, self.spell = 0, nil, nil, nil
-            if self.scripts.OnTooltipCleared then self.scripts.OnTooltipCleared(self) end
+            if self.scripts.OnTooltipCleared then scriptCall(self.scripts.OnTooltipCleared, self) end
         end
         tip.NumLines = function(self) return self.numLines end
         tip.AddLine = function(self, text, r, g, b)
@@ -2795,7 +2806,7 @@ function T.installGameTooltips()
         runPost(tip, TYPES.Unit, { type = TYPES.Unit, guid = _G.UnitGUID(u) })
         tip:Show()
         bar:SetValue(_G.UnitHealth(u))
-        bar.scripts.OnValueChanged(bar)
+        scriptCall(bar.scripts.OnValueChanged, bar)
     end
     function T.tipItem(id, tip, opts)
         tip = tip or game
@@ -3924,7 +3935,7 @@ function T.installWorldMap(opts)
         T.secure(function()
             if map.shown then return end
             map.shown = true
-            map.scripts.OnShow(map)
+            scriptCall(map.scripts.OnShow, map)
             each(map, "OnShow")
         end)
     end

@@ -413,11 +413,11 @@ return function(T)
                 _G.PaperDollFrame_UpdateStats()
                 cf:Expand()
             end)
-            for _, b in ipairs(C.slots) do b.scripts.OnShow(b) end
+            for _, b in ipairs(C.slots) do T.scriptCall(b.scripts.OnShow, b) end
         end
         pd.scripts.OnHide = function()
             T.secure(function() cf:Collapse() end)
-            for _, b in ipairs(C.slots) do b.scripts.OnHide(b) end
+            for _, b in ipairs(C.slots) do T.scriptCall(b.scripts.OnHide, b) end
         end
         pd.events.UNIT_STATS = true
         pd.scripts.OnEvent = function(self)
