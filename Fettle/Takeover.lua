@@ -1,7 +1,7 @@
 -- Fettle core: taking over from the standalone addons (docs/fettle/DESIGN.md,
 -- "Migration from the standalones").
 --
--- While standalone Huddle or Larder is enabled, Fettle keeps its matching
+-- While standalone Chinwag, Huddle or Larder is enabled, Fettle keeps its matching
 -- module off (Modules.lua). WoW only loads a standalone's saved variables
 -- while it is enabled, so the takeover runs then: at login Fettle offers it
 -- (the prompt is in Fettle_Options, loaded only when there is something to
@@ -97,6 +97,9 @@ function Takeover.Copy(m)
     if m.scope == "character" and type(source.data) == "table" then
         rawset(ns.DB.char.data, m.key, copy(source.data))
     end
+    if m.charVar and type(_G[m.charVar]) == "table" then
+        rawset(ns.DB.char.data, m.key, copy(_G[m.charVar]))
+    end
     return true
 end
 
@@ -163,6 +166,6 @@ end)
 ns.commands = ns.commands or {}
 ns.commands.takeover = function()
     if not Takeover.Offer(true) then
-        ns.Print("nothing to take over: standalone Huddle and Larder aren't running on this character.")
+        ns.Print("nothing to take over: standalone Chinwag, Huddle and Larder aren't running on this character.")
     end
 end

@@ -36,7 +36,7 @@ local function build()
     f.box:SetMaxLetters(0)
     f.box:SetWidth(520)
     f.box:SetTextInsets(6, 6, 6, 6)
-    f.box:SetFont(UI.FONTS.body, 12.5, "")
+    UI.setFont(f.box, "body", 12.5)
     if not f.box:GetFont() then f.box:SetFont(STANDARD_TEXT_FONT, 12.5, "") end
     f.box:SetTextColor(UI.color(UI.INK))
     f.scroll:SetScrollChild(f.box)

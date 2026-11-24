@@ -94,7 +94,7 @@ local function display(view, e)
         text = Core.Linkify(text)
         if profile.timestamps ~= "none" then
             -- The timestamp is a link: click it to copy the line.
-            text = "|cff" .. UI.DIM .. "|H" .. Core.LINE_LINK .. e.seq .. "|h"
+            text = "|cff" .. UI.hex(UI.DIM) .. "|H" .. Core.LINE_LINK .. e.seq .. "|h"
                 .. date(profile.timestamps, e.time) .. "|h|r " .. text
         end
     end
@@ -286,7 +286,7 @@ local function tabMenu(f, wi, ti)
                     end)
                 end
             end
-            root:CreateButton("|cff" .. UI.BAD .. "Delete tab|r", function()
+            root:CreateButton("|cff" .. UI.hex(UI.BAD) .. "Delete tab|r", function()
                 Core.DeleteTab(profile, wi, ti)
                 Windows.Build(profile)
             end)

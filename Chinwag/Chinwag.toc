@@ -8,6 +8,10 @@
 ## SavedVariablesPerCharacter: ChinwagCharDB
 ## Category: Chat
 
+Shared\Kit.lua
+Shared\Host.lua
+Defaults.lua
+Setup.lua
 UI.lua
 Core.lua
 Copy.lua

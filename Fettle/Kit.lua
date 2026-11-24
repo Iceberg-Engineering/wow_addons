@@ -72,6 +72,12 @@ local function c(token, alpha)
 end
 Kit.color = c
 
+-- A colour as "rrggbb", for |cff colour codes in chat and menu text.
+function Kit.hex(token)
+    local r, g, b = c(token)
+    return ("%02x%02x%02x"):format(math.floor(r * 255 + 0.5), math.floor(g * 255 + 0.5), math.floor(b * 255 + 0.5))
+end
+
 local function remember(widget, fn)
     styled[widget] = fn
     fn()

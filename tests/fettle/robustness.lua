@@ -111,6 +111,9 @@ write(folder .. "/M.lua", [[Fettle.DB.RegisterDefaults("Chat", "global", { chann
 local function session(sv, loadChat)
     T.reset()
     T.world.sv = sv
+    sv.FettleDB = sv.FettleDB or {}
+    sv.FettleDB.modules = sv.FettleDB.modules or {}
+    sv.FettleDB.modules.Chat = true -- opt-in for real
     T.addon("Fettle_Chat", { folder = folder, enabled = loadChat })
     return T.loadAddon("Fettle")
 end

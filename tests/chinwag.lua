@@ -98,6 +98,12 @@ GameTooltip = mockObject()
 STANDARD_TEXT_FONT = "font"
 SlashCmdList = {}
 C_Timer = { After = function(_, fn) fn() end }
+-- For the shared standalone host and kit (Shared/Host.lua, Shared/Kit.lua).
+local loggedIn = false
+GetLocale = function() return "enUS" end
+IsLoggedIn = function() return loggedIn end
+geterrorhandler = geterrorhandler or function() return function(e) error(e, 0) end end
+InCombatLockdown = InCombatLockdown or function() return false end
 local now = 100
 function GetTime() return now end
 time, date = os.time, os.date
@@ -212,8 +218,11 @@ cf1:AddMessage("Welcome to the game", 1, 1, 0, 2) -- printed before Chinwag load
 ---------------------------------------------------------------------------
 
 local ns = {}
-for _, file in ipairs({ "UI.lua", "Core.lua", "Copy.lua", "Capture.lua", "Windows.lua", "Options.lua", "Chinwag.lua" }) do
-    assert(loadfile("Chinwag/" .. file))("Chinwag", ns)
+-- The standalone build's load order (Chinwag/Chinwag.toc).
+for _, file in ipairs({ "Fettle/Kit.lua", "Standalone/Host.lua", "Fettle_Chat/Defaults.lua", "Chinwag/Setup.lua",
+    "Fettle_Chat/UI.lua", "Fettle_Chat/Core.lua", "Fettle_Chat/Copy.lua", "Fettle_Chat/Capture.lua",
+    "Fettle_Chat/Windows.lua", "Fettle_Chat/Options.lua", "Fettle_Chat/Chinwag.lua" }) do
+    assert(loadfile(file))("Chinwag", ns)
 end
 local Core, Capture, Windows = ns.Core, ns.Capture, ns.Windows
 
