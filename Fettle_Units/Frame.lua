@@ -51,7 +51,7 @@ function ns.NewUnitFrame(key, unit, label)
     f.bg:SetTexture(Fettle.UnitBars.WHITE)
     f.bg:SetAllPoints()
     self.health = bar(f)
-    if PREDICTED[key] then self.predict = UnitBars.NewPrediction(self.health) end
+    if PREDICTED[key] then self.predict = UnitBars.NewPrediction(self.health, function() return ns.host:GetDB() end) end
     self.power = bar(f)
     local text = CreateFrame("Frame", nil, f)
     text:SetAllPoints()
