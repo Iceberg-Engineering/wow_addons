@@ -117,7 +117,7 @@ From the round 2 project review (2026-11-24, at `b28d4a1`; reports in the projec
 | R2.7 | Memory inside budget, with a gate. A budget test in CI; options-only code (theme editor, wizard, Share, the settings half of the kit) moves out of the core into Fettle_Options, and the standalones ship only the runtime part of the kit [P2-01, P2-02] | R1.15 | Not started |
 | R2.8 | **(Linus)** One in-game pass: the Units and ActionBars hide rows still marked "not yet confirmed in-game" in DESIGN, and a taint check (`/console taintLog 1`) of opening Edit Mode from the minimap button and the addon compartment and of hiding the pet and stance bars (`RemoveManagedFrame`) [R2-3, R2-4, quality] | 1.4b | Not started |
 | R2.9 | First run is clear. The General page says what each part changes; closing the wizard with Escape says `/fettle wizard` brings it back; the reload note for a game frame asked back shows in the settings window, not only in chat. The welcome prompt's rows sit under their wrapped text (R4-U10). [UX Medium] | 2.12 | Merged |
-| R2.10 | One way to hide a game frame. A core helper used by Units, ActionBars, Group and Bags, with the SetParent guard everywhere; before Auras (2.9) adds another copy [quality M6] | | Not started |
+| R2.10 | One way to hide a game frame. A core helper used by Units, ActionBars, Group and Bags, with the SetParent guard everywhere; before Auras (2.9) adds another copy [quality M6] | | Merged |
 | R2.11 | Releases you can trust: the release checks that the tagged commit passed CI, a dry run, and CurseForge and Wago uploads with their project IDs; **(Linus)** pushes the missing Larder and 0.2.1 tags (TAGS.md in the project files) [quality M1 to M3] | R1.8 | Not started |
 
 **After the first release**
