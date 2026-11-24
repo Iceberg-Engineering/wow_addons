@@ -130,6 +130,25 @@ From the round 2 project review (2026-11-24, at `b28d4a1`; reports in the projec
 | R2.15 | Unit frames show a tooltip on mouseover; sliders get bigger hit areas and arrow keys; "can't be interrupted" also shown by a shape, not only a grey wash [UX Medium] | | Not started |
 | R2.16 | Smaller things: one shared aura walk for Larder and its reminder, LFG keeps its row cache on roster changes, Edit Mode layouts pruned and other players' spec changes ignored, chat history capped, `OnDBReady` errors kept apart from module loading, Chat's `whisperMode` restored when it unloads, dead code and duplicate copy helpers removed [P2-07, P2-08 to P2-16, R2-9, R2-10, quality Low, UX Low] | | Not started |
 
+## Round 4 review follow-ups
+
+From the round 4 project review (2026-11-24, at `d1b71e0`; reports in the project files under `fettle/reviews/round4-*.md`: security and reliability, performance and cost, code quality and ops, accessibility and UX). Ordered by priority. Security found no high or medium problems.
+
+**Before the first release**
+
+| # | Item | Depends on | Status |
+| --- | --- | --- | --- |
+| R4.1 | Skins says what it does: the module offer lists every window and text it themes, can move or can hide; the page intro names the three choices; "Error text height" says it moves the text; settings that only work with "Fettle's" grey out and say why [UX R4-U1, U7, U8] | | Not started |
+| R4.2 | Every covered frame can be hidden, by the owner's rule: the quest tracker gets "hidden"; hiding raid warnings keeps their Edit Mode box so they can still be moved [UX R4-U11; R4-S3] | | Not started |
+| R4.3 | Defaults don't take things away: data bars leave the game's status bars on while Fettle has no honor or other tracks; hiding the minimap or the addon menu keeps a way back to Fettle; `/fettle minimap` opens the Minimap page [UX R4-U2, U6, U9] | | Not started |
+| R4.4 | Readable for everyone: the account text size reaches data bars and the calendar, and its label says so; meaning shown only by red, yellow or green also gets a word or mark, and follows the game's colour-blind mode; rested XP at least 3:1 against the empty bar [UX R4-U3, U4, U5] | | Not started |
+| R4.5 | Skins inside its memory budget: panel skins move to a load-on-demand add-on that loads only when its skin is on and the game's panel loads; DataBars back under budget; Skins, DataBars and Tooltip join R2.7's budget gate [P4-1, P4-2] | R2.7 | Not started |
+| R4.6 | Tests that can fail: one shared `T.trackHooks` that runs hooks as Fettle's code, replacing three copies that hid protected calls; the bank deposit suite strict, with `IsModifierKeyDown` in the mock; the limits test covers Skins and the error text height limit is declared before the first draw [quality R4-Q1, Q7; R4-S6] | | Not started |
+| R4.7 | Renaming in one step: `tools/rename.lua` and a check that fails on any leftover old name; player-facing strings use `ns.NAME`; DESIGN's renaming list covers tools and tests; needed before the rename (R1.15) [quality R4-Q2] | | Not started |
+| R4.8 | Safe edges: bank deposit checks a bank can be used and says so instead of sending the item; a hidden toast under the cursor doesn't open windows on click; restores put alpha back to what was there, not 1; loot skin lookups guarded so one missing part doesn't stop the rest [R4-S1, S2, S4, S5] | | Not started |
+| R4.9 | One of each helper: one secret-value check (nine copies today, disagreeing on nil); shared mock helpers and test harness; mock font sizes match the live source [quality R4-Q3, Q4, Q5] | R2.10 | Not started |
+| R4.10 | Smaller things: item tooltip string work on each 0.2 s refresh (P4-4); world map coordinate garbage (P4-5); CI artifacts kept 7 days, not 90 (P4-6); deposit buttons made only for the "Fettle's alone" bank (P4-3); the quest tracker skin's cost raised from Low (P3-12); the minimap coordinates ticker listed in the idle budget; overlapping rows in the welcome prompt (R4-U10); target and focus frames drawing twice when they appear (R3.3 review); reward icons on hidden toasts still showing tooltips (4.11 review) | | Not started |
+
 ## Round 3 review follow-ups
 
 From the round 3 project review (2026-11-24, at `c0434f5`; reports in the project files under `fettle/reviews/round3-*.md`: security and reliability, performance and cost, code quality and ops, accessibility and UX). Ordered by priority. Items that overlap a round 2 follow-up say so; that item's scope grows instead of being done twice.
