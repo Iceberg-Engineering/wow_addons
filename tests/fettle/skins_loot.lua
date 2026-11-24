@@ -762,6 +762,43 @@ do
         "the roll frames and the bonus roll still take the new theme")
 end
 
+-- The same for an error in each of the other frames: the loot elements,
+-- a roll frame and the bonus roll. Each goes to the error handler,
+-- restyling never raises (ns.RestyleLoot called directly), and every
+-- other frame takes the new theme.
+local function failIn(label, broken)
+    world()
+    T.loot.open(SLOTS)
+    local errs = {}
+    local handler = _G.geterrorhandler
+    _G.geterrorhandler = function() return function(e) errs[#errs + 1] = tostring(e) end end
+    local kitFont = style.Font
+    style.Font = function(self, fs, ...)
+        if fs == broken() then error(label .. " trouble") end
+        return kitFont(self, fs, ...)
+    end
+    Themes.Set("neutral")
+    local ok, err = pcall(ns.RestyleLoot)
+    style.Font = nil -- the kit's own again
+    _G.geterrorhandler = handler
+    local head, body = Themes.Font("head"), Themes.Font("body")
+    T.check(ok, label .. ": restyling never raises: " .. tostring(err))
+    T.check(#errs >= 1 and errs[1]:find(label .. " trouble", 1, true), label .. ": the error goes to the error handler")
+    local parts = {
+        { "the title", lf.TitleContainer.TitleText, head },
+        { "an element", T.loot.elementFor(1).Text, body },
+        { "roll frame 1", T.loot.rollFrames[1].Name, body },
+        { "roll frame 2", T.loot.rollFrames[2].Name, body },
+        { "the bonus roll", T.loot.bonus.PromptFrame.InfoFrame.Label, head },
+    }
+    for _, part in ipairs(parts) do
+        if part[2] ~= broken() then T.eq(font(part[2]), part[3], label .. ": " .. part[1] .. " still takes the new theme") end
+    end
+end
+failIn("elements", function() return T.loot.elementFor(1).Text end)
+failIn("roll", function() return T.loot.rollFrames[1].Name end)
+failIn("bonus", function() return T.loot.bonus.RollingFrame.Label end)
+
 -- A client with no loot frames at all: loads, waits, never errors.
 world({ late = true })
 T.check(not skin.active, "no frames: nothing applied")
