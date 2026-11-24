@@ -38,6 +38,7 @@ Fettle's first release: a complete, lightweight replacement for the game's inter
 - Share a profile: Export gives a string to copy, with its theme and frame positions. Import shows what a pasted string holds before making it a new profile, so nothing of yours is overwritten.
 - A setting that only changes Fettle's frame is greyed out while you pick the game's frame or hidden, and its tooltip says which choice to change. For example, the tooltip options are greyed while the game's tooltip shows, and the minimap's shape and size while the game's minimap shows. A skin's own options are greyed while that skin is off, and the coordinate decimals while the minimap's coordinates are off.
 - `/fettle perf` shows how much memory and CPU each part uses.
+- A button that is greyed out while your pointer is on it no longer stays lit up.
 - `/fettle help` gives one line per command, and the About page lists every command.
 
 ### Edit Mode
@@ -54,6 +55,7 @@ Fettle's first release: a complete, lightweight replacement for the game's inter
 - Cast bars for you, your target and your focus: the spell icon, the time left, and a grey shield on casts you can't interrupt. An interrupted or failed cast stays up a moment in red with the word, and empowered spells (Evoker) mark each stage.
 - Heal prediction and absorbs on the player, target and focus frames (see Party and raid frames).
 - Point at a unit frame to see the unit's tooltip, as on the game's frames. With Fettle's tooltips on, it shows where you set them and follows their "In combat" choice.
+- The target and focus frames are drawn once when they appear, not twice.
 
 ### Party and raid frames
 
@@ -64,6 +66,7 @@ Fettle's first release: a complete, lightweight replacement for the game's inter
 - Heal prediction and absorbs: incoming heals after the health, absorb shields after them (with a glow when a shield is bigger than the missing health), and heal absorbs over the end of the health. Your own heals can have their own colour. Built to work in combat; still to be confirmed in game.
 - Heal prediction keeps working after a hiccup. If the game refuses it once, only that one update is drawn the simpler way (all heals in one colour, no glow); it no longer stays that way until you /reload. If the game refuses it every time, it is tried again after your next loading screen. If the game refuses even the simpler way for someone, for example a player in an arena, their heal bars are hidden, with no error, until your next loading screen or a change in your group, or until you target someone else.
 - Incoming heals are easy to see, whatever your eyes and whatever the health colour. Thin dark lines mark where health ends and the heals begin, and where the heals end and a shield begins; shields are striped and heal absorbs hatched (with the game's own patterns), so you can tell them apart without relying on colour. Heals are now pale cyan, or with yours split, pale cyan for yours and dark teal for others', and heal absorbs violet, so nothing is green on green or red next to green. On the player, target and focus frames too.
+- Heal prediction never comes back on a party frame that no longer has anyone in it, and after a profile switch it follows the new profile's choices.
 - Point at a party or raid frame to see that player's tooltip. With Fettle's tooltips on, it shows where you set them and follows their "In combat" choice.
 - The Party and Raid sections say plainly what Fettle's frames don't have yet: range fading, debuffs, dispel highlights and status icons such as ready check, resurrect and summon. They come in a later version; until then the game's frames have them, and the note says how to keep those.
 - Preview your raid frames outside a raid: turn on "Preview the raid frames" in the Raid layout section to see 40 placeholders laid out as a full raid, and change the size, spacing and layout while you watch. It turns off when combat starts or you join a raid, and your party frames stay on top of it.
@@ -74,6 +77,7 @@ Fettle's first release: a complete, lightweight replacement for the game's inter
 
 - Fettle's own bars 1 to 8, with your key bindings and drag and drop. Bar 1 follows your stance or form, and the creature you control, as the game's main bar does. Set buttons, buttons per row, size and spacing per bar.
 - Pet bar (right-click to switch autocast) and stance bar, with their key bindings and their own size and layout.
+- The bars now start just above the game's XP and reputation bars, where the game puts its own main bar, instead of on top of them. The pet and stance bars no longer overlap each other. Bars you have moved in Edit Mode stay where you put them.
 - The game's vehicle bar still shows in a vehicle, and in pet battles your keys work the battle as usual.
 - Keybind mode: press Keybind mode on the Action bars page (or type `/fettle bind`), point at any of Fettle's buttons and press a key, mouse button or wheel, with Shift, Ctrl, Alt or Cmd if you like. Fettle tells you if the key was already in use. Right-click a button to clear its keys; Escape or Done ends keybind mode. The keys are the game's own bindings, so they also show in the game's Key Bindings.
 - Smoother action bars. Looting, using a potion or a global cooldown now redraws only what changed (an item count, a cooldown) instead of every button; changing form redraws bar 1 once; dragging a settings slider redoes only that bar. Bars 6 to 8 are made only once you switch them on.
@@ -97,6 +101,7 @@ Fettle's first release: a complete, lightweight replacement for the game's inter
 - The minimap's text (zone, clock, coordinates, difficulty, calendar date and the drawer button) now grows all the way with the frame text size. The drawer button grows with it and the calendar button widens to fit the date. It used to stop growing early.
 - A calendar invitation now puts a "!" after the date, so you don't need to see the colour to notice it.
 - With the game's colour-blind mode on, the zone name says whether the zone is friendly, hostile, contested or a sanctuary, in the game's own words where it has them. A long zone name now stays on one line.
+- "Friendly" and "Hostile" after the zone name are now in your game's language.
 - Hiding the minimap also hides Fettle's minimap button and the game's addon menu. When nothing is left to click, Fettle tells you in chat that `/fettle` (or Esc, then Options, AddOns, Fettle) still opens its settings.
 
 ### Tooltips
@@ -105,6 +110,7 @@ Fettle's first release: a complete, lightweight replacement for the game's inter
 - Players' names in class colours and creatures' by how friendly they are, with guild and rank, level, race and class, who they are targeting and a health bar.
 - Point at another player out of combat and their item level and specialization appear a moment later. Fettle asks the game one player at a time, remembers for five minutes, and never asks in combat or while the inspect window is open.
 - Item tooltips can show the item level on gear, the item ID and the spell ID, and a border in the item's quality colour.
+- Lighter item tooltips: while your pointer rests on an item or action button, the game redraws its tooltip five times a second, and Fettle now does almost no work each time.
 - With the game's colour-blind mode on, the "Target:" line says in words how a creature being targeted feels about you ("Hostile", "Friendly"). The game's own tooltip line already says it for the creature you point at.
 
 ### Data bars, micro menu and bag bar
@@ -143,3 +149,5 @@ Fettle's first release: a complete, lightweight replacement for the game's inter
 - Loot: your theme on the loot window, the need and greed roll frames and the bonus roll prompt. Each item sits on a card with an edge in its quality colour, and the roll timers are flat bars in your accent colour. The item icons and the need, greed, transmog and pass buttons are the game's own, so looting and rolling work exactly as before. If your version of the game lacks part of the loot window or bonus roll, the rest still takes your theme, with no error.
 - Skins says what it changes. When you switch it on, it names every window and text it themes, and says which ones you can also hide or move. The Skins page says that the quest tracker and Errors and alerts have three choices (Fettle's, the game's or hidden) where the other skins are on or off.
 - Error messages, raid warnings and toasts: for each, pick your theme's font, the game's look, or hidden. Toasts include achievements, loot, mounts, Battle.net, voice chat and Delves. You can also move the error messages up or down with "Error text position (up/down)". Colours and toast pictures stay the game's, hidden error messages still play their sounds, and nothing needs a reload. With raid warnings hidden, Edit Mode still shows their box when you turn it on, so you can move them, and they stay hidden in Edit Mode too. A hidden toast that appears under your mouse pointer can't be clicked by mistake (which used to open the achievement or collections window with nothing on screen), and it goes away on its own as usual.
+- A hidden toast's reward icons no longer show their tooltips when your pointer passes over the spot.
+- Lighter skins: the world map's coordinates do almost no work while you stand still with the map open, and the quest tracker's theme costs about a third less on every quest update, in combat too.
