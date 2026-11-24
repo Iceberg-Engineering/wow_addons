@@ -129,6 +129,15 @@ end
 
 local WHO_TAB = 3
 
+-- The game panel's alpha before Huddle made it see-through (nil: Huddle
+-- hasn't); put back by UnveilPanel.
+local veiledAlpha
+function ns.UnveilPanel()
+    if veiledAlpha == nil then return end
+    LFGParentFrame:SetAlpha(veiledAlpha)
+    veiledAlpha = nil
+end
+
 -- The game's Looking For Group panel just opened (any tab). Its tab is set
 -- just after it shows, so we look a frame later. The Who tab (/who results)
 -- is left alone. Every other tab opens Huddle's list: the panel reopens on
@@ -141,12 +150,14 @@ function ns.OnBlizzardPanelShown()
     if (d.mode == "replace" or d.mode == "hide") and InCombatLockdown() then return end
     local wasOpen = ns.Browser.IsShown() and not ns.Browser.IsDocked()
     -- Replacing it: draw it see-through until we know its tab, so it doesn't
-    -- flash up for a frame (or longer, the first time, while Huddle loads).
-    -- Every way out below makes it solid again (and OnHide does too).
-    local veiled = d.mode == "replace" or d.mode == "hide"
-    if veiled then LFGParentFrame:SetAlpha(0) end
+    -- flash up for a frame. Every way out below makes it solid again (and
+    -- OnHide does too); only an alpha Huddle set is ever put back.
+    if d.mode == "replace" or d.mode == "hide" then
+        if not veiledAlpha then veiledAlpha = LFGParentFrame:GetAlpha() end
+        LFGParentFrame:SetAlpha(0)
+    end
     C_Timer.After(0, function()
-        local function solid() if veiled then LFGParentFrame:SetAlpha(1) end end
+        local solid = ns.UnveilPanel
         if ns.showBlizzard or d.mode == "off" or not LFGParentFrame:IsShown() then return solid() end
         local tab = LFGParentFrame.selectedTab
         if tab == WHO_TAB then return solid() end
@@ -156,8 +167,8 @@ function ns.OnBlizzardPanelShown()
             return
         end
         if InCombatLockdown() then return solid() end
+        solid() -- (nothing is drawn before the hide)
         HideUIPanel(LFGParentFrame)
-        solid()
         if d.mode == "hide" then return end
         if wasOpen then
             -- The panel's key or button pressed while Huddle was open: close it.
@@ -170,7 +181,7 @@ end
 
 function ns.OnBlizzardPanelHidden()
     ns.showBlizzard = false
-    LFGParentFrame:SetAlpha(1)
+    ns.UnveilPanel()
     if ns.Browser and ns.Browser.IsDocked() then ns.Browser.Hide() end
 end
 

@@ -763,6 +763,33 @@ local function suite(build)
         eq(LFGParentFrame:IsShown(), false, "replace: the game's panel closes")
         eq(LFGParentFrame:GetAlpha(), 1, "and is solid again for next time")
         eq(B.IsShown(), true, "replace: Huddle opens")
+        -- Combat starting before the look a frame later: the panel stays,
+        -- drawn (never open, see-through and taking clicks).
+        B.Hide()
+        LFGParentFrame:Show(); LFGBrowseFrame:Show()
+        W.combat = true
+        runTimers()
+        eq(LFGParentFrame:IsShown(), true, "combat began: the panel stays open")
+        eq(LFGParentFrame:GetAlpha(), 1, "combat began: and is drawn")
+        W.combat = false
+        LFGParentFrame:Hide(); LFGBrowseFrame:Hide()
+        -- The game's panel wanted (its own button) before the look: drawn.
+        LFGParentFrame:Show(); LFGBrowseFrame:Show()
+        ns.showBlizzard = true
+        runTimers()
+        eq(LFGParentFrame:GetAlpha(), 1, "the game's panel asked for: drawn")
+        LFGParentFrame:Hide(); LFGBrowseFrame:Hide()
+        -- Another addon's alpha on the panel is kept.
+        LFGParentFrame:SetAlpha(0.8)
+        LFGParentFrame:Show(); LFGBrowseFrame:Show()
+        runTimers()
+        eq(LFGParentFrame:GetAlpha(), 0.8, "another addon's alpha is put back")
+        LFGParentFrame:SetAlpha(1)
+        B.Hide()
+        LFGBrowseFrame:Hide()
+        -- Open as before for the toggle below.
+        LFGParentFrame:Show(); LFGBrowseFrame:Show()
+        runTimers()
         -- Opening the panel again while Huddle is open closes both (a toggle).
         LFGBrowseFrame:Hide()
         LFGParentFrame:Show(); LFGBrowseFrame:Show()
