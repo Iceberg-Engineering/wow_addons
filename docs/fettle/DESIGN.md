@@ -720,7 +720,7 @@ Measured in-game with `C_AddOnProfiler` and `GetAddOnMemoryUsage` after `/reload
 | Memory, core only | under 250 KB |
 | Memory, each module | see the module table |
 | Memory, all modules on, after login | under 3.5 MB (excluding saved chat history; `Fettle_Options` counted separately, under 300 KB while open) |
-| CPU while idle (nothing happening) | effectively zero: no `OnUpdate` running except Blizzard's secure aura header and, while a target-of-target exists, its 4-per-second poll (and, while the world map is open, its coordinates readout at about 10 per second; at a banker with a modifier key held, the bank deposit's key check); the unit and group frames' flush `OnUpdate` exists only in a frame where a unit event came in, and the bags' only in a frame where a bag event came in |
+| CPU while idle (nothing happening) | effectively zero: no `OnUpdate` running except Blizzard's secure aura header and, while a target-of-target exists, its 4-per-second poll (and, while the world map is open, its coordinates readout at about 10 per second; at a banker with a modifier key held, the bank deposit's key check); the unit and group frames' flush `OnUpdate` (shared with the action bars, R2.12) exists only in a frame where a unit or action bar event came in, and the bags' only in a frame where a bag event came in |
 | CPU in a 5-player dungeon pull | under 1% of frame time on average |
 | Garbage | no per-event table allocations in hot paths (unit, aura, combat log events) |
 
@@ -740,6 +740,31 @@ How the code stays inside it:
   | Two bags changed in one frame, categories on | 588 → 72 | 1 → 1 | 39 → 5–7 ms | 1,400 → 200 KB |
 
   Every bank tab visited: 1,078 → 98 bank buttons, and the mock's heap 21.7 MB → 2.3 MB larger than before the bank opened. After login with the bank on "both": 392 → 196 frames for the bag slots (no catchers), and the heap 6.1 → 5.7 MB. `tests/fettle/bags_redraw.lua` counts the redraws, layouts, bank buttons and catchers. In game with `/fettle perf`, still to be recorded: the bag window open while looting, and the module's memory with every bank tab visited.
+- **Action bars' budget (R2.12, review findings P2-04, P2-05, P2-06, P2-09).** An action bar event redraws only what it changes, once per frame, through the core's shared flush (`Fettle.UnitBars.Queue`): the event marks, the next frame draws. What each event redraws, checked against the game's own buttons (Gethe/wow-ui-source, `live`, `ActionButton.lua`: `ACTIONBAR_SLOT_CHANGED` carries its slot and redraws that button; `ACTIONBAR_UPDATE_COOLDOWN` is a unique event and redoes cooldowns only; `UPDATE_SHAPESHIFT_FORM` redoes icons only; hotkeys only on `UPDATE_BINDINGS`):
+  - `ACTIONBAR_SLOT_CHANGED`: the buttons showing that slot, in full, once however often it is named; slot 0, every action button.
+  - `ACTIONBAR_UPDATE_COOLDOWN`, `SPELL_UPDATE_CHARGES`: the cooldown of each shown button with an action, once per frame; whether a button has an action is remembered from its last full redraw (a slot gains or loses one only with `ACTIONBAR_SLOT_CHANGED` or a page change, both full redraws). Cooldown times can be secret in combat: they are still checked with `issecretvalue` before they reach a widget, or drawn from the duration object.
+  - `BAG_UPDATE_DELAYED`: the count text of buttons whose action is consumable or stackable, nothing else. The count may be secret and goes straight to `SetText`.
+  - Bar 1's page: the secure page snippet's `Refresh` redraws a button only when its slot is not the one drawn; the page events (`ACTIONBAR_PAGE_CHANGED`, `UPDATE_BONUS_ACTIONBAR`, vehicle, override, form) redraw only such a button, so a page change is drawn once and a state change that keeps the page is not drawn.
+  - `UPDATE_SHAPESHIFT_FORM`: the icons of buttons with an action, as the game's buttons, and the stance bar. `UPDATE_SHAPESHIFT_COOLDOWN` and `PET_BAR_UPDATE_COOLDOWN`: those cooldowns alone; `UPDATE_SHAPESHIFT_USABLE`: the stance icons' grey alone.
+  - Hotkey text (18 pattern substitutions a button) only on `UPDATE_BINDINGS`, a bar switched on or its button count or "Key bindings" setting changed; never on a full redraw.
+  - A bar's buttons are made the first time it is switched on, out of combat (queued with `RunOutOfCombat`, ahead of its layout, drivers and bindings, when switched on in combat); its header, the Edit Mode mover, exists from login. Bars 6 to 8 are off by default, so 80 of the 116 buttons are made at login.
+  - A settings change redoes only its own bar: size, buttons per row and spacing are a layout; the button count a layout, bindings and a redraw; "Key bindings" the hotkey text; "Macro names" that bar's buttons; "Show empty buttons" the alpha. The four-way choice and profile changes still apply everything.
+
+  Measured headless against the mock (bars 1 to 5, pet and stance on; 30 of the 60 action buttons with an action; times and garbage are the mock's, with its event dispatch included, so compare them only with each other), before and after:
+
+  | Event | Full button redraws | Other work | Time | Garbage |
+  | --- | --- | --- | --- | --- |
+  | `BAG_UPDATE_DELAYED` | 80 → 0 | hotkey text 80 → 0; counts only | 0.71 → 0.02 ms | 7.0 → 0.01 KB |
+  | `ACTIONBAR_UPDATE_COOLDOWN` and `SPELL_UPDATE_CHARGES` in one frame | 0 | cooldown passes 120 → 60, `HasAction` 120 → 0 | 0.16 → 0.10 ms | 4.7 → 2.4 KB |
+  | `ACTIONBAR_SLOT_CHANGED` for one slot, three times in a frame | 3 → 1 | | 0.13 → 0.09 ms | 0.28 → 0.11 KB |
+  | Page change (snippet, then `UPDATE_BONUS_ACTIONBAR`) | 24 → 12 | | 0.29 → 0.07 ms | |
+  | `UPDATE_BONUS_ACTIONBAR` with no new page | 12 → 0 | | 0.16 → 0.01 ms | 0.56 → 0.02 KB |
+  | `UPDATE_SHAPESHIFT_FORM` | 22 → 10 (stance) | icons only on the action bars | 0.21 → 0.05 ms | 0.81 → 0.20 KB |
+  | `UPDATE_SHAPESHIFT_COOLDOWN` / `_USABLE` | 10 → 0 | the cooldown / the grey only | 0.07 → 0.01 ms | 0.81 → 0.20 KB |
+  | `PET_BAR_UPDATE_COOLDOWN` | 10 → 0 | the cooldown only | 0.09 → 0.01 ms | 0.81 → 0.20 KB |
+  | One step of a bar's size slider | 80 → 0 | layouts 10 → 1, override bindings rewritten → none | 1.6 → 0.03 ms | 58 → 3.8 KB |
+
+  Buttons made at login: 116 → 80. `tests/fettle/actionbars_redraw.lua` counts the redraws per event, the buttons made, and the work per setting. In game with `/fettle perf`, still to be recorded: the module's memory with bars 6 to 8 off, and a dungeon pull's CPU.
 - **Aura updates use `UNIT_AURA`'s `updateInfo`** when it is readable, a full redraw when it isn't.
 - **Frame pools** for list rows, aura icons and bag slots; nothing created per event.
 - **Reuse tables**, no string building in hot paths, cached globals as locals.

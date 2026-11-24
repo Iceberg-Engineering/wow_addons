@@ -124,7 +124,7 @@ From the round 2 project review (2026-11-24, at `b28d4a1`; reports in the projec
 
 | # | Item | Depends on | Status |
 | --- | --- | --- | --- |
-| R2.12 | Action bars redraw only what changed: by event instead of every button on every bag update or global cooldown, bar 1 once per page change, bars 6 to 8 built when first switched on, settings sliders that redo only the changed bar [P2-04, P2-05, P2-06, P2-09] | 2.5 | Not started |
+| R2.12 | Action bars redraw only what changed: by event instead of every button on every bag update or global cooldown, bar 1 once per page change, bars 6 to 8 built when first switched on, settings sliders that redo only the changed bar [P2-04, P2-05, P2-06, P2-09] | 2.5 | Merged |
 | R2.13 | `/fettle perf` checks each module against its budget, charges settings and kit use to the right module, and watches garbage [P2-03] | R2.7 | Not started |
 | R2.14 | Every player-facing string through `L`, with a lint; one Print, help and settings-stub helper on the host for every module [quality M4, M7; UX] | | Not started |
 | R2.15 | Unit frames show a tooltip on mouseover; sliders get bigger hit areas and arrow keys; "can't be interrupted" also shown by a shape, not only a grey wash [UX Medium]. The tooltip came with R3.6 | | Not started |
