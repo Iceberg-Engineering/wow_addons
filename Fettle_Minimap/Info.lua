@@ -73,6 +73,12 @@ local function shown(key) return on[key] == true end
 ---------------------------------------------------------------------------
 
 local PVP_COLOUR = { friendly = "good", sanctuary = "accentHi", contested = "warn", hostile = "bad", combat = "bad", arena = "bad" }
+-- The same in words, after the name while the game's colour-blind mode is
+-- on (R4.4): on a small map a word on every zone name crowds it, and the
+-- players who need it have the mode on, as the game's own frames expect.
+local PVP_WORDS = { friendly = "Friendly", sanctuary = "Sanctuary", contested = "Contested", hostile = "Hostile",
+    combat = "Combat zone", arena = "Arena" }
+local ColourBlind = Fettle.ColourBlind
 
 local function zonePvp()
     local ok, kind
@@ -88,8 +94,13 @@ function Info.UpdateZone()
     local fs = Info.zone
     if not shown("zone") then fs:Hide() return end
     local ok, name = pcall(GetMinimapZoneText)
-    fs:SetText(ok and readable(name) and name or "")
-    fs:SetTextColor(host:Color(PVP_COLOUR[zonePvp() or ""] or "text"))
+    name = ok and readable(name) and type(name) == "string" and name or ""
+    local kind = zonePvp() or ""
+    if name ~= "" and PVP_WORDS[kind] and ColourBlind.On() then
+        name = L["%s (%s)"]:format(name, L[PVP_WORDS[kind]])
+    end
+    fs:SetText(name)
+    fs:SetTextColor(host:Color(PVP_COLOUR[kind] or "text"))
     fs:Show()
 end
 
@@ -231,13 +242,17 @@ Info.CoordsRunning = function() return coordTicker ~= nil end
 function Info.UpdateCalendar()
     local b = Info.calendar
     if not shown("calendar") then b:Hide() return end
-    b.text:SetText(tostring(tonumber(date("%d")) or ""))
     local invites = 0
     if C_Calendar and C_Calendar.GetNumPendingInvites then
         local ok, n = pcall(C_Calendar.GetNumPendingInvites)
         if ok and readable(n) and type(n) == "number" then invites = n end
     end
     b.invites = invites
+    -- An invitation also marks the date with "!", always: the accent
+    -- colour alone doesn't say it to everyone (R4.4), and the mark is one
+    -- character on a button that shows only the date.
+    local day = tostring(tonumber(date("%d")) or "")
+    b.text:SetText(invites > 0 and L["%s!"]:format(day) or day)
     Kit.SetBorder(b.edge, invites > 0 and "accent" or "line2")
     b.text:SetTextColor(host:Color(invites > 0 and "accent" or "text"))
     -- As wide as the date at the frame text size; it grows to the left,

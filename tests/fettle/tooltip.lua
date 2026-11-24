@@ -152,6 +152,46 @@ for reaction, token in pairs({ [3] = "bad", [4] = "warn", [5] = "good" }) do
     T.tipUnit("mouseover")
     T.eq(line(1).textColor[2], color(token)[2], "reaction " .. reaction .. " in the " .. token .. " colour")
 end
+-- The reaction in words too while the game's colour-blind mode is on
+-- (R4.4): a line in the same colour, and after a creature target's name.
+local function has(words)
+    for i = 1, tip:NumLines() do if line(i).text == words then return line(i) end end
+end
+db.inspect = false
+W.units.mouseover = { name = "Hogger", level = 66, reaction = 2, creatureType = "Humanoid" }
+T.tipUnit("mouseover")
+T.eq(has("Hostile"), nil, "no word with the mode off: the game doesn't add one either")
+SetCVar("colorblindMode", "1")
+T.tipUnit("mouseover")
+local word = has("Hostile")
+T.check(word ~= nil, "colour-blind mode: Hostile in words")
+T.eq(word and word.textColor[1], color("bad")[1], "in the reaction's colour")
+W.units.mouseover.reaction = 5
+_G.FACTION_STANDING_LABEL5 = "Amical"
+T.tipUnit("mouseover")
+T.check(has("Amical") ~= nil, "the game's own word for the standing")
+_G.FACTION_STANDING_LABEL5 = nil
+local count = 0
+T.tipUnit("mouseover", nil, { lines = { "Friendly" } })
+for i = 1, tip:NumLines() do if line(i).text == "Friendly" then count = count + 1 end end
+T.eq(count, 1, "not twice when the tooltip already says it")
+W.units.mouseovertarget = { name = "Rat", reaction = 2, creatureType = "Critter" }
+T.tipUnit("mouseover")
+T.check(T.tipLines():find("Rat|r (Hostile)", 1, true), "the target's reaction in words")
+W.units.mouseovertarget = { name = "Bob", isPlayer = true, class = "MAGE", reaction = 2 }
+T.tipUnit("mouseover")
+T.check(T.tipLines():find("Bob|r", 1, true) and not T.tipLines():find("(Hostile)", 1, true),
+    "a player target: class colour, no word")
+W.units.mouseovertarget = nil
+W.units.mouseover = { name = "Bob", class = "MAGE", className = "Mage", race = "Gnome", level = 60, isPlayer = true, reaction = 2 }
+T.tipUnit("mouseover")
+T.eq(has("Hostile"), nil, "players: their name is in their class colour, so no word")
+W.identitySecret = true
+W.units.mouseover = { name = "Hogger", level = 66, reaction = 2, creatureType = "Humanoid" }
+T.tipUnit("mouseover")
+T.eq(has("Hostile"), nil, "a secret reaction adds nothing")
+W.identitySecret = false
+SetCVar("colorblindMode", "0")
 -- Unit lines go on the main tooltip only.
 db.inspect = false
 W.units.mouseover = { name = "Bob", class = "MAGE", className = "Mage", race = "Gnome", level = 60, isPlayer = true,

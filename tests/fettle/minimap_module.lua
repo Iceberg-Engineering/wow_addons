@@ -343,6 +343,21 @@ zoneText, pvp = "Stranglethorn Vale", "contested"
 T.fire("ZONE_CHANGED_NEW_AREA")
 T.eq(Info.zone.text, "Stranglethorn Vale", "zone name follows the zone")
 T.eq(Info.zone.textColor[1], select(1, host:Color("warn")), "contested colour")
+-- The game's colour-blind mode adds the state in words (R4.4), at once.
+SetCVar("colorblindMode", "1")
+T.eq(Info.zone.text, "Stranglethorn Vale (Contested)", "colour-blind mode: the state in words")
+pvp = "hostile"
+T.fire("ZONE_CHANGED")
+T.eq(Info.zone.text, "Stranglethorn Vale (Hostile)", "hostile")
+pvp = "sanctuary"
+T.fire("ZONE_CHANGED")
+T.eq(Info.zone.text, "Stranglethorn Vale (Sanctuary)", "sanctuary")
+pvp = Secret.new("hostile")
+T.fire("ZONE_CHANGED")
+T.eq(Info.zone.text, "Stranglethorn Vale", "a secret state adds nothing")
+pvp = "contested"
+SetCVar("colorblindMode", "0")
+T.eq(Info.zone.text, "Stranglethorn Vale", "off again: the name alone")
 zoneText = Secret.new("Hidden")
 T.fire("ZONE_CHANGED")
 T.eq(Info.zone.text, "", "a secret zone name isn't shown")
@@ -486,11 +501,14 @@ T.check(Info.calendar.edge[1].color[1] == select(1, host:Color("line2")), "no in
 invites = 2
 T.fire("CALENDAR_UPDATE_PENDING_INVITES")
 T.check(Info.calendar.edge[1].color[1] == select(1, host:Color("accent")), "an invitation lights it up")
+T.eq(Info.calendar.text.text, "24!", "and marks the date (R4.4): not by colour alone")
+T.check(Info.calendar:GetWidth() >= Info.calendar.text:GetStringWidth() + 6, "the button holds the mark")
 Info.calendar:Click()
 T.eq(calendarOpened, 1, "click opens the calendar")
 invites = Secret.new(3)
 T.fire("CALENDAR_UPDATE_PENDING_INVITES")
 T.check(Info.calendar.edge[1].color[1] == select(1, host:Color("line2")), "a secret invitation count isn't read")
+T.eq(Info.calendar.text.text, "24", "nor marked")
 invites = 0
 
 -- The account's frame text size reaches every text on the map, all the

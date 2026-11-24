@@ -67,8 +67,6 @@ local STANDING_COLOURS = {
 }
 local PARAGON_COLOUR = { 0.00, 0.60, 0.10 }
 local RENOWN_COLOUR = { 0.00, 0.74, 0.95 }
-local STANDING_WORDS = { "Hated", "Hostile", "Unfriendly", "Neutral", "Friendly", "Honored", "Revered", "Exalted" }
-
 -- r, g, b for a standing (1 Hated to 8 Exalted).
 function Data.StandingColour(reaction)
     reaction = number(reaction)
@@ -81,12 +79,7 @@ end
 -- A standing in words: the game's own label (its language), else English
 -- through L.
 function Data.StandingLabel(reaction)
-    reaction = number(reaction)
-    if not reaction then return "" end
-    local game = _G["FACTION_STANDING_LABEL" .. reaction]
-    if type(game) == "string" and game ~= "" then return game end
-    local word = STANDING_WORDS[reaction]
-    return word and L[word] or ""
+    return Fettle.ColourBlind.StandingWord(number(reaction))
 end
 
 local rep = {}

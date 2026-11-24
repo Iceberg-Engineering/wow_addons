@@ -43,6 +43,8 @@ host:On("THEME_CHANGED", function()
     Info.UpdateAll()
     Drawer.Style()
 end)
+-- The game's colour-blind mode adds the zone's state in words.
+host:On("COLOURBLIND_CHANGED", function() Info.UpdateZone() end)
 
 -- Parts of the game's minimap that load later (its clock, the map some
 -- zones use) and addons that make buttons as they load.

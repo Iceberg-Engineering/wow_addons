@@ -2505,6 +2505,8 @@ function T.installGameTooltips()
         else
             tip:gameLine(s(("Level %d %s"):format(d.level or 60, d.creatureType or "")))
         end
+        -- opts.lines: more lines the game wrote (its own words).
+        for _, l in ipairs(opts.lines or {}) do tip:gameLine(s(l)) end
         runPost(tip, TYPES.Unit, { type = TYPES.Unit, guid = _G.UnitGUID(u) })
         tip:Show()
         bar:SetValue(_G.UnitHealth(u))

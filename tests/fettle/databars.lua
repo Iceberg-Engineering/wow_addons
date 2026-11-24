@@ -256,7 +256,7 @@ T.check(xp:IsShowing(), "back")
 ---------------------------------------------------------------------------
 T.check(rep:IsShowing(), "the reputation bar shows the watched faction")
 T.eq(rep.fill.value .. "/" .. rep.fill.max, "1800/6000", "progress within the standing")
-T.eq(rep.text.text, "Stormwind: 30%", "name and percent")
+T.eq(rep.text.text, "Stormwind: Friendly 30%", "name, standing in words and percent")
 T.eq(colour(rep.fill), "0,0.6,0.1", "Friendly in green")
 -- The game's standing colours and labels when it has them.
 _G.FACTION_BAR_COLORS = { [5] = { r = 0.1, g = 0.2, b = 0.3 } }
@@ -275,17 +275,19 @@ _G.FACTION_BAR_COLORS, _G.FACTION_STANDING_LABEL5 = nil, nil
 W.watched.reaction = 2
 T.fire("UPDATE_FACTION")
 T.eq(colour(rep.fill), "0.8,0.3,0.22", "Hostile in red")
+T.eq(rep.text.text, "Stormwind: Hostile 30%", "and in words (R4.4)")
 W.watched.reaction = 4
 T.fire("UPDATE_FACTION")
 T.eq(colour(rep.fill), "0.9,0.7,0", "Neutral in yellow")
+T.eq(rep.text.text, "Stormwind: Neutral 30%", "and in words")
 W.watched.reaction = 5
 -- Text modes and the name.
 db.rep.text = "remaining"
 ns.Apply()
-T.eq(rep.text.text, "Stormwind: 4,200 to go", "remaining")
+T.eq(rep.text.text, "Stormwind: Friendly 4,200 to go", "remaining")
 db.rep.showName = false
 ns.Apply()
-T.eq(rep.text.text, "4,200 to go", "without the name")
+T.eq(rep.text.text, "Friendly 4,200 to go", "without the name: the standing still in words")
 db.rep.text = "none"
 ns.Apply()
 T.eq(rep.text.text, "", "none")
@@ -365,7 +367,7 @@ T.eq(rep.text.text, "Darnassus: Exalted", "too low a level for paragon: plain Ex
 W.paragon[69] = { value = 12500, threshold = 10000, rewardPending = false }
 T.fire("UPDATE_FACTION")
 T.eq(rep.fill.value .. "/" .. rep.fill.max, "2500/10000", "paragon: this round's progress")
-T.eq(rep.text.text, "Darnassus: 25%", "as a percent")
+T.eq(rep.text.text, "Darnassus: Paragon 25%", "as a percent")
 T.hover(rep.body)
 T.check(tipHas("Paragon"), "the tooltip says paragon")
 rep.body.scripts.OnLeave(rep.body)
@@ -381,7 +383,7 @@ W.watched = { name = "Maruuk Centaur", factionID = 2503, reaction = 8, currentRe
 W.renown[2503] = { renownLevel = 7, renownReputationEarned = 1000, renownLevelThreshold = 2500 }
 T.fire("MAJOR_FACTION_RENOWN_LEVEL_CHANGED")
 T.eq(rep.fill.value .. "/" .. rep.fill.max, "1000/2500", "renown: progress to the next level")
-T.eq(rep.text.text, "Maruuk Centaur: 40%", "as a percent")
+T.eq(rep.text.text, "Maruuk Centaur: Renown 7 40%", "as a percent")
 T.hover(rep.body)
 T.check(tipHas("Renown 7"), "the renown level")
 rep.body.scripts.OnLeave(rep.body)
@@ -390,7 +392,7 @@ rep.body.scripts.OnLeave(rep.body)
 W.paragon[2503] = { value = 500, threshold = 1000 }
 T.fire("UPDATE_FACTION")
 T.eq(rep.fill.value .. "/" .. rep.fill.max, "1000/2500", "renown still levelling: renown, not paragon")
-T.eq(rep.text.text, "Maruuk Centaur: 40%", "its own progress")
+T.eq(rep.text.text, "Maruuk Centaur: Renown 7 40%", "its own progress")
 W.paragon[2503] = nil
 W.renown[2503].maxed = true
 T.fire("UPDATE_FACTION")
@@ -404,7 +406,7 @@ W.watched = watched
 local realData = C_Reputation.GetWatchedFactionData
 C_Reputation.GetWatchedFactionData = function() error("broken") end
 T.fire("UPDATE_FACTION")
-T.eq(rep.text.text, "Stormwind: 30%", "GetWatchedFactionInfo when the modern call fails")
+T.eq(rep.text.text, "Stormwind: Friendly 30%", "GetWatchedFactionInfo when the modern call fails")
 C_Reputation.GetWatchedFactionData = realData
 -- Secret numbers: the bar shows full rather than doing maths.
 W.watched = { name = "Stormwind", factionID = 72, reaction = 5, currentReactionThreshold = Secret.new(3000),
@@ -686,7 +688,7 @@ T.check(expBar:GetParent() == mainMenuBar and watchBar:GetParent() == mainMenuBa
 ns.SetWhich("fettle")
 T.eq(expBar:GetParent(), ns.Hide.Parent(), "the game's XP bar hidden")
 T.eq(watchBar:GetParent(), ns.Hide.Parent(), "the game's reputation bar hidden")
-T.eq(ns.repBar.text.text, "Ironforge: 25%", "the watched faction from GetWatchedFactionInfo")
+T.eq(ns.repBar.text.text, "Ironforge: Honored 25%", "the watched faction from GetWatchedFactionInfo")
 T.eq(colour(ns.repBar.fill), "0,0.6,0.1", "Honored in green")
 ns.SetWhich("game")
 T.check(expBar:GetParent() == mainMenuBar and watchBar:GetParent() == mainMenuBar, "both back under the game's bar")
