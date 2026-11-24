@@ -429,14 +429,19 @@ function T.reset()
         end,
         -- a.loadable = false (with a.why) models an addon that is enabled
         -- but can't load (out of date, missing dependency).
-        IsAddOnLoadable = function(name)
+        -- Like the client: a load-on-demand addon that isn't loaded yet is
+        -- "DEMAND_LOADED" unless demandLoaded (the third argument) is true.
+        IsAddOnLoadable = function(name, _, demandLoaded)
             local a = W.addons[name]
             if not a then return false, "MISSING" end
             if a.enabled == false then return false, "DISABLED" end
             if a.loadable == false then return false, a.why or "INTERFACE_VERSION" end
+            if a.loadOnDemand and not demandLoaded and not W.loaded[name] then return false, "DEMAND_LOADED" end
             return true
         end,
-        EnableAddOn = function(name) if W.addons[name] then W.addons[name].enabled = true end end,
+        EnableAddOn = function(name, character)
+            if W.addons[name] then W.addons[name].enabled = true; W.addons[name].enabledFor = character end
+        end,
         DisableAddOn = function(name, character)
             if W.addons[name] then W.addons[name].enabled = false; W.addons[name].disabledFor = character end
         end,

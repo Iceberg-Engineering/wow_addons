@@ -31,9 +31,25 @@ end
 -- or damaged is not. Returns true, or false and the reason code.
 function Takeover.ModuleLoadable(m)
     if not C_AddOns.IsAddOnLoadable then return true end
-    local ok, why = C_AddOns.IsAddOnLoadable(m.addon, playerName())
-    if ok or why == "DISABLED" then return true end
+    -- demandLoaded: modules are load on demand and not loaded yet.
+    local ok, why = C_AddOns.IsAddOnLoadable(m.addon, playerName(), true)
+    if ok or why == "DISABLED" or why == "DEMAND_LOADED" then return true end
     return false, why
+end
+
+-- Switch the module's addon on for this character if it is off, then check
+-- again that it can load (it may be both off and out of date). On failure
+-- it is switched back off and false returned: the standalone stays.
+function Takeover.ReadyModule(m)
+    if not Takeover.ModuleLoadable(m) then return false end
+    local player = playerName()
+    if (C_AddOns.GetAddOnEnableState(m.addon, player) or 0) ~= 0 then return true end
+    C_AddOns.EnableAddOn(m.addon, player)
+    local ok, why = true, nil
+    if C_AddOns.IsAddOnLoadable then ok, why = C_AddOns.IsAddOnLoadable(m.addon, player, true) end
+    if ok or why == "DEMAND_LOADED" then return true end
+    C_AddOns.DisableAddOn(m.addon, player)
+    return false
 end
 
 -- Modules whose standalone is running now with its settings loaded (the
@@ -91,11 +107,7 @@ function Takeover.Run(list)
     if InCombatLockdown() then return 0 end
     local done = 0
     for _, m in ipairs(list) do
-        if Takeover.ModuleLoadable(m) and Takeover.Copy(m) then
-            -- Switch the module's addon on first, so it loads after the reload.
-            if (C_AddOns.GetAddOnEnableState(m.addon, playerName()) or 0) == 0 then
-                C_AddOns.EnableAddOn(m.addon, playerName())
-            end
+        if Takeover.ReadyModule(m) and Takeover.Copy(m) then
             C_AddOns.DisableAddOn(m.standalone, playerName())
             if not ns.Modules.IsEnabled(m.key) then ns.DB.char.modules[m.key] = true end
             ns.DB.char.migrated[m.standalone] = true
