@@ -22,7 +22,7 @@ local WHITE = "Interface\\Buttons\\WHITE8x8"
 local FALLBACK = {
     bg = { 0.08, 0.08, 0.09, 0.95 }, surface = { 0.11, 0.11, 0.12, 1 }, surface2 = { 0.15, 0.15, 0.16, 1 },
     line = { 0.2, 0.2, 0.22, 1 }, line2 = { 0.28, 0.28, 0.3, 1 }, control = { 0.42, 0.44, 0.47, 1 }, tint = { 0.16, 0.2, 0.24, 1 },
-    text = { 0.92, 0.92, 0.92, 1 }, muted = { 0.68, 0.68, 0.7, 1 }, dim = { 0.53, 0.55, 0.57, 1 },
+    text = { 0.92, 0.92, 0.92, 1 }, muted = { 0.68, 0.68, 0.7, 1 }, dim = { 0.56, 0.58, 0.6, 1 },
     accent = { 1, 0.5, 0, 1 }, accentHi = { 1, 0.6, 0.2, 1 }, onAccent = { 0.1, 0.05, 0, 1 },
     warn = { 0.91, 0.76, 0.24, 1 }, bad = { 0.95, 0.42, 0.39, 1 }, good = { 0.48, 0.79, 0.44, 1 },
     edge = 1,
@@ -236,7 +236,7 @@ function Kit.Toggle(parent, label, get, set, width)
         track:SetVertexColor(c(on and "accent" or "control"))
         knob:ClearAllPoints()
         knob:SetPoint("LEFT", track, "LEFT", on and 16 or 2, 0)
-        knob:SetVertexColor(c(on and "onAccent" or "muted"))
+        knob:SetVertexColor(c(on and "onAccent" or "text"))
     end
     b:SetScript("OnClick", function(self)
         set(not get())

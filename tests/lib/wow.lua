@@ -204,6 +204,12 @@ function Frame:SetFormattedText(fmt, ...)
     self.text = fmt:format(unpack(args, 1, select("#", ...)))
 end
 function Frame:GetStringWidth() return #(tostring(self.text or "")) * 6 end
+-- Wrapped text: about 14 px a line at the width set (6 px a character).
+function Frame:GetStringHeight()
+    local width = self.width
+    if not width or width <= 0 then return 14 end
+    return math.max(1, math.ceil(self:GetStringWidth() / width)) * 14
+end
 function Frame:SetFont(font, size, flags) self.font = { font, size, flags }; return true end
 function Frame:GetFont() local f = self.font or {} return f[1] or "font", f[2] or 12, f[3] end
 function Frame:SetTextColor(r, g, b, a) self.textColor = { r, g, b, a } end

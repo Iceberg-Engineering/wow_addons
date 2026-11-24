@@ -15,10 +15,12 @@ Kit.setFont = function(fs, which, size) F.Themes.SetFont(fs, which, size) end
 
 local Options = {}
 ns.Options = Options
+Options.HEIGHT = 520 -- the window; tests check a page fits
 
-local WIDTH, HEIGHT, NAV = 720, 520, 170
+local WIDTH, HEIGHT, NAV = 720, Options.HEIGHT, 170
 local window, nav, body
 local pages, order = {}, {}   -- [key] = { title, build, frame, controls }
+Options.pages = pages -- for tests
 local navButtons = {}
 local current
 local needsReload = false
@@ -57,16 +59,16 @@ local function generalEntries()
             get = chosenTheme, set = function(v)
                 F.Themes.Set(v)
                 Options.Refresh()
+            end,
+            refresh = function(w)
+                local key = chosenTheme()
+                if F.theme and key ~= F.theme.key then
+                    local t = F.Themes.builtin[key]
+                    w.label:SetText(("Theme (changes to %s when combat ends)"):format(t and t.name or key))
+                else
+                    w.label:SetText("Theme (saved in the active profile)")
+                end
             end },
-        { type = "text", text = "", refresh = function(w)
-            local key = chosenTheme()
-            if F.theme and key ~= F.theme.key then
-                local t = F.Themes.builtin[key]
-                w:SetText(("Changes to %s when combat ends."):format(t and t.name or key))
-            else
-                w:SetText("")
-            end
-        end },
         { type = "header", text = "Profile" },
         { type = "text", text = "", refresh = function(w)
             local now = F.DB.activeName or F.DB.ActiveProfileName()
@@ -93,13 +95,18 @@ local function generalEntries()
         if not F.Modules.IsInstalled(m) then
             later[#later + 1] = m.title
         else
+            -- The status follows the title on the switch's own line, dimmed.
             entries[#entries + 1] = { type = "toggle", label = m.title, module = m,
                 get = function() return F.Modules.IsEnabled(m.key) end,
                 set = function(on)
                     F.Modules.SetEnabled(m.key, on)
                     Options.Refresh()
+                end,
+                refresh = function(w)
+                    local r, g, b = Kit.color("muted")
+                    w.label:SetText(("%s  |cff%02x%02x%02x%s|r"):format(m.title,
+                        math.floor(r * 255 + 0.5), math.floor(g * 255 + 0.5), math.floor(b * 255 + 0.5), F.Modules.StatusText(m.key)))
                 end }
-            entries[#entries + 1] = { type = "text", text = "", indent = 38, refresh = function(w) w:SetText(F.Modules.StatusText(m.key)) end }
         end
     end
     if #later > 0 then

@@ -174,7 +174,7 @@ T.enterCombat()
 F.OpenOptions("general")
 local function findToggle(frame, words)
     for _, child in ipairs(frame.children) do
-        if rawget(child, "Refresh") and child.label and child.label.text == words then return child end
+        if rawget(child, "Refresh") and child.label and tostring(child.label.text):sub(1, #words) == words then return child end
         local found = findToggle(child, words)
         if found then return found end
     end
@@ -227,11 +227,10 @@ themeDrop.button:Click()
 findButton(UIParent, "Neutral"):Click()
 T.eq(F.theme.key, "raidsage", "theme waits for combat")
 T.eq(themeDrop.button.label.text, "Neutral", "picker shows the chosen theme in combat")
-T.check(findText(win, "Changes to Neutral when combat ends"), "says the change waits for combat")
+T.eq(themeDrop.label.text, "Theme (changes to Neutral when combat ends)", "label says the change waits for combat")
 T.leaveCombat()
 T.eq(F.theme.key, "neutral", "theme changed after combat")
-local waiting = findText(win, "when combat ends")
-T.check(not waiting or not waiting.text:find("Changes to", 1, true), "note gone after combat")
+T.eq(themeDrop.label.text, "Theme (saved in the active profile)", "label back after combat")
 -- The current page is marked by more than colour; hover and selection
 -- borders use the theme tokens.
 local navButtons = {}
@@ -249,6 +248,35 @@ navButtons.About.scripts.OnLeave(navButtons.About)
 T.eq(navButtons.About.border.token, "control", "leaving puts the border back")
 navButtons.General.scripts.OnLeave(navButtons.General)
 T.eq(navButtons.General.border.token, "accent", "leaving the current page keeps its border")
+-- The off knob stands out from its track (3:1), in every built-in theme
+-- and the kit's fallback palette.
+local function lum(col)
+    local sum = 0
+    for i, w in ipairs({ 0.2126, 0.7152, 0.0722 }) do
+        local x = col[i]
+        x = x <= 0.03928 and x / 12.92 or ((x + 0.055) / 1.055) ^ 2.4
+        sum = sum + w * x
+    end
+    return sum
+end
+local function contrast(a, b)
+    local la, lb = lum(a), lum(b)
+    if la < lb then la, lb = lb, la end
+    return (la + 0.05) / (lb + 0.05)
+end
+local palettes = { fallback = opts.Kit.FALLBACK }
+for key, t in pairs(F.Themes.builtin) do palettes[key] = t end
+for key, t in pairs(palettes) do
+    T.check(contrast(t.text, t.control) >= 3, key .. ": off knob on its track at least 3:1")
+    T.check(contrast(t.onAccent, t.accent) >= 3, key .. ": on knob on its track at least 3:1")
+    for _, back in ipairs({ "bg", "surface", "surface2" }) do
+        for _, fore in ipairs({ "text", "muted", "dim" }) do
+            T.check(contrast(t[fore], t[back]) >= 4.5, ("%s: %s on %s at least 4.5:1"):format(key, fore, back))
+        end
+        T.check(contrast(t.control, t[back]) >= 3, ("%s: control on %s at least 3:1"):format(key, back))
+    end
+end
+
 -- Status words never repeat themselves.
 F.Modules.state.Units = { status = "missing", reason = "not installed" }
 T.eq(F.Modules.StatusText("Units"), "not installed", "no doubled reason")

@@ -111,7 +111,7 @@ end
 function UI.button(parent, label, onClick, primary)
     local b = CreateFrame("Button", nil, parent)
     b:SetHeight(24)
-    local base, hover = primary and UI.ACCENT or UI.SURFACE2, primary and UI.ACCENT_HI or UI.LINE
+    local base, hover = primary and UI.ACCENT or UI.SURFACE2, primary and UI.ACCENT_HI or UI.LINE2
     local bg = UI.fill(b, "BACKGROUND", base)
     bg:SetAllPoints()
     UI.border(b, primary and UI.ACCENT or UI.LINE2)
