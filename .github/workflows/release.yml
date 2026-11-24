@@ -72,7 +72,11 @@ jobs:
         run: |
           lua5.1 tools/build.lua --only "${{ steps.check.outputs.addon }}"
           mkdir -p out
-          cp "dist/${{ steps.check.outputs.addon }}-${TAG##*-v}.zip" dist/SHA256SUMS notes.md out/
+          zip="${{ steps.check.outputs.addon }}-${TAG##*-v}.zip"
+          cp "dist/$zip" notes.md out/
+          # Written here, not copied from the build: tags from before the
+          # build wrote checksums can still be released by hand.
+          (cd out && sha256sum "$zip" > SHA256SUMS)
         env:
           TAG: ${{ inputs.tag || github.ref_name }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

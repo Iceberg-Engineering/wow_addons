@@ -97,8 +97,9 @@ local function checkToc(folder, tocName)
     end
 end
 
--- Fettle_* folders that are test tools, never shipped (for example the
--- secrets probe, roadmap 1.4).
+-- Fettle_* folders that are test tools, never shipped (files never shipped
+-- in any build are NEVER_SHIPPED below), such as the secrets probe
+-- (roadmap 1.4).
 local NOT_SHIPPED = { Fettle_Probe = true }
 
 -- Fettle's addon folders, core first.
@@ -156,11 +157,15 @@ local function zipFolders(dir, zip, folders)
         quote("../" .. zip), list, quote("../" .. zip)))
 end
 
--- dist/SHA256SUMS for every zip in dist/.
-local function writeSums()
+-- dist/SHA256SUMS for the zips built in this run (names in dist/).
+local function writeSums(zips)
+    sh("rm -f " .. quote(DIST .. "/SHA256SUMS"))
+    if #zips == 0 then return end
+    table.sort(zips)
+    local quoted = {}
+    for i, z in ipairs(zips) do quoted[i] = quote(z) end
     local tool = succeeded(os.execute("command -v sha256sum >/dev/null 2>&1")) and "sha256sum" or "shasum -a 256"
-    sh(("cd %s && rm -f SHA256SUMS && if ls *.zip >/dev/null 2>&1; then %s $(ls *.zip | LC_ALL=C sort) > SHA256SUMS; fi")
-        :format(quote(DIST), tool))
+    sh(("cd %s && %s %s > SHA256SUMS"):format(quote(DIST), tool, table.concat(quoted, " ")))
 end
 
 local function buildFettle()
@@ -183,22 +188,29 @@ local function buildFettle()
         sh("cp -R " .. quote(folder) .. " " .. quote(stage .. "/" .. folder))
     end
     prune(stage)
+    for _, folder in ipairs(folders) do checkToc(stage .. "/" .. folder, folder .. ".toc") end
     local zip = ("Fettle-%s.zip"):format(version)
     zipFolders(stage, zip, folders)
     print(("Fettle %s: %s (%d folders)"):format(version, DIST .. "/" .. zip, #folders))
-    return { stage = stage, folders = folders }
+    return { stage = stage, folders = folders, zip = zip }
 end
 
 -- Copy every file under from/ into to/, failing on a name both have.
 local function merge(from, to, name)
+    if not isDir(from) then error(("%s: %s/ not found"):format(name, from)) end
     for _, path in ipairs(lines("cd " .. quote(from) .. " && find . -type f | LC_ALL=C sort")) do
         path = path:gsub("^%./", "")
+        local shipped = true
+        for part in path:gmatch("[^/]+") do shipped = shipped and shippable(part) end
         local target = to .. "/" .. path
-        if exists(target) then
+        if not shipped then target = nil end
+        if target and exists(target) then
             error(("%s: %s is in both %s/ and the standalone folder"):format(name, path, from))
         end
-        sh("mkdir -p " .. quote(target:match("^(.*)/[^/]+$")))
-        sh("cp " .. quote(from .. "/" .. path) .. " " .. quote(target))
+        if target then
+            sh("mkdir -p " .. quote(target:match("^(.*)/[^/]+$")))
+            sh("cp " .. quote(from .. "/" .. path) .. " " .. quote(target))
+        end
     end
 end
 
@@ -225,7 +237,7 @@ local function buildStandalone(spec)
     local moduleOnly = {}
     for _, f in ipairs(spec.fettleOnly or {}) do moduleOnly[f] = true end
     for _, entry in ipairs(spec.module and lines("ls -A " .. quote(spec.module)) or {}) do
-        local skip = moduleOnly[entry] or entry:find("%.toc$") or entry == "media" or entry:find("^%.")
+        local skip = moduleOnly[entry] or entry:find("%.toc$") or entry == "media" or not shippable(entry)
         if not skip then
             local target = stage .. "/" .. entry
             if exists(target) or isDir(target) then
@@ -262,7 +274,7 @@ local function buildStandalone(spec)
     local zip = ("%s-%s.zip"):format(name, version)
     zipFolders(DIST .. "/standalone", zip, { name })
     print(("%s %s: %s"):format(name, version, DIST .. "/" .. zip))
-    return { stage = DIST .. "/standalone", folders = { name } }
+    return { stage = DIST .. "/standalone", folders = { name }, zip = zip }
 end
 
 local function install(result, addons)
@@ -319,7 +331,9 @@ local function main(args)
     if not matched then
         error("--only " .. only .. " matches no build target")
     end
-    writeSums()
+    local zips = {}
+    for _, r in pairs(results) do zips[#zips + 1] = r.zip end
+    writeSums(zips)
     if installPath then
         for _, r in pairs(results) do
             install(r, installPath)

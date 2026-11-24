@@ -121,8 +121,13 @@ check(code == 0 and first:find("Fettle%-1%.2%.3%.zip") and first:find("Demo%-0%.
 os.execute("sleep 1; touch '" .. root .. "/Fettle/Init.lua'; chmod 600 '" .. root .. "/Demo/Setup.lua'")
 out, code = run("cd '" .. root .. "' && lua5.1 tools/build.lua")
 check(code == 0 and sums() == first, "a second build gives the same bytes")
-out = run("cd '" .. root .. "' && SOURCE_DATE_EPOCH=1700000000 lua5.1 tools/build.lua && cat dist/SHA256SUMS")
-check(not out:find(first:match("^(%x+)"), 1, true), "SOURCE_DATE_EPOCH sets the file times")
+out, code = run("cd '" .. root .. "' && SOURCE_DATE_EPOCH=1700000000 lua5.1 tools/build.lua")
+local epochHash = sums():match("(%x+)%s+Demo%-0%.4%.0%.zip")
+check(code == 0 and epochHash and #epochHash == 64 and epochHash ~= first:match("(%x+)%s+Demo%-0%.4%.0%.zip"),
+    "SOURCE_DATE_EPOCH sets the file times: " .. out)
+-- --only: the checksums list only the zip built.
+out, code = run("cd '" .. root .. "' && lua5.1 tools/build.lua --only Demo")
+check(code == 0 and sums():find("Demo%-0%.4%.0%.zip") and not sums():find("Fettle%-"), "--only lists only its zip: " .. sums())
 list = run("cd '" .. root .. "/dist' && unzip -Z1 Demo-0.4.0.zip")
 local entries = {}
 for line in list:gmatch("[^\n]+") do if line:find("^Demo/") then entries[#entries + 1] = line end end
@@ -155,6 +160,33 @@ check(not list:find("icon-400.png", 1, true) and not list:find(".svg", 1, true),
 write(root .. "/Demo/media/logo.tga", "other logo")
 out, code = run("cd '" .. root .. "' && lua5.1 tools/build.lua")
 check(code ~= 0 and out:find("logo.tga is in both", 1, true), "a media clash fails: " .. out)
+-- Listing art in both media folders is no clash (neither ships).
+os.execute("rm '" .. root .. "/Demo/media/logo.tga'")
+write(root .. "/Fettle_Demo/media/icon.svg", "art")
+out, code = run("cd '" .. root .. "' && lua5.1 tools/build.lua")
+check(code == 0, "never-shipped files don't clash: " .. out)
+-- A fonts path that doesn't exist fails instead of shipping no fonts.
+write(root .. "/tools/standalones.lua", [[return { { name = "Demo", module = "Fettle_Demo", fettleOnly = { "Host.lua" }, shared = { "Fettle/Kit.lua", "Standalone/Host.lua" }, fonts = "Fettle/media/font" } }]])
+out, code = run("cd '" .. root .. "' && lua5.1 tools/build.lua")
+check(code ~= 0 and out:find("Fettle/media/font/ not found", 1, true), "a missing fonts folder fails: " .. out)
+
+-- The real repo: every media file the standalones use at run time is in
+-- their zips (the fonts Standalone/Host.lua names, the logo and dot).
+local repoOut, repoCode = run("SOURCE_DATE_EPOCH=1700000000 lua5.1 tools/build.lua")
+check(repoCode == 0, "the real repo builds: " .. repoOut)
+local hostSrc = io.open("Standalone/Host.lua"):read("*a")
+local fonts = {}
+for f in hostSrc:gmatch('font%("([^"]+%.ttf)"%)') do fonts[#fonts + 1] = f end
+check(#fonts == 4, "found the standalone host's fonts")
+for _, spec in ipairs(dofile("tools/standalones.lua")) do
+    local zip = run("ls dist/" .. spec.name .. "-*.zip"):match("(dist/[^\n]+%.zip)")
+    local names = zip and run("unzip -Z1 " .. zip) or ""
+    for _, f in ipairs(fonts) do
+        check(names:find(spec.name .. "/media/fonts/" .. f, 1, true), spec.name .. " zip has " .. f)
+    end
+    check(names:find(spec.name .. "/media/logo.tga", 1, true) and names:find(spec.name .. "/media/dot.tga", 1, true),
+        spec.name .. " zip has its logo and dot")
+end
 
 os.execute("rm -rf '" .. root .. "'")
 print(("%d passed, %d failed"):format(passes, failures))

@@ -1,7 +1,7 @@
 -- Huddle UI kit (same as Larder and SealBark): the RaidSage look (as in the RaidSage Bridge addon).
 -- Flat dark panels with 1px texture borders, an orange accent, Figtree for
 -- text, Familjen Grotesk for the wordmark, JetBrains Mono for numbers.
--- Fonts are under the SIL Open Font License (media/fonts/OFL-*.txt).
+-- Fonts are under the SIL Open Font License (Fettle/media/fonts/OFL-*.txt).
 
 local addonName, ns = ...
 
