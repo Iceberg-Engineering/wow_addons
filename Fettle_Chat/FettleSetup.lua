@@ -22,8 +22,13 @@ end
 
 function ns.SetWhich(v)
     if v == "game" then
+        -- From "both" the game's chat is already showing: only Chinwag's
+        -- windows change, at the reload.
+        local gameHidden = ns.Capture and ns.Capture.GameHidden()
         Fettle.Modules.SetEnabled("Chat", false)
-        ns.host:Print(L["The game's chat window comes back after a /reload."])
+        ns.host:Print(gameHidden and L["The game's chat window comes back after a /reload."]
+            or L["Chinwag's chat windows close after a /reload."])
+        ns.host:Print(L["To use Chinwag again, switch Chat back on under Modules on Fettle's General page."])
         return
     end
     local wasOff = not Fettle.Modules.IsEnabled("Chat")
@@ -47,7 +52,7 @@ ns.host:AddSettingsPage({
     title = "Chat",
     options = {
         { type = "dropdown", label = L["Chat shown"], choices = Which.CHOICES,
-            tip = L["Fettle's is Chinwag's chat windows in place of the game's. Both shows the two side by side, with the input box staying the game's. The game's chat window comes back only after a /reload."],
+            tip = L["Fettle's is Chinwag's chat windows in place of the game's. Both shows the two side by side, with the input box staying the game's. The game's chat window comes back only after a /reload. The game's switches Chat off; to use Chinwag again, switch Chat back on under Modules on Fettle's General page."],
             get = function() return ns.Which() end,
             set = function(v) ns.SetWhich(v) end },
         { type = "text", text = L["Neither hides every chat message: you see no chat at all until you pick another choice."] },

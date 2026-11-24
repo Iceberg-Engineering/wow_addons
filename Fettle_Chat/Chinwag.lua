@@ -98,7 +98,9 @@ Options.import = function()
 end
 Options.changed = rebuild
 applyButtons = function()
-    if started then Capture.SetGameButtonsShown(active().gameButtons, Windows.Frame(1)) end
+    -- Not while Chinwag's windows are hidden ("neither"): the buttons would
+    -- float on their own where window 1 is.
+    if started then Capture.SetGameButtonsShown(active().gameButtons and not Windows.hideAll, Windows.Frame(1)) end
 end
 
 Options.lookChanged = function()
@@ -232,6 +234,12 @@ events:SetScript("OnEvent", function(_, event, arg1, arg2)
             end
             char.history = nil
             Windows.hideAll = db.showWindows == false
+            if db.hideGame == false and db.oldWhisperMode and SetCVar then
+                -- The game's chat kept ("both"): an earlier session set
+                -- whispers inline for Chinwag; give back the player's own.
+                SetCVar("whisperMode", db.oldWhisperMode)
+                db.oldWhisperMode = nil
+            end
             Capture.Start(db.hideGame == false)
             if FCF_OpenTemporaryWindow then hooksecurefunc("FCF_OpenTemporaryWindow", Windows.PopOutWhisper) end
             if Capture.oldWhisperMode then db.oldWhisperMode = Capture.oldWhisperMode end
