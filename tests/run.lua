@@ -322,6 +322,7 @@ local function login()
     if frame.events.PLAYER_LOGIN then frame.onEvent(frame, "PLAYER_LOGIN") end
 end
 function fire(event, ...)
+    if event == "PLAYER_LOGIN" then return login() end
     if event == "PLAYER_ENTERING_WORLD" and not loggedIn then login() end
     if event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_LOGIN" then loggedIn = true end
     -- Every load in these tests is a login or /reload, which load addons

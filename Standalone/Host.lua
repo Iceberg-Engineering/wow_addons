@@ -139,9 +139,11 @@ end
 
 function Host:AddMovable(frame, key, opts) -- luacheck: ignore 212
     opts = opts or {}
-    frame:SetScale(opts.scale or 1)
+    -- x and y are screen offsets, as in Fettle: divide by the frame's scale.
+    local scale = opts.scale or 1
+    frame:SetScale(scale)
     frame:ClearAllPoints()
-    frame:SetPoint(opts.point or "CENTER", UIParent, opts.point or "CENTER", opts.x or 0, opts.y or 0)
+    frame:SetPoint(opts.point or "CENTER", UIParent, opts.point or "CENTER", (opts.x or 0) / scale, (opts.y or 0) / scale)
     return { key = key, frame = frame }
 end
 

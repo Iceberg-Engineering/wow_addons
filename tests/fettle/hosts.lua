@@ -33,12 +33,16 @@ local function standalone(scope)
             local ns = {}
             assert(loadfile("Standalone/Host.lua"))("Chinwag", ns)
             local host = ns.NewStandaloneHost({ key = "Chat", title = "Chinwag", scope = scope,
-                savedVar = "ChinwagTestDB", charVar = scope == "character" and "ChinwagTestCharDB" or nil,
+                savedVar = "ChinwagTestDB", charVar = "ChinwagTestCharDB",
                 defaults = DEFAULTS, dataDefaults = DATA })
             return host, ns
         end,
         fire = function(_, host, event, ...) host:Fire(event, ...) end,
         pages = function(_, host) return host.pages end,
+        -- The saved tables: settings by scope, data always per character.
+        tables = function()
+            return scope == "character" and _G.ChinwagTestCharDB or _G.ChinwagTestDB, _G.ChinwagTestCharDB
+        end,
     }
 end
 local HOSTS = { fettle("Chat"), fettle("Larder"), standalone("global"), standalone("character") }
@@ -99,7 +103,9 @@ for _, kind in ipairs(HOSTS) do
     local ns
     host, ns = kind.make()
     ran = {}
-    host:On("THEME_CHANGED", function() ran[#ran + 1] = "theme" end)
+    host:On("THEME_CHANGED", function(self, theme)
+        ran[#ran + 1] = (self == host and theme == host:Theme()) and "theme" or "theme(wrong args)"
+    end)
     host:On("READY", function(self)
         ran[#ran + 1] = "one"
         self:Off("READY")
@@ -185,6 +191,14 @@ for _, kind in ipairs(HOSTS) do
     T.eq(host:GetCharDB().history[1], "hi", name("data kept"))
     T.eq(#DATA.history, 0, name("data defaults not shared"))
     T.check(host:GetDB().history == nil, name("data is not in the settings"))
+    if kind.tables then
+        local settings, charTable = kind.tables()
+        T.check(settings and settings.tabs == 5, name("settings saved in the scope's table"))
+        T.check(charTable and charTable.data and charTable.data.history[1] == "hi", name("data saved in the character table"))
+        local other = settings == _G.ChinwagTestDB and _G.ChinwagTestCharDB or _G.ChinwagTestDB
+        T.check(not (other and other.tabs), name("settings not in the other table"))
+        T.check(not (_G.ChinwagTestDB and _G.ChinwagTestDB.data), name("data never in the account table"))
+    end
 
     -- Theme: every token; colours as r, g, b, a (alpha too); white for
     -- unknown names.
@@ -219,9 +233,13 @@ for _, kind in ipairs(HOSTS) do
     host:AddSettingsPage({ title = "Mine", options = {} })
     T.eq(kind.pages(ns, host)[host.key].title, "Mine", name("a page's own title kept"))
     local f = CreateFrame("Frame", nil, UIParent)
-    host:AddMovable(f, "main", { point = "CENTER", x = 10, y = -5 })
+    host:AddMovable(f, "main", { point = "CENTER", x = 10, y = -5, scale = 0.8 })
+    T.eq(f:GetScale(), 0.8, name("AddMovable sets the default scale"))
     local p1, _, p3, px, py = f:GetPoint(1)
-    T.check(p1 == "CENTER" and p3 == "CENTER" and px == 10 and py == -5, name("AddMovable places the frame at its default"))
+    -- Offsets are in screen units whatever the scale (SetPoint offsets are
+    -- in the frame's own, scaled units).
+    T.check(p1 == "CENTER" and p3 == "CENTER" and math.abs(px * 0.8 - 10) < 1e-9 and math.abs(py * 0.8 + 5) < 1e-9,
+        name("AddMovable places the frame at its default, offsets in screen units"))
     -- Print says something in chat.
     local before = #T.world.printed
     host:Print("hello")
