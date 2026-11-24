@@ -106,6 +106,56 @@ write(root .. "/Fettle_Demo/Fettle_Demo.toc", "## Interface: 16001\n## Version: 
 out, code = run("cd '" .. root .. "' && lua5.1 tools/build.lua")
 check(code == 0, "matching module version builds: " .. out)
 
+-- Reproducible: two builds (touching the sources in between) give the
+-- same bytes, and SHA256SUMS lists every zip.
+local function sums()
+    local f = io.open(root .. "/dist/SHA256SUMS")
+    local text = f and f:read("*a") or ""
+    if f then f:close() end
+    return text
+end
+fixture()
+out, code = run("cd '" .. root .. "' && lua5.1 tools/build.lua")
+local first = sums()
+check(code == 0 and first:find("Fettle%-1%.2%.3%.zip") and first:find("Demo%-0%.4%.0%.zip"), "SHA256SUMS lists the zips: " .. first)
+os.execute("sleep 1; touch '" .. root .. "/Fettle/Init.lua'; chmod 600 '" .. root .. "/Demo/Setup.lua'")
+out, code = run("cd '" .. root .. "' && lua5.1 tools/build.lua")
+check(code == 0 and sums() == first, "a second build gives the same bytes")
+out = run("cd '" .. root .. "' && SOURCE_DATE_EPOCH=1700000000 lua5.1 tools/build.lua && cat dist/SHA256SUMS")
+check(not out:find(first:match("^(%x+)"), 1, true), "SOURCE_DATE_EPOCH sets the file times")
+list = run("cd '" .. root .. "/dist' && unzip -Z1 Demo-0.4.0.zip")
+local entries = {}
+for line in list:gmatch("[^\n]+") do if line:find("^Demo/") then entries[#entries + 1] = line end end
+local inOrder = true
+for i = 2, #entries do if entries[i - 1] > entries[i] then inOrder = false end end
+check(#entries > 3 and inOrder, "zip entries are in sorted order")
+out = run("cd '" .. root .. "/dist' && unzip -Z -l Demo-0.4.0.zip Demo/Setup.lua")
+check(out:find("-rw-r--r--", 1, true), "fixed file permissions: " .. out)
+
+-- Test tools (Fettle_Probe) and listing art never ship; media is kept once
+-- in the repo and assembled into the standalone.
+fixture()
+write(root .. "/Fettle_Probe/Fettle_Probe.toc", "## Version: 1.2.3\nProbe.lua\n")
+write(root .. "/Fettle_Probe/Probe.lua", "-- probe\n")
+write(root .. "/Fettle/CURSEFORGE.md", "listing\n")
+write(root .. "/Fettle/media/fonts/Body.ttf", "font")
+write(root .. "/Fettle_Demo/media/logo.tga", "logo")
+write(root .. "/Demo/media/icon-400.png", "art")
+write(root .. "/Demo/media/icon.svg", "art")
+write(root .. "/tools/standalones.lua", [[return { { name = "Demo", module = "Fettle_Demo", fettleOnly = { "Host.lua" }, shared = { "Fettle/Kit.lua", "Standalone/Host.lua" }, fonts = "Fettle/media/fonts" } }]])
+out, code = run("cd '" .. root .. "' && lua5.1 tools/build.lua")
+check(code == 0, "media build succeeds: " .. out)
+list = run("cd '" .. root .. "/dist' && unzip -Z1 Fettle-1.2.3.zip")
+check(not list:find("Fettle_Probe", 1, true), "the probe is never shipped")
+check(not list:find("CURSEFORGE.md", 1, true), "Fettle's listing notes left out")
+list = run("cd '" .. root .. "/dist' && unzip -Z1 Demo-0.4.0.zip")
+check(list:find("Demo/media/fonts/Body.ttf", 1, true), "standalone gets the shared fonts")
+check(list:find("Demo/media/logo.tga", 1, true), "standalone gets the module's media")
+check(not list:find("icon-400.png", 1, true) and not list:find(".svg", 1, true), "listing art left out")
+write(root .. "/Demo/media/logo.tga", "other logo")
+out, code = run("cd '" .. root .. "' && lua5.1 tools/build.lua")
+check(code ~= 0 and out:find("logo.tga is in both", 1, true), "a media clash fails: " .. out)
+
 os.execute("rm -rf '" .. root .. "'")
 print(("%d passed, %d failed"):format(passes, failures))
 os.exit(failures == 0 and 0 or 1)

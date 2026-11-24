@@ -9,7 +9,11 @@
 --              inside Fettle
 --   shared     files copied into the standalone's Shared/ folder (their
 --              file names must differ)
+--   fonts      a fonts folder copied into the standalone's media/fonts/
+-- The module's media/ folder (logo, dot) is copied into the standalone's
+-- media/ too, so media lives once in the repo; the standalone folder keeps
+-- only its listing art (never shipped).
 return {
-    { name = "Huddle", module = "Fettle_LFG", fettleOnly = { "FettleSetup.lua" }, shared = { "Standalone/Host.lua" } },
-    { name = "Larder", module = "Fettle_Larder", fettleOnly = { "FettleSetup.lua" }, shared = { "Standalone/Host.lua" } },
+    { name = "Huddle", module = "Fettle_LFG", fettleOnly = { "FettleSetup.lua" }, shared = { "Standalone/Host.lua" }, fonts = "Fettle/media/fonts" },
+    { name = "Larder", module = "Fettle_Larder", fettleOnly = { "FettleSetup.lua" }, shared = { "Standalone/Host.lua" }, fonts = "Fettle/media/fonts" },
 }

@@ -35,8 +35,8 @@ Build the release zips into `dist/` (and optionally copy them into your AddOns f
 lua5.1 tools/build.lua [--install <path to Interface/AddOns>]
 ```
 
-CI attaches the zips to every pull request as the `addon-zips` artifact; a release tag attaches its zip to the GitHub Release.
+The build is reproducible: the same commit always gives the same zip bytes, and `dist/SHA256SUMS` lists the checksum of each zip built. CI attaches the zips and checksums to every pull request as the `addon-zips` artifact; a release tag attaches its zip and checksum to the GitHub Release.
 
 ## License
 
-MIT. See [LICENSE](LICENSE). Fonts bundled with an addon (for example `Larder/media/fonts`) keep their own SIL Open Font License, included next to them.
+MIT. See [LICENSE](LICENSE). The bundled fonts (`Fettle/media/fonts`, copied into each standalone zip as `media/fonts`) keep their own SIL Open Font License, included next to them.

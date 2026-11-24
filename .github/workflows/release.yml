@@ -37,7 +37,7 @@ jobs:
       addon: ${{ steps.check.outputs.addon }}
       tag: ${{ steps.check.outputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}
           fetch-depth: 0
@@ -72,10 +72,10 @@ jobs:
         run: |
           lua5.1 tools/build.lua --only "${{ steps.check.outputs.addon }}"
           mkdir -p out
-          cp "dist/${{ steps.check.outputs.addon }}-${TAG##*-v}.zip" notes.md out/
+          cp "dist/${{ steps.check.outputs.addon }}-${TAG##*-v}.zip" dist/SHA256SUMS notes.md out/
         env:
           TAG: ${{ inputs.tag || github.ref_name }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: steps.check.outputs.skip == 'false'
         with:
           name: release
@@ -89,7 +89,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: release
           path: out
@@ -105,10 +105,10 @@ jobs:
           test -f "$zip" || { echo "missing $zip"; ls out; exit 1; }
           if gh release view "$TAG" > /dev/null 2>&1; then
             # A re-run after a partial failure: replace the zip.
-            gh release upload "$TAG" "$zip" --clobber
+            gh release upload "$TAG" "$zip" out/SHA256SUMS --clobber
             exit 0
           fi
           flags=""
           case "$version" in 0.*) flags="--prerelease" ;; esac
-          gh release create "$TAG" "$zip" --verify-tag \
+          gh release create "$TAG" "$zip" out/SHA256SUMS --verify-tag \
             --title "${ADDON} ${version}" --notes-file out/notes.md $flags

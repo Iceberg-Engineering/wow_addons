@@ -8,6 +8,7 @@ All notable changes to Huddle. Versions follow [Semantic Versioning](https://sem
 - Player names and the search box now show Cyrillic, Greek and other alphabets on every game language.
 - Fixed a possible error in the group list or a member tooltip when the game hides some group details.
 - Small grey text is a little brighter and easier to read, and buttons light up more clearly under the mouse.
+- A smaller download: an unused font and the listing artwork are no longer in the zip. Each release now lists its checksum, so you can check the zip you downloaded.
 
 ## 0.2.1 (2026-11-24)
 
