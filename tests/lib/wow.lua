@@ -1140,10 +1140,16 @@ function T.reset()
     _G.GetCVar = function(k) return W.cvars[k] end
     _G.GetCVarBool = function(k) return W.cvars[k] == "1" or W.cvars[k] == true end
     -- Like the client: a CVar holds a string (SetCVar("x", 1) stores "1").
+    -- A change fires CVAR_UPDATE (name, value), as the client does for
+    -- every CVar set from Lua or the game's settings.
     _G.SetCVar = function(k, v)
         if type(v) == "number" then v = tostring(v) elseif type(v) == "boolean" then v = v and "1" or "0" end
+        local was = W.cvars[k]
         W.cvars[k] = v
+        if was ~= v and T.fire then T.fire("CVAR_UPDATE", k, v) end
     end
+    -- The same CVars through C_CVar (12.x).
+    _G.C_CVar = { GetCVar = _G.GetCVar, GetCVarBool = _G.GetCVarBool, SetCVar = _G.SetCVar }
     _G.ReloadUI = function() W.reloaded = true end
     _G.PlaySound = function() end
     _G.SOUNDKIT = setmetatable({}, { __index = function() return 0 end })
