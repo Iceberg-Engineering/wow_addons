@@ -80,11 +80,12 @@ local HEALTH_TEXT = {
     { value = "both", text = "Current and percent" },
 }
 
--- What else the game's frame carries, said where its hide switch is.
+-- What else the game's frame carries, said on its hide switch's tooltip.
 local CARRIES = {
-    player = "It also carries totem and pet bars, runes and stagger, not all in Fettle yet.",
-    target = "It also carries the target's buffs and debuffs, not in Fettle yet.",
+    player = "The game's player frame also carries your totem and pet bars, death knight runes and stagger; Fettle doesn't have all of those yet.",
+    target = "The game's target frame also carries the target's buffs and debuffs (not in Fettle yet), its cast bar and its target of target (Fettle has its own: see their tabs).",
 }
+local RELOAD = " A game frame you hide comes back only after a reload."
 
 -- One tab per frame (roadmap 2.22: tabs instead of one long page).
 local function frameEntries(key, title)
@@ -93,8 +94,8 @@ local function frameEntries(key, title)
         { type = "toggle", label = "Show", key = key .. ".enabled" },
     }
     if ns.Hide.CanHide(key) then
-        list[#list + 1] = { type = "toggle", label = "Hide the game's own " .. title:lower() .. " frame", key = key .. ".hideGame" }
-        if CARRIES[key] then list[#list + 1] = { type = "text", text = CARRIES[key], indent = 20 } end
+        list[#list + 1] = { type = "toggle", label = "Hide the game's own " .. title:lower() .. " frame", key = key .. ".hideGame",
+            tip = (CARRIES[key] or "") .. RELOAD }
     end
     for _, e in ipairs({
         { type = "slider", label = "Width", key = key .. ".width", min = 100, max = 400, step = 2 },
@@ -109,7 +110,7 @@ local function frameEntries(key, title)
 end
 
 local options = {
-    { type = "text", text = "Move the frames in Edit Mode (Esc > Edit Mode). Settings here follow your profile. A game frame you hide comes back only after a reload." },
+    { type = "text", text = "Move the frames in Edit Mode (Esc > Edit Mode). Settings follow your profile." },
     { type = "toggle", label = "Class and reaction colours", key = "classColours" },
 }
 for _, def in ipairs(LIST) do

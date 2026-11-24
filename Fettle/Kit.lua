@@ -966,24 +966,25 @@ end
 
 -- A row of tabs. labels: { "Player", "Target", ... }; onSelect(i).
 -- bar:Select(i) picks one: its label in the text colour with an accent
--- underline, the rest muted. bar:Fit(width) wraps the row and returns its
--- height.
+-- underline, the rest muted. bar:Fit(width) wraps the row (a rule under
+-- each line) and returns its height. A theme change re-measures the
+-- labels and fits the row again; bar.onRefit(height) hears of a new height.
 local TAB_H = 26
+Kit.TAB_GAP = 8 -- between the tab row and what's under it
 function Kit.Tabs(parent, labels, onSelect)
     local bar = CreateFrame("Frame", nil, parent)
     bar:SetHeight(TAB_H)
-    bar.buttons = {}
-    local line = Kit.Fill(bar, "line", "BACKGROUND")
-    line:SetHeight(1)
-    line:SetPoint("BOTTOMLEFT")
-    line:SetPoint("BOTTOMRIGHT")
+    bar.buttons, bar.rules = {}, {}
+    local function measure(b)
+        b:SetWidth(math.max(40, 20 + (b.label:GetStringWidth() or 40)))
+    end
     for i, label in ipairs(labels) do
         local b = CreateFrame("Button", nil, bar)
         b:SetHeight(TAB_H)
         b.label = Kit.Text(b, "bodyBold", 12.5, "muted", "CENTER")
         b.label:SetPoint("CENTER", 0, 1)
         b.label:SetText(label)
-        b:SetWidth(math.max(40, 20 + (b.label:GetStringWidth() or 40)))
+        measure(b)
         b.mark = Kit.Fill(b, "accent", "ARTWORK")
         b.mark:SetHeight(2)
         b.mark:SetPoint("BOTTOMLEFT", 6, 0)
@@ -993,8 +994,18 @@ function Kit.Tabs(parent, labels, onSelect)
         b:SetScript("OnLeave", function(self) self.label:SetTextColor(c(self.label.token)) end)
         bar.buttons[i] = b
     end
+    local function rule(n)
+        local r = bar.rules[n]
+        if not r then
+            r = Kit.Fill(bar, "line", "BACKGROUND")
+            r:SetHeight(1)
+            bar.rules[n] = r
+        end
+        return r
+    end
     -- A row too long for the page wraps onto the next line.
     function bar:Fit(width)
+        self.width = width
         local px, py = 0, 0
         for _, b in ipairs(self.buttons) do
             local w = b:GetWidth() or 60
@@ -1002,6 +1013,15 @@ function Kit.Tabs(parent, labels, onSelect)
             b:ClearAllPoints()
             b:SetPoint("TOPLEFT", px, -py)
             px = px + w
+        end
+        local lines = py / TAB_H + 1
+        for n, r in ipairs(self.rules) do r:SetShown(n <= lines) end
+        for n = 1, lines do
+            local r = rule(n)
+            r:ClearAllPoints()
+            r:SetPoint("TOPLEFT", 0, -(n * TAB_H - 1))
+            r:SetPoint("TOPRIGHT", 0, -(n * TAB_H - 1))
+            r:Show()
         end
         self:SetHeight(py + TAB_H)
         return py + TAB_H
@@ -1016,6 +1036,19 @@ function Kit.Tabs(parent, labels, onSelect)
         if onSelect then onSelect(i) end
     end
     bar:Fit(math.huge)
+    -- New fonts change the label widths. The fonts are set here first: the
+    -- order restyles run in isn't fixed.
+    remember(bar, function()
+        if not bar.width then return end
+        local before = bar:GetHeight()
+        for _, b in ipairs(bar.buttons) do
+            Kit.setFont(b.label, "bodyBold", 12.5)
+            measure(b)
+        end
+        local h = bar:Fit(bar.width)
+        if h ~= before and bar.onRefit then bar.onRefit(h) end
+    end)
+    bar.width = nil
     return bar
 end
 
@@ -1094,21 +1127,35 @@ function Kit.Render(parent, entries, db, changed, opts)
         if w then
             controls[i] = w
             place(w, h, indent)
+            if e.tip and e.type ~= "colour" and w.HookScript then
+                w:HookScript("OnEnter", function(self) Kit.ShowTip(self, e.tip) end)
+                w:HookScript("OnLeave", function() Kit.HideTip() end)
+            end
         end
     end
     if not tabs then return y, controls end
-    local bar
+    local bar, barH
+    local GAP = Kit.TAB_GAP
     bar = Kit.Tabs(parent, tabs.labels, function(n)
         for j, panel in ipairs(panels) do panel:SetShown(j == n) end
-        local total = tabsTop + bar:GetHeight() + 4 + heights[n]
-        if opts.onTab then opts.onTab(n, total) end
+        if opts.onTab then opts.onTab(n, tabsTop + barH + GAP + heights[n]) end
     end)
     bar:SetPoint("TOPLEFT", 12, -tabsTop)
     bar:SetPoint("RIGHT", parent, "RIGHT", -12, 0)
-    local barH = bar:Fit(width)
-    for _, panel in ipairs(panels) do panel:SetPoint("TOPLEFT", 0, -(tabsTop + barH + 4)) end
+    local function placePanels(h)
+        barH = h
+        for _, panel in ipairs(panels) do
+            panel:ClearAllPoints()
+            panel:SetPoint("TOPLEFT", 0, -(tabsTop + barH + GAP))
+        end
+    end
+    placePanels(bar:Fit(width))
+    bar.onRefit = function(h)
+        placePanels(h)
+        bar:Select(bar.selected)
+    end
     controls.tabs = bar
-    local first = math.min(math.max(1, opts.tab or 1), #panels)
+    local first = math.min(math.max(1, math.floor(tonumber(opts.tab) or 1)), #panels)
     bar:Select(first)
-    return tabsTop + barH + 4 + heights[first], controls
+    return tabsTop + barH + GAP + heights[first], controls
 end
