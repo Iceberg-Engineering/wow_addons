@@ -336,11 +336,15 @@ function Kit.Button(parent, label, onClick, opts)
         if self.off then return end -- greyed out (Kit.SetEnabled)
         if onClick then onClick(self, button) end
     end)
+    -- Greyed out (Kit.SetEnabled): no hover highlight.
     b:SetScript("OnEnter", function(self)
-        hover(true)
+        if not self.off then hover(true) end
         if opts.tooltip then Kit.ShowTip(self, opts.tooltip) end
     end)
-    b:SetScript("OnLeave", function() hover(false); Kit.HideTip() end)
+    b:SetScript("OnLeave", function(self)
+        if not self.off then hover(false) end
+        Kit.HideTip()
+    end)
     b.border = border
     return b
 end
@@ -688,6 +692,8 @@ function Kit.Dropdown(parent, label, choices, get, set, width)
             if ch.value == get() and i > MAX_ROWS then p.offset = math.min(i - 1, #list - MAX_ROWS) end
         end
         p.pick = function(value)
+            -- Greyed out while the list was open: the pick changes nothing.
+            if button.off then return end
             set(value)
             f:Refresh()
         end
@@ -727,12 +733,28 @@ end
 -- mouse (the row under it still does, for the tooltip). why: the sentence
 -- Kit.Render's tooltip puts first while it is greyed.
 Kit.GREYED = 0.45
+-- Its labels (the control's and a dropdown button's) take the muted
+-- colour while greyed, and their own back after; restyles keep it.
+local function mute(fs, on)
+    if not (fs and fs.token) then return end
+    if not on then
+        fs.ownToken = fs.ownToken or fs.token
+        fs.token = "muted"
+    elseif fs.ownToken then
+        fs.token, fs.ownToken = fs.ownToken, nil
+    end
+    fs:SetTextColor(c(fs.token))
+end
 function Kit.SetEnabled(w, on, why)
     on = on and true or false
     w.off = not on
     w.offWhy = not on and why or nil
     w:SetAlpha(on and 1 or Kit.GREYED)
-    if w.button then w.button.off = w.off end
+    mute(w.label, on)
+    if w.button then
+        w.button.off = w.off
+        mute(w.button.label, on)
+    end
     if w.slider then w.slider:EnableMouse(on) end
 end
 

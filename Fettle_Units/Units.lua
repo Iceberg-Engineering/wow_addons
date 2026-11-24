@@ -110,9 +110,18 @@ local RELOAD = " " .. L["A game frame you hide comes back only after a reload."]
 local Which = Fettle.Which
 local TOT_TIP = "The game's target of target shows and hides with the game's target frame, so here you only choose Fettle's."
 ns.WHICH = Which.CHOICES
+-- A dotted path's parts, split once per path (the settings page asks at
+-- every change, to grey out what needs Fettle's frame).
+local PARTS = {}
 local function settingsAt(path)
+    local parts = PARTS[path]
+    if not parts then
+        parts = {}
+        for part in path:gmatch("[^%.]+") do parts[#parts + 1] = part end
+        PARTS[path] = parts
+    end
     local t = host:GetDB()
-    for part in path:gmatch("[^%.]+") do t = t[part] end
+    for i = 1, #parts do t = t[parts[i]] end
     return t
 end
 local function which(path, label, tip, canHide)

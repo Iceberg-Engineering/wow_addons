@@ -42,7 +42,7 @@ end
 local parent = CreateFrame("Frame", nil, UIParent)
 parent:SetWidth(500)
 local db = { mine = true, flag = false, size = 5, pick = "a" }
-local pressed = 0
+local pressed, binds, resets = 0, 0, 0
 local function mine() return db.mine end
 local WHY = "Only while Mine is on."
 local entries = {
@@ -53,9 +53,13 @@ local entries = {
         enabledWhen = mine, whyNot = function() return WHY end },
     { type = "button", label = "Press", onClick = function() pressed = pressed + 1 end, enabledWhen = mine, whyNot = WHY },
     { type = "toggle", label = "Free", key = "flag", tip = "Always." },
+    { type = "colour", label = "Paint", get = function() return { 1, 0, 0, 1 } end, set = function() end,
+        bind = function() binds = binds + 1 return true end, reset = function() resets = resets + 1 end,
+        tip = "A colour.", enabledWhen = mine, whyNot = WHY },
 }
 local _, c = Kit.Render(parent, entries, function() return db end)
-local flag, size, pick, press, free = c[2], c[3], c[4], c[5], c[6]
+local flag, size, pick, press, free, paint = c[2], c[3], c[4], c[5], c[6], c[7]
+local function edge(b) return table.concat(b.border[1].color, ",") end
 
 -- On: as before.
 T.eq(flag:GetAlpha(), 1, "on: not greyed")
@@ -66,13 +70,41 @@ T.eq(db.flag, true, "on: a click changes it")
 db.flag = false
 flag:Refresh()
 
+-- A swatch on: clicks reach it.
+paint:Click()
+paint:Click("RightButton")
+T.eq(binds .. "," .. resets, "2,1", "on: a swatch's click and right-click work (each asks bind)")
+binds, resets = 0, 0
+-- A dropdown list opened while on, then greyed before the pick: no change.
+pick.button:Click()
+local openList = Kit.DropdownPopup()
+T.check(openList:IsShown(), "on: the list opens")
+db.mine = false
+pick:Refresh()
+for _, row in ipairs(openList.rows) do
+    if row:IsShown() and row.label.text == "B" then row:Click() end
+end
+T.eq(db.pick, "a", "a pick made after it greyed changes nothing")
+db.mine = true
+pick:Refresh()
+
 -- Switched off on the page: everything that needs it greys out at once.
+local edgeBefore = edge(press)
 c[1]:Click()
 T.eq(db.mine, false, "the switch is off")
-for _, w in ipairs({ flag, size, pick, press }) do
+for _, w in ipairs({ flag, size, pick, press, paint }) do
     T.eq(w:GetAlpha(), Kit.GREYED, "greyed: " .. w.label.text)
     T.check(w.off, "takes no change: " .. w.label.text)
+    T.eq(w.label.token, "muted", "greyed: the label is muted: " .. w.label.text)
 end
+T.eq(pick.button.label.token, "muted", "and a dropdown's value")
+hover(press)
+T.eq(edge(press), edgeBefore, "greyed: no hover highlight")
+press.scripts.OnLeave(press)
+T.eq(hover(paint), WHY .. "\n\nA colour.", "a greyed swatch says why first")
+paint:Click()
+paint:Click("RightButton")
+T.eq(binds .. "," .. resets, "0,0", "greyed: a swatch's click and right-click do nothing")
 T.eq(free:GetAlpha(), 1, "an entry without enabledWhen never greys")
 T.eq(hover(flag), WHY .. "\n\nThe flag.", "greyed: the reason first, then the tip")
 T.eq(hover(press), WHY, "greyed with no tip: the reason alone")
@@ -91,10 +123,15 @@ T.check(not (popup and popup:IsShown()), "greyed: a dropdown doesn't open")
 
 -- On again: back to normal.
 c[1]:Click()
-for _, w in ipairs({ flag, size, pick, press }) do
+for _, w in ipairs({ flag, size, pick, press, paint }) do
     T.eq(w:GetAlpha(), 1, "back: " .. w.label.text)
     T.check(not w.off, "takes changes again: " .. w.label.text)
+    T.eq(w.label.token, "text", "its own label colour back: " .. w.label.text)
 end
+T.eq(pick.button.label.token, "text", "and the dropdown's value")
+hover(press)
+T.check(edge(press) ~= edgeBefore, "the hover highlight is back")
+press.scripts.OnLeave(press)
 T.eq(size.slider.mouse, true, "the slider's bar takes the mouse again")
 T.eq(hover(flag), "The flag.", "the reason goes with the grey")
 press:Click()
@@ -124,15 +161,23 @@ T.eq(c2[1]:GetAlpha(), Kit.GREYED, "and shows greyed")
 ---------------------------------------------------------------------------
 local s = { enabled = true, hideGame = true }
 local both = Which.Needs({ label = "Bars shown", settings = function() return s end }, { type = "toggle", key = "x" })
-T.eq(both.whyNot, "Only with Fettle's: set \"Bars shown\" to Fettle's or Both to use this.", "four choices: Fettle's or Both")
+T.eq(both.whyNot, "Set \"Bars shown\" to Fettle's or Both to use this.", "four choices: Fettle's or Both")
 local one = Which.Needs({ label = "Tooltip shown", noBoth = true, settings = function() return s end }, { type = "toggle", key = "x" })
-T.eq(one.whyNot, "Only with Fettle's: set \"Tooltip shown\" to Fettle's to use this.", "no both: Fettle's")
+T.eq(one.whyNot, "Set \"Tooltip shown\" to Fettle's to use this.", "no both: Fettle's")
+local s2 = { enabled = false, hideGame = true }
+local any = Which.Needs({ any = { { label = "Bags shown", settings = function() return s end },
+    { label = "Bank shown", settings = function() return s2 end } } }, { type = "toggle", key = "x" })
+T.eq(any.whyNot, "Set \"Bags shown\" or \"Bank shown\" to Fettle's or Both to use this.", "two frames: both named")
 local switch = Which.Needs({ label = "Skin on", toggle = true, settings = function() return s end }, { type = "toggle", key = "x" })
 T.eq(switch.whyNot, "Only while \"Skin on\" is on.", "an on/off switch")
 for v, want in pairs({ fettle = true, both = true, game = false, none = false }) do
     Which.Set(s, v)
     T.eq(both.enabledWhen(), want, "enabled with " .. v)
 end
+Which.Set(s, "game")
+T.eq(any.enabledWhen(), false, "two frames: greyed while neither is Fettle's")
+Which.Set(s2, "both")
+T.eq(any.enabledWhen(), true, "and not once one is")
 local list = Which.Needs({ label = "X", settings = function() return s end }, { { type = "toggle" }, { type = "slider" } })
 T.check(list[1].enabledWhen and list[2].enabledWhen, "a list: each entry")
 
@@ -166,10 +211,10 @@ local CASES = {
         "Faction name in the text" }, { "XP and reputation bars shown" } },
     { "DataBars", "micro", { "Buttons per row", "Spacing", "Fade until you point at it" }, {} },
     { "Units", "player", { "Width", "Height", "Power bar", "Name", "Level", "Health text" }, { "Class and reaction colours", "Incoming heals" } },
-    { "Group", "party", { "Show yourself too", "Show your frame when you are not in a group", "The frames line up" }, { "Health in class colours", "Incoming heals" } },
+    { "Group", "party", { "Show yourself too", "Show your frame when you are not in a group", "The frames line up" }, {} },
     { "Group", "raid", { "Sort the raid", "Raid leader's crown", "Groups per line", "Letters of the name" }, {} },
     { "ActionBars", "bar1", { "Buttons", "Buttons per row", "Button size", "Key bindings", "Macro names" }, { "Show empty buttons" } },
-    { "Bags", "", { "Slots per row", "Slot size", "Put the window back", "Group items by kind" }, { "Quality borders", "Sell junk when a merchant opens" } },
+    { "Bags", "", { "Slots per row", "Put the window back", "Group items by kind" }, { "Quality borders", "Sell junk when a merchant opens" } },
     { "Bags", "bank", { "Bank slots per row", "Put the bank window back" }, {} },
     { "Skins", "alerts.errors", { "Error text position (up/down)" }, { "Error text" } },
 }
@@ -179,7 +224,7 @@ for _, case in ipairs(CASES) do
     local was = { settings.enabled, settings.hideGame }
     for _, label in ipairs(gated) do
         local e = find(key, label)
-        T.check(e and e.enabledWhen and type(e.whyNot) == "string" and e.whyNot:find("Only with Fettle's", 1, true),
+        T.check(e and e.enabledWhen and type(e.whyNot) == "string" and e.whyNot:find("^Set \".-\" to Fettle's"),
             key .. ": " .. label .. " is marked, with a reason")
         if e and e.enabledWhen then
             settings.enabled, settings.hideGame = true, true
@@ -196,6 +241,41 @@ for _, case in ipairs(CASES) do
     end
     settings.enabled, settings.hideGame = was[1], was[2]
 end
+-- Settings two frames share grey only while neither is Fettle's: the
+-- bag and bank windows' slot size and spacing, and the party and raid
+-- frames' class colours, heals and absorbs.
+local SHARED = {
+    { "Bags", "", "bank", { "Slot size", "Spacing" }, "Set \"Bags shown\" or \"Bank shown\" to Fettle's or Both to use this." },
+    { "Group", "party", "raid", { "Health in class colours", "Incoming heals", "Your heals apart from others'", "Absorb shields", "Heal absorbs" },
+        "Set \"Party frames shown\" or \"Raid frames shown\" to Fettle's or Both to use this." },
+}
+for _, case in ipairs(SHARED) do
+    local key, a, b = case[1], case[2], case[3]
+    local first = a == "" and F.hosts[key]:GetDB() or at(key, a)
+    local second = at(key, b)
+    local was = { first.enabled, first.hideGame, second.enabled, second.hideGame }
+    for _, label in ipairs(case[4]) do
+        local e = find(key, label)
+        T.eq(e and e.whyNot, case[5], key .. ": " .. label .. " names both choices")
+        if e and e.enabledWhen then
+            Which.Set(first, "game"); Which.Set(second, "none")
+            T.eq(e.enabledWhen(), false, key .. ": " .. label .. " greyed with neither Fettle's")
+            Which.Set(second, "fettle")
+            T.eq(e.enabledWhen(), true, key .. ": " .. label .. " with the second")
+            Which.Set(first, "both"); Which.Set(second, "game")
+            T.eq(e.enabledWhen(), true, key .. ": " .. label .. " with the first")
+        end
+    end
+    first.enabled, first.hideGame, second.enabled, second.hideGame = was[1], was[2], was[3], was[4]
+end
+-- Coordinate decimals need the coordinates on.
+local decimals = find("Minimap", "Coordinate decimals")
+T.eq(decimals.whyNot, "Only while \"Coordinates\" is on.", "coordinate decimals need coordinates")
+F.hosts.Minimap:GetDB().coords.enabled = false
+T.eq(decimals.enabledWhen(), false, "greyed with coordinates off")
+F.hosts.Minimap:GetDB().coords.enabled = true
+T.eq(decimals.enabledWhen(), true, "and not with them on")
+
 -- A skin's option that needs the skin says so; the world map's work alone.
 local quality = find("Skins", "Item slot borders in the item's quality colour")
 T.eq(quality.whyNot, "Only while \"Character panel in your theme\" is on.", "the character skin's option needs the skin")
@@ -252,10 +332,22 @@ choose(errorChoice, "Fettle's")
 T.eq(moveRow:GetAlpha(), 1, "Fettle's error text: the slider works")
 choose(errorChoice, "The game's")
 T.eq(moveRow:GetAlpha(), Kit.GREYED, "the game's error text: the slider greys out")
-T.check(hover(moveRow):find("^Only with Fettle's: set \"Error text\" to Fettle's to use this%."), "and its tooltip says why first")
+T.check(hover(moveRow):find("^Set \"Error text\" to Fettle's to use this%."), "and its tooltip says why first")
 choose(errorChoice, "Neither (hidden)")
 T.eq(moveRow:GetAlpha(), Kit.GREYED, "hidden: greyed too")
 choose(errorChoice, "Fettle's")
 T.eq(moveRow:GetAlpha(), 1, "Fettle's again: back")
+
+-- A change made outside the page (a slash command, the wizard) greys the
+-- open page too, and closes a colour picker left open.
+local errorsChoice = { label = "Error text", noBoth = true, host = F.hosts.Skins, noun = "error text",
+    settings = function() return F.hosts.Skins:GetDB().alerts.errors end,
+    apply = function() end, wasHidden = function() return false end }
+Kit.pickerOwner = moveRow
+Which.Change(errorsChoice, "game")
+T.eq(moveRow:GetAlpha(), Kit.GREYED, "changed from outside: the open page greys at once")
+T.eq(Kit.pickerOwner, nil, "and a colour picker left open is closed")
+Which.Change(errorsChoice, "fettle")
+T.eq(moveRow:GetAlpha(), 1, "and comes back")
 
 T.done("greyed")

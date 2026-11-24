@@ -753,6 +753,12 @@ local function createWindow()
         if window:IsShown() then Options.LayoutNav() end
     end)
     F.bus.On("PROFILE_CHANGED", function() Options.Refresh() end)
+    -- A frame's choice changed, on a page or from chat: what depends on it
+    -- greys out or comes back, and a colour picker open for it closes.
+    F.bus.On("WHICH_CHANGED", function()
+        Kit.ClosePicker()
+        Options.Refresh()
+    end)
     F.bus.On("MODULE_LOADED", function() Options.Refresh() end)
     F.bus.On("SETTINGS_PAGE_ADDED", function() if window:IsShown() then Options.Show(current) end end)
     -- A new window size changes how much of the screen the window may use.

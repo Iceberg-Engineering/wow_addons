@@ -13,7 +13,8 @@
 -- interface"): READY, PROFILE_CHANGED (name), THEME_CHANGED (theme), and
 -- LIMITS_CHANGED, fired to one module only (FireOwner; Host:SetLimits).
 -- Core-only: SETTINGS_PAGE_ADDED (key), MODULE_LOADED (key, status),
--- EDIT_MODE (true/false), LAYOUT_CHANGED (layout name).
+-- EDIT_MODE (true/false), LAYOUT_CHANGED (layout name), WHICH_CHANGED (a
+-- frame's Fettle.Which choice changed; the settings window refreshes).
 
 local _, ns = ...
 

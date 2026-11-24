@@ -311,12 +311,17 @@ if ClickCast.GameAvailable() then
 end
 -- The party and raid settings change only Fettle's frames: greyed out,
 -- saying so, with the game's or hidden (Which.Needs). Health in class
--- colours is for both, so it stays.
+-- colours and the heals and absorbs are for both, so they grey only while
+-- neither is Fettle's.
+local SHARED = { classColours = true, heals = true, splitHeals = true, absorbs = true, healAbsorbs = true }
 do
     local party, raid = which("party", L["Party frames shown"]), which("raid", L["Raid frames shown"])
+    local either = { any = { party, raid } }
     for _, e in ipairs(options) do
         local k = type(e.key) == "string" and e.key:match("^(%a+)%.")
-        if k == "party" then Which.Needs(party, e) elseif k == "raid" then Which.Needs(raid, e) end
+        if k == "party" then Which.Needs(party, e)
+        elseif k == "raid" then Which.Needs(raid, e)
+        elseif SHARED[e.key] then Which.Needs(either, e) end
     end
 end
 host:AddSettingsPage({

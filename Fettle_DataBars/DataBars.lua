@@ -217,9 +217,10 @@ local function size(key)
     }
 end
 
+local CHOICE = Which.Entry(WHICH)
 local options = {
     { type = "text", text = L["Move the bars in Edit Mode. Settings follow your profile."] },
-    Which.Entry(WHICH),
+    CHOICE,
     { type = "tab", text = L["XP"] },
     { type = "toggle", label = L["XP bar"], key = "xp.show",
         tip = L["Your progress to the next level, with rested XP as a lighter part past it."] },
@@ -238,9 +239,7 @@ for _, e in ipairs(size("rep")) do options[#options + 1] = e end
 options[#options + 1] = { type = "toggle", label = L["Faction name in the text"], key = "rep.showName" }
 -- The XP and reputation settings change only Fettle's bars: greyed out,
 -- saying so, with the game's bars or hidden (Which.Needs).
-for i = 3, #options do
-    if options[i].type ~= "tab" then Which.Needs(WHICH, options[i]) end
-end
+Which.NeedsAfter(WHICH, options, CHOICE)
 for _, e in ipairs(ns.ButtonOptions()) do options[#options + 1] = e end
 
 host:AddSettingsPage({
