@@ -4,19 +4,24 @@
 --   - pet: type "pet" on pet action 1..10; right-click toggles autocast
 --   - stance: type "spell" with the form's spell, set out of combat when
 --     the forms change (forms never change in combat)
--- Cooldowns: from the spell's duration object where the client has one
--- (shown in combat too), else from plain times, skipped while secret.
+-- Cooldowns: plain times when they can be read; while they are secret,
+-- the spell's duration object where the client has one.
 
 local _, ns = ...
 local Button = ns.Button
 
 local function setCooldown(cd, spellID, start, duration)
+    -- Plain times whenever they can be read (pet spells' cooldowns are the
+    -- pet's, which the spell duration object may not cover).
+    if not (issecretvalue and (issecretvalue(start) or issecretvalue(duration))) then
+        cd:SetCooldown(start or 0, duration or 0) -- secret-ok: checked just above
+        return
+    end
+    -- Secret (in combat): the spell's duration object, where the client has one.
     if spellID and C_Spell and C_Spell.GetSpellCooldownDuration and cd.SetCooldownFromDurationObject then
         local ok, d = pcall(C_Spell.GetSpellCooldownDuration, spellID)
-        if ok and d and pcall(cd.SetCooldownFromDurationObject, cd, d) then return end
+        if ok and d then pcall(cd.SetCooldownFromDurationObject, cd, d) end
     end
-    if issecretvalue and (issecretvalue(start) or issecretvalue(duration)) then return end
-    cd:SetCooldown(start or 0, duration or 0) -- secret-ok: checked just above
 end
 local function nothing() end
 
@@ -133,9 +138,11 @@ function StanceButton:Update()
     if texture then setCooldown(b.cooldown, spellID, GetShapeshiftFormCooldown(i)) else b.cooldown:Clear() end
     -- The spell the button casts: set out of combat (forms don't change in
     -- combat; a change queued then lands when it ends).
-    if spellID and spellID ~= self.spell then
+    -- A button past the last form casts nothing (its key still clicks it).
+    if not texture then spellID = false end
+    if spellID ~= nil and spellID ~= self.spell then
         self.spell = spellID
-        ns.host:RunOutOfCombat(function() b:SetAttribute("spell", spellID) end, "stance." .. i)
+        ns.host:RunOutOfCombat(function() b:SetAttribute("spell", spellID or nil) end, "stance." .. i)
     end
     self:UpdateHotkey()
 end

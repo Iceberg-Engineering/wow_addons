@@ -46,12 +46,22 @@ T.world.petActions[2] = { name = "Follow", texture = 1002 }
 T.fire("PET_BAR_UPDATE")
 T.eq(pet.buttons[2].frame.alpha, 1, "pet bar updates")
 local Secret = dofile("tests/lib/secret.lua")
+-- Plain times win over the spell's duration object; that is only for
+-- secret times.
+local durations = 0
+_G.C_Spell = _G.C_Spell or {}
+_G.C_Spell.GetSpellCooldownDuration = function() durations = durations + 1 return { empty = true } end
+p4.cooldown.SetCooldownFromDurationObject = function(cd) cd.fromDuration = true end
+T.world.petActions[4].spellID = 17253
 T.world.petActions[4].cooldown = { 12, 6 }
 T.fire("PET_BAR_UPDATE_COOLDOWN")
+T.eq(durations, 0, "plain times: no duration object")
 T.eq(p4.cooldown.cooldown[1], 12, "pet cooldown follows its event")
 T.world.petActions[4].cooldown = { Secret.new(20), Secret.new(6) }
 T.fire("PET_BAR_UPDATE_COOLDOWN")
-T.eq(p4.cooldown.cooldown[1], 12, "secret pet cooldown left alone")
+T.eq(p4.cooldown.cooldown[1], 12, "secret pet cooldown: plain times left alone")
+T.check(durations == 1 and p4.cooldown.fromDuration, "and the duration object used instead")
+_G.C_Spell.GetSpellCooldownDuration = nil
 T.world.petActions[4].cooldown = { 30, 6 }
 T.fire("ACTIONBAR_UPDATE_COOLDOWN")
 T.eq(p4.cooldown.cooldown[1], 12, "the action bars' cooldown event doesn't redo the pet bar")
@@ -87,6 +97,13 @@ T.eq(stance.buttons[3].frame:GetAttribute("spell"), nil, "spell waits")
 T.leaveCombat()
 T.eq(stance.buttons[3].frame:GetAttribute("spell"), 783, "set after combat")
 T.check(stance.buttons[3].frame:IsShown(), "and its button shown")
+T.world.forms[3] = nil
+T.fire("UPDATE_SHAPESHIFT_FORMS")
+T.eq(stance.buttons[3].frame:GetAttribute("spell"), nil, "a lost form's button casts nothing")
+T.world.forms[2].spellID = nil
+T.fire("UPDATE_SHAPESHIFT_FORM")
+T.eq(s2:GetAttribute("spell"), 5487, "a form with no spell known yet keeps its spell")
+T.world.forms[2].spellID = 5487
 
 -- The game's pet and stance bars hidden by default.
 T.check(_G.PetActionBar.parent ~= UIParent and _G.StanceBar.parent ~= UIParent, "game pet and stance bars hidden")
