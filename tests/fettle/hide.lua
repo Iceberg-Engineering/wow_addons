@@ -124,6 +124,28 @@ T.eq(f:GetParent(), box, "released: no re-hide after combat")
 T.secure(function() f:SetParent(home) end)
 T.eq(f:GetParent(), home, "a released frame the game moves stays where the game put it")
 
+-- Released in combat first, then the game moves it while it is still
+-- held: Release runs first after combat, and the re-hide queued after it
+-- finds the frame no longer held, so it stays where the game put it.
+hider:Hold(f)
+T.enterCombat()
+hider:Release(f)
+T.secure(function() f:SetParent(box) end)
+T.leaveCombat()
+T.eq(f:GetParent(), box, "released, then moved by the game: the queued re-hide leaves it out")
+T.check(not hider:IsHeld(f), "and not held")
+T.secure(function() f:SetParent(home) end)
+
+-- Two frames held in combat on one hider: one queued call per frame, so
+-- the second never replaces the first.
+local c1, c2 = gameFrame("TestHoldA", home), gameFrame("TestHoldB", home)
+T.enterCombat()
+hider:Hold(c1)
+hider:Hold(c2)
+T.leaveCombat()
+T.check(hider:IsHeld(c1) and hider:IsHeld(c2), "both frames held in combat are held after it")
+T.check(c1:GetParent() == hidden and c2:GetParent() == hidden, "and both under the hidden frame")
+
 -- Two unnamed frames moved in combat: each has its own re-hide.
 local a, b = gameFrame(nil, home), gameFrame(nil, home)
 hider:Hold(a)
@@ -192,6 +214,19 @@ hider:Kill(unit)
 T.check(unit:IsEventRegistered("UNIT_HEALTH"), "killed again: nothing done twice")
 T.eq(hookCount[unit].SetParent, 1, "one hook")
 
+-- Kill hides the frame before it moves it: its OnHide runs from the Hide,
+-- under the parent it had, not from the reparent under the hidden frame.
+local seen = gameFrame("TestSeen", home)
+local hiddenUnder
+T.gameScript(seen, "OnHide", function(self) hiddenUnder = self:GetParent() end)
+hider:Kill(seen)
+T.eq(hiddenUnder, home, "Kill: Hide first, then the reparent")
+T.eq(seen:GetParent(), hidden, "and then held")
+
+-- A killed frame lost its events: Release never puts it back.
+hider:Release(unit)
+T.check(unit:GetParent() == hidden and hider:IsHeld(unit), "Release on a killed frame does nothing")
+
 local bar = gameFrame("TestCastBar", home)
 bar:RegisterEvent("UNIT_SPELLCAST_START")
 hider:Kill(bar, nil, true)
@@ -223,5 +258,29 @@ other:Hold(g)
 T.secure(function() g:SetParent(hidden) end) -- another hider's frame is not this one's
 T.eq(g:GetParent(), cover, "a held frame goes back under its own hider's frame")
 T.eq(other:Parent(), cover, "made once")
+
+-- Two hiders, one frame: the second is refused (else each guard would put
+-- it back under its own hidden frame, with no end).
+local shared = gameFrame("TestShared", home)
+hider:Hold(shared)
+local refused = {}
+local realHandler2 = geterrorhandler
+_G.geterrorhandler = function() return function(e) refused[#refused + 1] = e end end
+other:Hold(shared)
+_G.geterrorhandler = realHandler2
+T.eq(#refused, 1, "a second hider is refused, through the error handler")
+T.check(tostring(refused[1]):find("TestShared", 1, true) ~= nil, "naming the frame")
+T.check(not other:IsHeld(shared) and hider:IsHeld(shared), "the first hider keeps it")
+T.eq(shared:GetParent(), hidden, "under the first hider's frame")
+T.eq(hookCount[shared].SetParent, 1, "and only the first hider's hook")
+T.secure(function() shared:SetParent(box) end)
+T.eq(shared:GetParent(), hidden, "a game move: back under the first hider's frame, once")
+-- Released (or forgotten), another hider may hold it.
+hider:Release(shared)
+other:Hold(shared)
+T.check(other:IsHeld(shared) and shared:GetParent() == cover, "released: another hider can hold it")
+other:Forget(shared)
+hider:Hold(shared)
+T.check(hider:IsHeld(shared), "forgotten: so can the first again")
 
 T.done("hide")
