@@ -332,6 +332,11 @@ function DB.Init()
     DB.CreateProfile("Default")
 end
 
+-- Is either saved file held this session (changes won't be saved)?
+function DB.Held()
+    return DB.heldAccount or DB.heldChar or false
+end
+
 -- Functions to run at logout before settings are pruned (modules saving
 -- positions or history). Never write to settings from your own
 -- PLAYER_LOGOUT handler: the core's runs first and the tables may already be
