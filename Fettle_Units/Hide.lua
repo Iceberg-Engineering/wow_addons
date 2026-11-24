@@ -32,11 +32,10 @@ local FRAMES = {
 -- target and focus frames call methods on their cast bar's parent
 -- (ShouldAnchorSpellBarToAuraContainer), so moving those bars would error.
 -- Without events they never show again, and they hide with their parent.
--- The class power bars sit in the player frame's managed-frames
--- container, which lays out its children; they stay there too.
-local KEEP_PARENT = { TargetFrameSpellBar = true, FocusFrameSpellBar = true, RogueComboPointBarFrame = true,
-    DruidComboPointBarFrame = true, PaladinPowerBarFrame = true, WarlockPowerFrame = true,
-    MonkHarmonyBarFrame = true, MageArcaneChargesFrame = true, EssencePlayerFrame = true }
+-- The class power bars are moved out like the frames: the game's player
+-- frame calls Setup (and Show) on them again after a loading screen or a
+-- vehicle, so only a hidden parent keeps them out of sight.
+local KEEP_PARENT = { TargetFrameSpellBar = true, FocusFrameSpellBar = true }
 -- Bars inside a unit frame that register their own events.
 local CHILDREN = { "healthbar", "manabar", "spellbar", "powerBarAlt" }
 

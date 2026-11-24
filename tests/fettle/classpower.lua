@@ -148,6 +148,43 @@ T.world.inVehicle = false
 T.fire("UNIT_EXITED_VEHICLE", "player")
 T.check(cp.frame:IsShown(), "back after the vehicle")
 
+-- Dividers sit between the points (secret count, readable most of 3).
+T.world.countSecret = true
+T.fire("UNIT_POWER_FREQUENT", "player", "HOLY_POWER")
+T.check(cp.marks[1]:IsShown() and cp.marks[2]:IsShown() and not cp.marks[3]:IsShown(), "two dividers for three points")
+T.eq(cp.marks[1].points[1][4], 220 / 3 - 1, "a third of the way, centred")
+T.eq(cp.marks[1].color[1], F.Themes.builtin.raidsage.bg[1], "in the background colour")
+T.world.countSecret = false
+T.fire("UNIT_POWER_FREQUENT", "player", "HOLY_POWER")
+-- A seat change into a vehicle frame (VEHICLE_UPDATE only).
+T.world.inVehicle = true
+T.fire("VEHICLE_UPDATE")
+T.check(not cp.frame:IsShown(), "VEHICLE_UPDATE checks the vehicle too")
+T.world.inVehicle = false
+T.fire("VEHICLE_UPDATE")
+-- New clients: the spec from C_SpecializationInfo only.
+local oldGet = _G.GetSpecialization
+_G.GetSpecialization = nil
+T.world.units.player.class = "MAGE"
+T.world.player.spec = 1
+T.fire("PLAYER_SPECIALIZATION_CHANGED", "player")
+T.check(cp.frame:IsShown(), "spec found without the old global")
+_G.GetSpecialization = oldGet
+T.world.units.player.class = "PALADIN"
+T.fire("PLAYER_ENTERING_WORLD")
+
+-- Keeping the game's bar asks the hider for nothing.
+local asked
+local realApply = ns.Hide.Apply
+ns.Hide.Apply = function(units) asked = units return realApply(units) end
+ns.host:GetDB().classPower.hideGame = false
+ns.Apply()
+T.check(not asked.classPower, "game's bar kept when asked")
+ns.host:GetDB().classPower.hideGame = true
+ns.Apply()
+T.check(asked.classPower, "and hidden by default")
+ns.Hide.Apply = realApply
+
 -- Settings: size and off.
 ns.host:GetDB().classPower.width = 120
 ns.Apply()
@@ -165,7 +202,7 @@ ns.Apply()
 T.check(next(cp.events.events) == nil, "a priest registers no class power events")
 -- The game's class power bar is hidden (it stays in the player frame).
 T.check(not _G.PaladinPowerBarFrame:IsShown(), "game's bar hidden")
-T.eq(_G.PaladinPowerBarFrame.parent, _G.PlayerFrame, "and stays in the player frame")
+T.check(_G.PaladinPowerBarFrame.parent ~= _G.PlayerFrame, "and moved out of the player frame (it would be shown again there)")
 T.check(next(_G.PaladinPowerBarFrame.events) == nil, "and stops listening")
 
 T.done("classpower")
