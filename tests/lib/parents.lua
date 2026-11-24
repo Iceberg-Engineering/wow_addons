@@ -122,6 +122,9 @@ local ENTRIES = {
     { path = "PetActionBarFrame", src = "older name" },
     { path = "StanceBarFrame", src = "older name" },
 
+    -- Fathom_Skins (your buffs and debuffs, Auras.lua: Hold)
+    { path = "BuffFrame", src = "Blizzard_BuffFrame/BuffFrame.lua: BuffFrameMixin, AuraFrameMixin and EditModeAuraFrameSystemMixin never call GetParent on the frame (its buttons call it on their AuraContainer, a child; the collapse button on the frame)" },
+    { path = "DebuffFrame", src = "as BuffFrame; DebuffFrameMixin never calls GetParent" },
     -- Fathom_Skins (the quest tracker: Hold with fill)
     { path = "ObjectiveTrackerFrame", calls = { "GetHeight" },
         src = "Blizzard_ObjectiveTracker/Blizzard_ObjectiveTrackerContainer.lua:223, UpdateHeight (a widget method: the hidden frame covers UIParent)" },

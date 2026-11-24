@@ -20,7 +20,7 @@ Every frame Fathom can replace gives you one choice: **Fathom's**, **the game's*
 - **Minimap.** Square or round, any size, with clock, coordinates, zone, difficulty, calendar, tracking and mail, and a drawer for other addons' minimap buttons.
 - **Tooltips.** In your theme, with class colours, guild, target and a health bar, and other players' item level and spec (asked politely, never in combat).
 - **Data bars.** XP with rested XP, reputation with renown and paragon, and the game's own micro menu and bag buttons in bars you can size and fade.
-- **Skins.** The game's quest tracker (Questie-safe, or hidden), world map (with coordinates and an always-windowed option), character panel, talent window, spellbook, and loot window and roll frames in your theme, and error messages, raid warnings and toasts in your theme's font, moved or hidden. Each window is a tick, and unticking it gives the game's look back with no reload; the quest tracker and the alert text have a choice instead (your theme, the game's look or hidden).
+- **Skins.** The game's quest tracker (Questie-safe, or hidden), world map (with coordinates and an always-windowed option), character panel, talent window, spellbook, loot window and roll frames, and your buffs and debuffs (the game's own icons, so they work in combat and right-click still cancels a buff) in your theme, and error messages, raid warnings and toasts in your theme's font, moved or hidden. Each window is a tick, and unticking it gives the game's look back with no reload; the quest tracker, your buffs and debuffs and the alert text have a choice instead (your theme, the game's look or hidden).
 - **Chat, group finder and macros.** Chinwag's account-wide chat, Huddle's filterable Looking For Group list and Larder's three food and potion macros, built in. Already use the separate addons? Fathom offers to move your settings over.
 
 ![Raid frames with incoming heals and absorb shields](IMAGE_FATHOM_RAID_URL)
@@ -44,7 +44,7 @@ Each part loads only when it is switched on (the group finder only when you firs
 
 ### Not yet
 
-- Buffs and debuffs of your own (the game's stay), and buffs and debuffs on the target and focus frames.
+- Buffs and debuffs on the target and focus frames.
 - Range and out-of-mana colouring and cooldown text on the action bars. Cooldown sweeps may not draw in combat yet.
 - Buffs and debuffs, dispel highlights, range fading and status icons on the party and raid frames.
 - Heal prediction and absorbs are built to work in combat, but still to be confirmed in game.

@@ -20,6 +20,7 @@
 --   Spellbook.lua the spellbook skin (4.9): inside the spellbook page only
 --   Loot.lua     the loot window and roll frames skin (4.10)
 --   Alerts.lua   the error and alert text skin (4.11)
+--   Auras.lua    your buffs and debuffs: the game's icons restyled (2.9)
 --   Page.lua     the settings page and the first refresh
 
 local _, ns = ...
@@ -42,6 +43,12 @@ ns.DEFAULTS = {
         errors = { enabled = true, hideGame = false },
         raid = { enabled = true, hideGame = false },
         toasts = { enabled = true, hideGame = false },
+    },
+    -- Each frame's choice as for alerts (Auras.lua).
+    auras = {
+        enabled = true,
+        buffs = { enabled = true, hideGame = false },
+        debuffs = { enabled = true, hideGame = false },
     },
 }
 

@@ -406,7 +406,7 @@ T.eq(C_AddOns.GetAddOnMetadata("Larder", "Version"), T.readToc("Larder/Larder.to
 -- The mocks' font objects (R4.9): one table taken from the live source
 -- (tests/lib/fonts.lua), so every per-area mock makes the same object,
 -- whichever loads first.
-for _, lib in ipairs({ "alerts", "character", "loot", "spellbook" }) do dofile("tests/lib/" .. lib .. ".lua")(T) end
+for _, lib in ipairs({ "alerts", "auras", "character", "loot", "spellbook" }) do dofile("tests/lib/" .. lib .. ".lua")(T) end
 local function fontsAfter(order)
     T.reset()
     for _, install in ipairs(order) do T[install]() end
@@ -421,7 +421,7 @@ local function fontsAfter(order)
     table.sort(out)
     return table.concat(out, " ")
 end
-local ORDER = { "installAlerts", "installLoot", "installCharacterFrame", "installSpellBook", "installObjectiveTracker",
+local ORDER = { "installAlerts", "installAuras", "installLoot", "installCharacterFrame", "installSpellBook", "installObjectiveTracker",
     "installWorldMap" }
 local forwards = fontsAfter(ORDER)
 local backwards = {}

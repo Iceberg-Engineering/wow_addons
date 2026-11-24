@@ -18,4 +18,5 @@ Character.lua
 Spellbook.lua
 Loot.lua
 Alerts.lua
+Auras.lua
 Page.lua
