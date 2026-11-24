@@ -17,6 +17,10 @@ T.check(text:find("nocombat/none | UnitHealth(player) | ok: SECRET", 1, true), "
 T.check(text:find("aura field spellId (player,HELPFUL) | ok: number", 1, true), "aura fields readable out of combat")
 T.check(text:find("Frame:SetShown(UnitInRange) (expected to fail) | ERROR", 1, true), "SetShown with a secret recorded as an error")
 T.check(not text:find("PROBE BUG", 1, true), "no probe bugs out of combat")
+-- Cast bar assumptions (CastBar.lua): a cast's duration object is secret
+-- and refused by SetTimerDuration with an error.
+T.check(text:find("UnitCastingDuration while casting | ok: SECRET", 1, true), "cast duration secrecy recorded")
+T.check(text:find("StatusBar:SetTimerDuration(UnitCastingDuration) | ERROR", 1, true), "a refused timer recorded as an error")
 -- The heal prediction calculator (3.3): methods, default modes, enums and
 -- what each read returns.
 T.check(text:find("calculator:GetDamageAbsorbs exists | true", 1, true), "calculator methods recorded")

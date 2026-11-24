@@ -1,19 +1,22 @@
 -- Fettle_Units: cast bars for the player, target and focus (roadmap 2.3;
 -- docs/fettle/DESIGN.md, "Cast bars").
 --
--- The bar is driven the way the game's own timer bars are (12.x): a
--- duration object (UnitCastingDuration, UnitChannelDuration,
--- UnitEmpoweredChannelDuration) handed to StatusBar:SetTimerDuration, which
--- animates the bar in C, smoothly, even when the times are secret. Casts
--- fill, channels drain (RemainingTime), empowered channels fill and hold, as
--- on the game's bar. Clients without those APIs, or one that refuses the
--- duration, fall back to values relative to the cast start (0 to the
--- cast's length), set from an OnUpdate: never the raw millisecond times,
--- which are so large (milliseconds since the computer started) that the
--- bar's 32-bit floats can only step in 8-64 ms, and the bar jumps. With
--- secret times and no duration API, the times go to the bar as they are
--- (allowed with secrets) and it fills from the clock, as before.
---
+-- Channels and empowered channels are driven the way the game's own timer
+-- bars are (12.x): the duration object from UnitChannelDuration or
+-- UnitEmpoweredChannelDuration handed to StatusBar:SetTimerDuration, which
+-- animates the bar in C, smoothly, secret times inside it included.
+-- Channels drain (RemainingTime), empowered channels fill and hold, as on
+-- the game's bar. A plain cast can't go that way: UnitCastingDuration
+-- returns a secret (SecretReturns = true) and SetTimerDuration refuses
+-- secrets from addon code. So casts, clients without those APIs and a
+-- duration the bar refuses use the fallback: with readable times, values
+-- relative to the cast start (0 to the cast's length), set from an
+-- OnUpdate, never the raw millisecond times, which are so large
+-- (milliseconds since the computer started) that the bar's 32-bit floats
+-- can only step in 8-64 ms, and the bar jumps. With secret times there is
+-- no maths: the times go to the bar as they are (allowed with secrets) and
+-- it fills from the clock, as before (still choppy after long uptime).
+
 -- Remaining-time text needs maths on the times, so it only shows when they
 -- are readable. "Is it casting?" is answered by castBarID, which is never
 -- secret. The OnUpdate, which exists only while a cast shows, does that
@@ -327,21 +330,24 @@ local function enumValue(enum, key, default)
     return e and e[key] or default
 end
 
--- Hands the cast's duration object to the bar, which then animates itself.
--- False when the client has no such API, or it or the bar refuses (the
--- duration is passed straight on: never tested or read here, as it may be
--- secret).
-local function setTimer(bar, unit, channel, empowered, direction, immediate)
-    local duration
+-- The cast's duration object, from the API for its kind (pcall: the API
+-- may refuse the unit). UnitCastingDuration is documented SecretReturns =
+-- true, so a plain cast's object is a secret and never gets this far.
+local function getDuration(unit, channel, empowered)
     if empowered then
-        duration = UnitEmpoweredChannelDuration(unit, true) -- with the hold at max, as the game's bar
+        return UnitEmpoweredChannelDuration(unit, true) -- with the hold at max, as the game's bar
     elseif channel then
-        duration = UnitChannelDuration(unit)
-    else
-        duration = UnitCastingDuration(unit)
+        return UnitChannelDuration(unit)
     end
-    bar:SetTimerDuration(duration, immediate, direction)
+    return UnitCastingDuration(unit)
 end
+
+-- Hands the cast's duration object to the bar, which then animates itself.
+-- False when the client has no such API, the API returns nothing or a
+-- secret (SetTimerDuration takes secrets only from the game's own code,
+-- SecretArguments = "AllowedWhenUntainted"), or the bar raises an error.
+-- A readable duration object may still hold secret times inside it
+-- (HasSecretValues): those are not read here, the bar uses them.
 function CastBar:Timer(channel, empowered)
     local bar = self.bar
     if not bar.SetTimerDuration then return false end
@@ -352,11 +358,12 @@ function CastBar:Timer(channel, empowered)
     elseif not UnitCastingDuration then
         return false
     end
+    local ok, duration = pcall(getDuration, self.display, channel, empowered)
+    if not ok or not noneSecret(duration) or duration == nil then return false end -- secret-ok: checked first
     -- Channels drain, casts and empowered channels fill, as on the game's bar.
     local direction = channel and not empowered and enumValue("StatusBarTimerDirection", "RemainingTime", 1)
         or enumValue("StatusBarTimerDirection", "ElapsedTime", 0)
-    return (pcall(setTimer, bar, self.display, channel, empowered, direction,
-        enumValue("StatusBarInterpolation", "Immediate", 0)))
+    return (pcall(bar.SetTimerDuration, bar, duration, enumValue("StatusBarInterpolation", "Immediate", 0), direction))
 end
 
 -- empowered: an empowered channel (Evoker), which fills like a cast and
@@ -408,6 +415,8 @@ end
 
 function CastBar:Stop()
     self.ending = false
+    self.mode = nil
+    self.bar:SetMinMaxValues(0, 0) -- lets go of a timer's duration object
     self.frame:SetScript("OnUpdate", nil)
     self.frame:Hide()
     self.frame:SetAlpha(1)
