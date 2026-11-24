@@ -324,11 +324,12 @@ function ns.NewWindow(o)
         if cats then
             -- Each slot's group: as just drawn (drawn); else drawn now while
             -- the window shows (so no second pass at the end), or read while
-            -- it is closed (drawn on the next open).
+            -- it is closed (drawn on the next open). A slot with no group
+            -- yet (never placed under headings) is read even when drawn.
             local groups = {}
             for _, b in ipairs(placed) do
                 local p = Item.parts[b]
-                if not drawn then
+                if not drawn or p.cat == nil then
                     if shown then
                         draw(b, true)
                     else
