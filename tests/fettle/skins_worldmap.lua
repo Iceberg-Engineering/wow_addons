@@ -225,7 +225,24 @@ W.mapPositions = nil
 W.mapNames = { [1429] = "Elwynn Forest" }
 tick()
 T.eq(readout(), "Player 42.3, 65.1 (Elwynn Forest)", "else on the best map for them, named")
-W.mapNames = { [1429] = T.Secret.new("Elwynn Forest") }
+-- Ten times a second (R4-P5): the name is asked for once while the map is
+-- open, and standing still formats nothing.
+do
+    local asked, formats = 0, 0
+    local realInfo, realFormat = C_Map.GetMapInfo, string.format
+    C_Map.GetMapInfo = function(...) asked = asked + 1 return realInfo(...) end
+    string.format = function(...) formats = formats + 1 return realFormat(...) end
+    for _ = 1, 10 do tick() end
+    string.format = realFormat
+    C_Map.GetMapInfo = realInfo
+    T.eq(readout(), "Player 42.3, 65.1 (Elwynn Forest)", "still named")
+    T.eq(asked, 0, "the map's name is asked for once while the map is open")
+    T.eq(formats, 0, "standing still formats no words")
+end
+-- A name that can't be read (on another best map; a name read once is
+-- kept until the map closes).
+W.mapID = 1430
+W.mapNames = { [1430] = T.Secret.new("Westfall") }
 tick()
 T.eq(readout(), "", "and not shown when that map's name can't be read")
 map.ScrollContainer.mouseOver = true
@@ -233,6 +250,7 @@ W.cursorPos = { 350, 250 }
 tick()
 T.eq(readout(), "Cursor 50.0, 50.0", "while the cursor is on the map shown")
 map.ScrollContainer.mouseOver = false
+W.mapID = 1429
 W.mapNames = nil
 map:SetMapID(1429)
 W.mapPos = { 0, 0 }
@@ -254,6 +272,21 @@ W.mapPos = { 0.1, 0.1 }
 T.eq(readout(), "Player 42.3, 65.1", "nothing updates while it is closed")
 ToggleWorldMap()
 T.eq(readout(), "Player 10.0, 10.0", "and it is up to date the moment the map opens")
+-- A map name kept while the map was open is asked for again next time.
+map:SetMapID(1415)
+W.mapNames = { [1429] = "Elwynn Forest" }
+tick()
+T.eq(readout(), "Player 10.0, 10.0 (Elwynn Forest)", "named while open")
+ToggleWorldMap()
+W.mapNames = { [1429] = T.Secret.new("Elwynn Forest") }
+ToggleWorldMap()
+map:SetMapID(1415)
+tick()
+T.eq(readout(), "", "names are forgotten when the map closes")
+map:SetMapID(1429)
+W.mapNames = nil
+tick()
+T.eq(readout(), "Player 10.0, 10.0", "back on the player's map")
 ToggleWorldMap()
 
 ---------------------------------------------------------------------------
