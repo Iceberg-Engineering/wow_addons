@@ -107,6 +107,11 @@ T.eq(toggle.get(), true, "on out of combat")
 local P = _G.FettleGroup_RaidPreview
 T.check(P ~= nil and P:IsShown(), "the preview shows")
 T.eq(P:GetParent(), A, "over the raid mover, so Edit Mode moves and scales it")
+-- The Healer layout puts the party frames over the raid frames' place:
+-- the preview draws under them.
+T.eq(P:GetFrameStrata(), "LOW", "the preview draws under the frames' usual strata")
+T.eq(ns.anchor:GetFrameStrata(), "MEDIUM", "so the party frames stay on top")
+T.check(toggle.tip:find("party frames stay on top", 1, true) ~= nil, "and its tip says so")
 T.eq(#Preview.buttons, 40, "40 placeholders: a full raid")
 for _, b in ipairs(Preview.buttons) do
     T.check(not rawget(b, "protected") and not b.template, "a plain frame of Fettle's")
@@ -229,6 +234,15 @@ W.units.raid1, W.units.raid2 = W.units.player, { name = "Raider", class = "MAGE"
 W.raid, W.groupSize = true, 2
 T.fire("GROUP_ROSTER_UPDATE")
 T.check(not Preview.IsOn() and not P:IsShown(), "a raid: off, the real frames show")
+-- In a raid it can't be turned on: greyed, saying why, and refused.
+T.eq(toggle.enabledWhen(), false, "in a raid: the toggle is greyed out")
+T.check(toggle.whyNot():find("raid", 1, true) ~= nil, "saying you are in a raid")
+printed = nil
+host.Print = function(_, msg) printed = msg end
+toggle.set(true)
+host.Print = realPrint
+T.check(not Preview.IsOn() and not P:IsShown(), "in a raid: not turned on")
+T.check(printed and printed:find("outside a raid", 1, true), "and a chat line says why")
 W.units.raid1, W.units.raid2 = nil, nil
 W.raid, W.groupSize = false, 0
 T.fire("GROUP_ROSTER_UPDATE")
@@ -245,7 +259,7 @@ toggle.set(true)
 ns.SetWhich("raid", "game")
 T.check(not Preview.IsOn() and not P:IsShown(), "the game's raid frames chosen: the preview turns off")
 T.eq(toggle.enabledWhen(), false, "and its toggle is greyed out")
-T.check(toggle.whyNot:find("Raid frames shown", 1, true) ~= nil, "saying which choice to change")
+T.check(toggle.whyNot():find("Raid frames shown", 1, true) ~= nil, "saying which choice to change")
 toggle.set(true)
 T.check(not Preview.IsOn(), "it can't be turned on then")
 ns.SetWhich("raid", "fettle")

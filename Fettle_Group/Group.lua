@@ -268,7 +268,7 @@ local NOT_YET = { type = "text", text = L["Not there yet: range fading, debuffs,
 local PREVIEW = { type = "toggle", label = L["Preview the raid frames"],
     get = function() return ns.Preview.IsOn() end, set = function(v) ns.Preview.Set(v) end,
     refresh = function(w) ns.Preview.SetToggle(w) end,
-    tip = L["Shows 40 placeholder frames where your raid frames go, laid out as a full raid, so you can set them up outside a raid. It turns off when combat starts or you join a raid, and is never saved."] }
+    tip = L["Shows 40 placeholder frames where your raid frames go, laid out as a full raid, so you can set them up outside a raid. Your party frames stay on top where the two overlap. It turns off when combat starts or you join a raid, and is never saved."] }
 
 -- The sliders' ranges are ns.LIMITS (Setup.lua).
 local options = {
@@ -340,6 +340,13 @@ do
         elseif SHARED[e.key] then Which.Needs(either, e) end
     end
     Which.Needs(raid, PREVIEW) -- placeholders for Fettle's raid frames
+    -- ... and only outside a raid, where the real ones show.
+    local needs, why = PREVIEW.enabledWhen, PREVIEW.whyNot
+    PREVIEW.enabledWhen = function() return needs() and not IsInRaid() end
+    PREVIEW.whyNot = function()
+        if not needs() then return why end
+        return L["You are in a raid, so your real raid frames show."]
+    end
 end
 host:AddSettingsPage({
     title = L["Party and raid frames"],
