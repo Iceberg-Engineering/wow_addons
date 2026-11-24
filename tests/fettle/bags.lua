@@ -414,7 +414,7 @@ T.eq(ContainerFrame13:GetParent(), hiddenParent, "and its single bags")
 T.eq(ns.Which(), "fettle", "Fettle's bags")
 local page = F.settingsPages.Bags
 local whichEntry
-for _, e in ipairs(page.options) do if e.type == "dropdown" then whichEntry = e end end
+for _, e in ipairs(page.options) do if e.type == "dropdown" and e.label == "Bags shown" then whichEntry = e end end
 T.eq(whichEntry.choices, F.Which.CHOICES, "the four choices every frame has")
 T.check(whichEntry.tip:find("With Neither, the bag keys open nothing.", 1, true), "the tip says what Neither does")
 for _, e in ipairs(page.options) do
@@ -618,11 +618,11 @@ T.eq(ns.Which(), "game", "the game's bags")
 T.eq(ns.Window.Button(0, 1), nil, "no item buttons for the game's bags")
 T.eq(ContainerFrameCombinedBags:GetParent(), UIParent, "the game's bags shown")
 for _, e in ipairs(F.settingsPages.Bags.options) do
-    if e.type == "dropdown" then e.set("none") end
+    if e.type == "dropdown" and e.label == "Bags shown" then e.set("none") end
 end
 T.eq(ns.Window.Button(0, 1), nil, "nor with Neither")
 for _, e in ipairs(F.settingsPages.Bags.options) do
-    if e.type == "dropdown" then e.set("fettle") end
+    if e.type == "dropdown" and e.label == "Bags shown" then e.set("fettle") end
 end
 T.check(ns.Window.Button(0, 1) ~= nil, "made once Fettle's are picked")
 
