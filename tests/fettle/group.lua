@@ -104,6 +104,7 @@ T.check(type(tank.events.events.UNIT_HEALTH) == "table" and tank.events.events.U
     "unit events registered for its unit")
 T.world.units.party1.health = 300
 T.fire("UNIT_HEALTH", "party1")
+T.nextFrame()
 T.eq(tank.health.value, 300, "health event updates the bar")
 T.eq(rogue.health.value, 400, "and no other")
 -- A raid: the party frames hide (the game's raid frames show).
@@ -198,19 +199,23 @@ T.eq(rogue.marker.texCoord and table.concat(rogue.marker.texCoord, ","), "0.75,1
 -- Offline, ghost, dead.
 T.world.units.party2.offline = true
 T.fire("UNIT_CONNECTION", "party2")
+T.nextFrame()
 T.eq(rogue.status.text, "Offline", "offline")
 local dr = host:Color("dim")
 T.eq(rogue.health.barColor[1], dr, "dimmed")
 T.world.units.party2.offline = nil
 T.world.units.party2.ghost = true
 T.fire("UNIT_FLAGS", "party2")
+T.nextFrame()
 T.eq(rogue.status.text, "Ghost", "ghost")
 T.world.units.party2.ghost = nil
 T.world.units.party2.dead = true
 T.fire("UNIT_HEALTH", "party2")
+T.nextFrame()
 T.eq(rogue.status.text, "Dead", "dead")
 T.world.units.party2.dead = nil
 T.fire("UNIT_HEALTH", "party2")
+T.nextFrame()
 T.eq(rogue.status.text, "", "alive again")
 T.check(rogue.health.barColor[1] ~= dr or rogue.health.barColor[2] ~= host:Color("dim"), "class colour back")
 -- Group events: markers, roles and names change.
@@ -228,23 +233,28 @@ T.fire("PLAYER_ROLES_ASSIGNED")
 T.world.units.party2.name = "Shanky"
 -- (The button's own handler: the header also redraws on name changes.)
 rogue.events.scripts.OnEvent(rogue.events, "UNIT_NAME_UPDATE", "party2")
+T.nextFrame()
 T.eq(rogue.name.text, "Shanky", "new name after UNIT_NAME_UPDATE")
 -- A power type change recolours the power bar.
 local energy = rogue.power.barColor[1]
 T.world.units.party2.powerType = 1
 T.fire("UNIT_DISPLAYPOWER", "party2")
+T.nextFrame()
 T.check(rogue.power.barColor[1] ~= energy, "UNIT_DISPLAYPOWER recolours the power bar")
 T.eq(rogue.power.barColor[1], 0.85, "in the rage colour")
 T.world.units.party2.powerType = 3
 T.fire("UNIT_DISPLAYPOWER", "party2")
+T.nextFrame()
 -- A secret power type: no lookup, the theme's mana colour.
 local realPowerType = _G.UnitPowerType
 _G.UnitPowerType = function() return T.Secret.new(1), "RAGE" end
 T.fire("UNIT_DISPLAYPOWER", "party2")
+T.nextFrame()
 local mr, mg = host:Color("mana")
 T.check(rogue.power.barColor[1] == mr and rogue.power.barColor[2] == mg, "secret power type: the mana colour")
 _G.UnitPowerType = realPowerType
 T.fire("UNIT_DISPLAYPOWER", "party2")
+T.nextFrame()
 
 -- In combat: health secret, identity secret. Everything still draws.
 T.enterCombat()
@@ -252,6 +262,7 @@ T.world.identitySecret = true
 T.world.powerSecret = true
 T.world.units.party1.health = 250
 T.fire("UNIT_HEALTH", "party1")
+T.nextFrame()
 T.check(tank.health.secretAspects.BarValue, "health bar fed the secret value")
 T.eq(tank.health.value, 250, "secret health shown")
 T.fire("GROUP_ROSTER_UPDATE")
@@ -264,6 +275,7 @@ T.check(not rogue.marker:IsShown(), "secret marker: no icon")
 T.check(tank.power.secretAspects.BarValue, "secret power fed to the bar")
 T.world.units.party2.offline = true
 T.fire("UNIT_CONNECTION", "party2")
+T.nextFrame()
 T.eq(rogue.status.text, "Offline", "offline still shown")
 T.world.units.party2.offline = nil
 T.world.identitySecret, T.world.powerSecret = false, false

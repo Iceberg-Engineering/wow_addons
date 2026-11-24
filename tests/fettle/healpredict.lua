@@ -214,6 +214,7 @@ T.check(near(l, at(700)), "the absorb still after all heals")
 -- A shield that fits: no glow.
 T.world.units.party1.absorbs = 100
 T.fire("UNIT_ABSORB_AMOUNT_CHANGED", "party1")
+T.nextFrame()
 l, r = visible(p.absorb)
 T.check(near(l, at(700)) and near(r, at(800)), "a shield of 100: 700 to 800")
 T.eq(p.glow:GetAlpha(), 0, "fits: no glow")
@@ -221,44 +222,54 @@ T.eq(p.glow:GetAlpha(), 0, "fits: no glow")
 -- (they are anchored to it); the glow is checked again.
 T.world.units.party1.health = 850
 T.fire("UNIT_HEALTH", "party1")
+T.nextFrame()
 l = visible(p.mine)
 _, r = visible(p.others)
 T.check(near(l, at(850)) and near(r, at(950)), "healed to 850: the heals move along")
 T.eq(p.glow:GetAlpha(), 1, "and now the shield doesn't fit: glow")
 T.world.units.party1.health = 600
 T.fire("UNIT_HEALTH", "party1")
+T.nextFrame()
 T.eq(p.glow:GetAlpha(), 0, "back to 600: no glow")
 -- Max health changes: every overlay's range follows.
 T.world.units.party1.maxHealth = 2000
 T.fire("UNIT_MAXHEALTH", "party1")
+T.nextFrame()
 for _, name in ipairs({ "mine", "others", "absorb", "healAbsorb" }) do
     T.eq(p[name].max, 2000, name .. " range follows max health")
 end
 T.world.units.party1.maxHealth = 1000
 T.fire("UNIT_MAXHEALTH", "party1")
+T.nextFrame()
 -- Heals change.
 T.world.units.party1.heals, T.world.units.party1.myHeals = 0, 0
 T.fire("UNIT_HEAL_PREDICTION", "party1")
+T.nextFrame()
 l, r = visible(p.others)
 T.check(near(l, r), "no heals: nothing drawn")
 l = visible(p.absorb)
 T.check(near(l, at(600)), "the absorb starts at the health fill's end")
 T.world.units.party1.heals, T.world.units.party1.myHeals = 200, 50
 T.fire("UNIT_HEAL_PREDICTION", "party1")
+T.nextFrame()
 T.world.units.party1.healAbsorbs = 300
 T.fire("UNIT_HEAL_ABSORB_AMOUNT_CHANGED", "party1")
+T.nextFrame()
 l, r = visible(p.healAbsorb)
 T.check(near(l, at(500)) and near(r, at(600)), "heal absorb 300 less 200 of heals: 500 to 600")
 _, r = visible(p.others)
 T.check(near(r, at(600)), "and the heals all used up by it: none drawn")
 T.world.units.party1.heals, T.world.units.party1.myHeals = 0, 0
 T.fire("UNIT_HEAL_PREDICTION", "party1")
+T.nextFrame()
 l, r = visible(p.healAbsorb)
 T.check(near(l, at(300)) and near(r, at(600)), "no heals coming: the whole 300, 300 to 600")
 T.world.units.party1.heals, T.world.units.party1.myHeals = 200, 50
 T.fire("UNIT_HEAL_PREDICTION", "party1")
+T.nextFrame()
 T.world.units.party1.healAbsorbs = 100
 T.fire("UNIT_HEAL_ABSORB_AMOUNT_CHANGED", "party1")
+T.nextFrame()
 
 ---------------------------------------------------------------------------
 -- In combat: every amount secret, straight to the bars
@@ -271,6 +282,7 @@ T.fire("UNIT_HEAL_PREDICTION", "party1")
 T.fire("UNIT_HEAL_ABSORB_AMOUNT_CHANGED", "party1")
 T.fire("UNIT_HEALTH", "party1")
 T.fire("UNIT_MAXHEALTH", "party1")
+T.nextFrame()
 for _, name in ipairs({ "mine", "others", "absorb", "healAbsorb" }) do
     T.check(p[name].secretAspects.BarValue, name .. " was given secret values (and no error)")
 end
@@ -296,6 +308,7 @@ T.world.units.party1.absorbs = 50
 T.fire("UNIT_ABSORB_AMOUNT_CHANGED", "party1")
 T.fire("UNIT_HEAL_PREDICTION", "party1")
 T.fire("UNIT_HEALTH", "party1")
+T.nextFrame()
 T.eq(T.world.predictionCalls, calls, "a hidden button asks the game for nothing")
 ns.header:Show()
 T.check(T.world.predictionCalls > calls, "shown again: it catches up")
@@ -309,6 +322,7 @@ T.world.groupSize = 3
 T.fire("GROUP_ROSTER_UPDATE")
 calls = T.world.predictionCalls
 T.fire("UNIT_HEAL_PREDICTION", "party1")
+T.nextFrame()
 T.eq(T.world.predictionCalls - calls, 1, "one event for one unit: one call to the game")
 
 ---------------------------------------------------------------------------
@@ -329,22 +343,27 @@ T.check(not p.absorb:IsShown(), "absorbs off: hidden, glow with them")
 -- with absorbs off too. (No heal absorb here: all 200 heals count.)
 T.world.units.party1.healAbsorbs = 0
 T.fire("UNIT_HEAL_ABSORB_AMOUNT_CHANGED", "party1")
+T.nextFrame()
 T.world.units.party1.health = 900
 T.fire("UNIT_HEALTH", "party1")
+T.nextFrame()
 l = visible(p.mine)
 _, r = visible(p.others)
 T.check(near(l, at(900)) and near(r, W), ("at 900, 100 of the 200 heals fit (got %.1f to %.1f)"):format(l, r))
 T.eq(p.mine.value + p.others.value, 100, "the game's answer worked out again: 100 of heals fit")
 T.world.units.party1.health = 700
 T.fire("UNIT_HEALTH", "party1")
+T.nextFrame()
 l = visible(p.mine)
 _, r = visible(p.others)
 T.check(near(l, at(700)) and near(r, at(900)), ("damage to 700: the heal bar grows to all 200 (got %.1f to %.1f)"):format(l, r))
 T.eq(p.mine.value + p.others.value, 200, "all 200 again")
 T.world.units.party1.health = 600
 T.fire("UNIT_HEALTH", "party1")
+T.nextFrame()
 T.world.units.party1.healAbsorbs = 100
 T.fire("UNIT_HEAL_ABSORB_AMOUNT_CHANGED", "party1")
+T.nextFrame()
 db.absorbs = true
 db.healAbsorbs = false
 ns.Apply(); T.runStateDrivers()
@@ -362,6 +381,7 @@ end
 T.check(tank.events.events.UNIT_HEALTH ~= nil, "health events stay")
 calls = T.world.predictionCalls
 T.fire("UNIT_MAXHEALTH", "party1")
+T.nextFrame()
 T.eq(T.world.predictionCalls, calls, "and nothing asked of the game")
 db.heals, db.absorbs, db.healAbsorbs, db.splitHeals = true, true, true, false
 ns.Apply(); T.runStateDrivers()
@@ -434,29 +454,35 @@ local reg = pf.events.events.UNIT_HEAL_PREDICTION
 T.check(type(reg) == "table" and reg[1] == "player" and reg[2] == "vehicle", "player prediction events, the vehicle too")
 T.world.units.player.absorbs = 150
 T.fire("UNIT_ABSORB_AMOUNT_CHANGED", "player")
+T.nextFrame()
 T.eq(pf.predict.absorb.value, 150, "the player's absorb")
 T.eq(pf.predict.absorb.max, 1000, "out of the player's max health")
 T.eq(pf.predict.glow:GetAlpha(), 0, "it fits in the 200 missing: no glow")
 -- A health change alone redraws the glow on a unit frame too.
 T.world.units.player.health = 900
 T.fire("UNIT_HEALTH", "player")
+T.nextFrame()
 T.eq(pf.predict.glow:GetAlpha(), 1, "healed to 900: the shield no longer fits, glow")
 T.world.units.player.health = 800
 T.fire("UNIT_HEALTH", "player")
+T.nextFrame()
 T.eq(pf.predict.glow:GetAlpha(), 0, "back to 800: no glow")
 -- A new maximum: the overlays' range follows on a unit frame too.
 T.world.units.player.maxHealth = 2000
 T.fire("UNIT_MAXHEALTH", "player")
+T.nextFrame()
 T.eq(pf.predict.absorb.max, 2000, "the player's max health up: the overlays' range follows")
 T.eq(pf.predict.healAbsorb.max, 2000, "every overlay's")
 T.world.units.player.maxHealth = 1000
 T.fire("UNIT_MAXHEALTH", "player")
+T.nextFrame()
 -- Out of a vehicle, the player frame ignores the vehicle's prediction
 -- events (it registers both units, and shows only one).
 local pcalls = T.world.predictionCalls
 for _, e in ipairs(UnitBars.PREDICTION_EVENTS) do T.fire(e, "vehicle") end
 T.eq(T.world.predictionCalls, pcalls, "the vehicle's prediction events, out of a vehicle: nothing asked")
 T.fire("UNIT_ABSORB_AMOUNT_CHANGED", "player")
+T.nextFrame()
 T.check(T.world.predictionCalls > pcalls, "the player's own: redrawn")
 T.check(uns.frames.target.events.events.UNIT_HEAL_PREDICTION[1] == "target", "target's for the target")
 udb.absorbs = false
@@ -466,12 +492,15 @@ T.check(not pf.predict.absorb:IsShown(), "unit frames: absorbs off")
 -- redraws them.
 T.world.units.player.heals, T.world.units.player.health = 200, 900
 T.fire("UNIT_HEAL_PREDICTION", "player")
+T.nextFrame()
 T.eq(pf.predict.others.value, 100, "the player at 900: 100 of the 200 heals fit")
 T.world.units.player.health = 700
 T.fire("UNIT_HEALTH", "player")
+T.nextFrame()
 T.eq(pf.predict.others.value, 200, "damage to 700: the heal bar grows to all 200")
 T.world.units.player.heals, T.world.units.player.health = nil, 800
 T.fire("UNIT_HEALTH", "player")
+T.nextFrame()
 udb.heals, udb.healAbsorbs = false, false
 uns.Apply()
 T.check(pf.events.events.UNIT_HEAL_PREDICTION == nil, "everything off: no prediction events")
@@ -480,6 +509,7 @@ uns.Apply()
 T.check(pf.predict.absorb:IsShown(), "back on")
 T.enterCombat()
 T.fire("UNIT_ABSORB_AMOUNT_CHANGED", "player")
+T.nextFrame()
 T.check(pf.predict.absorb.secretAspects.BarValue, "the player's absorb secret in combat, no error")
 T.leaveCombat()
 
@@ -617,16 +647,19 @@ T.check(ar > W, "the getters' absorb would run on past the end: the clipping cut
 T.world.units.party1.absorbs = 0
 T.world.units.party1.health = 900
 T.fire("UNIT_ABSORB_AMOUNT_CHANGED", "party1")
+T.nextFrame()
 T.eq(p.glow:GetAlpha(), 0, "no absorb: no glow, though health and heals pass the maximum")
 T.world.units.party1.absorbs = 300
 T.world.units.party1.health = 600
 T.fire("UNIT_ABSORB_AMOUNT_CHANGED", "party1")
+T.nextFrame()
 T.eq(p.glow:GetAlpha(), 1, "the absorb back: glow")
 l, r = visible(p.healAbsorb)
 T.check(near(l, at(500)) and near(r, at(600)), "heal absorb")
 -- More of yours than all (a stale event): yours capped at all.
 T.world.units.party1.myHeals = 500
 T.fire("UNIT_HEAL_PREDICTION", "party1")
+T.nextFrame()
 l, r = visible(p.mine)
 T.check(near(r, at(800)), "yours never more than all heals")
 l, r = visible(p.others)
@@ -635,6 +668,7 @@ T.world.units.party1.myHeals = 50
 -- Nothing coming: UnitGetIncomingHeals answers nil.
 T.world.units.party1.heals, T.world.units.party1.myHeals = nil, nil
 T.fire("UNIT_HEAL_PREDICTION", "party1")
+T.nextFrame()
 l, r = visible(p.others)
 T.check(near(l, r), "nil heals draw nothing")
 T.world.units.party1.heals, T.world.units.party1.myHeals = 200, 50
@@ -646,6 +680,7 @@ T.fire("UNIT_HEAL_PREDICTION", "party1")
 T.fire("UNIT_ABSORB_AMOUNT_CHANGED", "party1")
 T.fire("UNIT_HEAL_ABSORB_AMOUNT_CHANGED", "party1")
 T.fire("UNIT_HEALTH", "party1")
+T.nextFrame()
 l, r = visible(p.mine)
 T.check(near(l, r), "secret: no split, your bar empty")
 l, r = visible(p.others)
@@ -658,6 +693,7 @@ T.leaveCombat()
 -- Readable again out of combat (health still secret here): split back,
 -- glow unknown.
 T.fire("UNIT_HEAL_PREDICTION", "party1")
+T.nextFrame()
 l, r = visible(p.mine)
 T.check(near(r, at(650)), "out of combat: split again")
 T.eq(p.glow:GetAlpha(), 0, "secret health: no glow")
@@ -699,6 +735,7 @@ local function brokenCalculator(label, opts)
     T.check(tank.role:IsShown(), label .. ": and the role icon")
     T.world.units.party1.absorbs = 50
     T.fire("UNIT_ABSORB_AMOUNT_CHANGED", "party1")
+    T.nextFrame()
     T.eq(p.absorb.value, 50, label .. ": later events draw from the getters")
     local pf = T.world.addons.Fettle_Units.ns.frames.player
     T.eq(pf.health.value, 800, label .. ": the player frame's health still drawn")
@@ -735,6 +772,7 @@ brokenCalculator("UnitGetDetailedHealPrediction erroring", { why = "filling or r
 end })
 errorsBefore = T.world.detailedCalls
 T.fire("UNIT_HEAL_PREDICTION", "party1")
+T.nextFrame()
 T.eq(T.world.detailedCalls, errorsBefore, "not asked again once it has failed")
 
 T.done("healpredict")

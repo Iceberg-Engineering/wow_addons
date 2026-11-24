@@ -231,6 +231,16 @@ local function guarded(self, what)
 end
 T.guarded = guarded
 
+-- Like the client, a frame's shown children that become visible (or stop
+-- being visible) with it get OnShow (or OnHide) too.
+local function toChildren(f, script)
+    for _, c in ipairs(f.children) do
+        if c.shown then
+            if c.scripts[script] then T.insecure(c.scripts[script], c) end
+            toChildren(c, script)
+        end
+    end
+end
 function Frame:Show()
     guarded(self, "Show")
     if self.shown then return end
@@ -239,13 +249,16 @@ function Frame:Show()
     -- Addon handlers run as addon code even when the game's secure code
     -- showed the frame (a header's button, a state driver).
     if self.scripts.OnShow then T.insecure(self.scripts.OnShow, self) end
+    if self:IsVisible() then toChildren(self, "OnShow") end
     if T.onVisibility then T.onVisibility() end
 end
 function Frame:Hide()
     guarded(self, "Hide")
     if not self.shown then return end
+    local was = self:IsVisible()
     self.shown = false
     if self.scripts.OnHide then T.insecure(self.scripts.OnHide, self) end
+    if was then toChildren(self, "OnHide") end
     if T.onVisibility then T.onVisibility() end
 end
 T.FrameHide = Frame.Hide -- (tests that count Hide calls wrap it)
@@ -1038,7 +1051,8 @@ function T.reset()
     _G.UnitGUID = function(u)
         local d = unit(u) or (u == "player" and W.player)
         if not d then return nil end
-        return Secret.maybe(W.identitySecret and u ~= "player", "Player-1-" .. tostring(d.name))
+        -- d.guid, or one made from the name.
+        return Secret.maybe(W.identitySecret and u ~= "player", d.guid or ("Player-1-" .. tostring(d.name)))
     end
     _G.UnitFullName = function(u) local n, r = _G.UnitName(u) return n, r or W.player.realm end
     _G.UnitClass = function(u)
@@ -1809,6 +1823,25 @@ function T.advance(seconds)
         best.fn(best)
     end
     W.now = target
+end
+
+-- One drawn frame: time moves on by elapsed (due timers run, and GetTime()
+-- changes, as it does each frame), then the OnUpdate of every visible
+-- frame runs once, as the client runs them between events and drawing
+-- (the frames are collected first: a script set during the frame runs
+-- from the next one). Returns how many OnUpdate scripts ran.
+function T.nextFrame(elapsed)
+    elapsed = elapsed or 0.016
+    T.advance(elapsed)
+    local due = {}
+    for _, f in ipairs(allFrames) do
+        if f.scripts.OnUpdate and f:IsVisible() then due[#due + 1] = f end
+    end
+    for _, f in ipairs(due) do
+        local fn = f.scripts.OnUpdate
+        if fn then fn(f, elapsed) end
+    end
+    return #due
 end
 
 function T.enterCombat()

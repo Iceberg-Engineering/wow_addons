@@ -218,51 +218,106 @@ function Button:RegisterUnitEvents()
     end
 end
 
--- A new unit (or none) from the header. The header sets the unit again
--- on each of its roster updates, so this is also the redraw after a
--- roster change (Group.lua doesn't redraw on GROUP_ROSTER_UPDATE).
+-- A unit from the header. The header sets "unit" again on every child each
+-- time it updates (SecureGroupHeader_Update), and it updates on every
+-- GROUP_ROSTER_UPDATE and every UNIT_NAME_UPDATE of any unit, nameplates
+-- included. So, as the game's CompactUnitFrame_SetUnit does, nothing
+-- happens unless something changed: the same token with the same person
+-- (a readable GUID equal to the one drawn) returns at once. A new token,
+-- a unit appearing or going, a different GUID, or a GUID that is secret
+-- or unknown redraws in full.
 function Button:SetUnit(unit)
     if type(unit) ~= "string" then unit = nil end
+    if unit == self.unit and (unit == nil or self:SamePerson(unit)) then return end
     self.unit = unit
     self:RegisterUnitEvents()
     if not unit then self.predict:Clear() end
     self:Update()
 end
 
+-- Is the person behind unit the one this button drew? Only a readable
+-- GUID equal to the drawn one says yes; a secret or unknown one says no
+-- (the caller redraws, as before). No secret is ever compared.
+function Button:SamePerson(unit)
+    local drawn = self.guid
+    if drawn == nil then return false end
+    local guid = UnitGUID(unit)
+    return readable(guid) and guid == drawn -- secret-ok (checked)
+end
+
+-- Unit events only mark what changed (UnitBars.Queue), as the game's
+-- CompactUnitFrame_OnEvent does; Flush draws it once at the next frame,
+-- however many events came in between. A hidden button marks nothing: it
+-- is redrawn in full on OnShow.
 function Button:OnEvent(event)
-    if not self.frame:IsVisible() then return end -- redrawn in full on OnShow
+    if not self.frame:IsVisible() then return end
     if IS_PREDICTION_EVENT[event] then
-        self:UpdatePrediction()
-    elseif event == "UNIT_MAXHEALTH" then
-        self:UpdateHealth()
-        self:UpdatePrediction(true)
+        self.dPredict = true
     elseif event == "UNIT_HEALTH" then
-        self:UpdateHealth()
+        self.dHealth = true
         -- The game clamps heals, absorbs and heal absorbs to the health
         -- (and the glow depends on it), so they are worked out again.
-        if predictionWanted(host:GetDB()) then self:UpdatePrediction() end
+        if self.registeredPredict then self.dPredict = true end
+    elseif event == "UNIT_MAXHEALTH" then
+        self.dHealth, self.dMax, self.dPredict = true, true, true
     elseif event == "UNIT_POWER_FREQUENT" or event == "UNIT_MAXPOWER" then
-        self:UpdatePower()
+        self.dPower = true
     elseif event == "UNIT_DISPLAYPOWER" then
-        self:UpdatePower(true)
+        self.dPower, self.dPowerColour = true, true
     elseif event == "UNIT_NAME_UPDATE" then
-        self:UpdateName()
-        self:UpdateHealth(true)
-    else -- connection, flags (dead, ghost)
-        self:UpdateHealth(true)
+        -- The name, and the class colour, may only now be known.
+        self.dName, self.dHealth, self.dColour = true, true, true
+    else -- connection, flags (dead, ghost): recoloured when the word changes
+        self.dHealth = true
     end
+    UnitBars.Queue(self)
+end
+
+-- Group.lua's roster check, done at the next frame (after the headers set
+-- their units): a full redraw only if someone else is now behind the token.
+-- Not for a button already redrawn in full this frame (GetTime() is the
+-- same all frame long): with a secret GUID it would redraw it twice.
+function Button:MarkRoster()
+    if self.drawnAt == GetTime() then return end
+    self.dRoster = true
+    UnitBars.Queue(self)
+end
+
+-- The flush (UnitBars.Queue): each marked part once. Marks are cleared
+-- first, so a part that fails is not retried every frame.
+function Button:Flush()
+    local roster, name, health, colour, max = self.dRoster, self.dName, self.dHealth, self.dColour, self.dMax
+    local power, powerColour, predict = self.dPower, self.dPowerColour, self.dPredict
+    self:ClearMarks()
+    if not self.unit or not self.frame:IsVisible() then return end -- OnShow redraws it
+    if roster and not self:SamePerson(self.unit) then return self:Update() end
+    if name then self:UpdateName() end
+    if health then self:UpdateHealth(colour, max) end
+    if power then self:UpdatePower(powerColour) end
+    if predict then self:UpdatePrediction(max) end
+end
+
+function Button:ClearMarks()
+    self.dRoster, self.dName, self.dHealth, self.dColour, self.dMax = false, false, false, false, false
+    self.dPower, self.dPowerColour, self.dPredict = false, false, false
 end
 
 -- Everything, when the unit or the group changes, or the button shows.
--- Only while the button can be seen: OnShow catches up.
+-- Only while the button can be seen: OnShow catches up. Anything marked
+-- for the next frame is drawn here already.
 function Button:Update()
+    self:ClearMarks()
     local unit = self.unit
-    if not unit or not self.frame:IsVisible() or not UnitExists(unit) then return end
-    -- Who was drawn (Group.lua's roster check); nil when secret.
+    if not unit or not self.frame:IsVisible() or not UnitExists(unit) then
+        self.guid = nil -- nobody drawn: the next SetUnit redraws
+        return
+    end
+    -- Who was drawn (SetUnit's and the roster check's test); nil when secret.
     local guid = UnitGUID(unit)
     self.guid = readable(guid) and guid or nil -- secret-ok (checked)
+    self.drawnAt = GetTime()
     self:UpdateName()
-    self:UpdateHealth(true)
+    self:UpdateHealth(true, true)
     self:UpdatePower(true)
     self:UpdateRole()
     self:UpdateMarker()
@@ -303,10 +358,12 @@ function Button:StatusWord()
     return nil
 end
 
-function Button:UpdateHealth(recolour)
+-- max: the maximum health may have changed too (UNIT_MAXHEALTH or a full
+-- redraw; the game's frames set it only then, not per health event).
+function Button:UpdateHealth(recolour, max)
     local unit = self.unit
     if not unit then return end
-    self.health:SetMinMaxValues(0, UnitHealthMax(unit))
+    if max then self.health:SetMinMaxValues(0, UnitHealthMax(unit)) end
     self.health:SetValue(UnitHealth(unit))
     local word = self:StatusWord()
     if word ~= self.word then

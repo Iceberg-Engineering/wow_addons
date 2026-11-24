@@ -265,6 +265,7 @@ T.world.units.raid2.role = "TANK"
 T.world.units.raid2.marker = 8
 T.world.units.raid3.name = "Åsaßjörnäll" -- letters of more than one byte
 T.fire("GROUP_ROSTER_UPDATE")
+T.fire("PARTY_LEADER_CHANGED") -- as the game does: raid1 is the same person, now leading
 local me, tank, nordic = buttonFor("raid1"), buttonFor("raid2"), buttonFor("raid3")
 T.eq(tank.name.text, "Tankar", "a short name: six letters by default")
 T.eq(nordic.name.text, "Åsaßjö", "six letters, not six bytes")
@@ -323,22 +324,27 @@ apply()
 -- Offline, ghost, dead.
 T.world.units.raid3.offline = true
 T.fire("UNIT_CONNECTION", "raid3")
+T.nextFrame()
 T.eq(nordic.status.text, "Offline", "offline")
 T.eq(nordic.health.barColor[1], host:Color("dim"), "dimmed")
 T.world.units.raid3.offline, T.world.units.raid3.ghost = nil, true
 T.fire("UNIT_FLAGS", "raid3")
+T.nextFrame()
 T.eq(nordic.status.text, "Ghost", "ghost")
 T.world.units.raid3.ghost, T.world.units.raid3.dead = nil, true
 T.fire("UNIT_HEALTH", "raid3")
+T.nextFrame()
 T.eq(nordic.status.text, "Dead", "dead")
 T.world.units.raid3.dead = nil
 T.fire("UNIT_HEALTH", "raid3")
+T.nextFrame()
 T.eq(nordic.status.text, "", "alive again")
 -- Unit events per unit only, and no power events without a power bar.
 T.eq(tank.events.events.UNIT_HEALTH[1], "raid2", "health events for its own unit")
 T.check(not tank.events.events.UNIT_POWER_FREQUENT, "no power events without a power bar")
 T.world.units.raid2.health = 50
 T.fire("UNIT_HEALTH", "raid2")
+T.nextFrame()
 T.eq(tank.health.value, 50, "its health event updates it")
 T.eq(me.health.value, 100, "and no other")
 db.raid.showPower = true
@@ -349,45 +355,51 @@ db.raid.showPower = false
 apply()
 T.check(not tank.events.events.UNIT_POWER_FREQUENT, "and gone again without it")
 
--- One redraw per roster change: the header setting the unit again does it,
--- Fettle's own handler doesn't redraw on GROUP_ROSTER_UPDATE too.
+-- The safety net (R3.3): the same token now someone else, and the header
+-- doesn't set the unit again (no OnAttributeChanged; the client may skip
+-- an unchanged value). Group.lua's roster check, at the next frame,
+-- redraws it.
 local draws = 0
 tank.Update = function(self)
     draws = draws + 1
     return ns.Button.Update(self)
 end
-T.fire("GROUP_ROSTER_UPDATE")
-T.eq(draws, 1, "one full redraw per roster change")
--- The safety net: the same token now someone else, and the header doesn't
--- set the unit again (no OnAttributeChanged). The GUID check redraws it.
 local headerEvents = {}
 for i, h in ipairs(headers) do
     headerEvents[i] = h.scripts.OnEvent
     h.scripts.OnEvent = function() end
 end
+T.nextFrame() -- a later frame than the last full redraw
 local oldName = T.world.units.raid2.name
 T.world.units.raid2.name = "Newcomer"
-draws = 0
 T.fire("GROUP_ROSTER_UPDATE")
+T.eq(draws, 0, "the roster check waits for the next frame")
+T.nextFrame()
 T.eq(draws, 1, "a new person behind the same token: redrawn")
 T.eq(tank.name.text, "Newcom", "with the new name")
 draws = 0
 T.fire("GROUP_ROSTER_UPDATE")
+T.fire("GROUP_ROSTER_UPDATE")
+T.nextFrame()
 T.eq(draws, 0, "the same person: no redraw from the safety net")
--- A secret GUID can't be compared: redrawn anyway.
+-- A secret GUID can't be compared: redrawn anyway, once for a burst.
 T.world.identitySecret = true
 T.fire("GROUP_ROSTER_UPDATE")
-T.check(draws >= 1, "secret GUID: redrawn")
+T.fire("GROUP_ROSTER_UPDATE")
+T.nextFrame()
+T.eq(draws, 1, "secret GUID: redrawn, once for two roster events in a frame")
 T.world.identitySecret = false
 for i, h in ipairs(headers) do h.scripts.OnEvent = headerEvents[i] end
 T.world.units.raid2.name = oldName
 T.fire("GROUP_ROSTER_UPDATE")
+T.nextFrame()
 -- A hidden button draws nothing, and catches up in full when it shows.
 T.secure(function() tank.frame:Hide() end)
 draws = 0
 T.world.units.raid2.health = 4000
 T.world.units.raid2.marker = 1
 T.fire("UNIT_HEALTH", "raid2")
+T.nextFrame()
 T.fire("RAID_TARGET_UPDATE")
 T.fire("PLAYER_ROLES_ASSIGNED")
 T.eq(tank.health.value, 50, "hidden: no health update")
@@ -405,6 +417,7 @@ T.enterCombat()
 T.world.identitySecret = true
 T.world.units.raid2.health = 75
 T.fire("UNIT_HEALTH", "raid2")
+T.nextFrame()
 T.check(tank.health.secretAspects.BarValue, "secret health fed to the bar")
 T.fire("GROUP_ROSTER_UPDATE")
 T.check(tank.name.secretAspects.Text, "a secret name shows (whole: it can't be cut)")
@@ -451,6 +464,229 @@ T.eq(r1.frame.width, 100, "resized after combat")
 T.eq(headers[1]:GetAttribute("point"), "LEFT", "growth after combat")
 db.raid.sortBy, db.raid.width, db.raid.growth = "group", 72, "down"
 apply()
+
+---------------------------------------------------------------------------
+-- Nothing changed, nothing drawn (R3.3): same-unit early return and the
+-- once-per-frame flush (review P3-01, P3-03)
+---------------------------------------------------------------------------
+
+local UnitBars = F.UnitBars
+local Button = ns.Button
+makeRaid(40)
+T.nextFrame()
+T.check(not UnitBars.FlushPending(), "idle: nothing waits")
+T.eq(UnitBars.flusher.scripts.OnUpdate, nil, "idle: the flush frame has no OnUpdate")
+-- Count full redraws (UpdateRole runs only in a full Update that draws),
+-- health draws, header unit sets and the game's prediction calls.
+local counts = { full = 0, health = 0, setUnit = 0 }
+local realRole, realHealth, realSetUnit = Button.UpdateRole, Button.UpdateHealth, Button.SetUnit
+local drawn = {}
+Button.UpdateRole = function(self) counts.full = counts.full + 1; drawn[self.unit] = true; return realRole(self) end
+Button.UpdateHealth = function(self, ...) counts.health = counts.health + 1; return realHealth(self, ...) end
+Button.SetUnit = function(self, ...) counts.setUnit = counts.setUnit + 1; return realSetUnit(self, ...) end
+local function zero()
+    counts.full, counts.health, counts.setUnit = 0, 0, 0
+    for k in pairs(drawn) do drawn[k] = nil end
+end
+local function drawnList()
+    local out = {}
+    for u in pairs(drawn) do out[#out + 1] = u end
+    table.sort(out)
+    return table.concat(out, ",")
+end
+
+-- A roster update where nobody changed: every header sets "unit" on its
+-- five buttons again, and nothing is redrawn, now or at the next frame.
+zero()
+T.fire("GROUP_ROSTER_UPDATE")
+T.eq(counts.setUnit, 40, "the headers set the unit on all forty buttons again")
+T.nextFrame()
+T.eq(counts.full, 0, "roster update, nobody changed: no full redraw")
+T.eq(counts.health, 0, "and no health draw either")
+-- A nameplate's name arriving: the headers update again (they listen to
+-- UNIT_NAME_UPDATE for every unit), and nothing is redrawn.
+zero()
+T.fire("UNIT_NAME_UPDATE", "nameplate1")
+T.nextFrame()
+T.eq(counts.setUnit, 40, "a nameplate's UNIT_NAME_UPDATE: the headers set every unit again")
+T.eq(counts.full, 0, "and no button redraws")
+T.eq(counts.health, 0, "not even its health")
+-- A group member's name: only that button's name and health are drawn.
+zero()
+T.world.units.raid7.guid = "Player-1-Member7" -- a new name, the same person
+T.world.units.raid7.name = "Renamed"
+T.fire("UNIT_NAME_UPDATE", "raid7")
+T.nextFrame()
+T.eq(buttonFor("raid7").name.text, "Rename", "a member's UNIT_NAME_UPDATE draws its new name")
+T.eq(counts.health, 1, "on its own button only")
+T.world.units.raid7.name, T.world.units.raid7.guid = "Member7", nil
+T.fire("UNIT_NAME_UPDATE", "raid7")
+T.nextFrame()
+
+-- A real roster change: two people swap places (raid5 and raid6 now
+-- someone else each), one leaves. Only those buttons change.
+zero()
+local u5, u6 = T.world.units.raid5, T.world.units.raid6
+T.world.units.raid5, T.world.units.raid6 = u6, u5
+T.world.units.raid40 = nil
+T.world.groupSize = 39
+T.fire("GROUP_ROSTER_UPDATE")
+T.nextFrame()
+T.eq(counts.full, 2, "a swap: two full redraws")
+T.eq(drawnList(), "raid5,raid6", "only the two buttons whose person changed")
+T.eq(buttonFor("raid5").name.text, "Member", "raid5 shows its new person")
+T.eq(buttonFor("raid5").health.value, 600, "with their health")
+T.eq(buttonFor("raid40"), nil, "the one who left: no button has the unit")
+-- Someone joins: one redraw, for the button that shows them.
+zero()
+makeRaid(40) -- everyone as at first: raid5 and raid6 back too
+T.nextFrame()
+T.eq(drawnList(), "raid40,raid5,raid6", "a join and the swap back: just those three redrawn")
+-- A unit token that changes on a button (the role sort moves people
+-- around): a new token always redraws.
+zero()
+local b9 = buttonFor("raid9")
+T.secure(function() b9.frame:SetAttribute("unit", "raid10") end)
+T.eq(counts.full, 1, "a new token on a button: redrawn at once")
+T.secure(function() b9.frame:SetAttribute("unit", "raid9") end)
+zero()
+
+-- Health: ten UNIT_HEALTH events for one unit in one frame are one draw,
+-- at the next frame, and one fill of the heal prediction.
+local b3 = buttonFor("raid3")
+local calls = T.world.predictionCalls
+local flushes = 0
+b3.Flush = function(self) flushes = flushes + 1 return Button.Flush(self) end
+for i = 1, 10 do
+    T.world.units.raid3.health = 1000 + i
+    T.fire("UNIT_HEALTH", "raid3")
+end
+T.eq(counts.health, 0, "no draw while the events come in")
+T.eq(b3.health.value, 300, "the bar waits for the next frame")
+T.check(UnitBars.FlushPending(), "the button is queued")
+T.check(UnitBars.flusher.scripts.OnUpdate ~= nil, "the flush frame has an OnUpdate while something waits")
+T.nextFrame()
+T.eq(counts.health, 1, "ten health events in one frame: one draw")
+T.eq(flushes, 1, "queued once, flushed once")
+b3.Flush = nil
+T.eq(b3.health.value, 1010, "with the last value")
+T.eq(T.world.predictionCalls - calls, 1, "and one fill of the heal prediction")
+T.eq(UnitBars.flusher.scripts.OnUpdate, nil, "flushed: the OnUpdate is gone")
+T.check(not UnitBars.FlushPending(), "and nothing waits")
+zero()
+T.nextFrame()
+T.eq(counts.health, 0, "an idle frame draws nothing")
+-- A heal landing: health, heal prediction and absorb in the same frame.
+calls = T.world.predictionCalls
+T.fire("UNIT_HEALTH", "raid3")
+T.fire("UNIT_HEAL_PREDICTION", "raid3")
+T.fire("UNIT_ABSORB_AMOUNT_CHANGED", "raid3")
+T.nextFrame()
+T.eq(T.world.predictionCalls - calls, 1, "health, heals and absorb in one frame: one prediction fill")
+-- A full redraw in the same frame draws what was marked: the flush has
+-- nothing left to do for it.
+zero()
+T.fire("UNIT_HEALTH", "raid3")
+T.fire("PLAYER_ROLES_ASSIGNED") -- every shown button redrawn in full
+T.nextFrame()
+T.eq(counts.health, 40, "a health mark then a full redraw: no second draw at the flush")
+-- Several units in one frame: each drawn once.
+zero()
+for i = 1, 40 do
+    T.fire("UNIT_HEALTH", "raid" .. i)
+    T.fire("UNIT_HEALTH", "raid" .. i)
+end
+T.nextFrame()
+T.eq(counts.health, 40, "forty units, two events each: forty draws")
+-- The maximum health only on UNIT_MAXHEALTH (as the game's frames).
+T.world.units.raid3.maxHealth = 8000
+T.fire("UNIT_HEALTH", "raid3")
+T.nextFrame()
+T.eq(b3.health.max, 5000, "UNIT_HEALTH leaves the range alone")
+T.fire("UNIT_MAXHEALTH", "raid3")
+T.nextFrame()
+T.eq(b3.health.max, 8000, "UNIT_MAXHEALTH sets it")
+T.eq(b3.predict.absorb.max, 8000, "and the overlays' range")
+T.world.units.raid3.maxHealth = 5000
+T.fire("UNIT_MAXHEALTH", "raid3")
+T.nextFrame()
+-- A button hidden while it waits: nothing drawn; OnShow catches up.
+zero()
+T.fire("UNIT_HEALTH", "raid3")
+T.secure(function() b3.frame:Hide() end)
+T.nextFrame()
+T.eq(counts.health, 0, "hidden before the flush: nothing drawn")
+T.secure(function() b3.frame:Show() end)
+T.eq(counts.full, 1, "shown: one full redraw")
+
+-- Garbage: a burst of unit events, and roster updates where nobody
+-- changed, make next to none. The mock's own allocations are taken out:
+-- readable health (a mock secret is a table), a prediction fill that
+-- reuses its table, and each part measured against the same work without
+-- Fettle's share (empty frames; the headers with SetUnit stubbed).
+local function garbage(fn)
+    collectgarbage("collect")
+    collectgarbage("stop")
+    local before = collectgarbage("count")
+    fn()
+    local kb = collectgarbage("count") - before
+    collectgarbage("restart")
+    return kb
+end
+T.world.healthReadable = true
+local realDetailed = _G.UnitGetDetailedHealPrediction
+local filled = {}
+_G.UnitGetDetailedHealPrediction = function(u, healer, calc)
+    local d = T.world.units[u] or {}
+    filled.health, filled.maxHealth, filled.heals = d.health or 0, d.maxHealth or 1, d.heals or 0
+    filled.myHeals = healer ~= nil and (d.myHeals or 0) or 0
+    filled.absorbs, filled.healAbsorbs = d.absorbs or 0, d.healAbsorbs or 0
+    calc.values = filled
+end
+local function frames(n) for _ = 1, n do T.nextFrame() end end
+local burst = garbage(function()
+    for _ = 1, 50 do
+        for i = 1, 40 do
+            T.fire("UNIT_HEALTH", "raid" .. i)
+            T.fire("UNIT_HEAL_PREDICTION", "raid" .. i)
+        end
+        T.nextFrame()
+    end
+end) - garbage(function() frames(50) end)
+T.check(burst < 8, ("4,000 health and prediction events in 50 frames: %.1f KB of garbage"):format(burst))
+local function rosterBurst() for _ = 1, 20 do T.fire("GROUP_ROSTER_UPDATE") T.nextFrame() end end
+local roster = garbage(rosterBurst)
+Button.SetUnit = function() end
+local headerOnly = garbage(rosterBurst)
+Button.SetUnit = realSetUnit
+T.check(roster - headerOnly < 8, ("20 unchanged roster updates: %.1f KB of garbage from Fettle"):format(roster - headerOnly))
+_G.UnitGetDetailedHealPrediction = realDetailed
+T.world.healthReadable = false
+
+-- In combat with every identity secret: the GUID can't be compared, so a
+-- roster update redraws (as before R3.3), with no error, no protected
+-- call and the secrets straight to the widgets; health still flushes once.
+T.enterCombat()
+T.world.secureCalls = {}
+T.world.identitySecret = true
+zero()
+T.fire("GROUP_ROSTER_UPDATE")
+T.nextFrame()
+T.eq(counts.full, 40, "secret GUIDs: each button redrawn once (not twice with the roster check)")
+T.check(b3.name.secretAspects.Text, "a secret name drawn")
+T.world.units.raid3.health = 42
+zero()
+T.fire("UNIT_HEALTH", "raid3")
+T.fire("UNIT_HEALTH", "raid3")
+T.nextFrame()
+T.eq(counts.health, 1, "in combat: one draw for two events")
+T.check(b3.health.secretAspects.BarValue, "secret health straight to the bar")
+T.eq(#T.world.secureCalls, 0, "no protected calls: " .. table.concat(T.world.secureCalls, ", "))
+T.world.identitySecret = false
+T.leaveCombat()
+Button.UpdateRole, Button.UpdateHealth, Button.SetUnit = realRole, realHealth, realSetUnit
+makeRaid(30)
+T.nextFrame()
 
 ---------------------------------------------------------------------------
 -- Which shows: Fettle's, the game's, both or neither; the raid tools
@@ -691,9 +927,8 @@ T.eq(ns.Which("raid"), "fettle", "a new profile: Fettle's raid frames")
 T.eq(ns.Which("raidTools"), "game", "with the game's raid tools")
 T.eq(#ns.kindButtons.raid, 0, "UI hidden: the headers make nothing yet")
 T.eq(ns.raidHeaders[1].stateDrivers.visibility, "[group:raid] show; hide", "but are set up")
-UIParent:Show()
 T.enterCombat()
-ns.raidAnchor.scripts.OnShow(ns.raidAnchor) -- the game runs OnShow on children shown with UIParent
+UIParent:Show() -- the game runs OnShow on children shown with UIParent
 T.eq(#ns.kindButtons.raid, 0, "shown in combat: waits")
 T.leaveCombat()
 T.eq(#ns.kindButtons.raid, 40, "made once the UI shows, out of combat")
