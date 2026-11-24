@@ -56,9 +56,11 @@ local lockedOut = false
 local function db() return ns.GetDB() end
 local function filters() return db().filters end
 
-local function setEnabled(b, on)
+-- A greyed-out button says why in its tooltip.
+local function setEnabled(b, on, why)
     b:SetEnabled(on and true or false)
     b:SetAlpha(on and 1 or 0.4)
+    if b.SetTip then b:SetTip(not on and why or nil) end
 end
 
 local function classColor(class)
@@ -474,17 +476,17 @@ local function updateControls()
     frame.searchHint:SetShown(frame.search:GetText() == "" and not frame.search:HasFocus())
     frame.hideDelisted.refresh()
 
-    setEnabled(frame.searchButton, not ns.searching)
+    setEnabled(frame.searchButton, not ns.searching, "Waiting for the last search to answer.")
     frame.searchButton:setLabel(ns.searching and "Searching..." or "Search")
 
     local row = selectedRow()
-    setEnabled(frame.whisper, Core.CanWhisper(row))
+    setEnabled(frame.whisper, Core.CanWhisper(row), Core.WhyNot("whisper", row))
     if row and not row.solo then
         frame.invite:setLabel("Ask to join")
-        setEnabled(frame.invite, Core.CanAskToJoin(row))
+        setEnabled(frame.invite, Core.CanAskToJoin(row), Core.WhyNot("join", row))
     else
         frame.invite:setLabel("Group Invite")
-        setEnabled(frame.invite, Core.CanInvite(row))
+        setEnabled(frame.invite, Core.CanInvite(row), Core.WhyNot("invite", row))
     end
 
     for _, h in ipairs(frame.headers) do

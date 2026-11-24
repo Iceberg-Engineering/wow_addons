@@ -22,7 +22,7 @@ Goal: the core exists, the three addons we already have run as modules, existing
 | 1.9 | Core: Edit Mode bridge (overlays, positions per Edit Mode layout, saved on Edit Mode save or close, Blizzard's Revert also reverts, own Undo, combat lock, snapping) | 1.7, 1.8 | Merged |
 | 1.10 | Shared standalone host; Larder as `Fettle_Larder`, standalone Larder built from it with `LarderCharDB` kept | 1.6, 1.8 | Merged |
 | 1.11 | Huddle as `Fettle_LFG`; standalone Huddle built from it with `HuddleDB` kept, per-build binding names | 1.10 | Merged |
-| 1.12 | Chinwag as `Fettle_Chat` (first standalone to ship the widget kit as `Shared/Kit.lua`); standalone Chinwag built from it with `ChinwagDB`/`ChinwagCharDB` kept | 1.10, R1.1, R1.11, Chinwag PR #12 merged | Not started |
+| 1.12 | Chinwag as `Fettle_Chat` (on the shared widget kit); standalone Chinwag built from it with `ChinwagDB`/`ChinwagCharDB` kept | 1.10, R1.1, R1.11, Chinwag PR #12 merged | Not started |
 | 1.13 | Coexistence and takeover: detect enabled standalones, keep overlapping modules off, offer migration (copy settings, disable standalone, reload) | 1.11 (Chat joins with 1.12) | Merged |
 | 1.14 | `/fettle perf`: per-module memory and CPU readout | 1.5 | Merged |
 | 1.15 | Rename to the final name (see [Renaming](DESIGN.md#renaming)), before the first public release so no player settings need migrating | **(Linus)** final name picked | Not started |
@@ -53,7 +53,7 @@ Items in the first table block release 0.1.0 (1.16). The second table can follow
 
 | # | Item | Depends on | Status |
 | --- | --- | --- | --- |
-| R1.11 | One look everywhere. One widget kit shared by Options, Larder, LFG (and Chat next), following the theme in Huddle and Larder too, with a visible scrollbar, dropdowns with an arrow that Esc closes on their own, and button tooltips. Huddle and Larder windows get the `control` borders and accent hover that R1.4 gave the settings window [PERF-07, PERF-12, Q9, UX-05, UX-07, UX-15, UX-16, UX-19, UX-24] | R1.6 | Not started |
+| R1.11 | One look everywhere. One widget kit shared by Options, Larder, LFG (and Chat next), following the theme in Huddle and Larder too, with a visible scrollbar, dropdowns with an arrow that Esc closes on their own, and button tooltips. Huddle and Larder windows get the `control` borders and accent hover that R1.4 gave the settings window [PERF-07, PERF-12, Q9, UX-05, UX-07, UX-15, UX-16, UX-19, UX-24] | R1.6 | In review |
 | R1.12 | Text you can read. A text size and window scale setting [UX-08] | R1.11 | Not started |
 | R1.13 | Larder uses less memory and time. Usable check only for consumables, aura events that only refresh a duration ignored, each buff's text read once, spell-data events filtered, item cache bounded [PERF-04 to PERF-08; one shared aura walk for Larder and its reminder moved to R1.15] | R1.5 | Merged |
 | R1.14 | The group finder costs nothing until you open it. LFG loads when first opened instead of at login [PERF-03] | R1.6, R1.11 | Not started |

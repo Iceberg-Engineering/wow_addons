@@ -526,6 +526,27 @@ function Core.CanWhisper(row)
     return row ~= nil and not row.self and row.name ~= nil
 end
 
+-- Why a greyed-out action can't be used ("whisper", "invite" or "join"),
+-- for its tooltip; nil when it can.
+function Core.WhyNot(kind, row)
+    if not row then return "Pick someone in the list first." end
+    if row.self then return "That's you." end
+    if kind == "whisper" then
+        if not row.name then return "Their name isn't known yet." end
+        return nil
+    end
+    if row.delisted then return "They're no longer listed." end
+    if kind == "invite" then
+        if not row.solo then return "That's a group: use Ask to join." end
+        if not canLead() then return "Only the group leader or an assistant can invite." end
+        return nil
+    end
+    if row.solo then return "That's a player: use Group Invite." end
+    if IsInGroup() then return "Leave your group first to ask to join another." end
+    if not (C_PartyInfo and C_PartyInfo.RequestInviteFromUnit) then return "This game version can't ask to join." end
+    return nil
+end
+
 function Core.Invite(row)
     if not Core.CanInvite(row) then return false end
     if C_PartyInfo and C_PartyInfo.InviteUnit then
