@@ -210,8 +210,14 @@ function Frame:GetStringHeight()
     if not width or width <= 0 then return 14 end
     return math.max(1, math.ceil(self:GetStringWidth() / width)) * 14
 end
-function Frame:SetFont(font, size, flags) self.font = { font, size, flags }; return true end
-function Frame:GetFont() local f = self.font or {} return f[1] or "font", f[2] or 12, f[3] end
+-- Like the client: nil until a font is set (so the modules' fallback to
+-- the game font can be tested; set self.refuseFont to refuse SetFont).
+function Frame:SetFont(font, size, flags)
+    if self.refuseFont or T.world.refusedFonts[font] then return false end
+    self.font = { font, size, flags }
+    return true
+end
+function Frame:GetFont() local f = self.font if not f then return nil end return f[1], f[2], f[3] end
 function Frame:SetTextColor(r, g, b, a) self.textColor = { r, g, b, a } end
 function Frame:SetColorTexture(r, g, b, a) self.color = { r, g, b, a } end
 function Frame:SetVertexColor(r, g, b, a) self.color = { r, g, b, a } end
@@ -310,7 +316,7 @@ function T.reset()
     allFrames = {}
     T.frames = allFrames
     local W = {
-        combat = false, now = 1000, timers = {}, printed = {}, cvars = {}, loaded = {}, enabled = {},
+        combat = false, now = 1000, timers = {}, printed = {}, refusedFonts = {}, cvars = {}, loaded = {}, enabled = {},
         addons = {},          -- [name] = { title=, loadOnDemand=, deps={} , enabled=true }
         player = { name = "Tester", realm = "Realm", class = "PRIEST", level = 60, spec = 3, role = "DAMAGER" },
         aurasSecret = false,  -- C_Secrets.ShouldAurasBeSecret
@@ -418,6 +424,23 @@ function T.reset()
         end,
     }
 
+    -- A character name enables or disables for that character only;
+    -- nil or "0" for every character. a.enabled then mirrors this
+    -- character's state (what the loader and IsAddOnLoadable read).
+    local function setEnabled(name, character, on)
+        local a = W.addons[name]
+        if not a then return end
+        if character and character ~= "0" then
+            a.perChar = a.perChar or {}
+            if a.everyone == nil then a.everyone = a.enabled ~= false end
+            a.perChar[character] = on
+            if on then a.enabledFor = character else a.disabledFor = character end
+            if character == W.player.name or character == W.player.name .. "-" .. W.player.realm then a.enabled = on end
+        else
+            a.perChar, a.everyone = nil, nil
+            a.enabled = on
+        end
+    end
     _G.C_AddOns = {
         LoadAddOn = function(name)
             local a = W.addons[name]
@@ -428,10 +451,26 @@ function T.reset()
         end,
         IsAddOnLoaded = function(name) return W.loaded[name] == true, W.loaded[name] == true end,
         IsAddOnLoadOnDemand = function(name) local a = W.addons[name] return a and a.loadOnDemand or false end,
+        -- Like the client: with a character, 0 (off) or 2 (on) for that
+        -- character; without one, 0 (off for all), 1 (on for some) or 2
+        -- (on for all). EnableAddOn/DisableAddOn with a character change
+        -- only that character (a.perChar).
         GetAddOnEnableState = function(name, character)
             local a = W.addons[name]
-            if not a or a.enabled == false then return 0 end
-            return 2
+            if not a then return 0 end
+            if character and character ~= "0" then
+                local on = a.perChar and a.perChar[character]
+                if on == nil then
+                    if a.everyone ~= nil then on = a.everyone else on = a.enabled ~= false end
+                end
+                return on and 2 or 0
+            end
+            local all
+            if a.everyone ~= nil then all = a.everyone else all = a.enabled ~= false end
+            for _, on in pairs(a.perChar or {}) do
+                if on ~= all then return 1 end
+            end
+            return all and 2 or 0
         end,
         -- a.loadable = false (with a.why) models an addon that is enabled
         -- but can't load (out of date, missing dependency).
@@ -445,12 +484,8 @@ function T.reset()
             if a.loadOnDemand and not demandLoaded and not W.loaded[name] then return false, "DEMAND_LOADED" end
             return true
         end,
-        EnableAddOn = function(name, character)
-            if W.addons[name] then W.addons[name].enabled = true; W.addons[name].enabledFor = character end
-        end,
-        DisableAddOn = function(name, character)
-            if W.addons[name] then W.addons[name].enabled = false; W.addons[name].disabledFor = character end
-        end,
+        EnableAddOn = function(name, character) setEnabled(name, character, true) end,
+        DisableAddOn = function(name, character) setEnabled(name, character, false) end,
         GetAddOnMetadata = function(name, key)
             local a = W.addons[name]
             return a and a.meta and a.meta[key] or nil

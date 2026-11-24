@@ -18,6 +18,12 @@ T.eq(rawget(FettleCharDB.char, "Larder").order, "potion", "settings stored per c
 T.check(LarderCharDB == nil, "standalone saved variable untouched")
 T.check(ns.UI.FONTS.body:find("Fettle\\media", 1, true), "fonts from Fettle's theme")
 T.check(ns.UI.LOGO:find("Fettle_Larder\\media", 1, true), "logo from the module folder")
+-- A font file the game refuses: the module falls back to the game font.
+T.world.refusedFonts[ns.UI.FONTS.body] = true
+local fs = CreateFrame("Frame"):CreateFontString()
+ns.UI.setFont(fs, "body", 12)
+T.eq((fs:GetFont()), STANDARD_TEXT_FONT, "refused font falls back to the game font")
+T.world.refusedFonts[ns.UI.FONTS.body] = nil
 -- About shows this build's version (Fettle's), not standalone Larder's.
 T.world.addons.Fettle_Larder.meta = T.world.addons.Fettle_Larder.meta or {}
 T.world.addons.Fettle_Larder.meta.Version = "0.1.0"

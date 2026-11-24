@@ -15,17 +15,13 @@ Each addon keeps its own changelog next to its code: [Fettle](Fettle/CHANGELOG.m
 
 ## Development
 
-Lint and unit tests run headless against a mocked WoW API. CI runs all of these on every pull request:
+Lint and unit tests run headless against a mocked WoW API. One command runs every check CI runs, and exits non-zero if any fails:
 
 ```sh
-luacheck .
-lua5.1 tests/run.lua        # Larder
-lua5.1 tests/huddle.lua     # Huddle
-lua5.1 tests/build.lua      # the build script
-(for f in tests/fettle/*.lua; do lua5.1 "$f" || exit 1; done)   # Fettle: core, modules, both hosts
-lua5.1 tools/check_secrets.lua   # no comparisons or maths on values the game may hide
-lua5.1 tools/release_check.lua   # TOC versions and changelogs agree
+lua5.1 tools/check.lua
 ```
+
+It runs `luacheck .` (when installed), every test suite under `tests/` (a new suite is picked up on its own), `tools/check_secrets.lua` (no comparisons or maths on values the game may hide) and `tools/release_check.lua` (TOC versions and changelogs agree). Each suite also runs on its own, for example `lua5.1 tests/huddle.lua`. The suites: `tests/run.lua` (Larder), `tests/huddle.lua` (Huddle), `tests/build.lua` (the build script) and `tests/fettle/*.lua` (Fettle's core, modules and both hosts, on the shared mock client in `tests/lib/`).
 
 Changelogs use `## X.Y.Z (YYYY-MM-DD)` headings, or `## X.Y.Z (unreleased)` at the top for changes not released yet. Version numbers change only in release commits (`chore(<addon>): release X.Y.Z`). Pushing a tag such as `larder-v0.2.2` builds that addon's zip and publishes a GitHub Release with its changelog section.
 

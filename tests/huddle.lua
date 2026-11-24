@@ -124,8 +124,11 @@ LOCALIZED_CLASS_NAMES_MALE = { PRIEST = "Priest", WARRIOR = "Warrior", MAGE = "M
 GROUP_FINDER_GENERAL_PLAYSTYLE2 = "Relaxed"
 
 function print(msg) W.printed[#W.printed + 1] = msg end
-function issecretvalue(v) return type(v) == "table" and v.secret == true end
-local SECRET = { secret = true }
+-- Opaque secrets, as in the Fettle suites: maths, comparison, concatenation
+-- and indexing on one error like the client.
+local Secret = dofile("tests/lib/secret.lua")
+issecretvalue = Secret.is
+local SECRET = Secret.new("secret")
 function InCombatLockdown() return W.combat end
 function IsInGroup() return W.inGroup end
 function UnitIsGroupLeader() return W.leader end
@@ -166,6 +169,17 @@ local ACTIVITIES = {
     [20] = { fullName = "Molten Core", shortName = "MC", categoryID = 114, orderIndex = 1, maxNumPlayers = 40 },
 }
 
+-- Like the client (SecretInChatMessagingLockdown): while chat messaging is
+-- locked down, every plain field of a search result comes back secret.
+local function lockdown(t)
+    if not W.locked or type(t) ~= "table" then return t end
+    local out = {}
+    for k, v in pairs(t) do
+        if type(v) == "table" then out[k] = lockdown(v) else out[k] = Secret.new(v) end
+    end
+    return out
+end
+
 C_LFGList = {
     GetAvailableCategories = function() return { 114, 2 } end,
     GetLfgCategoryInfo = function(id) return { name = id == 2 and "Dungeons" or "Raids" } end,
@@ -186,14 +200,14 @@ C_LFGList = {
     end,
     GetSearchResultInfo = function(id)
         W.reads = (W.reads or 0) + 1
-        return W.results[id] and W.results[id].info
+        return lockdown(W.results[id] and W.results[id].info)
     end,
-    GetSearchResultPlayerInfo = function(id, i) return W.results[id] and W.results[id].players[i] end,
+    GetSearchResultPlayerInfo = function(id, i) return lockdown(W.results[id] and W.results[id].players[i]) end,
     GetSearchResultLeaderInfo = function(id)
         local r = W.results[id]
         if not r then return nil end
         for _, p in ipairs(r.players) do
-            if p.isLeader then return p end
+            if p.isLeader then return lockdown(p) end
         end
     end,
     GetSearchResultMemberCounts = function(id) return W.results[id] and W.results[id].counts end,
@@ -651,6 +665,16 @@ do
     eq(healyRow.name.font, STANDARD_TEXT_FONT, "player names in the game's font")
     eq(f.search.font, STANDARD_TEXT_FONT, "search box in the game's font")
 
+    -- During lockdown every search-result field is secret (opaque here, as
+    -- in the client): reading a result directly must not error.
+    W.locked = true
+    local okRead, row = pcall(Core.ReadResult, 1)
+    check(okRead, "reading a result during lockdown doesn't error: " .. tostring(row))
+    eq(row, nil, "and gives no row")
+    local okCollect = pcall(Core.Collect)
+    check(okCollect, "collecting during lockdown doesn't error")
+    W.locked = false
+
     -- Lockdown empties the list and says why.
     W.locked = true
     B.Render()
@@ -665,6 +689,150 @@ do
     events.scripts.OnEvent(events, "LFG_LIST_SEARCH_RESULT_UPDATED", 1)
     runTimers()
     eq(W.reads, 0, "nothing read while the window is closed")
+end
+
+---------------------------------------------------------------------------
+-- Menus and tooltips (Q14): a MenuUtil that records entries so tests can
+-- click them, and a GameTooltip that records its lines.
+---------------------------------------------------------------------------
+
+local lastMenu
+local function recordingMenu()
+    MenuUtil = { CreateContextMenu = function(owner, build)
+        local entries = {}
+        local root = {}
+        local function add(kind, label, a, b)
+            local e = { kind = kind, label = label, enabled = true }
+            if kind == "button" then e.click = a end
+            if kind == "checkbox" or kind == "radio" then e.isOn, e.click = a, b end
+            function e.SetEnabled(self, on) self.enabled = on end
+            entries[#entries + 1] = e
+            return e
+        end
+        function root.CreateTitle(_, label) return add("title", label) end
+        function root.CreateButton(_, label, fn) return add("button", label, fn) end
+        function root.CreateCheckbox(_, label, isOn, fn) return add("checkbox", label, isOn, fn) end
+        function root.CreateRadio(_, label, isOn, fn) return add("radio", label, isOn, fn) end
+        function root.CreateDivider() return add("divider") end
+        build(owner, root)
+        lastMenu = entries
+    end }
+end
+-- An entry by its text (colour codes ignored).
+local function entry(label)
+    for _, e in ipairs(lastMenu or {}) do
+        local plain = e.label and e.label:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+        if plain == label then return e end
+    end
+end
+
+do
+    resetWorld()
+    recordingMenu()
+    addPlayer(1, { name = "Tanky", level = 30, class = "WARRIOR", tank = true, dps = false, activities = { 10 } })
+    addGroup(3, { members = { { "Lead", 33, "MAGE", "DAMAGER" }, { "Zap", 34, "PRIEST", "HEALER" } }, mood = 3,
+        comment = "chill run", counts = { TANK_REMAINING = 1, HEALER_REMAINING = 0, DAMAGER_REMAINING = 1 } })
+    SlashCmdList.HUDDLE("")
+    local B = ns.Browser
+    local f = B.GetFrame()
+
+    -- Category menu: one radio per category; picking one saves it.
+    f.category.scripts.OnClick(f.category)
+    check(entry("Dungeons") and entry("Raids"), "category menu lists the categories")
+    eq(entry("Dungeons").kind, "radio", "as radio choices")
+    eq(entry("Dungeons").isOn(), true, "Dungeons is the current one")
+    entry("Raids").click()
+    eq(ns.GetDB().categoryID, 114, "picking Raids saves it")
+    f.category.scripts.OnClick(f.category)
+    entry("Dungeons").click()
+    eq(ns.GetDB().categoryID, 2, "and back to Dungeons")
+
+    -- Activity menu: Any, then a checkbox per dungeon.
+    f.activity.scripts.OnClick(f.activity)
+    eq(lastMenu[1].label, "Any", "activity menu starts with Any")
+    local dm = entry("Deadmines") or entry("The Deadmines")
+    check(dm and dm.kind == "checkbox", "a checkbox per dungeon")
+    dm.click()
+    eq(ns.GetDB().filters.activities[10], true, "ticking a dungeon filters by it")
+    check(dm.isOn(), "and shows it ticked")
+    f.activity.scripts.OnClick(f.activity)
+    entry("Any").click()
+    eq(next(ns.GetDB().filters.activities), nil, "Any clears the dungeon picks")
+
+    -- Class menu.
+    f.classes.scripts.OnClick(f.classes)
+    local mage = entry("Mage")
+    check(mage and mage.kind == "checkbox", "class menu has a checkbox per class")
+    mage.click()
+    eq(ns.GetDB().filters.classes.MAGE, true, "ticking a class filters by it")
+    f.classes.scripts.OnClick(f.classes)
+    entry("Any class").click()
+    eq(next(ns.GetDB().filters.classes), nil, "Any class clears it")
+
+    -- Options menu: the panel mode radios and the buttons.
+    local gear
+    for _, fr in ipairs(frames) do
+        if rawget(fr, "label") and fr.label.text == "Options" and fr.scripts.OnClick then gear = fr end
+    end
+    check(gear ~= nil, "found the Options button")
+    gear.scripts.OnClick(gear)
+    eq(lastMenu[1].kind, "title", "options menu opens with a title")
+    local radios = {}
+    for _, e in ipairs(lastMenu) do if e.kind == "radio" then radios[#radios + 1] = e end end
+    check(#radios >= 2, "panel modes offered")
+    local before = ns.GetDB().mode
+    local other
+    for _, r in ipairs(radios) do if not r.isOn() then other = r end end
+    other.click()
+    check(ns.GetDB().mode ~= before, "picking a mode saves it")
+    gear.scripts.OnClick(gear)
+    check(entry("Clear all filters") and entry("Open the game's panel"), "options buttons offered")
+    ns.GetDB().filters.roles.tank = true
+    entry("Clear all filters").click()
+    check(not ns.GetDB().filters.roles.tank, "Clear all filters clears them")
+
+    -- Row menu: right-click a solo player, then a group.
+    local tankRow, groupRow
+    for _, fr in ipairs(frames) do
+        if rawget(fr, "row") and fr.row.name == "Tanky" then tankRow = fr end
+        if rawget(fr, "row") and fr.row.name == "Lead" then groupRow = fr end
+    end
+    tankRow.scripts.OnClick(tankRow, "RightButton")
+    eq(lastMenu[1].label, "Tanky", "row menu titled with the name")
+    check(entry("Send Message") and entry("Group Invite"), "solo row: message and invite")
+    entry("Group Invite").click()
+    eq(W.invites[#W.invites], "Tanky", "Group Invite from the menu invites")
+    entry("Send Message").click()
+    eq(W.tells[#W.tells], "Tanky", "Send Message from the menu whispers")
+    groupRow.scripts.OnClick(groupRow, "RightButton")
+    check(entry("Ask to join") and not entry("Group Invite"), "group row: ask to join")
+    entry("Ask to join").click()
+    eq(W.requests[#W.requests], "Lead", "asks the leader")
+
+    -- Tooltip: hovering a group row lists what it is and who is in it.
+    local lines = {}
+    GameTooltip.AddLine = function(_, text) lines[#lines + 1] = text end
+    GameTooltip.AddDoubleLine = function(_, l, r) lines[#lines + 1] = l .. " | " .. r end
+    GameTooltip.SetOwner = function() end
+    groupRow.scripts.OnEnter(groupRow)
+    local all = table.concat(lines, "\n")
+    check(all:find("Lead | Level 33", 1, true), "tooltip names the leader and level")
+    check(all:find("Group of 2", 1, true), "tooltip gives the group size")
+    check(all:find("chill run", 1, true), "tooltip quotes the note")
+    check(all:find("* Lead", 1, true) and all:find("Zap", 1, true), "tooltip lists the members, leader marked")
+    lines = {}
+    tankRow.scripts.OnEnter(tankRow)
+    all = table.concat(lines, "\n")
+    check(all:find("Can play: Tank", 1, true), "solo tooltip lists the roles")
+    check(all:find("Double-click to whisper", 1, true), "and how to whisper")
+
+    -- A search that never answers lets the button work again after 6 s.
+    f.searchButton.scripts.OnClick(f.searchButton)
+    eq(f.searchButton.enabled, false, "searching")
+    runTimers()
+    eq(f.searchButton.enabled, true, "the button works again when no answer comes")
+    B.Hide()
+    MenuUtil = nil
 end
 
 ---------------------------------------------------------------------------
