@@ -218,6 +218,16 @@ T.world.addons.Chinwag.loadable = false
 ns.Modules.state.Chat = nil
 T.check(not ns.Modules.IsStandaloneEnabled(ns.Modules.byKey.Chat), "unloadable standalone doesn't count")
 T.eq(ns.Modules.SetEnabled("Chat", true), "loaded", "module loads instead")
+
+-- A standalone switched off on this character only (on for the others)
+-- doesn't count here.
+ns = boot({ modules = { { "Chat", "global" } }, standalones = { "Chinwag" } })
+C_AddOns.EnableAddOn("Chinwag")
+C_AddOns.DisableAddOn("Chinwag", "Tester")
+T.check(not ns.Modules.IsStandaloneEnabled(ns.Modules.byKey.Chat), "standalone off on this character doesn't count")
+C_AddOns.EnableAddOn("Chinwag", "Tester")
+C_AddOns.DisableAddOn("Chinwag", "Other")
+T.check(ns.Modules.IsStandaloneEnabled(ns.Modules.byKey.Chat), "on here but off elsewhere counts")
 ns = boot({ modules = { { "Chat", "global" } }, standalones = { "Chinwag" } })
 T.eq(ns.Modules.SetEnabled("Chat", true), "standalone", "SetEnabled says why it didn't load")
 

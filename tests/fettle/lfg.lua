@@ -18,6 +18,16 @@ ns.GetDB().mode = "beside"
 T.eq(rawget(FettleDB.global, "LFG").mode, "beside", "settings stored account-wide in FettleDB")
 T.check(HuddleDB == nil, "standalone saved variable untouched")
 T.check(ns.UI.LOGO:find("Fettle_LFG\\media", 1, true), "logo from the module folder")
+-- A font file the game refuses: text and boxes fall back to the game font.
+T.world.refusedFonts[F.theme.fonts.body] = true
+T.world.refusedFonts[F.theme.fonts.mono] = true
+local fs = CreateFrame("Frame"):CreateFontString()
+ns.UI.setFont(fs, "body", 12)
+T.eq((fs:GetFont()), STANDARD_TEXT_FONT, "refused font falls back to the game font")
+T.eq((ns.UI.textBox(UIParent, 80):GetFont()), STANDARD_TEXT_FONT, "text box falls back too")
+T.eq((ns.UI.numberBox(UIParent, 40):GetFont()), STANDARD_TEXT_FONT, "number box falls back too")
+T.world.refusedFonts[F.theme.fonts.body] = nil
+T.world.refusedFonts[F.theme.fonts.mono] = nil
 T.fire("PLAYER_LOGOUT")
 T.saveVariables("FettleDB", "FettleCharDB")
 local saved = T.world.sv.FettleDB.global.LFG

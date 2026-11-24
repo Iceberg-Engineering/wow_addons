@@ -671,8 +671,10 @@ do
     local okRead, row = pcall(Core.ReadResult, 1)
     check(okRead, "reading a result during lockdown doesn't error: " .. tostring(row))
     eq(row, nil, "and gives no row")
+    -- Collecting during lockdown reads nothing at all.
+    local readsBefore = W.reads
     local okCollect = pcall(Core.Collect)
-    check(okCollect, "collecting during lockdown doesn't error")
+    check(okCollect and W.reads == readsBefore, "collecting during lockdown reads no result")
     W.locked = false
 
     -- Lockdown empties the list and says why.
@@ -741,8 +743,12 @@ do
     check(entry("Dungeons") and entry("Raids"), "category menu lists the categories")
     eq(entry("Dungeons").kind, "radio", "as radio choices")
     eq(entry("Dungeons").isOn(), true, "Dungeons is the current one")
+    ns.GetDB().filters.activities = { [10] = true }
+    local searchesBefore = #W.searches
     entry("Raids").click()
     eq(ns.GetDB().categoryID, 114, "picking Raids saves it")
+    eq(next(ns.GetDB().filters.activities), nil, "and clears the dungeon picks")
+    check(#W.searches > searchesBefore, "and searches the new category")
     f.category.scripts.OnClick(f.category)
     entry("Dungeons").click()
     eq(ns.GetDB().categoryID, 2, "and back to Dungeons")
@@ -755,6 +761,9 @@ do
     dm.click()
     eq(ns.GetDB().filters.activities[10], true, "ticking a dungeon filters by it")
     check(dm.isOn(), "and shows it ticked")
+    dm.click()
+    eq(ns.GetDB().filters.activities[10], nil, "ticking it again unpicks it")
+    dm.click()
     f.activity.scripts.OnClick(f.activity)
     entry("Any").click()
     eq(next(ns.GetDB().filters.activities), nil, "Any clears the dungeon picks")
@@ -765,6 +774,9 @@ do
     check(mage and mage.kind == "checkbox", "class menu has a checkbox per class")
     mage.click()
     eq(ns.GetDB().filters.classes.MAGE, true, "ticking a class filters by it")
+    mage.click()
+    eq(ns.GetDB().filters.classes.MAGE, nil, "ticking it again unpicks it")
+    mage.click()
     f.classes.scripts.OnClick(f.classes)
     entry("Any class").click()
     eq(next(ns.GetDB().filters.classes), nil, "Any class clears it")
@@ -787,6 +799,14 @@ do
     check(ns.GetDB().mode ~= before, "picking a mode saves it")
     gear.scripts.OnClick(gear)
     check(entry("Clear all filters") and entry("Open the game's panel"), "options buttons offered")
+    local everyLevel = entry("Show dungeons for every level")
+    local cvarBefore = GetCVarBool("disableSuggestedLevelActivityFilter")
+    everyLevel.click()
+    eq(GetCVarBool("disableSuggestedLevelActivityFilter"), not cvarBefore, "the every-level switch flips the game's setting")
+    check(everyLevel.isOn() == not cvarBefore, "and shows it")
+    local printedBefore = #W.printed
+    entry("Open the game's panel").click()
+    check(#W.printed > printedBefore and W.printed[#W.printed]:find("isn't loaded", 1, true), "Open the game's panel tries to open it")
     ns.GetDB().filters.roles.tank = true
     entry("Clear all filters").click()
     check(not ns.GetDB().filters.roles.tank, "Clear all filters clears them")
@@ -804,33 +824,66 @@ do
     eq(W.invites[#W.invites], "Tanky", "Group Invite from the menu invites")
     entry("Send Message").click()
     eq(W.tells[#W.tells], "Tanky", "Send Message from the menu whispers")
+    eq(entry("Group Invite").enabled, true, "invite offered when you can invite")
+    -- In a group you don't lead: invite greyed out.
+    W.inGroup, W.leader = true, false
+    tankRow.scripts.OnClick(tankRow, "RightButton")
+    eq(entry("Group Invite").enabled, false, "invite greyed out when you can't invite")
+    W.inGroup = false
     groupRow.scripts.OnClick(groupRow, "RightButton")
     check(entry("Ask to join") and not entry("Group Invite"), "group row: ask to join")
+    eq(entry("Ask to join").enabled, true, "ask to join offered when not in a group")
+    W.inGroup = true
+    groupRow.scripts.OnClick(groupRow, "RightButton")
+    eq(entry("Ask to join").enabled, false, "ask to join greyed out while in a group")
+    W.inGroup = false
+    groupRow.scripts.OnClick(groupRow, "RightButton")
     entry("Ask to join").click()
     eq(W.requests[#W.requests], "Lead", "asks the leader")
 
     -- Tooltip: hovering a group row lists what it is and who is in it.
-    local lines = {}
+    local lines, shown = {}, false
+    local saved = { GameTooltip.AddLine, GameTooltip.AddDoubleLine, GameTooltip.SetOwner, GameTooltip.Show }
     GameTooltip.AddLine = function(_, text) lines[#lines + 1] = text end
     GameTooltip.AddDoubleLine = function(_, l, r) lines[#lines + 1] = l .. " | " .. r end
     GameTooltip.SetOwner = function() end
+    GameTooltip.Show = function() shown = true end
     groupRow.scripts.OnEnter(groupRow)
     local all = table.concat(lines, "\n")
     check(all:find("Lead | Level 33", 1, true), "tooltip names the leader and level")
     check(all:find("Group of 2", 1, true), "tooltip gives the group size")
     check(all:find("chill run", 1, true), "tooltip quotes the note")
     check(all:find("* Lead", 1, true) and all:find("Zap", 1, true), "tooltip lists the members, leader marked")
+    check(all:find("Looking for: Tank", 1, true), "tooltip says which roles the group wants")
+    check(all:find("The Deadmines", 1, true), "tooltip names the dungeon")
+    check(all:find("Listed ", 1, true), "tooltip says how long it has been listed")
+    check(shown, "and the tooltip shows")
     lines = {}
     tankRow.scripts.OnEnter(tankRow)
     all = table.concat(lines, "\n")
     check(all:find("Can play: Tank", 1, true), "solo tooltip lists the roles")
     check(all:find("Double-click to whisper", 1, true), "and how to whisper")
+    GameTooltip.AddLine, GameTooltip.AddDoubleLine, GameTooltip.SetOwner, GameTooltip.Show = saved[1], saved[2], saved[3], saved[4]
 
-    -- A search that never answers lets the button work again after 6 s.
+    -- A search that never answers lets the button work again after 6 s; a
+    -- newer search's own timer decides, not the older one's.
+    local delays = {}
+    local realAfter = C_Timer.After
+    C_Timer.After = function(delay, fn) delays[#delays + 1] = delay; realAfter(delay, fn) end
     f.searchButton.scripts.OnClick(f.searchButton)
     eq(f.searchButton.enabled, false, "searching")
+    eq(delays[#delays], 6, "gives the answer six seconds")
+    local firstTimers = W.timers
+    W.timers = {}
+    f.searchButton.scripts.OnClick(f.searchButton) -- a newer search
+    local secondTimers = W.timers
+    W.timers = firstTimers
+    runTimers()
+    eq(f.searchButton.enabled, false, "the older search's timer leaves the newer one alone")
+    W.timers = secondTimers
     runTimers()
     eq(f.searchButton.enabled, true, "the button works again when no answer comes")
+    C_Timer.After = realAfter
     B.Hide()
     MenuUtil = nil
 end
