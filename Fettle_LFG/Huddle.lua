@@ -140,16 +140,24 @@ function ns.OnBlizzardPanelShown()
     -- Never in combat (panels are touchy then).
     if (d.mode == "replace" or d.mode == "hide") and InCombatLockdown() then return end
     local wasOpen = ns.Browser.IsShown() and not ns.Browser.IsDocked()
+    -- Replacing it: draw it see-through until we know its tab, so it doesn't
+    -- flash up for a frame (or longer, the first time, while Huddle loads).
+    -- Every way out below makes it solid again (and OnHide does too).
+    local veiled = d.mode == "replace" or d.mode == "hide"
+    if veiled then LFGParentFrame:SetAlpha(0) end
     C_Timer.After(0, function()
-        if ns.showBlizzard or d.mode == "off" or not LFGParentFrame:IsShown() then return end
+        local function solid() if veiled then LFGParentFrame:SetAlpha(1) end end
+        if ns.showBlizzard or d.mode == "off" or not LFGParentFrame:IsShown() then return solid() end
         local tab = LFGParentFrame.selectedTab
-        if tab == WHO_TAB then return end
+        if tab == WHO_TAB then return solid() end
         if d.mode == "beside" then
+            solid()
             ns.Browser.Show("beside")
             return
         end
-        if InCombatLockdown() then return end
+        if InCombatLockdown() then return solid() end
         HideUIPanel(LFGParentFrame)
+        solid()
         if d.mode == "hide" then return end
         if wasOpen then
             -- The panel's key or button pressed while Huddle was open: close it.
@@ -162,6 +170,7 @@ end
 
 function ns.OnBlizzardPanelHidden()
     ns.showBlizzard = false
+    LFGParentFrame:SetAlpha(1)
     if ns.Browser and ns.Browser.IsDocked() then ns.Browser.Hide() end
 end
 
