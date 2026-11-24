@@ -57,7 +57,7 @@
 -- can't be clicked), and given back as it was; under the cursor too,
 -- where the game waits for OnLeave to fade it out, so Fettle starts that
 -- fade itself with the call OnLeave makes (AlertFrame_ResumeOutAnimation,
--- out of combat; R4-S2). Private
+-- in and out of combat; R4-S2). Private
 -- aura warnings (PrivateRaidBossEmoteFrameAnchor, a child of UIParent)
 -- still show with raid warnings hidden. Hiding works whether or not anything is Fettle's: it is done in
 -- Sync and in a toast hook of its own, never through the skin's Apply.
@@ -90,8 +90,9 @@
 -- SetToAlpha on frames that aren't explicitly protected (EnableMouse only
 -- out of combat on a toast that holds a protected frame), and
 -- C_Timer.After. The game's AlertFrame_ResumeOutAnimation (SetStartDelay
--- and Play on the toast's waitAndAnimOut, no field written) is called
--- only out of combat.
+-- and Play on the toast's waitAndAnimOut, no field written) is called in
+-- and out of combat, never on a toast holding a protected frame in
+-- combat.
 
 local _, ns = ...
 local L = ns.L
@@ -353,12 +354,13 @@ end
 -- A hidden toast that showed under the cursor: the game held its fade
 -- out for OnLeave (AlertFrame_PlayOutroAnimation), which a toast with its
 -- mouse off never gets. Fettle starts it as that OnLeave would, through
--- the game's own AlertFrame_ResumeOutAnimation (the outro after 1 s), out
--- of combat; in combat the toast waits, unseen and unclickable, for the
--- end of combat. One whose outro already plays (put back in its pool and
--- shown again since) is left alone, and so is one the cursor is over
--- with its mouse on again (its OnLeave will do it).
-local stalled = setmetatable({}, { __mode = "k" })
+-- the game's own AlertFrame_ResumeOutAnimation (the outro after 1 s), at
+-- once, in combat too: it only asks the toast ManagesOwnOutroAnimation
+-- and calls SetStartDelay and Play on its waitAndAnimOut (no field
+-- written, nothing restricted), and mouse() never gets here for a
+-- protected toast in combat (ns.Locked). One whose outro already plays
+-- (shown again from its pool, the game's own fade under way) is left
+-- alone.
 local function over(f)
     local o = f:IsMouseOver()
     return ns.readable(o) and o and true or false
@@ -369,23 +371,9 @@ local function fading(f)
     if type(out) ~= "table" or type(out.IsPlaying) ~= "function" then return true end
     return out:IsPlaying() and true or false
 end
-local function resumeOutros()
-    local resume = _G.AlertFrame_ResumeOutAnimation
-    for f in pairs(stalled) do
-        stalled[f] = nil
-        if type(resume) == "function" and f:IsShown() and not fading(f)
-            and not (over(f) and f:IsMouseEnabled()) then
-            resume(f)
-        end
-    end
-end
 local function outro(frame)
-    stalled[frame] = true
-    if InCombatLockdown() then
-        host:RunOutOfCombat(resumeOutros, "skin.alerts.outros")
-    else
-        resumeOutros()
-    end
+    local resume = _G.AlertFrame_ResumeOutAnimation
+    if type(resume) == "function" then resume(frame) end
 end
 
 -- Take a hidden toast's mouse away, so it can't be clicked (a left-click
