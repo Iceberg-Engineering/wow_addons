@@ -13,4 +13,5 @@ Skins.lua
 Tracker.lua
 Talents.lua
 WorldMap.lua
+Character.lua
 Page.lua
