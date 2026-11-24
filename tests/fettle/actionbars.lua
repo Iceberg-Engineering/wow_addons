@@ -128,6 +128,11 @@ _G.C_ActionBar = { GetActionCooldownDuration = function(slot) return slot == 1 a
 b1.cooldown.SetCooldownFromDurationObject = function(_, d) given = d end
 T.fire("ACTIONBAR_UPDATE_COOLDOWN")
 T.eq(given, "dur1", "cooldown from the duration object")
+local cleared
+bar1.buttons[3].frame.cooldown.Clear = function() cleared = true end
+T.fire("ACTIONBAR_UPDATE_COOLDOWN")
+T.check(cleared, "no duration object: the cooldown is cleared")
+bar1.buttons[3].frame.cooldown.Clear = nil
 b1.cooldown.SetCooldownFromDurationObject = function() error("secret") end
 T.fire("ACTIONBAR_UPDATE_COOLDOWN")
 T.check(true, "a refused duration object is no error")
@@ -166,12 +171,10 @@ T.eq(clicks, "AnyUp,AnyDown", "both clicks registered")
 b1.RegisterForClicks = nil
 
 -- Pet battles: the keys go back to the game for the battle.
-_G.C_PetBattles = { IsInBattle = function() return T.world.petBattle == true end }
-T.world.petBattle = true
 T.fire("PET_BATTLE_OPENING_START")
 T.eq(T.world.overrideBindings["1"], nil, "pet battle: key 1 is the game's")
-T.world.petBattle = false
 T.fire("PET_BATTLE_CLOSE")
+T.fire("PET_BATTLE_CLOSE") -- the game fires it twice
 T.eq(T.world.overrideBindings["1"].click, b1:GetName(), "after it: Fettle's again")
 
 -- Dragging: out of combat only.
@@ -255,11 +258,19 @@ db.bar1.size = 36
 ns.Apply()
 
 -- A profile switch applies that profile's bars.
+db.bar1.size = 44
+ns.Apply()
+T.eq(b1.width, 44, "this profile's size")
+F.DB.CreateProfile("Second")
 F.DB.char.override = "Second"
 F.SetProfileChanged()
 T.eq(b1.width, 36, "new profile's defaults")
 F.DB.char.override = nil
 F.SetProfileChanged()
+T.eq(b1.width, 44, "and back")
+db = ns.host:GetDB()
+db.bar1.size = 36
+ns.Apply()
 
 -- Theme change restyles.
 F.Themes.Set("neutral")

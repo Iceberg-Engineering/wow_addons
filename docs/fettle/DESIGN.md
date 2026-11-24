@@ -436,7 +436,7 @@ One row per part of Fettle, kept as each part's items merge. Item-by-item status
 | Larder | Merged |
 | Units | In progress (2.1 to 2.4, 2.15 and 2.16 merged) |
 | Group (party/raid, healer tools) | Not started |
-| ActionBars | In review |
+| ActionBars | Building (2.5 merged; 2.6 to 2.8 next) |
 | Bags | Not started |
 | Auras | Not started |
 | Minimap | Not started |

@@ -73,6 +73,10 @@ events:SetScript("OnEvent", function(_, event, arg1)
     elseif event == "ACTIONBAR_UPDATE_STATE" or event == "START_AUTOREPEAT_SPELL" or event == "STOP_AUTOREPEAT_SPELL" then
         each("UpdateState")
     elseif event == "UPDATE_BINDINGS" or event == "PET_BATTLE_OPENING_START" or event == "PET_BATTLE_CLOSE" then
+        -- Our own flag: the game fires PET_BATTLE_CLOSE twice, and may still
+        -- say "in battle" at the first.
+        if event == "PET_BATTLE_OPENING_START" then ns.inPetBattle = true end
+        if event == "PET_BATTLE_CLOSE" then ns.inPetBattle = false end
         -- In a pet battle the game's keys 1 to 6 drive the battle, so Fettle
         -- gives them back for its length (Bar:Bind).
         for _, bar in pairs(bars) do bar:Bind() end

@@ -4,8 +4,8 @@
 -- own events and marked hidden for the game's own secure code
 -- ("statehidden"), as other bar addons do. (On current clients the buttons
 -- are mostly driven by shared event frames, which are left alone so the
--- extra action button keeps working; hidden buttons cost little.) No fields are written on the frames and no functions
--- replaced. The game's override, vehicle and possess bars are never
+-- extra action button keeps working; hidden buttons cost little.) No
+-- fields are written on the frames and no functions replaced. The game's override, vehicle and possess bars are never
 -- touched. Showing a hidden bar again needs a /reload.
 
 local _, ns = ...
