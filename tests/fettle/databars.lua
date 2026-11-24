@@ -465,7 +465,7 @@ end
 -- default, Fettle's must not cover them. The game's, from the live
 -- source: StatusTrackingBarManager is 571 x 34 at UIParent's BOTTOM
 -- (StatusTrackingBar.xml), its containers 17 px each, stacked inside it
--- (EditModePresetLayouts.lua). Fettle's action bar 1 sits above them. At
+-- (EditModePresetLayouts.lua). Fettle's action bar 1 sits above them (BOTTOM, y 45, R4.10). At
 -- the top, the game's zone widgets (UIWidgetTopCenterContainerFrame, TOP
 -- at y -15, growing down: Blizzard_UIWidgetTopCenterFrame.xml) show in
 -- delves, battlegrounds, arenas, scenarios and zone events; taken here
@@ -483,7 +483,7 @@ for _, preset in ipairs({ "DPS", "Healer", "Tank" }) do
     for _, screen in ipairs({ { 1920, 1080 }, { 1024, 768 } }) do
         local sw, sh = screen[1], screen[2]
         local game = rect("BOTTOM", 0, 0, 571, 34, sw, sh)
-        local bar1 = rect("BOTTOM", 0, 12, 476, 40, sw, sh)
+        local bar1 = rect("BOTTOM", 0, 45, 476, 36, sw, sh) -- its default place (Fettle_ActionBars)
         local widgets = rect("TOP", 0, -15, 600, 200, sw, sh)
         local mine = {}
         for _, key in ipairs({ "xp", "rep" }) do
