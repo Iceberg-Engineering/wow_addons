@@ -2,15 +2,25 @@
 -- Edit Mode, holding what shows: a background, a lighter bar behind the
 -- fill (rested XP), the fill, a 1px border and centred text. The frame
 -- itself stays put while there is nothing to show (so Edit Mode can still
--- move it); only what it holds hides. It hides in pet battles with a
--- state driver, as the game's bars do.
+-- move it); only what it holds hides. It hides in pet battles, as the
+-- game's bars do, on the pet battle events: the frame isn't protected, so
+-- it may be shown and hidden in combat. (A state driver would not do: its
+-- registration goes through the game's secure state driver manager, which
+-- is protected and refused in combat, and settings, the "which shows"
+-- choice and profile switches can all apply in combat.)
 
 local _, ns = ...
 local host = ns.host
 local Kit = host:Kit()
 
 local WHITE = "Interface\\Buttons\\WHITE8x8"
-local VISIBILITY = "[petbattle] hide; show"
+local PET_BATTLE_START, PET_BATTLE_END = "PET_BATTLE_OPENING_START", "PET_BATTLE_CLOSE"
+
+-- In a pet battle now? (At enable; the events follow it after.)
+local function inPetBattle()
+    local v = ns.call(_G.C_PetBattles and _G.C_PetBattles.IsInBattle)
+    return ns.readable(v) and v == true
+end
 
 local Bar = {}
 Bar.__index = Bar
@@ -52,7 +62,13 @@ function ns.NewBar(key)
     end)
     self.events = CreateFrame("Frame", nil, UIParent)
     self.events:SetScript("OnEvent", function(_, event, ...)
-        if self.OnEvent then self:OnEvent(event, ...) end
+        if event == PET_BATTLE_START then
+            self.frame:Hide()
+        elseif event == PET_BATTLE_END then
+            self.frame:Show()
+        elseif self.OnEvent then
+            self:OnEvent(event, ...)
+        end
     end)
     return self
 end
@@ -121,28 +137,31 @@ function Bar:IsShowing()
     return self.frame:IsShown() and self.body:IsShown()
 end
 
--- On or off: the frame (with its pet battle driver) and its events. The
--- frame isn't protected, so this may run in combat. events: a list of
+-- Listen for an event, skipping one this client doesn't know.
+local function register(e, name, unit)
+    local check = _G.C_EventUtils and _G.C_EventUtils.IsEventValid
+    if check and not check(name) then return end
+    if unit then
+        pcall(e.RegisterUnitEvent, e, name, unit)
+    else
+        pcall(e.RegisterEvent, e, name)
+    end
+end
+
+-- On or off: the frame and its events (its own and the pet battle ones).
+-- The frame isn't protected and nothing here is a protected call, so this
+-- may run in combat. events: a list of
 -- { name, unit } (unit for RegisterUnitEvent), registered only while on;
 -- an event the client doesn't know is skipped.
 function Bar:Enable(on, events)
     local f, e = self.frame, self.events
     e:UnregisterAllEvents()
     if on then
-        f:Show()
-        RegisterStateDriver(f, "visibility", VISIBILITY)
-        for _, ev in ipairs(events) do
-            local valid = not (_G.C_EventUtils and _G.C_EventUtils.IsEventValid) or _G.C_EventUtils.IsEventValid(ev[1])
-            if valid then
-                if ev[2] then
-                    pcall(e.RegisterUnitEvent, e, ev[1], ev[2])
-                else
-                    pcall(e.RegisterEvent, e, ev[1])
-                end
-            end
-        end
+        f:SetShown(not inPetBattle())
+        register(e, PET_BATTLE_START)
+        register(e, PET_BATTLE_END)
+        for _, ev in ipairs(events) do register(e, ev[1], ev[2]) end
     else
-        UnregisterStateDriver(f, "visibility")
         f:Hide()
         self:SetShown(false)
     end
