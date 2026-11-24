@@ -1,6 +1,7 @@
 -- Fettle_Bags: sorting (roadmap 3.8). The Sort buttons call the game's own
--- sort (C_Container.SortBags, SortBankBags, SortAccountBankBags,
--- SortReagentBankBags, or the old global names), which moves the items
+-- sort (C_Container.SortBags; for the bank C_Container.SortBank(bankType)
+-- where the client has it, else SortBankBags or SortAccountBankBags;
+-- SortReagentBankBags; or the old global names), which moves the items
 -- itself, rather than moving them one at a time. Only from a click and out
 -- of combat; a client without the call shows no Sort button. Which bags
 -- the game leaves out of sorting is set in the game's own bag menus.
@@ -27,7 +28,15 @@ local NAMES = {
     bags = "SortBags", character = "SortBankBags", bank = "SortBankBags",
     account = "SortAccountBankBags", reagent = "SortReagentBankBags",
 }
-function Sort.For(kind) return api(NAMES[kind] or "") end
+function Sort.For(kind)
+    -- Newer clients sort a bank by its type in one call.
+    local byType = (kind == "character" or kind == "account") and api("SortBank")
+    if byType then
+        local t = ns.BankType(kind)
+        return function() byType(t) end
+    end
+    return api(NAMES[kind] or "")
+end
 
 function Sort.CanSortBags() return Sort.For("bags") ~= nil end
 

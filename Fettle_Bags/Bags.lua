@@ -177,8 +177,10 @@ events:SetScript("OnEvent", function(_, event, a1, a2)
         -- (when it next opens, if it is closed). The game sends these once
         -- per burst (BAG_UPDATE_DELAYED), so no throttle of Fettle's own.
         -- Not laid out yet: laid out when first opened.
+        -- The bank's tabs send these too, with the bank's own slot events
+        -- (Bank.lua): one throttled redraw for both, not two.
         Window.OnBagsChanged()
-        BankWindow.OnBagsChanged()
+        Bank.Changed()
     end
 end)
 
@@ -199,7 +201,7 @@ function ns.SetWhich(v) Which.Change(which, v) end
 
 local bankWhich = {
     label = L["Bank shown"],
-    tip = L["Which bank opens when you talk to a banker: Fettle's window, the game's bank, or both at once. With Neither, talking to a banker opens nothing. The game's bank comes back without a reload."],
+    tip = L["Which bank opens when you talk to a banker: Fettle's window, the game's bank, or both at once (the default). Fettle's alone hides the game's bank, which still needs checking in game. With Neither, talking to a banker opens nothing. The game's bank comes back without a reload."],
     settings = function() return db().bank end, apply = apply, host = host, noun = L["bank"],
     wasHidden = function() return false end,
 }
@@ -236,7 +238,8 @@ local function addPage()
         { type = "text", text = L["At a merchant, the Sell junk button at the bottom of the window sells every grey item that has a price. It never sells in combat."] },
         { type = "toggle", label = L["Sell junk when a merchant opens"], key = "autoSellJunk" },
         { type = "tab", text = L["Bank"] },
-        { type = "text", text = L["When you talk to a banker, Fettle's bank window opens with your bags. Right-click an item to move it between your bags and the bank. Buy bank tabs and change their settings in the game's bank."] },
+        { type = "text", text = L["When you talk to a banker, Fettle's bank window opens beside the game's bank. Right-click an item to move it between your bags and the bank. Right-click puts it into the bank that the game's bank window has picked, not the tab shown in Fettle's window. Buy bank tabs and change their settings in the game's bank."] },
+        { type = "text", text = L["Fettle's alone hides the game's bank. That still needs checking in game, so if right-click uses or equips an item instead of storing it, pick Both. Picked while you are at a banker, the game's bank hides when you leave."] },
         Which.Entry(bankWhich),
         { type = "slider", label = L["Bank slots per row"], key = "bankColumns", min = 7, max = 24, step = 1 },
         { type = "button", label = L["Put the bank window back"], onClick = function() BankWindow.ResetPosition() end },

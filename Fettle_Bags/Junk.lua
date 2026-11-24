@@ -25,7 +25,7 @@ function Junk.List()
         local n = tonumber(C_Container.GetContainerNumSlots(bag)) or 0
         for slot = 1, n do
             local info = C_Container.GetContainerItemInfo(bag, slot)
-            if ns.Item.IsJunk(info) and not ns.plain(info.isLocked) then
+            if ns.Item.IsJunk(info) and not ns.plain(info.isLocked) then -- secret-ok: read through ns.plain
                 local price = 0
                 local link = ns.plain(info.hyperlink)
                 if link and C_Item and C_Item.GetItemInfo then

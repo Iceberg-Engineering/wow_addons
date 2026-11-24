@@ -13,8 +13,9 @@
 -- window first opened in combat) is laid out when combat ends. Drawing the
 -- items (icons, counts, borders, search) works any time. With categories
 -- on (the bag window only), the slots are placed under headings by what
--- they hold, so items that change group are placed again too, out of
--- combat only.
+-- they hold; each redraw works out the groups from the item data it has
+-- just read, and items that changed group are placed again, out of combat
+-- only.
 
 local _, ns = ...
 local host = ns.host
@@ -199,11 +200,7 @@ function ns.NewWindow(o)
         local step = size + gap
         local cats = categoriesOn()
         local ids, rowStart = o.bags()
-        -- Bags of another view (the bank's other tabs) keep their buttons,
-        -- hidden with their parent.
-        local inView = {}
-        for _, bag in ipairs(ids) do inView[bag] = true end
-        for bag, parent in pairs(bagFrames) do parent:SetShown(inView[bag] == true) end
+        W.ShowViewBags()
         local i, placed = 0, {}
         for _, bag in ipairs(ids) do
             local n = tonumber(C_Container.GetContainerNumSlots(bag)) or 0
@@ -242,7 +239,7 @@ function ns.NewWindow(o)
             local groups, sig = {}, {}
             for k, b in ipairs(placed) do
                 local p = Item.parts[b]
-                local key = ns.Category.Of(p.bag, p.slot)
+                local key = ns.Category.FromInfo(C_Container.GetContainerItemInfo(p.bag, p.slot), p.bag, p.slot)
                 groups[key] = groups[key] or {}
                 table.insert(groups[key], b)
                 sig[k] = key
@@ -275,9 +272,12 @@ function ns.NewWindow(o)
             gh = rows * size + (rows - 1) * gap
         end
         local gw = cols * size + (cols - 1) * gap
+        local width = math.max(gw + PAD * 2, o.minWidth or 240)
+        -- A window's own note in an empty grid (the bank with no tabs)
+        -- sets a least height, at any text size.
+        if o.minGridHeight then gh = math.max(gh, o.minGridHeight(width - PAD * 2) or 0) end
         grid:SetSize(gw, gh)
         local top, searchH, footH = rowHeights()
-        local width = math.max(gw + PAD * 2, o.minWidth or 240)
         extraH = o.anchorExtra and o.anchorExtra(win, top + searchH + 4, width - PAD * 2) or 0
         anchorRows()
         win:SetSize(width, top + searchH + extraH + 4 + gh + 8 + footH)
@@ -294,17 +294,18 @@ function ns.NewWindow(o)
         return false
     end
 
-    -- With categories on: has any item changed group since the last
-    -- layout (or were categories switched on or off)?
-    function W.GroupsChanged()
-        if not categoriesOn() then return groupSig ~= nil end
-        if groupSig == nil then return true end
-        local sig = {}
-        for _, bag in ipairs((o.bags())) do
-            for slot = 1, sizes[bag] or 0 do sig[#sig + 1] = ns.Category.Of(bag, slot) end
-        end
-        return table.concat(sig, ",") ~= groupSig
+    -- Show the parents of the bags in view and hide the rest (the bank's
+    -- other tabs keep their buttons, hidden with their parent). Plain
+    -- frames: fine in combat, so a tab picked in combat shows at once with
+    -- whatever buttons it already has.
+    function W.ShowViewBags()
+        local inView = {}
+        for _, bag in ipairs((o.bags())) do inView[bag] = true end
+        for bag, parent in pairs(bagFrames) do parent:SetShown(inView[bag] == true) end
     end
+
+    -- Categories switched on or off since the last layout?
+    local function categoriesSwitched() return categoriesOn() ~= (groupSig ~= nil) end
 
     local function eachButton(fn)
         for _, bag in ipairs((o.bags())) do
@@ -335,8 +336,22 @@ function ns.NewWindow(o)
             return
         end
         dirty = false
-        eachButton(function(b) Item.Update(b, query) end)
+        local cats = groupSig ~= nil and categoriesOn()
+        local sig = cats and {} or nil
+        eachButton(function(b)
+            Item.Update(b, query)
+            -- With categories on, each item's group from the data just read.
+            if sig then
+                local p = Item.parts[b]
+                sig[#sig + 1] = ns.Category.FromInfo(p.info, p.bag, p.slot)
+            end
+        end)
         W.UpdateFooter()
+        -- An item changed group: placed again, out of combat (in combat
+        -- the slots stay where they are, drawn, until combat ends).
+        if sig and table.concat(sig, ",") ~= groupSig then
+            if InCombatLockdown() then host:RunOutOfCombat(W.Layout, o.key) else W.Layout() end
+        end
     end
 
     -- Redraw one slot (a lock changed).
@@ -376,8 +391,9 @@ function ns.NewWindow(o)
     function W.SetShown(on)
         if on then
             -- Laid out on first use, and again when a bag changed size or
-            -- (categories on) an item changed group.
-            if not laidOut or stale or W.SizesChanged() or W.GroupsChanged() then W.Layout() end
+            -- categories were switched (an item that changed group is
+            -- placed again by the redraw on show).
+            if not laidOut or stale or categoriesSwitched() or W.SizesChanged() then W.Layout() end
             win:Show()
         elseif win then
             win:Hide()
@@ -386,16 +402,16 @@ function ns.NewWindow(o)
 
     function W.Toggle() W.SetShown(not W.IsShown()) end
 
-    -- A bag event: lay out again when a bag changed size or (shown, with
-    -- categories on) an item changed group; else redraw (now if shown,
-    -- otherwise on the next open).
+    -- A bag event: lay out again when a bag changed size; else redraw (now
+    -- if shown, otherwise on the next open), which places again an item
+    -- that changed group.
     function W.OnBagsChanged()
         if not laidOut then return end -- not in use yet: laid out when first opened
         if o.passive and not W.IsShown() then
             dirty = true
             return
         end
-        if W.SizesChanged() or (W.IsShown() and W.GroupsChanged()) then W.Layout() else W.Refresh() end
+        if W.SizesChanged() then W.Layout() else W.Refresh() end
     end
 
     function W.Restyle()

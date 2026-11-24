@@ -21,7 +21,9 @@ ns.DEFAULTS = {
     autoSellJunk = false,  -- sell grey items when a merchant opens
     categories = false,    -- group the bag window's items under headings (Category.lua)
     -- The bank window: the same four-way choice for the game's BankFrame.
-    bank = { enabled = true, hideGame = true },
+    -- Both by default: hiding the game's bank is not yet confirmed in game
+    -- (right-click deposits through it, DESIGN.md hide table).
+    bank = { enabled = true, hideGame = false },
     bankColumns = 14,      -- bank slots per row (a modern bank tab holds 98: 7 rows)
     -- point = { point, relPoint, x, y, scale }: where the window was left
     -- (saved when it is dragged, as Huddle saves its window); bankPoint the
@@ -54,6 +56,12 @@ function ns.EnumValue(group, key)
     local t = Enum and rawget(Enum, group)
     local v = type(t) == "table" and rawget(t, key) or nil
     return type(v) == "number" and v or nil
+end
+
+-- Enum.BankType where the client has it (Character 0, Account 2).
+function ns.BankType(kind)
+    if kind == "account" then return ns.EnumValue("BankType", "Account") or 2 end
+    return ns.EnumValue("BankType", "Character") or 0
 end
 
 -- A value the game might one day hand over as a secret (item data is not

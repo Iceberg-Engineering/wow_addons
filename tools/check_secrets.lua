@@ -44,6 +44,24 @@ local SECRET_APIS = {
     ["C_Map.GetPlayerMapPosition"] = true,
 }
 
+-- Item data, for the bag module only (roadmap 3.8): not secret today, but
+-- Fettle_Bags decides things from it (categories, junk) through a secret
+-- check, so a raw comparison there is caught here. Other modules (Larder)
+-- read it as plain data.
+local BAG_APIS = {
+    ["C_Container.GetContainerItemInfo"] = "struct", ["C_Container.GetContainerItemQuestInfo"] = "struct",
+    ["C_Item.GetItemInfoInstant"] = true, ["C_NewItems.IsNewItem"] = true,
+}
+
+-- The APIs checked in this file.
+local function apisFor(file)
+    if not file:find("Fettle_Bags/", 1, true) then return SECRET_APIS end
+    local all = {}
+    for k, v in pairs(SECRET_APIS) do all[k] = v end
+    for k, v in pairs(BAG_APIS) do all[k] = v end
+    return all
+end
+
 local function positionSecret(spec, i)
     if spec == true then return true end
     if type(spec) ~= "table" then return false end
@@ -88,7 +106,7 @@ end
 -- Tracked expressions assigned from secret APIs:
 --   values[expr]  = api   (the expression itself is secret)
 --   structs[expr] = api   (its fields are secret; the table is nil-checkable)
-local function tracked(src)
+local function tracked(src, apis)
     local values, structs = {}, {}
     for line in src:gmatch("[^\n]+") do
         local lhs, api = line:match("^%s*local%s+([%w_,%s]+)=%s*([%w_%.]+)%s*%(")
@@ -100,10 +118,10 @@ local function tracked(src)
         if glhs and gapi == gcall then lhs, api = glhs, gapi end
         -- ok, x = pcall(API, ...): the API's returns start at the second name
         local plhs, papi = line:match("^%s*local%s+([%w_,%s]+)=%s*pcall%s*%(%s*([%w_%.]+)")
-        if plhs and SECRET_APIS[papi] then
+        if plhs and apis[papi] then
             lhs, api = plhs:gsub("^%s*[%w_]+%s*,", "", 1), papi
         end
-        local spec = api and SECRET_APIS[api]
+        local spec = api and apis[api]
         if spec then
             local i = 0
             for expr in lhs:gmatch("[%w_%.]+") do
@@ -148,7 +166,8 @@ local function check(file)
     local f = assert(io.open(file, "r"))
     local src = f:read("*a")
     f:close()
-    local values, structs = tracked(src)
+    local apis = apisFor(file)
+    local values, structs = tracked(src, apis)
     local problems = {}
     local n = 0
     for line in (src .. "\n"):gmatch("([^\n]*)\n") do
@@ -169,7 +188,7 @@ local function check(file)
             end
             -- Direct calls: `if UnitInRange(u) then`, `UnitHealth(u) == 0`,
             -- `C_Spell.GetSpellCooldown(id).duration > 0`.
-            for api, spec in pairs(SECRET_APIS) do
+            for api, spec in pairs(apis) do
                 local p = escape(api) .. "%s*%b()"
                 if code:find(escape(api) .. "%s*%(") then
                     local how

@@ -37,26 +37,43 @@ local BY_CLASS = {
     [12] = "quest",
 }
 
+-- Each value is read into its own name before ns.plain, so the secrets
+-- lint (tools/check_secrets.lua) flags any raw comparison of it here.
 local function isQuest(bag, slot)
-    local get = C_Container.GetContainerItemQuestInfo
-    if not get then return false end
-    local q = get(bag, slot)
-    if type(q) ~= "table" then return false end
-    return ns.plain(q.isQuestItem) == true or type(ns.plain(q.questID)) == "number"
+    if not C_Container.GetContainerItemQuestInfo then return false end
+    local quest = C_Container.GetContainerItemQuestInfo(bag, slot)
+    if type(quest) ~= "table" then return false end
+    return ns.plain(quest.isQuestItem) == true or type(ns.plain(quest.questID)) == "number"
 end
 
--- The group of the item in bag, slot. info: its GetContainerItemInfo
--- table when the caller already has it (nil for an empty slot).
-function Category.Of(bag, slot, info)
-    if info == nil then info = C_Container.GetContainerItemInfo(bag, slot) end
+local function isNew(bag, slot)
+    if not (C_NewItems and C_NewItems.IsNewItem) then return false end
+    local new = C_NewItems.IsNewItem(bag, slot)
+    return ns.plain(new) == true
+end
+
+local function classOf(id)
+    if not (C_Item and C_Item.GetItemInfoInstant) then return nil end
+    local _, _, _, _, _, classID = C_Item.GetItemInfoInstant(id)
+    local plainClass = ns.plain(classID)
+    return type(plainClass) == "number" and plainClass or nil
+end
+
+-- The group of an item from its GetContainerItemInfo table (nil: an empty
+-- slot), as already read for drawing it. bag, slot: where it is (for the
+-- new-item and quest flags).
+function Category.FromInfo(info, bag, slot)
     if not info then return "empty" end
-    if C_NewItems and C_NewItems.IsNewItem and ns.plain(C_NewItems.IsNewItem(bag, slot)) == true then
-        return "new"
-    end
+    if isNew(bag, slot) then return "new" end
     if ns.plain(info.quality) == 0 then return "junk" end
     if isQuest(bag, slot) then return "quest" end
     local id = ns.plain(info.itemID)
-    if type(id) ~= "number" or not (C_Item and C_Item.GetItemInfoInstant) then return "other" end
-    local classID = ns.plain((select(6, C_Item.GetItemInfoInstant(id))))
-    return type(classID) == "number" and BY_CLASS[classID] or "other"
+    local class = type(id) == "number" and classOf(id) or nil
+    return class and BY_CLASS[class] or "other"
+end
+
+-- The group of the item in bag, slot, read now.
+function Category.Of(bag, slot)
+    local info = C_Container.GetContainerItemInfo(bag, slot)
+    return Category.FromInfo(info, bag, slot)
 end
