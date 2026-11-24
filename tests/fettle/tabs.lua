@@ -47,10 +47,29 @@ bar.buttons[2]:Click()
 T.check(panel2:IsShown() and not panel1:IsShown(), "clicking a tab switches")
 T.eq(picked[2][1], 2, "told about the switch")
 T.check(picked[2][2] > one, "three toggles are taller than a slider: the page height follows")
--- Hover doesn't lose the picked colour.
+-- Colours: picked in the text colour, others muted, hover lights up and
+-- leaving puts back the right one; a restyle keeps them.
+local function col(b) return table.concat({ b.label.textColor[1], b.label.textColor[2], b.label.textColor[3] }, ",") end
+local function tok(t) local r, g, b = Kit.color(t) return table.concat({ r, g, b }, ",") end
+T.eq(col(bar.buttons[2]), tok("text"), "picked tab drawn in the text colour")
+T.eq(col(bar.buttons[1]), tok("muted"), "other tab drawn muted")
 bar.buttons[1].scripts.OnEnter(bar.buttons[1])
+T.eq(col(bar.buttons[1]), tok("text"), "hover lights an unpicked tab")
 bar.buttons[1].scripts.OnLeave(bar.buttons[1])
-T.eq(bar.buttons[1].label.token, "muted", "unpicked tab back to muted after hover")
+T.eq(col(bar.buttons[1]), tok("muted"), "and leaving puts it back to muted")
+bar.buttons[2].scripts.OnEnter(bar.buttons[2])
+bar.buttons[2].scripts.OnLeave(bar.buttons[2])
+T.eq(col(bar.buttons[2]), tok("text"), "the picked tab keeps its colour after hover")
+Kit.Restyle()
+T.eq(col(bar.buttons[2]) .. "|" .. col(bar.buttons[1]), tok("text") .. "|" .. tok("muted"), "a restyle keeps picked and muted")
+-- Where things sit: the row below the entries above it, panels below the
+-- row, entries inside a panel on the panel's own y, with their indent.
+T.eq(bar.points[1][3], -(26 + 6), "tab row under the toggle above it, after a 6 px gap")
+local gap = Kit.TAB_GAP
+T.eq(panel1.points[1][3], -(26 + 6 + 26 + gap), "panels under the row")
+local sp = controls[3].points[1]
+T.check(sp[2] == panel1 and sp[3] == "TOPLEFT" and sp[4] == 12 and sp[5] == 0, "first entry at the panel's top")
+T.eq(panel1.width, 500 - 24 + 24, "panel as wide as the page")
 -- A remembered tab opens first.
 local p2 = CreateFrame("Frame", nil, UIParent)
 p2:SetWidth(500)
@@ -58,6 +77,36 @@ local _, c2 = Kit.Render(p2, entries, function() return db end, nil, { tab = 2 }
 T.eq(c2.tabs.selected, 2, "opens on the remembered tab")
 local _, c3 = Kit.Render(p2, entries, function() return db end, nil, { tab = 9 })
 T.eq(c3.tabs.selected, 2, "a tab that no longer exists: the last one")
+for _, bad in ipairs({ 0, -1, "x" }) do
+    local _, cb = Kit.Render(p2, entries, function() return db end, nil, { tab = bad })
+    T.eq(cb.tabs.selected, 1, "a bad remembered tab (" .. tostring(bad) .. "): the first")
+end
+-- Inside a panel: a header that isn't first gets its gap, indents count.
+local inner = {
+    { type = "tab", text = "Only" },
+    { type = "toggle", label = "T1", key = "a" },
+    { type = "header", text = "Later" },
+    { type = "toggle", label = "T2", key = "a", indent = 20 },
+}
+local _, ci = Kit.Render(p2, inner, function() return db end)
+T.eq(ci[3].points[1][5], -(26 + 10), "a later header in a panel: 10 px gap")
+T.eq(ci[4].points[1][4], 12 + 20, "indent inside a panel")
+T.eq(ci[4].points[1][5], -(26 + 10 + 26), "on the panel's own y")
+-- A theme with wider fonts: tabs re-measured, the row fitted again, and
+-- the page told of the new height.
+local wide = CreateFrame("Frame", nil, UIParent)
+wide:SetWidth(224)
+local heard = {}
+local _, cw = Kit.Render(wide, entries, function() return db end, nil, { onTab = function(n, total) heard[#heard + 1] = total end })
+local w0, h0 = cw.tabs.buttons[1]:GetWidth(), cw.tabs:GetHeight()
+local realSet = Kit.setFont
+Kit.setFont = function(fs, which, size) realSet(fs, which, (size or 12) * 5) end
+Kit.Restyle()
+T.check(cw.tabs.buttons[1]:GetWidth() > w0, "tabs re-measured after new fonts")
+T.check(cw.tabs:GetHeight() > h0, "the row wraps again")
+T.check(heard[#heard] > heard[1], "and the page hears the new height")
+Kit.setFont = realSet
+Kit.Restyle()
 -- No tabs: just as before.
 local _, c4 = Kit.Render(p2, { { type = "toggle", label = "X", key = "a" } }, function() return db end)
 T.check(c4.tabs == nil, "no tab row without tabs")
@@ -89,10 +138,29 @@ T.check(page.content.height ~= first, "the scroll area follows the tab's height"
 local view = Options.HEIGHT - 29 - 8 - 36
 for i, b in ipairs(tabs.buttons) do
     b:Click()
-    T.check(page.content.height <= view, ("%s fits (%d of %d px)"):format(b.label.text, page.content.height, view))
+        -- With room to spare: real fonts are wider than the mock's.
+    T.check(page.content.height <= view - 30, ("%s fits with room to spare (%d of %d px)"):format(b.label.text, page.content.height, view))
 end
 tabs.buttons[6]:Click()
 T.eq(page.tab, 6, "tab remembered")
+-- The scroll area follows: content height + 12, scroll told.
+local updates = 0
+local realUpdate = page.frame.Update
+page.frame.Update = function(...) updates = updates + 1 return realUpdate(...) end
+tabs.buttons[1]:Click()
+T.eq(updates, 1, "scroll area updated on a switch")
+page.frame.Update = realUpdate
+-- The hide switch explains itself on hover.
+local tipText
+local realTip = Kit.ShowTip
+Kit.ShowTip = function(_, words) tipText = words end
+for _, child in pairs(page.controls) do
+    if type(child) == "table" and child.label and tostring(child.label.text):find("Hide the game's own player", 1, true) then
+        child.scripts.OnEnter(child)
+    end
+end
+Kit.ShowTip = realTip
+T.check(tipText and tipText:find("totem", 1, true) and tipText:find("reload", 1, true), "hide switch tooltip: what else goes, and the reload")
 -- Settings still work inside a tab.
 local function findToggle(frame, words)
     for _, child in ipairs(frame.children) do
