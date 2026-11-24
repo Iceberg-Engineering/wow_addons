@@ -341,13 +341,13 @@ function Kit.Button(parent, label, onClick, opts)
         if not self.off then hover(true) end
         if opts.tooltip then Kit.ShowTip(self, opts.tooltip) end
     end)
-    -- Always back to rest on leaving: a button greyed while the pointer
-    -- was on it keeps no highlight (R4.1 review).
-    b:SetScript("OnLeave", function()
-        hover(false)
+    b:SetScript("OnLeave", function(self)
+        if not self.off then hover(false) end
         Kit.HideTip()
     end)
-    -- Kit.SetEnabled greys it at rest, even under the pointer.
+    -- Kit.SetEnabled greys it at rest, even under the pointer (R4.1
+    -- review: a button greyed while the pointer was on it kept its
+    -- highlight).
     b.unhover = function() hover(false) end
     b.border = border
     return b
