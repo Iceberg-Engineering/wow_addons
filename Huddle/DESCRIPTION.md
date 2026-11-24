@@ -11,6 +11,7 @@ Made for **WoW Forever** (not Classic Era).
 - **Act fast.** Send Message and Group Invite like the game's panel, Ask to join for groups, double-click to whisper, right-click for a menu, hover for every dungeon, the note and who's in the group.
 - **Remembers** your filters, sort and window position.
 - **List yourself or your group** without leaving Huddle: dungeons, mood, roles, "new player friendly" and a note. Update or remove your listing the same way.
+- **Role Check** while you're in a group: as leader or assistant, ask everyone to pick their role.
 - **Your call how it fits in.** Replace the game's panel (default), open next to it, or only open with `/huddle` and a key binding (Options > Leave it alone).
 - **Plays by the rules.** Searches only on your click, never reads hidden (secret) results during boss fights, and leaves the game's panel alone in combat.
 

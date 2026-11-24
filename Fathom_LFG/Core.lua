@@ -545,6 +545,31 @@ function Core.WhyNot(kind, row)
     return nil
 end
 
+-- Role check (the game's Role Check button on its own listing tab): asks
+-- everyone in your group to pick their role. Like the game's, only the
+-- leader or an assistant can start one.
+function Core.CanRoleCheck()
+    return IsInGroup() and (UnitIsGroupLeader("player") or UnitIsGroupAssistant("player"))
+        and InitiateRolePoll ~= nil and true or false
+end
+
+-- Why the role check button is greyed out, for its tooltip; nil when it
+-- can be used.
+function Core.RoleCheckWhyNot()
+    if not IsInGroup() then return "Join or start a group first." end
+    if not InitiateRolePoll then return "This game version can't start a role check." end
+    if not (UnitIsGroupLeader("player") or UnitIsGroupAssistant("player")) then
+        return "Only the group leader or an assistant can start a role check."
+    end
+    return nil
+end
+
+function Core.RoleCheck()
+    if not Core.CanRoleCheck() then return false end
+    InitiateRolePoll()
+    return true
+end
+
 function Core.Invite(row)
     if not Core.CanInvite(row) then return false end
     if C_PartyInfo and C_PartyInfo.InviteUnit then

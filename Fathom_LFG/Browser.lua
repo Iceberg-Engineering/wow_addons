@@ -497,6 +497,14 @@ local function updateControls()
         if d.sortDesc then h.arrow:SetTexCoord(0, 1, 0, 1) else h.arrow:SetTexCoord(0, 1, 1, 0) end
     end
     frame.listButton:setLabel(ns.Listing.ButtonLabel())
+
+    local grouped = IsInGroup() and true or false
+    frame.roleCheck:SetShown(grouped)
+    if grouped then
+        local can = Core.CanRoleCheck()
+        setEnabled(frame.roleCheck, can, Core.RoleCheckWhyNot())
+        if can then frame.roleCheck:SetTip("Ask everyone in your group to pick their role.") end
+    end
 end
 
 -- Read (from Core's row cache), filter, sort, then paint. Call when the
@@ -866,6 +874,14 @@ local function build()
     f.invite:SetPoint("BOTTOMRIGHT", -PAD, 10)
     f.whisper = UI.button(browse, "Send Message", function() Core.Whisper(selectedRow()) end)
     f.whisper:SetPoint("RIGHT", f.invite, "LEFT", -8, 0)
+    -- Role check, under the filters while you're in a group. On the window,
+    -- not the list page, so the listing page shows it too (Listing.lua
+    -- moves its status line over for it).
+    f.roleCheck = UI.button(f, "Role Check", function()
+        Core.RoleCheck()
+    end)
+    f.roleCheck:SetPoint("BOTTOMLEFT", PAD, 10)
+    f.roleCheck:Hide()
 
     -- "Listed" times move on: repaint every 15 s while the window is open
     -- (ages count on from when each row was read, Core.Age).

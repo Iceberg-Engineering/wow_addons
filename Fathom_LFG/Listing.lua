@@ -227,6 +227,12 @@ function Listing.Render()
     if posting then words, hex = "Sending...", UI.MUTED end
     page.status:SetText(words)
     page.status:SetTextColor(color(hex))
+    -- Beside the window's Role Check button when it shows (Browser.lua).
+    local roleCheck = ns.Browser.GetFrame().roleCheck
+    local left = roleCheck and roleCheck:IsShown() and (k.PAD + roleCheck:GetWidth() + 10) or k.PAD
+    page.status:ClearAllPoints()
+    page.status:SetPoint("BOTTOMLEFT", left, 16)
+    page.status:SetWidth(k.WIDTH - 380 - (left - k.PAD))
 
     page.post:setLabel(active and "Update listing" or (solo and "List yourself" or "List your group"))
     k.setEnabled(page.post, ok and not posting)
