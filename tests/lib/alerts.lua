@@ -65,6 +65,9 @@
 -- (UIErrorsFrame's lines), error(text), info(text), raidWarning(text),
 -- bossEmote(text), clearRaid() (every line faded out and released),
 -- achievement(name), loot(name, roll), entitlement(name, long),
+-- dungeon(name, rewards) (a toast with that many reward buttons, each
+-- with a tooltip of its own; hoverReward(toast, i) points at one, tips
+-- counts the tooltips shown),
 -- hideToast(toast) (the toast hides and goes back to its pool), toasts
 -- (every toast made). Each toast has the XML's animIn and waitAndAnimOut
 -- (Alpha animations on the toast itself) and plays them as the game does;
@@ -452,7 +455,7 @@ return function(T)
         container.alertFrameSubSystems = {}
         made.container = sealed(container)
         -- The fields the game gives a toast at set up.
-        local TOAST_KEYS = { "queue", "id", "hyperlink", "type", "payloadID" }
+        local TOAST_KEYS = { "queue", "id", "hyperlink", "type", "payloadID", "numUsedRewardFrames" }
 
         -- Animations (AlertFrameSystems.xml, every toast template): animIn,
         -- Alpha 1 to 0 at once (order 1), then 0 to 1 over 0.2 s (order 2);
@@ -605,6 +608,16 @@ return function(T)
             f.RollValue = str(f, _G.GameFontGreen)
             f.glow = texture(f, "OVERLAY", { atlas = "loottoast-glow", hidden = true })
         end
+        -- DungeonCompletionAlertFrameTemplate: reward buttons
+        -- (DungeonCompletionAlertFrameRewardTemplate, parentArray
+        -- RewardFrames) made by its set up with CreateFrame("BUTTON", nil,
+        -- frame, ...) as needed and reused (AlertFrameSystems.lua's
+        -- reward frame helpers); each has its own OnEnter (a tooltip), so
+        -- its mouse is on whatever the toast's is.
+        function templates.DungeonCompletionAlertFrameTemplate(f)
+            f.dungeonTexture = texture(f, "BACKGROUND")
+            f.instanceName = str(f, _G.GameFontHighlight)
+        end
         function templates.EntitlementDeliveredAlertFrameTemplate(f)
             f.Icon = texture(f, "ARTWORK")
             f.Title = str(f, _G.GameFontNormalLarge)
@@ -634,6 +647,30 @@ return function(T)
         end
         -- EntitlementDeliveredAlertFrame_SetUp: GameFontNormalLarge, then
         -- GameFontNormal when the name is truncated (the mock is told).
+        function setups.DungeonCompletionAlertFrameTemplate(f, name, rewards)
+            f.instanceName:SetText(name)
+            f.dungeonTexture:SetTexture(1001)
+            -- ResetRewardFrames, then one reward frame per reward.
+            for _, r in ipairs(f.RewardFrames or {}) do r:Hide() end
+            f.numUsedRewardFrames = 0
+            for i = 1, rewards or 0 do
+                f.numUsedRewardFrames = i
+                local r = f.RewardFrames and f.RewardFrames[i]
+                if not r then
+                    r = frame("Button", f)
+                    r.mouse = true -- it has an OnEnter
+                    r.texture = texture(r, "BORDER")
+                    r.scripts.OnEnter = function()
+                        made.tips = (made.tips or 0) + 1 -- the reward's tooltip
+                    end
+                    sealed(r)
+                    f.RewardFrames = f.RewardFrames or {}
+                    f.RewardFrames[i] = r
+                    made.keys[f].RewardFrames = true
+                end
+                r:Show()
+            end
+        end
         function setups.EntitlementDeliveredAlertFrameTemplate(f, name, long)
             f.Icon:SetTexture(1000)
             f.Title:SetFontObject(_G.GameFontNormalLarge)
@@ -748,6 +785,7 @@ return function(T)
         made.achievementSystem = system("AchievementAlertFrameTemplate")
         made.lootSystem = system("LootWonAlertFrameTemplate")
         made.entitlementSystem = system("EntitlementDeliveredAlertFrameTemplate")
+        made.dungeonSystem = system("DungeonCompletionAlertFrameTemplate")
         local function show(s, ...)
             local args = { n = select("#", ...), ... }
             local f
@@ -757,6 +795,16 @@ return function(T)
         made.achievement = function(name) return show(made.achievementSystem, text(name)) end
         made.loot = function(name, roll) return show(made.lootSystem, text(name), roll) end
         made.entitlement = function(name, long) return show(made.entitlementSystem, text(name), long) end
+        made.dungeon = function(name, rewards) return show(made.dungeonSystem, text(name), rewards) end
+        -- The cursor over a toast's reward i: its OnEnter runs (the
+        -- tooltip, counted in made.tips) only if it takes the mouse and
+        -- can be seen. Returns true when a tooltip showed.
+        made.hoverReward = function(f, i)
+            local r = f.RewardFrames and f.RewardFrames[i]
+            if not (r and r:IsVisible() and r:IsMouseEnabled()) then return false end
+            T.secure(function() r.scripts.OnEnter(r) end)
+            return true
+        end
         made.hideToast = function(f) T.secure(function() f.queue:Release(f) end) end
 
         return made

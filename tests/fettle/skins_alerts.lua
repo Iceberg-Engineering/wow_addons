@@ -704,6 +704,26 @@ m.mouseOver = false
 m = A.loot("Mouse taken")
 T.eq(m.mouse, false, "away from the cursor: its mouse is taken")
 T.advance(6)
+-- Reward icons have an OnEnter of their own (4.11 review): a hidden
+-- toast's take no mouse, so they show no tooltip; given back when toasts
+-- show again; in combat too.
+A.tips = 0
+local d = A.dungeon("Deadmines", 2)
+T.eq(A.hoverReward(d, 1), false, "a hidden toast's reward icon shows no tooltip")
+T.eq(A.hoverReward(d, 2), false, "nor its second")
+T.eq(A.tips, 0, "no tooltip at all")
+T.advance(6)
+T.enterCombat()
+d = A.dungeon("Deadmines", 3)
+T.leaveCombat()
+T.eq(A.hoverReward(d, 3), false, "a reward icon made in combat takes no mouse either")
+T.eq(#W.secureCalls, 0, "no protected calls")
+T.advance(6)
+choose("toasts", "game")
+d = A.dungeon("Deadmines", 2)
+T.eq(A.hoverReward(d, 1), true, "toasts shown again: the reward icon's tooltip works")
+T.eq(A.tips, 1, "once")
+T.advance(6)
 
 -- Alphas given back (R4-S4, review): only while still at Fettle's 0, so
 -- an alpha another addon set while hidden stays; a secret alpha is never

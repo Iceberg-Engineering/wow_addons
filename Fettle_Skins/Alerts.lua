@@ -53,7 +53,8 @@
 -- hidden toast's own Alpha animations are held at 0 (SetFromAlpha and
 -- SetToAlpha, the template's values recorded once and given back when
 -- the toast shows again not hidden); it still plays them and hides itself
--- at the end, so its queue moves on. Its mouse is turned off too (so it
+-- at the end, so its queue moves on. Its mouse is turned off too, and its
+-- children's (reward icons have tooltips of their own) (so it
 -- can't be clicked), and given back as it was; under the cursor too,
 -- where the game waits for OnLeave to fade it out, so Fettle starts that
 -- fade itself with the call OnLeave makes (AlertFrame_ResumeOutAnimation,
@@ -385,20 +386,35 @@ end
 -- had. Not in combat on a toast holding a protected frame. Under the
 -- cursor too (R4-S2): the game then waits for OnLeave to fade it out,
 -- so Fettle starts that fade itself.
+-- One frame's mouse taken (its old state kept) or given back.
+local function mouseOf(f, off)
+    if off then
+        if mice[f] == nil then
+            mice[f] = f:IsMouseEnabled() and true or false
+            f:EnableMouse(false)
+        end
+    elseif mice[f] ~= nil then
+        f:EnableMouse(mice[f])
+        mice[f] = nil
+    end
+end
+-- The toast's own buttons: reward icons (DungeonCompletionAlertFrame-
+-- RewardTemplate and those inheriting it, made by the toast's set up as
+-- children of the toast) have an OnEnter of their own, so they take the
+-- mouse whatever the toast's is and would show their tooltips over a
+-- hidden toast (4.11 review). Walked without making a table.
+local function children(off, child, ...)
+    if child == nil then return end
+    if ns.Plain(child) and not ns.Locked(child) and type(child.EnableMouse) == "function" then mouseOf(child, off) end
+    return children(off, ...)
+end
 local function mouse(frame, off)
     if ns.Locked(frame) then return end
-    if off then
-        if mice[frame] == nil then
-            mice[frame] = frame:IsMouseEnabled() and true or false
-            frame:EnableMouse(false)
-        end
-        -- (Also a toast whose mouse Fettle took at an earlier showing,
-        -- shown again from its pool under the cursor.)
-        if frame:IsShown() and over(frame) and not fading(frame) then outro(frame) end
-    elseif mice[frame] ~= nil then
-        frame:EnableMouse(mice[frame])
-        mice[frame] = nil
-    end
+    mouseOf(frame, off)
+    children(off, frame:GetChildren())
+    -- (Also a toast whose mouse Fettle took at an earlier showing,
+    -- shown again from its pool under the cursor.)
+    if off and frame:IsShown() and over(frame) and not fading(frame) then outro(frame) end
 end
 
 -- Hide a toast (alpha 0, its own alpha animations held at 0, its mouse
