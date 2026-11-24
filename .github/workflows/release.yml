@@ -12,6 +12,19 @@ name: Release
 # tab with that tag: a manual run uses this file and the checker from main.
 # Tags on commits from before the build script (backfilled old releases)
 # stay plain tags.
+#
+# CurseForge: when the addon's TOC has "## X-Curse-Project-ID: <number>",
+# the same zip is also uploaded to that CurseForge project, with the same
+# notes, release type Beta for 0.x (Release from 1.0.0), using the
+# repository secret CF_API_KEY. The game versions are the TOC's Interface
+# numbers read as CurseForge names (16001 is 1.60.1, 120105 is 12.1.5),
+# unless the repository variable CURSEFORGE_GAME_VERSIONS lists the names
+# to use instead (comma-separated, as CurseForge shows them). A tag push
+# uploads; a run by hand uploads only when "Also upload to CurseForge" is
+# ticked, so releasing an old tag doesn't upload a file that is already
+# there. After a partial failure use "Re-run failed jobs", not "Re-run all
+# jobs", or CurseForge gets the file twice. The upload waits for the GitHub
+# Release, so a file on CurseForge always has its release and checksum.
 
 on:
   push:
@@ -21,6 +34,10 @@ on:
       tag:
         description: 'Existing tag to release, for example huddle-v0.2.1'
         required: true
+      curseforge:
+        description: 'Also upload to CurseForge (leave off if this version is already there)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -36,6 +53,8 @@ jobs:
       skip: ${{ steps.check.outputs.skip }}
       addon: ${{ steps.check.outputs.addon }}
       tag: ${{ steps.check.outputs.tag }}
+      curse_id: ${{ steps.check.outputs.curse_id }}
+      interfaces: ${{ steps.check.outputs.interfaces }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
@@ -67,6 +86,17 @@ jobs:
           addon=$(lua5.1 "$RUNNER_TEMP/release_check.lua" --tag "$TAG" --notes notes.md)
           echo "addon=$addon" >> "$GITHUB_OUTPUT"
           echo "skip=false" >> "$GITHUB_OUTPUT"
+          # The CurseForge project (none: no upload) and the game versions,
+          # from the addon's TOC. Only digits and commas get through.
+          toc="$addon/$addon.toc"
+          curse_id=$(sed -nE 's/^## X-Curse-Project-ID:[[:space:]]*([0-9]+)[[:space:]]*\r?$/\1/p' "$toc" | head -n 1)
+          interfaces=$(sed -nE 's/^## Interface:[[:space:]]*([1-9][0-9, ]*)\r?$/\1/p' "$toc" | head -n 1 | tr -d ' ')
+          if grep -q '^## X-Curse-Project-ID:' "$toc" && [ -z "$curse_id" ]; then
+            echo "$toc: ## X-Curse-Project-ID: must be the project's number"
+            exit 1
+          fi
+          echo "curse_id=$curse_id" >> "$GITHUB_OUTPUT"
+          echo "interfaces=$interfaces" >> "$GITHUB_OUTPUT"
       - name: Build the zip
         if: steps.check.outputs.skip == 'false'
         run: |
@@ -117,3 +147,78 @@ jobs:
           case "$version" in 0.*) flags="--prerelease" ;; esac
           gh release create "$TAG" "$zip" out/SHA256SUMS --verify-tag \
             --title "${ADDON} ${version}" --notes-file out/notes.md $flags
+
+  # Uploads the zip the build job made to CurseForge. Like publish, it runs
+  # no code from the tagged tree, and only this job sees CF_API_KEY.
+  curseforge:
+    needs: [build, publish]
+    if: >-
+      needs.build.outputs.skip == 'false' && needs.build.outputs.curse_id != '' &&
+      (github.event_name == 'push' || inputs.curseforge)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release
+          path: out
+      - name: Upload to CurseForge
+        env:
+          CF_API_KEY: ${{ secrets.CF_API_KEY }}
+          PROJECT_ID: ${{ needs.build.outputs.curse_id }}
+          INTERFACES: ${{ needs.build.outputs.interfaces }}
+          GAME_VERSIONS: ${{ vars.CURSEFORGE_GAME_VERSIONS }}
+          TAG: ${{ needs.build.outputs.tag }}
+          ADDON: ${{ needs.build.outputs.addon }}
+        run: |
+          set -euo pipefail
+          if [ -z "$CF_API_KEY" ]; then
+            echo "::error::The repository secret CF_API_KEY is not set, so nothing was uploaded to CurseForge."
+            exit 1
+          fi
+          version="${TAG##*-v}"
+          zip="out/${ADDON}-${version}.zip"
+          test -f "$zip" || { echo "missing $zip"; ls out; exit 1; }
+          api="https://wow.curseforge.com/api"
+
+          # Game version names: the variable, or each Interface number read
+          # as major.minor.patch (the BigWigs packager's rule).
+          if [ -n "$GAME_VERSIONS" ]; then
+            names=$(printf '%s' "$GAME_VERSIONS" | tr -d ' ')
+          else
+            names=""
+            for n in ${INTERFACES//,/ }; do
+              names="${names:+$names,}$((n / 10000)).$((n / 100 % 100)).$((n % 100))"
+            done
+          fi
+          [ -n "$names" ] || { echo "::error::No game versions: the TOC has no Interface line."; exit 1; }
+
+          # The token goes in a header file, not on curl's command line.
+          printf 'X-Api-Token: %s\n' "$CF_API_KEY" > "$RUNNER_TEMP/cf-header"
+          curl -sS --fail-with-body --retry 3 -H @"$RUNNER_TEMP/cf-header" "$api/game/versions" > versions.json
+          ids=$(jq -c --arg names "$names" '($names | split(",")) as $n | [.[] | select(.name | IN($n[])) | .id] | unique' versions.json)
+          # Every name must exist: a file tagged with only some of them
+          # would not be offered to players of the others.
+          missing=""
+          for name in ${names//,/ }; do
+            if ! jq -e --arg name "$name" 'any(.[]; .name == $name)' versions.json > /dev/null; then
+              missing="${missing:+$missing, }$name"
+            fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::CurseForge has no game version $missing, so nothing was uploaded. Set the repository variable CURSEFORGE_GAME_VERSIONS to the names CurseForge shows (comma-separated)."
+            exit 1
+          fi
+
+          release_type=release
+          case "$version" in 0.*) release_type=beta ;; esac
+          jq -n --rawfile changelog out/notes.md --arg name "$ADDON $version" \
+            --arg type "$release_type" --argjson ids "$ids" \
+            '{changelog: $changelog, changelogType: "markdown", displayName: $name, gameVersions: $ids, releaseType: $type}' > metadata.json
+          echo "Uploading $zip to CurseForge project $PROJECT_ID as $release_type, game versions $names ($ids)"
+          # No --retry: a retried upload after a lost response would add the file twice.
+          curl -sS --fail-with-body -H @"$RUNNER_TEMP/cf-header" \
+            -F "metadata=<metadata.json" -F "file=@$zip" \
+            "$api/projects/$PROJECT_ID/upload-file"
+          echo
