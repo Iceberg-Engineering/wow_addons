@@ -198,10 +198,10 @@ input:SetText("typed")
 input.scripts.OnEnterPressed(input)
 input.scripts.OnEditFocusLost(input)
 T.eq(committed, "typed", "Enter commits once")
--- "Follow spec, role or account" (false) can be picked.
+-- "Account default" (false) can be picked.
 F.OpenOptions("general")
 drop.button:Click()
-findButton(UIParent, "Follow spec, role or account"):Click()
+findButton(UIParent, "Account default"):Click()
 T.eq(F.DB.char.override, false, "false choice picked")
 -- The reload bar goes away when the module is switched back on.
 F.Modules.state.Units = { status = "loaded" }
