@@ -249,6 +249,14 @@ Core = ns.Core
 local events = ns.events
 events.scripts.OnEvent(events, "ADDON_LOADED", "Huddle")
 
+-- Like the client: an event goes to every frame registered for it,
+-- including the shared host's (OnReady callbacks, the combat queue).
+local function deliver(event, ...)
+    for _, f in ipairs(frames) do
+        if f.events[event] and f.scripts.OnEvent then f.scripts.OnEvent(f, event, ...) end
+    end
+end
+
 local function baseFilters()
     return ns.DefaultFilters()
 end
@@ -793,7 +801,9 @@ do
 
     -- Hooked only once.
     local hooks = #LFGParentFrame.hooks.OnShow
-    events.scripts.OnEvent(events, "PLAYER_LOGIN")
+    local framesBefore = #frames
+    deliver("PLAYER_LOGIN")
+    check(#frames > framesBefore, "the host runs queued OnReady callbacks at login (font warm-up)")
     eq(#LFGParentFrame.hooks.OnShow, hooks, "hooks the panel only once")
 end
 
@@ -1070,7 +1080,7 @@ do
     L.Open()
     eq(LFGListingComment.parentFrame, commentHome, "combat: not borrowed")
     W.combat = false
-    events.scripts.OnEvent(events, "PLAYER_REGEN_ENABLED")
+    deliver("PLAYER_REGEN_ENABLED")
     runTimers()
     eq(LFGListingComment.parentFrame, page.noteHolder, "borrowed once combat ends")
     L.Close()
