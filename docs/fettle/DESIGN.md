@@ -147,8 +147,10 @@ FettleDB = {
     spec    = { ["PRIEST:3"] = "Shadow" }, -- optional, by class and spec index
   },
 }
-FettleCharDB = { modules = nil, override = nil, larder = {...}, chat = { history = {...} }, ... } -- per character
+FettleCharDB = { version = 1, modules = nil, override = nil, larder = {...}, chat = { history = {...} }, ... } -- per character
 ```
+
+**Schema changes.** `DB.SCHEMA` is the saved layout's version. A change of shape bumps it and adds `DB.MIGRATIONS[n] = { account = fn, char = fn }`. At load, each file runs the steps it is missing, in order, before anything reads it; the character file has its own version because other characters' files only load on their own login. A step that errors is reported and loading carries on (repair then resets what is still the wrong shape). A file from a newer version is read but never migrated, pruned or re-stamped, so settings an older Fettle doesn't know survive a downgrade.
 
 **Module scope.** Each module declares whether its settings follow the active profile, are global (account-wide), or are per character. Chat, LFG and Bags are global, so a spec swap never rebuilds chat windows, LFG filters or bag categories. Larder is per character, as it is today (`LarderCharDB`, with spec and stat weights). Units, Group, ActionBars, Auras and the rest follow the profile. Scope is part of the core from round 1 (roadmap 1.5), because the ports need it.
 
