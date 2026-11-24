@@ -11,39 +11,13 @@ local W, F, ns, skin, style, host, Themes, Coords, map, page
 
 local GAME_FONT = "Fonts\\FRIZQT__.TTF"
 
-local function settingsStub()
-    _G.Settings = {
-        RegisterCanvasLayoutCategory = function(frame, name) return { frame = frame, name = name } end,
-        RegisterAddOnCategory = function() end,
-    }
-end
+local settingsStub = T.settingsStub
 
 -- Secure hooks may add to the game's tables; nothing else may. The hooks
 -- run as addon code (T.trackHooks), so their protected calls in combat count.
 local hooked, hookCount
 
--- The mock's own state on a widget (what the client keeps in C).
-local MOCK = {}
-for k in ([[shown parent points width height scale clicks scripts hooks events id attributes secretAspects
-    text font textColor color desaturated texture atlas texCoord alpha min max value vscroll level strata checked
-    enabled mouse statusBarTexture barTexture barColor layer children kind name protected template fontObject
-    mouseOver]]):gmatch("%S+") do
-    MOCK[k] = true
-end
-local function fieldsWritten()
-    local bad = {}
-    for _, f in ipairs(T.worldmap.frames) do
-        local keys = T.worldmap.keys[f]
-        if keys then
-            for k in pairs(f) do
-                if not keys[k] and not MOCK[k] and not (hooked[f] and hooked[f][k]) then
-                    bad[#bad + 1] = tostring(f.name or f.kind) .. "." .. tostring(k)
-                end
-            end
-        end
-    end
-    return table.concat(bad, ", ")
-end
+local function fieldsWritten() return T.fieldsWritten(T.worldmap.frames, T.worldmap.keys, hooked) end
 -- Script hooks on the game's frames.
 local function scriptHooks()
     local n = 0
@@ -92,7 +66,7 @@ local function set(key, value)
     page.onChange(host, "worldmap." .. key, value)
 end
 local function font(fs) return (fs:GetFont()) end
-local function rgb(c) return table.concat({ c[1], c[2], c[3] }, ",") end
+local rgb = T.rgb
 local function theme(token)
     local r, g, b = host:Color(token)
     return table.concat({ r, g, b }, ",")

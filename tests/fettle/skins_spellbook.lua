@@ -15,45 +15,15 @@ local W, F, ns, skin, style, host, Themes, SB
 local GAME_FONT = "Fonts\\FRIZQT__.TTF"
 local INK = "0.2,0.1,0.04"
 
-local function settingsStub()
-    _G.Settings = {
-        RegisterCanvasLayoutCategory = function(frame, name) return { frame = frame, name = name } end,
-        RegisterAddOnCategory = function() end,
-    }
-end
+local settingsStub = T.settingsStub
 
 -- Secure hooks may add to the game's tables; nothing else may. The hooks
 -- run as addon code (T.trackHooks), so their protected calls in combat count.
 local hooked, hookCount
 
--- The mock's own state on a widget (what the client keeps in C).
-local MOCK = {}
-for k in ([[shown parent points width height scale clicks scripts hooks events id attributes secretAspects
-    text font textColor color desaturated texture atlas texCoord alpha min max value vscroll level strata checked
-    enabled mouse statusBarTexture barTexture barColor layer children kind name protected template fontObject]]):gmatch("%S+") do
-    MOCK[k] = true
-end
 -- Over the window's mock (T.talents) and the book's (T.spellBook): a
 -- field is the game's when either mock's game code gave it.
-local function fieldsWritten()
-    local bad, seen = {}, {}
-    for _, made in ipairs({ T.talents, T.spellBook }) do
-        for _, f in ipairs(made.frames) do
-            if not seen[f] then
-                seen[f] = true
-                local a, b = T.talents.keys[f], T.spellBook.keys[f]
-                if a or b then
-                    for k in pairs(f) do
-                        if not (a and a[k]) and not (b and b[k]) and not MOCK[k] and not (hooked[f] and hooked[f][k]) then
-                            bad[#bad + 1] = tostring(f.name or f.kind) .. "." .. tostring(k)
-                        end
-                    end
-                end
-            end
-        end
-    end
-    return table.concat(bad, ", ")
-end
+local function fieldsWritten() return T.fieldsWritten(nil, { T.talents.keys, T.spellBook.keys }, hooked) end
 
 local function categories()
     local class = { name = "Priest", icon = 1, elements = { { header = "Holy" } } }
@@ -120,7 +90,7 @@ local function late(opts)
 end
 
 local function font(fs) return (fs:GetFont()) end
-local function rgb(c) return table.concat({ c[1], c[2], c[3] }, ",") end
+local rgb = T.rgb
 local function theme(token)
     local r, g, b = host:Color(token)
     return table.concat({ r, g, b }, ",")

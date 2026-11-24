@@ -203,6 +203,25 @@ strict:SetSize(4, 4)
 T.eq(strict.width, 4, "strict: mocked and known methods still work")
 T.strictFrames = false
 
+-- The shared harness (R4.9): fields written on game frames.
+T.reset()
+local ga, gb = CreateFrame("Frame", "GameA"), CreateFrame("Frame", "GameB")
+ga.own = 1
+local known = T.rememberFields({ ga })
+local other = { [gb] = { extra = true } }
+ga:SetAlpha(0.5) -- the mock's own state
+T.eq(T.fieldsWritten({ ga, gb }, known), "", "nothing written; mock state and frames with no record are skipped")
+ga.written, gb.extra, gb.bad = true, true, true
+T.eq(T.fieldsWritten({ ga, gb }, known), "GameA.written", "a field written is named")
+T.eq(T.fieldsWritten(nil, { known, other }), "GameA.written, GameB.bad", "several records; every frame they know, sorted")
+T.eq(T.fieldsWritten({ ga }, known, { [ga] = { written = true } }), "", "a key a secure hook added is allowed")
+T.check(T.mockFields.shown and T.mockFields.fontObject and not T.mockFields.written, "the mock's fields, one list")
+print("said this")
+T.check(T.said("said th") and not T.said("said."), "T.said finds plain text")
+T.eq(T.rgb({ 1, 0.5, 0, 1 }), "1,0.5,0", "T.rgb")
+T.settingsStub()
+T.eq(Settings.RegisterCanvasLayoutCategory("f", "Fettle").name, "Fettle", "T.settingsStub registers a page")
+
 -- Hooks are listed per script, and still run after the script.
 local order = {}
 loose:SetScript("OnShow", function() order[#order + 1] = "script" end)

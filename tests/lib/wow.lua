@@ -241,6 +241,93 @@ function T.trackHooks()
     end
     return hooked, hookCount
 end
+
+-- The test harness every suite shares (roadmap R4.9). One copy each, so
+-- they can't drift apart.
+
+-- The mock's own state on a widget: what the client keeps inside C, so
+-- not a field addon code wrote. newObject's fields, and the ones its
+-- methods and the per-area mocks (tests/lib/*.lua) set.
+T.mockFields = {}
+for k in ([[kind name parent shown scripts events attributes points children alpha width height hooks
+    secretAspects scale clicks id text font textColor color desaturated texture atlas texCoord min max value
+    vscroll level strata checked enabled mouse mouseWheel mouseOver motionWhileDisabled statusBarTexture
+    barTexture barColor layer protected template fontObject owner anchor numLines unit item spell setUnits
+    forbidden fading mask zoom]]):gmatch("%S+") do
+    T.mockFields[k] = true
+end
+
+-- The fields each frame holds now: { [frame] = { [key] = true } }, for
+-- T.fieldsWritten. Into into (a table), when given.
+function T.rememberFields(frames, into)
+    into = into or {}
+    for _, f in ipairs(frames) do
+        local keys = {}
+        for k in pairs(f) do keys[k] = true end
+        into[f] = keys
+    end
+    return into
+end
+
+-- Fields written on the game's frames since they were remembered, as
+-- "Name.key, ..." (sorted), or "" when none. Writing a field on a game
+-- frame taints it; only a secure hook may add to it.
+--   frames  the frames to look at (a list), or nil for every frame known
+--           has
+--   known   { [frame] = { [key] = true } }: the fields each frame had (its
+--           own, the game's), from T.rememberFields or a per-area mock's
+--           keys; or a list of such tables (a field in any of them is
+--           the frame's own). A frame none of them has is skipped.
+--   hooked  T.trackHooks' first table, or nil: keys a secure hook added
+function T.fieldsWritten(frames, known, hooked)
+    local tables = rawget(known, 1) and known or { known }
+    if not frames then
+        frames = {}
+        for _, t in ipairs(tables) do
+            for f in pairs(t) do frames[#frames + 1] = f end
+        end
+    end
+    local bad, seen = {}, {}
+    for _, f in ipairs(frames) do
+        if not seen[f] then
+            seen[f] = true
+            local own = {}
+            for _, t in ipairs(tables) do
+                if t[f] then own[#own + 1] = t[f] end
+            end
+            if #own > 0 then
+                for k in pairs(f) do
+                    local mine = T.mockFields[k] or (hooked and hooked[f] and hooked[f][k])
+                    for _, keys in ipairs(own) do mine = mine or keys[k] end
+                    if not mine then
+                        bad[#bad + 1] = tostring(rawget(f, "name") or rawget(f, "kind") or "?") .. "." .. tostring(k)
+                    end
+                end
+            end
+        end
+    end
+    table.sort(bad)
+    return table.concat(bad, ", ")
+end
+
+-- The game's Settings panel, enough for Fettle to register its page.
+function T.settingsStub()
+    _G.Settings = {
+        RegisterCanvasLayoutCategory = function(frame, name) return { frame = frame, name = name } end,
+        RegisterAddOnCategory = function() end,
+    }
+end
+
+-- Did any printed line contain words (plain text, not a pattern)?
+function T.said(words)
+    for _, line in ipairs(T.world.printed) do
+        if line:find(words, 1, true) then return true end
+    end
+    return false
+end
+
+-- A colour { r, g, b[, a] } as "r,g,b", for comparing.
+function T.rgb(c) return table.concat({ c[1], c[2], c[3] }, ",") end
 -- Implicit protection (T.implicitProtection = true, for suites that model
 -- it): like the client, a frame that holds a protected frame (at any depth)
 -- or has one anchored to it is protected too, though not explicitly.

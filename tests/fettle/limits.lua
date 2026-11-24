@@ -8,12 +8,7 @@
 local T = dofile("tests/lib/wow.lua")
 dofile("tests/lib/alerts.lua")(T)
 
-local function settingsStub()
-    _G.Settings = {
-        RegisterCanvasLayoutCategory = function(frame, name) return { frame = frame, name = name } end,
-        RegisterAddOnCategory = function() end,
-    }
-end
+local settingsStub = T.settingsStub
 
 local function boot(sv, on, addons, prep)
     T.reset()

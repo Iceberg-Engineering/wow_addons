@@ -23,25 +23,8 @@ W.specNames[259] = "Assassination"
 -- Writing fields on the game's tooltips taints them: remember what each
 -- holds now; only secure hooks (hooksecurefunc, HookScript) may add to them.
 local GAME = { tip, bar, tip.NineSlice, itemRef, itemRef.NineSlice, _G.ShoppingTooltip1, _G.ShoppingTooltip2 }
-local before = {}
-for _, f in ipairs(GAME) do
-    local keys = {}
-    for k in pairs(f) do keys[k] = true end
-    before[f] = keys
-end
--- The mock's own bookkeeping (state a real frame keeps inside the client).
-local MOCK = { shown = true, points = true, owner = true, anchor = true, numLines = true, unit = true, item = true,
-    spell = true, alpha = true, barColor = true, statusBarTexture = true, barTexture = true, value = true,
-    secretAspects = true, scripts = true, hooks = true, children = true, level = true, strata = true }
-local function fieldsWritten()
-    local bad = {}
-    for _, f in ipairs(GAME) do
-        for k in pairs(f) do
-            if not before[f][k] and not MOCK[k] then bad[#bad + 1] = tostring(f.name or "?") .. "." .. tostring(k) end
-        end
-    end
-    return table.concat(bad, ", ")
-end
+local before = T.rememberFields(GAME)
+local function fieldsWritten() return T.fieldsWritten(GAME, before) end
 
 T.addon("Fettle_Options")
 T.addon("Fettle_Tooltip")

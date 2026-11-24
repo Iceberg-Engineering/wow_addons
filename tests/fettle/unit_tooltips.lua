@@ -22,15 +22,7 @@ W.player.role = "HEALER"
 -- Writing fields on the game's tooltip taints it: remember what it holds.
 local before = {}
 for k in pairs(tip) do before[k] = true end
-local MOCK = { shown = true, points = true, owner = true, anchor = true, numLines = true, unit = true,
-    setUnits = true, forbidden = true, fading = true, secretAspects = true, scripts = true, hooks = true, children = true }
-local function fieldsWritten()
-    local bad = {}
-    for k in pairs(tip) do
-        if not before[k] and not MOCK[k] then bad[#bad + 1] = tostring(k) end
-    end
-    return table.concat(bad, ", ")
-end
+local function fieldsWritten() return T.fieldsWritten({ tip }, { [tip] = before }) end
 
 T.addon("Fettle_Options")
 T.addon("Fettle_Units")

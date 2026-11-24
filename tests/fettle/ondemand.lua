@@ -3,10 +3,7 @@
 -- each load it on first use and pass the use on.
 local T = dofile("tests/lib/wow.lua")
 
-local function said(words)
-    for _, line in ipairs(T.world.printed) do if line:find(words, 1, true) then return true end end
-    return false
-end
+local said = T.said
 
 -- Enough of the group finder API for Huddle's window to open.
 local function stubLFG()

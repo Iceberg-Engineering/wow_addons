@@ -14,12 +14,7 @@ local function loadAt(schema, steps)
     assert(T.doLoad("Fettle"))
     return a.ns
 end
-local function said(words)
-    for _, line in ipairs(T.world.printed) do
-        if line:find(words, 1, true) then return true end
-    end
-    return false
-end
+local said = T.said
 
 -- Steps run in order, once, on both files, before anything reads them.
 local order = {}

@@ -6,12 +6,7 @@ local T = dofile("tests/lib/wow.lua")
 local Secret = T.Secret
 local W
 
-local function settingsStub()
-    _G.Settings = {
-        RegisterCanvasLayoutCategory = function(frame, name) return { frame = frame, name = name } end,
-        RegisterAddOnCategory = function() end,
-    }
-end
+local settingsStub = T.settingsStub
 
 local function world(opts)
     settingsStub()
@@ -34,26 +29,9 @@ local GAME = { manager, mainBars, secondBars }
 
 -- Writing fields on the game's frames taints them. Remember what each one
 -- holds now; only secure hooks (hooksecurefunc) may add to them.
-local before = {}
-for _, f in ipairs(GAME) do
-    local keys = {}
-    for k in pairs(f) do keys[k] = true end
-    before[f] = keys
-end
+local before = T.rememberFields(GAME)
 local hooked = T.trackHooks() -- the hooks run as addon code
-local MOCK = { shown = true, points = true, parent = true, width = true, height = true, scripts = true, hooks = true,
-    events = true, children = true }
-local function fieldsWritten()
-    local bad = {}
-    for _, f in ipairs(GAME) do
-        for k in pairs(f) do
-            if not before[f][k] and not MOCK[k] and not (hooked[f] and hooked[f][k]) then
-                bad[#bad + 1] = tostring(f.name or "?") .. "." .. tostring(k)
-            end
-        end
-    end
-    return table.concat(bad, ", ")
-end
+local function fieldsWritten() return T.fieldsWritten(GAME, before, hooked) end
 
 W.xp.cur, W.xp.max, W.xp.rested = 1200, 4000, 1000
 W.watched = { name = "Stormwind", factionID = 72, reaction = 5, currentReactionThreshold = 3000,
