@@ -3,7 +3,8 @@
 --   lua5.1 tools/check.lua
 --
 -- Runs luacheck (when installed), every test suite (each tests/**/*.lua
--- that isn't under tests/lib), the secrets lint and the release checks.
+-- that isn't under tests/lib), the secrets lint, the name check and the
+-- release checks.
 -- Prints one line per step and exits 1 if any failed; a failing step's
 -- output is shown in full. New suites are picked up without editing this
 -- file or CI.
@@ -80,6 +81,7 @@ for _, path in ipairs(suites) do
     step(path, CD .. LUA .. " " .. quote(path))
 end
 step("tools/check_secrets.lua", CD .. LUA .. " tools/check_secrets.lua")
+step("tools/check_name.lua", CD .. LUA .. " tools/check_name.lua")
 step("tools/release_check.lua", CD .. LUA .. " tools/release_check.lua")
 
 local failed = {}
