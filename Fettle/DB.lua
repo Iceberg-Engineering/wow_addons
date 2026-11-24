@@ -32,6 +32,7 @@ DB.ACCOUNT = {
     profiles = { ["?"] = { theme = "raidsage" } }, -- [profileName][moduleKey] = settings; .theme = theme name
     themes = { ["?"] = {} }, -- [custom theme name] = { base = "raidsage", <token> = value, ... }
     layouts = { ["?"] = {} },  -- [Edit Mode layout name][frameKey] = position
+    presets = {},        -- [Edit Mode layout name] = layout preset (EditMode.lua, Wizard.lua)
     assign = {
         account = "Default",
         role = {},       -- [ROLE] = profile name (opt-in per role)
@@ -186,7 +187,7 @@ end
 -- Saved sections that must be tables (or, for a few fields, a given type).
 -- A damaged file, a hand edit or a downgrade can leave something else there,
 -- and then the first read would stop Fettle loading in every session.
-local ACCOUNT_TABLES = { "modules", "global", "profiles", "themes", "layouts", "assign", "minimap", "fonts" }
+local ACCOUNT_TABLES = { "modules", "global", "profiles", "themes", "layouts", "assign", "minimap", "fonts", "presets" }
 local ASSIGN_TABLES = { "role", "spec" }
 local CHAR_TABLES = { "modules", "char", "data", "migrated", "declined" }
 

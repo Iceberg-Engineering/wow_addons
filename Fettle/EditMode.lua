@@ -24,7 +24,11 @@
 -- A layout seen for the first time starts from the previous one's
 -- positions. Nothing here runs per frame except while a drag is held.
 --
--- Modules call host:AddMovable(frame, key, { label, point, x, y, scale }).
+-- Modules call host:AddMovable(frame, key, { label, point, x, y, scale,
+-- presets }). presets: [preset] = { point, x, y } for the wizard's layout
+-- presets (Wizard.PRESETS); a layout using a preset
+-- (FettleDB.presets[<layout>]) places a frame with no saved position there
+-- instead of at its default.
 
 local _, ns = ...
 
@@ -80,11 +84,20 @@ local function stored(key)
 end
 
 -- Where a frame should be now: pending move, saved position, or default.
+-- Where a frame sits with no saved position: its preset place in this
+-- layout's preset, else its default.
+local function base(m)
+    local preset = layoutKey and rawget(ns.DB.account.presets, layoutKey)
+    local p = preset and m.presets and m.presets[preset]
+    if p then return { p[1], p[2], p[3], m.default[4] } end
+    return m.default
+end
+
 function Edit.Position(key)
     local m = movables[key]
     local p = pending[key] or stored(key)
     if p then return p[1], p[2], p[3], p[4] or 1 end
-    local d = m.default
+    local d = base(m)
     return d[1], d[2], d[3], d[4] or 1
 end
 
@@ -114,6 +127,7 @@ function Edit.Refresh()
     if not rawget(ns.DB.account.layouts, key) and previous then
         local fresh = ns.DB.GetLayout(key)
         for k, p in pairs(previous) do fresh[k] = copy(p) end
+        ns.DB.account.presets[key] = rawget(ns.DB.account.presets, layoutKey)
     end
     layoutKey = key
     wipe(pending)
@@ -133,6 +147,7 @@ function Edit.Add(module, frame, key, opts)
     local m = {
         key = key, frame = frame, module = module, label = opts.label or key,
         default = { opts.point or "CENTER", opts.x or 0, opts.y or 0, Edit.ClampScale(opts.scale or 1) },
+        presets = opts.presets,
     }
     movables[key] = m
     order[#order + 1] = key
@@ -206,15 +221,34 @@ function Edit.SetScale(key, scale)
 end
 
 function Edit.Reset(key)
-    local d = movables[key].default
+    local d = base(movables[key])
     Edit.Move(key, d[1], d[2], d[3], d[4])
+end
+
+-- Use a layout preset in the active Edit Mode layout (the wizard): every
+-- Fettle frame goes to its place in that preset, moves saved in this
+-- layout before are dropped. "DPS" (or nil) is the defaults. Returns false
+-- while the layout isn't known yet (early at login).
+function Edit.ApplyPreset(preset)
+    if not layoutKey then return false end
+    ns.DB.account.presets[layoutKey] = (preset ~= "DPS" and preset) or nil
+    wipe(ns.DB.GetLayout(layoutKey))
+    wipe(pending)
+    Edit.PlaceAll()
+    ns.bus.Fire("LAYOUT_CHANGED", layoutKey)
+    return true
+end
+
+-- The preset the active layout uses ("DPS" when none).
+function Edit.Preset()
+    return layoutKey and rawget(ns.DB.account.presets, layoutKey) or "DPS"
 end
 
 function save()
     if not next(pending) or not layoutKey then return end
     local layout = ns.DB.GetLayout(layoutKey)
     for key, p in pairs(pending) do
-        local d = movables[key] and movables[key].default
+        local d = movables[key] and base(movables[key])
         if d and p[1] == d[1] and p[2] == d[2] and p[3] == d[3] and p[4] == d[4] then
             layout[key] = nil
         else

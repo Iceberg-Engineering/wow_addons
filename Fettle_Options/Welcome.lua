@@ -1,6 +1,7 @@
--- Fettle_Options: the first-login prompt (logic in Fettle/Welcome.lua).
--- Lists the parts that change how the game behaves, all unticked; the
--- player ticks what they want. The round 2 wizard (2.12) replaces this.
+-- Fettle_Options: the small prompt for parts no welcome offered yet (logic
+-- in Fettle/Welcome.lua): a part a standalone covered on the first
+-- character, say. Lists them unticked; the player ticks what they want.
+-- The first login gets the wizard (Wizard.lua) instead.
 
 
 local F = Fettle

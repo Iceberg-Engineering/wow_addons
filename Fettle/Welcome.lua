@@ -1,7 +1,9 @@
 -- Fettle core: the first login on an account. One line in chat says what
--- Fettle is and where its settings are, and a small prompt offers the
--- modules that change how the game behaves (Modules.list optIn), which
--- start off. Until the round 2 wizard (roadmap 2.12) replaces it.
+-- Fettle is and where its settings are, and the first-run wizard opens
+-- (Wizard.lua, pages in Fettle_Options/Wizard.lua). Modules that change how
+-- the game behaves (Modules.list optIn) start off; the wizard is where they
+-- are switched on. A part no welcome offered yet (it was covered by a
+-- standalone on the first character) is offered later in a small prompt.
 
 local _, ns = ...
 
@@ -15,7 +17,7 @@ end
 -- Can this module's addon load as it is (installed, up to date and switched
 -- on in the AddOns list)? A module switched off there is left out: the
 -- player chose that in the game's list.
-local function canLoad(m)
+function Welcome.CanLoad(m)
     if not C_AddOns.IsAddOnLoadable then return true end
     local ok, why = C_AddOns.IsAddOnLoadable(m.addon, playerName(), true)
     return ok or why == "DEMAND_LOADED"
@@ -27,7 +29,7 @@ end
 function Welcome.Offered(onlyNew)
     local out = {}
     for _, m in ipairs(ns.Modules.list) do
-        if m.optIn and not ns.Modules.IsEnabled(m.key) and not ns.Modules.IsStandaloneEnabled(m) and canLoad(m)
+        if m.optIn and not ns.Modules.IsEnabled(m.key) and not ns.Modules.IsStandaloneEnabled(m) and Welcome.CanLoad(m)
             and not (onlyNew and rawget(ns.DB.account.welcomeOffered, m.key)) then
             out[#out + 1] = m
         end
@@ -53,49 +55,51 @@ function Welcome.Apply(keys)
     return loaded, later, failed
 end
 
--- Open the prompt for these modules. Returns false (and says so) when the
--- settings addon can't load.
-local function prompt(list)
-    if not ns.ShowWelcome then C_AddOns.LoadAddOn("Fettle_Options") end
-    if not ns.ShowWelcome then
-        -- Said once per account; later logins try again quietly.
-        if not ns.DB.account.welcomeBlocked then
-            ns.Print("can't show the welcome: Fettle Options is switched off or missing in the AddOns list.")
-            ns.DB.account.welcomeBlocked = true
-        end
-        return false
+-- Fettle_Options holds the prompt and the wizard. Returns false (and says
+-- so, once per account) when it can't load.
+local function options(fn)
+    if not ns[fn] then C_AddOns.LoadAddOn("Fettle_Options") end
+    if ns[fn] then return true end
+    -- Said once per account; later logins try again quietly.
+    if not ns.DB.account.welcomeBlocked then
+        ns.Print(ns.L["Can't show the welcome: Fettle Options is switched off or missing in the AddOns list."])
+        ns.DB.account.welcomeBlocked = true
     end
+    return false
+end
+
+-- The small prompt for parts no welcome offered yet.
+local function prompt(list)
+    if not options("ShowWelcome") then return false end
     for _, m in ipairs(list) do ns.DB.account.welcomeOffered[m.key] = true end
     ns.ShowWelcome(list)
     return true
 end
 
--- The welcome (also /fettle welcome): the chat line, then the prompt for
--- whatever is still off. The welcome counts as done once the prompt opened
--- (or there was nothing to offer).
-function Welcome.Show(list, quiet)
+-- The wizard (also /fettle wizard and /fettle welcome). It counts as done
+-- once it opened: closing it early doesn't bring it back next login.
+-- quiet: no welcome line in chat.
+function Welcome.Show(quiet)
     if not quiet then
-        ns.Print("welcome! Type /fettle for settings, where you can switch each part on or off.")
-    end
-    list = list or Welcome.Offered()
-    if #list == 0 then
-        ns.DB.account.welcomed = true
-        return
+        ns.Print(ns.L["Welcome! A short setup guide is opening. Type /fettle for settings any time."])
     end
     ns.combat.Run(function()
-        if prompt(list) then ns.DB.account.welcomed = true end
+        if not options("ShowWizard") then return end
+        for _, m in ipairs(Welcome.Offered()) do ns.DB.account.welcomeOffered[m.key] = true end
+        ns.DB.account.welcomed = true
+        ns.ShowWizard()
     end, "welcome")
 end
 
--- At login, after the takeover prompt had its turn: the first welcome on
--- the account, or later just the parts no welcome offered yet (a module
--- that was covered by a standalone on the first character, say).
+-- At login, after the takeover prompt had its turn: the wizard the first
+-- time on the account, or later just the parts no welcome offered yet (a
+-- module that was covered by a standalone on the first character, say).
 function Welcome.Maybe()
     if ns.DB.Held() then return end -- its choices couldn't be saved
     if #ns.Takeover.Candidates(false) > 0 then return end -- next login
     if not ns.DB.account.welcomed then
-        -- After a blocked prompt the welcome line was already said.
-        Welcome.Show(nil, ns.DB.account.welcomeBlocked)
+        -- After a blocked wizard the welcome line was already said.
+        Welcome.Show(ns.DB.account.welcomeBlocked)
         return
     end
     local new = Welcome.Offered(true)
@@ -108,4 +112,5 @@ ns.On("PLAYER_LOGIN", function()
     C_Timer.After(4, Welcome.Maybe)
 end)
 
-ns.AddCommand("welcome", "/fettle welcome", "show the first-login greeting again", function() Welcome.Show() end)
+ns.AddCommand("wizard", "/fettle wizard", "open the setup guide: theme, parts, layout and profiles", function() Welcome.Show(true) end)
+ns.AddCommand("welcome", "/fettle welcome", "the same as /fettle wizard", function() Welcome.Show(true) end)

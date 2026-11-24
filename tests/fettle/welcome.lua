@@ -27,25 +27,33 @@ local F = setup()
 for _, key in ipairs({ "LFG", "Larder", "Units" }) do
     T.eq(F.Modules.state[key].status, "off", key .. " starts off")
 end
-T.check(_G.FettleWelcomeWindow == nil, "no prompt before the delay")
+T.check(_G.FettleWizardWindow == nil, "no wizard before the delay")
 T.advance(4.1)
 T.check(said("Type /fettle for settings"), "one line in chat says where the settings are")
-local w = _G.FettleWelcomeWindow
-T.check(w and w:IsShown(), "prompt shown")
-T.eq(#w.rows, 3, "three parts offered")
-for _, r in ipairs(w.rows) do
-    T.check(not r:GetChecked() and r.key ~= nil, "unticked: " .. tostring(r.key))
-end
+local w = _G.FettleWizardWindow
+T.check(w and w:IsShown(), "the wizard opens")
 T.check(F.DB.account.welcomed, "only once per account")
+local function next() w.next.scripts.OnClick(w.next, "LeftButton") end
+local function moduleRows()
+    local out = {}
+    for _, r in ipairs(w.pages.modules.frame.rows) do if r:IsShown() then out[#out + 1] = r end end
+    return out
+end
+next(); next() -- welcome, theme
+T.eq(#moduleRows(), 3, "three parts offered")
+for _, r in ipairs(moduleRows()) do
+    T.check(not r:IsOn() and r.key ~= nil, "unticked: " .. tostring(r.key))
+end
 
--- Ticking one switches it on, live.
-local lfgRow
-for _, r in ipairs(w.rows) do if r.key == "LFG" then lfgRow = r end end
-lfgRow.scripts.OnClick(lfgRow, "LeftButton")
-w.go.scripts.OnClick(w.go, "LeftButton")
+-- Ticking one switches it on at Finish.
+for _, r in ipairs(moduleRows()) do
+    if r.key == "LFG" then r.scripts.OnClick(r, "LeftButton") end
+end
+T.eq(F.Modules.state.LFG.status, "off", "nothing changes before Finish")
+next(); next() -- modules, layout (Finish: nothing to take over)
 T.eq(F.Modules.state.LFG.status, "ready", "ticked part on (it loads when opened)")
 T.eq(F.Modules.state.Units.status, "off", "unticked part stays off")
-T.check(not w:IsShown(), "prompt closed")
+T.check(not w:IsShown(), "wizard closed")
 T.check(said("Switched on: Huddle %(Looking For Group%)"), "says what it did")
 
 -- Next login: no welcome.
@@ -58,12 +66,17 @@ T.check(not said("Type /fettle for settings"), "not shown again")
 T.eq(F.Modules.state.LFG.status, "ready", "the choice is kept")
 F.Welcome.Show()
 T.check(said("Type /fettle for settings"), "/fettle welcome shows it again")
+w = _G.FettleWizardWindow
+next(); next()
+local ticked = {}
+for _, r in ipairs(moduleRows()) do ticked[r.key] = r:IsOn() end
+T.check(ticked.LFG and not ticked.Units, "the parts page starts from what is on now")
+w:Hide()
 local function shownRows()
     local n = 0
     for _, r in ipairs(_G.FettleWelcomeWindow.rows) do if r:IsShown() then n = n + 1 end end
     return n
 end
-T.eq(shownRows(), 2, "only parts still off are offered")
 
 -- A standalone covers the module: the takeover offers it, the welcome waits.
 T.reset()
@@ -98,7 +111,10 @@ _G.HuddleDB = { mode = "beside" }
 T.login()
 T.advance(4.1)
 T.check(F.DB.account.welcomed, "welcome shown after the takeover was declined")
-T.eq(shownRows(), 2, "Larder and Units offered, not LFG")
+w = _G.FettleWizardWindow
+next(); next()
+T.eq(#moduleRows(), 2, "Larder and Units offered, not LFG")
+w:Hide()
 T.fire("PLAYER_LOGOUT")
 T.saveVariables("FettleDB", "FettleCharDB")
 sv = T.world.sv
@@ -144,9 +160,9 @@ T.eq(#failed, 1, "failure reported")
 F = setup()
 T.enterCombat()
 T.advance(4.1)
-T.check(_G.FettleWelcomeWindow == nil or not _G.FettleWelcomeWindow:IsShown(), "no prompt in combat")
+T.check(_G.FettleWizardWindow == nil or not _G.FettleWizardWindow:IsShown(), "no wizard in combat")
 T.leaveCombat()
-T.check(_G.FettleWelcomeWindow and _G.FettleWelcomeWindow:IsShown(), "prompt after combat")
+T.check(_G.FettleWizardWindow and _G.FettleWizardWindow:IsShown(), "wizard after combat")
 
 -- Upgrading from a takeover made before modules were opt-in: kept on.
 T.reset()

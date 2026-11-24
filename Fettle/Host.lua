@@ -87,7 +87,8 @@ function Host:OnReady(fn) -- luacheck: ignore 212
 end
 
 -- Let the player move frame in Edit Mode. key is unique within the module;
--- opts = { label, point, x, y, scale } (the default position). The bridge
+-- opts = { label, point, x, y, scale } (the default position), and presets
+-- ([preset] = { point, x, y }, the wizard's layout presets). The bridge
 -- positions the frame from the active Edit Mode layout from now on.
 function Host:AddMovable(frame, key, opts)
     return ns.EditMode.Add(self.key, frame, self.key .. "." .. key, opts)
