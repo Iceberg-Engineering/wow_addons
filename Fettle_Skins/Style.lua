@@ -40,17 +40,29 @@ local WHITE = "Interface\\Buttons\\WHITE8x8"
 
 -- An object a skin may restyle: a widget that isn't forbidden and isn't
 -- another addon's (Questie puts its own frames next to the game's).
+-- The answer is kept per object (weak keys): a widget's name and whether
+-- it is forbidden are fixed when it is made, and skins ask again for the
+-- same objects on every update (the quest tracker walks every block and
+-- line after each module's Update, in combat too; P3-12).
 local FOREIGN = { "^Questie" }
+local usable = setmetatable({}, { __mode = "k" })
 function ns.Usable(obj)
     if type(obj) ~= "table" or type(obj.GetObjectType) ~= "function" then return false end
-    if type(obj.IsForbidden) == "function" and obj:IsForbidden() then return false end
-    local name = type(obj.GetName) == "function" and obj:GetName()
-    if type(name) == "string" then
-        for _, pattern in ipairs(FOREIGN) do
-            if name:find(pattern) then return false end
+    local known = usable[obj]
+    if known ~= nil then return known end
+    known = true
+    if type(obj.IsForbidden) == "function" and obj:IsForbidden() then
+        known = false
+    else
+        local name = type(obj.GetName) == "function" and obj:GetName()
+        if type(name) == "string" then
+            for _, pattern in ipairs(FOREIGN) do
+                if name:find(pattern) then known = false end
+            end
         end
     end
-    return true
+    usable[obj] = known
+    return known
 end
 
 -- IsProtected gives two answers: protected at all, and explicitly so. A
