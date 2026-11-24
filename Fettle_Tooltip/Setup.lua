@@ -79,11 +79,27 @@ function ns.Code(r, g, b)
 end
 
 -- The font string of a tooltip line, read by its global name (the game's
--- own <name>TextLeft<n>). Nil for an unnamed tooltip.
+-- own <name>TextLeft<n>). Nil for an unnamed tooltip. Found ones are kept
+-- by tooltip, side and index: the game makes each line's font string once
+-- and reuses it, and the post-calls ask for them on every 0.2 s refresh
+-- of a hovered item, so each name is built only the first time.
+local lineCache = { Left = setmetatable({}, { __mode = "k" }), Right = setmetatable({}, { __mode = "k" }) }
 function ns.Line(tip, i, side)
+    side = side or "Left"
+    local byTip = lineCache[side][tip]
+    local fs = byTip and byTip[i]
+    if fs then return fs end
     local name = tip.GetName and tip:GetName()
     if not ns.readable(name) then return nil end
-    return _G[name .. "Text" .. (side or "Left") .. i]
+    fs = _G[name .. "Text" .. side .. i]
+    if fs then
+        if not byTip then
+            byTip = {}
+            lineCache[side][tip] = byTip
+        end
+        byTip[i] = fs
+    end
+    return fs
 end
 
 -- The text on line i when addon code may read it, else nil.

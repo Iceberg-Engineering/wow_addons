@@ -18,7 +18,7 @@ if ITEM_LEVEL_WORD == "" then ITEM_LEVEL_WORD = "Item Level" end
 local function hasLineStarting(tip, word)
     for i = 2, ns.NumLines(tip) do
         local text = ns.LineText(tip, i)
-        if text and text:sub(1, #word) == word then return true end
+        if text and text:find(word, 1, true) == 1 then return true end -- no substring made
     end
     return false
 end
@@ -42,6 +42,37 @@ end
 
 local GEAR = { [2] = true, [4] = true } -- weapons, armour
 
+-- The last item asked about and what the game said of it. The game
+-- refreshes a hovered item's tooltip every 0.2 s, running the post-call
+-- each time for the same item; one entry is enough to answer those from
+-- here. Only readable answers are kept (a quality not loaded yet is asked
+-- again). Item.Forget() empties it (tests).
+local last = {}
+function Item.Forget() last = {} end
+
+local function quality(item)
+    if last.item == item and last.quality then return last.quality end
+    local q = select(3, C_Item.GetItemInfo(item))
+    if not (readable(q) and type(q) == "number") then return nil end
+    if last.item ~= item then last = { item = item } end
+    last.quality = q
+    return q
+end
+
+-- The item level to show for gear, or nil (false kept: not gear, or none).
+local function gearLevel(item)
+    if last.item == item and last.level ~= nil then return last.level or nil end
+    local level = false
+    local _, _, _, _, _, classID = C_Item.GetItemInfoInstant(item)
+    if readable(classID) and GEAR[classID] then -- secret-ok (checked)
+        local l = C_Item.GetDetailedItemLevelInfo(item)
+        if readable(l) and type(l) == "number" and l > 1 then level = l end
+    end
+    if last.item ~= item then last = { item = item } end
+    last.level = level
+    return level or nil
+end
+
 function Item.OnItem(tip, data)
     if not ns.IsOurs(tip) then return end
     local db = host:GetDB()
@@ -51,20 +82,17 @@ function Item.OnItem(tip, data)
     local link = linkOf(tip, data)
     local item = link or id
     if db.qualityBorder and item and C_Item.GetItemInfo then
-        local quality = select(3, C_Item.GetItemInfo(item))
-        if readable(quality) and type(quality) == "number" and quality >= 2 and C_Item.GetItemQualityColor then
-            local r, g, b = C_Item.GetItemQualityColor(quality)
+        local q = quality(item)
+        if q and q >= 2 and C_Item.GetItemQualityColor then
+            local r, g, b = C_Item.GetItemQualityColor(q)
             if r then ns.Style.Border(tip, r, g, b) end
         end
     end
     if db.itemLevel and item and not hasLineStarting(tip, ITEM_LEVEL_WORD) then
-        local _, _, _, _, _, classID = C_Item.GetItemInfoInstant(item)
-        if readable(classID) and GEAR[classID] then -- secret-ok (checked)
-            local level = C_Item.GetDetailedItemLevelInfo(item)
-            if readable(level) and type(level) == "number" and level > 1 then
-                local r, g, b = host:Color("warn")
-                tip:AddLine(L["Item level %d"]:format(level), r, g, b)
-            end
+        local level = gearLevel(item)
+        if level then
+            local r, g, b = host:Color("warn")
+            tip:AddLine(L["Item level %d"]:format(level), r, g, b)
         end
     end
     if db.itemID and id then idLine(tip, L["Item ID"], id) end

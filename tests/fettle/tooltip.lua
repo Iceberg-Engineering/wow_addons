@@ -478,8 +478,36 @@ C_Item.GetItemInfo = function(item)
     return "Item" .. id, nil, id == 19019 and 5 or 1
 end
 C_Item.GetItemQualityColor = function(q) if q == 5 then return 1, 0.5, 0 end return 1, 1, 1 end
+ns.Item.Forget() -- the items' data changed under Fettle above
 T.tipItem(19019)
 T.check(T.tipLines():find("Item level 80", 1, true), "item level on gear")
+-- The game refreshes a hovered item's tooltip every 0.2 s (R4-P4): the
+-- same item is answered from what Fettle was told, and no line's name is
+-- built again.
+do
+    local asked, named = 0, 0
+    local realInfo, realInstant, realLevel = C_Item.GetItemInfo, C_Item.GetItemInfoInstant, C_Item.GetDetailedItemLevelInfo
+    C_Item.GetItemInfo = function(...) asked = asked + 1 return realInfo(...) end
+    C_Item.GetItemInfoInstant = function(...) asked = asked + 1 return realInstant(...) end
+    C_Item.GetDetailedItemLevelInfo = function(...) asked = asked + 1 return realLevel(...) end
+    T.tipItem(19019)
+    T.check(T.tipLines():find("Item level 80", 1, true), "a refresh still shows the item level")
+    T.eq(skin.top.color[2], 0.5, "and the quality border")
+    T.eq(asked, 0, "a refresh of the same item asks the game nothing more")
+    C_Item.GetItemInfo, C_Item.GetItemInfoInstant, C_Item.GetDetailedItemLevelInfo = realInfo, realInstant, realLevel
+    -- A long item tooltip, read twice for the game's own item level line.
+    tip:ClearLines()
+    for i = 1, 6 do tip:gameLine("Line " .. i) end
+    ns.Item.OnItem(tip, { id = 19019 })
+    rawset(tip, "GetName", function(self) named = named + 1 return self.name end)
+    tip:ClearLines()
+    for i = 1, 6 do tip:gameLine("Line " .. i) end
+    ns.Item.OnItem(tip, { id = 19019 })
+    rawset(tip, "GetName", nil)
+    T.check(T.tipLines():find("Item level 80", 1, true), "the item level on a long tooltip")
+    T.eq(named, 0, "the second read builds no line names")
+    T.tipItem(19019)
+end
 T.check(not T.tipLines():find("Item ID", 1, true), "item ID off by default")
 T.eq(skin.top.color[1], 1, "border in the quality colour")
 T.eq(skin.top.color[2], 0.5, "orange for legendary")
