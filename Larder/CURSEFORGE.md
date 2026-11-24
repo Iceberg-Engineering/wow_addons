@@ -71,7 +71,7 @@ Settings are saved per character.
 ### Good to know
 
 - Larder owns its three macros by name. Changes you make to them by hand are overwritten on the next update.
-- Tooltip reading only works on English clients. On other languages, Larder uses its built-in item list and can't spot buff food.
+- Tooltip reading only works on English clients. On other languages, Larder uses its built-in item list and can't spot buff food. The No XP buff reminder works in every language.
 - Bandages are only a last resort, and only ones your First Aid skill allows. Runes and items that put you to sleep (such as Dreamless Sleep Potion) are never used.
 - If your character macro slots are full, Larder creates account macros instead.
 

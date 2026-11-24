@@ -120,9 +120,9 @@ local function IsLeveling(level)
     return level < LEVEL_CAP
 end
 
--- Well Fed by its name in the client's language (Core.AuraName). When
--- buffs can't be read right
--- now (combat, secret auras), the last known answer stands.
+-- Well Fed by its name in the client's language (Core.AuraName). When buffs
+-- can't be read right now (combat, secret auras), the last known answer
+-- stands.
 local recheckQueued = false
 local HasWellFed
 function HasWellFed()
@@ -482,9 +482,9 @@ local function ReminderStatus()
         return
     end
     local box = ns.GetReminderFrame and ns.GetReminderFrame()
-    Print(("buffs looked for: %s, %s."):format(Core.AuraName("wellFed"), Core.AuraName("wellRested")))
     Print("No XP buff reminder: " .. (why and ("hidden, " .. why) or
         ((box and box:IsShown()) and "showing" or "should show; it updates within a second")) .. ".")
+    Print(("No XP buff reminder looks for: %s, %s."):format(Core.AuraName("wellFed"), Core.AuraName("wellRested")))
 end
 
 local function Status()

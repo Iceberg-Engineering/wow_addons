@@ -4,7 +4,7 @@ All notable changes to Larder. Versions follow [Semantic Versioning](https://sem
 
 ## 0.2.2 (unreleased)
 
-- The "No XP buff" reminder now spots Well Fed on every game language, not only English. `/larder status` shows the buff names it looks for.
+- The "No XP buff" reminder and buff food choice now notice Well Fed in every game language, not only English. `/larder status` lists the buff names the reminder looks for.
 
 ## 0.2.1 (2026-11-24)
 
