@@ -1644,10 +1644,11 @@ end
 -- when the frame really becomes visible or stops being visible, so not
 -- under a hidden parent, and moving it under a hidden parent while it
 -- shows runs its OnHide. W.bankFrameShows counts its visible OnShows,
--- W.bankEndedByHide its OnHides that ended a banker talk.
+-- W.bankEndedByHide its OnHides that ended a banker talk, and
+-- W.bankReparentedVisible the SetParent calls made while it was visible.
 function T.gameBankFrame()
     local W = T.world
-    W.bankFrameShows, W.bankEndedByHide = 0, 0
+    W.bankFrameShows, W.bankEndedByHide, W.bankReparentedVisible = 0, 0, 0
     local f = newObject("Frame", "BankFrame", _G.UIParent)
     f.shown = false
     local function onHide(self)
@@ -1668,6 +1669,7 @@ function T.gameBankFrame()
     local setParent = f.SetParent
     rawset(f, "SetParent", function(self, parent)
         local was = self:IsVisible()
+        if was then W.bankReparentedVisible = W.bankReparentedVisible + 1 end
         setParent(self, parent)
         if was and not self:IsVisible() then onHide(self) end
     end)

@@ -290,7 +290,7 @@ BankWindow = ns.NewWindow({
         emptyNote:SetPoint("TOPLEFT", BankWindow.Grid(), "TOPLEFT", 0, -4)
         emptyNote:SetWidth(300)
         emptyNote:SetJustifyH("LEFT")
-        emptyNote:SetText(L["You have no bank tabs yet. To buy one, pick the game's bank under Bags in /fettle."])
+        emptyNote:SetText(L["You have no bank tabs yet. Buy one in the game's bank, which shows next to this window unless you picked Fettle's bank alone under Bags in /fettle."])
         emptyNote:Hide()
     end,
     -- The note in an empty bank, as wide as the window, sets a least
@@ -376,17 +376,29 @@ function Bank.OnClose()
     Bank.atBanker = false
     hide()
     ns.CloseBagsFor(Bank.OPENER)
-    if pendingHide then Bank.ApplyHide() end
+    -- (BANKFRAME_CLOSED comes before the game hides its bank: a pending
+    -- hide waits for that, through the OnHide hook below.)
 end
 
--- Hide the game's bank, or put it back. Never while it shows at a banker:
--- moving it under the hidden frame would run its OnHide, which ends the
--- talk with the banker. Then it is hidden when the banker closes, and a
--- line in chat says so.
+-- Hide the game's bank, or put it back. Never while it is visible:
+-- moving it under the hidden frame would run its OnHide (which ends the
+-- talk with the banker and closes the bags) inside Fettle's call, so as
+-- Fettle's code. Then it waits until the game hides its bank itself (the
+-- banker closes; BANKFRAME_CLOSED comes before that, so atBanker is no
+-- guide), and a line in chat says so. A hook on its OnHide (HookScript:
+-- the game's handler runs untouched, first) tries again on the next
+-- frame, outside the game's call.
+local hooked = false
 local function applyHide()
     local want = db().bank.hideGame and not ns.overlap and true or false
     local f = _G.BankFrame
-    if want and Bank.atBanker and not ns.Hide.IsBankHidden() and type(f) == "table" and f.IsVisible and f:IsVisible() then
+    if want and not ns.Hide.IsBankHidden() and type(f) == "table" and f.IsVisible and f:IsVisible() then
+        if not hooked and f.HookScript then
+            hooked = true
+            f:HookScript("OnHide", function()
+                if pendingHide then C_Timer.After(0, Bank.ApplyHide) end
+            end)
+        end
         if not pendingHide then
             pendingHide = true
             host:Print(L["The game's bank hides when you leave the banker."])
