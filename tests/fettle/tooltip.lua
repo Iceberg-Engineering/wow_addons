@@ -518,6 +518,18 @@ do
     levels[19019] = 80
     T.tipItem(19019)
     T.check(T.tipLines():find("Item level 80", 1, true), "loaded: the item level line appears")
+    -- The item's class unknown (secret, then not there): nothing kept, so
+    -- the line appears once the class can be read.
+    ns.Item.Forget()
+    W.instant[19019] = { Secret.new(2), 7 }
+    T.tipItem(19019)
+    T.check(not T.tipLines():find("Item level", 1, true), "secret class: no item level line")
+    W.instant[19019] = { nil, 7 }
+    T.tipItem(19019)
+    T.check(not T.tipLines():find("Item level", 1, true), "no class: no item level line")
+    W.instant[19019] = { 2, 7 }
+    T.tipItem(19019)
+    T.check(T.tipLines():find("Item level 80", 1, true), "class readable: the item level line appears")
     -- A comparison tooltip beside it, refreshed with it: each keeps its own
     -- item, so neither asks the game again.
     local shop = _G.ShoppingTooltip1
