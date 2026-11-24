@@ -352,7 +352,10 @@ local function build()
     local k = kit()
     local f = ns.Browser.GetFrame()
     page = CreateFrame("Frame", nil, f)
-    page:SetAllPoints()
+    -- Under the header rule, like the list page (Browser.lua).
+    local shift = f.headerShift or 0
+    page:SetPoint("TOPLEFT", 0, -shift)
+    page:SetPoint("BOTTOMRIGHT")
     page:Hide()
     page.chips = {}
     page.roleChips = {}
@@ -449,7 +452,7 @@ local function build()
         clampOffset()
         Listing.Render()
     end)
-    local bodyHeight = f:GetHeight() - k.FOOTER + (k.TOOLBAR_Y + 4) - 22 - (NOTE_H + 30)
+    local bodyHeight = f:GetHeight() - shift - k.FOOTER + (k.TOOLBAR_Y + 4) - 22 - (NOTE_H + 30)
     for i = 1, math.floor(bodyHeight / k.ROW_H) do rows[i] = makeRow(body, i) end
 
     local scroll = CreateFrame("Slider", nil, body)

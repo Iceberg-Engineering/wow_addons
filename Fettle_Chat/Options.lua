@@ -459,6 +459,7 @@ local function build()
     f.historyValue:SetWidth(60)
     toggle("Join my channels on every character", "autoJoin", function() end)
     local tip = UI.text(left, "body", 11, UI.DIM)
+    f.timestampTip = tip
     tip:SetWidth(LEFT_W)
     tip:SetJustifyV("TOP")
     tip:SetText("Turn off the game's own chat timestamps (Options > Social) if you use Chinwag's, or lines show the time twice.")

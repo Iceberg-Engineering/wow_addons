@@ -729,27 +729,30 @@ local function textPanel()
     p.go = Kit.Button(p, "Import", function() p:Go() end, { primary = true })
     p.go:SetPoint("RIGHT", p.close, "LEFT", -8, 0)
     -- From the measured heights: the label on top, then the box, then the
-    -- status, the frame-positions switch and the buttons, each under the
-    -- last; the panel grows when the text needs more room.
-    p.WELL_MIN = 120
+    -- status, the frame-positions switch and the buttons. The box keeps its
+    -- size (as at 100%: 52 from the top, 76 from the bottom); the panel
+    -- grows around it. A line for the status is always kept free, so the
+    -- box doesn't move as the status comes and goes.
+    p.WELL_H = 300 - 52 - 76
     function p:Layout()
-        local top = 10 + math.ceil(self.label:GetStringHeight() or 16) + 8
+        local top = math.max(52, 10 + math.ceil(self.label:GetStringHeight() or 16) + 8)
         local y = 8 + self.close:GetHeight() + 8 -- from the bottom
         self.layout:ClearAllPoints()
         if self.layout:IsShown() then
             self.layout:SetPoint("BOTTOMLEFT", 12, y)
-            y = y + self.layout:GetHeight() + 6
+            y = y + self.layout:GetHeight() + 2
         end
         local words = self.status:GetText()
-        local statusH = (words and words ~= "") and math.ceil(self.status:GetStringHeight() or 0) or 0
-        self.status:ClearAllPoints()
-        self.status:SetPoint("BOTTOMLEFT", 12, y)
-        if statusH > 0 then y = y + statusH + 6 end
+        local statusH = Kit.px(14)
+        if words and words ~= "" then statusH = math.max(statusH, math.ceil(self.status:GetStringHeight() or 0)) end
+        local bottom = math.max(76, y + statusH + 6)
         self.well:ClearAllPoints()
         self.well:SetPoint("TOPLEFT", 12, -top)
-        self.well:SetPoint("BOTTOMRIGHT", -12, y)
-        self:SetHeight(math.max(300, top + self.WELL_MIN + y))
-        self.wellTop, self.wellBottom = top, y -- (tests)
+        self.well:SetPoint("BOTTOMRIGHT", -12, bottom)
+        self.status:ClearAllPoints()
+        self.status:SetPoint("TOPLEFT", self.well, "BOTTOMLEFT", 0, -6)
+        self:SetHeight(top + self.WELL_H + bottom)
+        self.wellTop, self.wellBottom = top, bottom -- (tests)
     end
     function p:Status()
         local d = self.decoded

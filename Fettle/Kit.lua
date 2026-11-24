@@ -212,6 +212,7 @@ function Kit.Window(name, title, width, height)
     bar:SetPoint("TOPLEFT", 1, -1)
     bar:SetPoint("TOPRIGHT", -1, -1)
     bar:SetHeight(Kit.px(28))
+    f.titleBar = bar
     f.title = Kit.Text(f, "head", 14, "text")
     f.title:SetPoint("TOPLEFT", 12, -8)
     f.title:SetText(title)
