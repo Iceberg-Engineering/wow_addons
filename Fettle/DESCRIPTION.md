@@ -1,12 +1,12 @@
 **Fettle** is a complete, lightweight replacement for the game's interface, in parts you switch on one by one: unit frames, party and raid frames, action bars, bags, minimap, tooltips, XP and reputation bars, skins for the game's own windows, and Chinwag's chat, Huddle's group finder and Larder's macros built in. A part you switch off is never loaded, so it costs no memory and no CPU.
 
-Made for **WoW Forever** (not Classic Era). This is a beta: the first release, so tell us what breaks.
+Made for **WoW Forever** (not Classic Era). This is a beta: the first release, so tell us what breaks, in the comments here or as an issue on [GitHub](https://github.com/Iceberg-Engineering/wow_addons/issues).
 
 ![Fettle's player, target, party and action bars in the RaidSage look, over the game world](IMAGE_FETTLE_OVERVIEW_URL)
 
 ### Fettle's, the game's, both or hidden
 
-Every frame Fettle can replace gives you one choice: **Fettle's**, **the game's**, **both**, or **hidden**. Keep the game's bags but hide its micro menu, use Fettle's raid frames and the game's party frames, or hide the game's target frame without using Fettle's. Each piece is its own choice, so hiding the player frame doesn't take the pet frame or class power bar with it.
+Every frame Fettle can replace gives you one choice: **Fettle's**, **the game's**, or **hidden**, and **both** where two can show (the minimap, tooltips, micro menu and bag bar have no both). Keep the game's bags but hide its micro menu, use Fettle's raid frames and the game's party frames, or hide the game's target frame without using Fettle's. Each piece is its own choice, so hiding the player frame doesn't take the pet frame or class power bar with it.
 
 ![The setup guide's parts step: tick the parts you want, with a note when another addon already does the job](IMAGE_FETTLE_WIZARD_URL)
 
@@ -15,7 +15,7 @@ Every frame Fettle can replace gives you one choice: **Fettle's**, **the game's*
 - **Setup guide.** On your first login: pick a look, the parts you want, where the frames sit (Damage, Healer or Tank layout) and whether each role gets its own profile. `/fettle wizard` opens it again.
 - **Unit frames.** Player, target, target-of-target, focus and pet, with health and power in class or reaction colours, cast bars for you, your target and focus (with a shield on casts you can't interrupt, and Evoker empower stages), and a bar for combo points, holy power, soul shards, chi, arcane charges and essence. Vehicles are handled as the game does.
 - **Party and raid frames.** Party, and raid up to 40 sorted by group or role, with role icons, raid markers and who is offline or dead. Heal prediction and absorbs, and click-casting with the game's Click Bindings or Clique, on someone who joins mid-fight too.
-- **Action bars.** Bars 1 to 8, pet and stance bars, paging with your stance, form and vehicle, and a keybind mode: point at a button and press a key.
+- **Action bars.** Bars 1 to 8, pet and stance bars, bar 1 paging with your stance or form, and a keybind mode: point at a button and press a key. The game's vehicle bar still shows in a vehicle, and in pet battles your keys work the battle as usual.
 - **Bags and bank.** One bag window with search, item level, quality borders, new-item glow and Sell junk; a bank window with your warband bank; the game's own sort and optional categories. Fettle steps aside for Bagnon and other bag addons.
 - **Minimap.** Square or round, any size, with clock, coordinates, zone, difficulty, calendar, tracking and mail, and a drawer for other addons' minimap buttons.
 - **Tooltips.** In your theme, with class colours, guild, target and a health bar, and other players' item level and spec (asked politely, never in combat).
@@ -40,13 +40,14 @@ Every frame Fettle can replace gives you one choice: **Fettle's**, **the game's*
 
 ### Light by design
 
-Each part loads only when it is switched on (the group finder only when you first open it). `/fettle perf` shows how much memory and CPU each part uses. Fettle never compares or does maths on values the game hides in combat (secret values), and it never changes protected frames in combat.
+Each part loads only when it is switched on (the group finder only when you first open it). `/fettle perf` shows how much memory and CPU each part uses. Fettle only shows what the game lets addons see in combat, never guesses at what it hides, and waits until combat ends to change anything the game locks during a fight.
 
 ### Not yet
 
 - Buffs and debuffs of your own (the game's stay), and buffs and debuffs on the target and focus frames.
-- Range and out-of-mana colouring on the action bars.
-- Dispel highlights, range fading and status icons on the party and raid frames.
+- Range and out-of-mana colouring and cooldown text on the action bars. Cooldown sweeps may not draw in combat yet.
+- Buffs and debuffs, dispel highlights, range fading and status icons on the party and raid frames.
+- Heal prediction and absorbs are built to work in combat, but still to be confirmed in game.
 - Nameplates stay the game's.
 
 ### Getting started

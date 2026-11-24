@@ -27,7 +27,7 @@ To install one, download its zip from the repository's [Releases](../../releases
 | Skins | The game's quest tracker, world map, character panel, talent window and spellbook in your theme |
 | Chat, Huddle, Larder | Chinwag's chat, Huddle's group finder and Larder's macros, built in |
 
-Every frame Fettle replaces can be Fettle's, the game's, both or hidden. See the [design](docs/fettle/DESIGN.md) and the [roadmap](docs/fettle/ROADMAP.md) for what comes next.
+Every frame Fettle replaces can be Fettle's, the game's, or hidden (both where two can show). See the [design](docs/fettle/DESIGN.md) and the [roadmap](docs/fettle/ROADMAP.md) for what comes next.
 
 Each addon keeps its own changelog next to its code: [Fettle](Fettle/CHANGELOG.md), [Larder](Larder/CHANGELOG.md), [Huddle](Huddle/CHANGELOG.md), [Chinwag](Chinwag/CHANGELOG.md).
 
