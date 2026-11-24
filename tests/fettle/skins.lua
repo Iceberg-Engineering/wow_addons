@@ -198,6 +198,19 @@ T.eq(font(timer.Label), body, "a timer bar's label in the theme's face")
 T.eq(timer.Bar.statusBarTexture, WHITE, "and its bar")
 T.eq(timer.Bar:GetStatusBarTexture().atlas, nil, "its atlas fill replaced")
 
+-- The walk after each module's Update runs on every quest update, in
+-- combat too (P3-12): a block, line or bar seen before is not asked its
+-- name again (whether a frame is usable is kept per frame).
+do
+    local named = 0
+    local function counted(self) named = named + 1 return rawget(self, "name") end
+    for _, f in ipairs(T.tracker.frames) do rawset(f, "GetName", counted) end
+    dirty()
+    for _, f in ipairs(T.tracker.frames) do rawset(f, "GetName", nil) end
+    T.eq(named, 0, "an update of blocks already seen asks no frame its name")
+    T.eq(font(bar.Label), body, "and the bars are still themed")
+end
+
 -- Nothing moved, sized or scaled; the tracker stays where Edit Mode put it.
 T.eq(#tracker.points, pointsBefore, "the tracker isn't moved")
 T.eq(tracker.scale, nil, "or scaled")
