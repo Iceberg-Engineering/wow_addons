@@ -106,7 +106,7 @@ local function which(path, label, tip, canHide)
     }
 end
 function ns.Which(path) return Which.Get(settingsAt(path)) end
-function ns.SetWhich(path, v) Which.Change(which(path), v) end
+function ns.SetWhich(path, v) Which.Change(which(path, nil, nil, true), v) end
 -- canHide false: the game's frame can't be hidden on its own (target of
 -- target goes with the game's target frame), so only on or off.
 local function whichEntry(path, label, tip, canHide)
