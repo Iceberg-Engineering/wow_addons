@@ -9,6 +9,7 @@
 
 Setup.lua
 Button.lua
+PetStance.lua
 Bar.lua
 Hide.lua
 ActionBars.lua

@@ -223,6 +223,7 @@ function Frame:GetFont() local f = self.font if not f then return nil end return
 function Frame:SetTextColor(r, g, b, a) self.textColor = { r, g, b, a } end
 function Frame:SetColorTexture(r, g, b, a) self.color = { r, g, b, a } end
 function Frame:SetVertexColor(r, g, b, a) self.color = { r, g, b, a } end
+function Frame:SetDesaturated(on) self.desaturated = on end
 function Frame:SetTexture(t) self.texture = t end
 function Frame:GetTexture() return self.texture end
 function Frame:SetAtlas(a) self.atlas = a end
@@ -628,6 +629,34 @@ function T.reset()
     _G.PickupAction = function(slot) W.picked[#W.picked + 1] = "pickup:" .. slot end
     _G.PlaceAction = function(slot) W.picked[#W.picked + 1] = "place:" .. slot end
     _G.IsModifiedClick = function() return false end
+    -- Pet actions: W.petActions[i] = { name=, texture=, isToken=, active=,
+    -- autocast=, cooldown={start, duration} }. Forms: W.forms[i] = {
+    -- texture=, active=, castable=, spellID=, cooldown= }.
+    W.petActions, W.forms, W.autocastToggled = {}, {}, {}
+    _G.GetPetActionInfo = function(i)
+        local a = W.petActions[i]
+        if not a then return nil end
+        return a.name, a.texture, a.isToken == true, a.active == true, true, a.autocast == true, a.spellID
+    end
+    _G.GetPetActionCooldown = function(i)
+        local cd = W.petActions[i] and W.petActions[i].cooldown
+        if cd then return cd[1], cd[2], 1 end
+        return 0, 0, 1
+    end
+    _G.TogglePetAutocast = function(i) W.autocastToggled[#W.autocastToggled + 1] = i end
+    _G.PickupPetAction = function(i) W.picked[#W.picked + 1] = "pet:" .. i end
+    _G.GetCursorInfo = function() return W.cursor end
+    _G.GetNumShapeshiftForms = function() return #W.forms end
+    _G.GetShapeshiftFormInfo = function(i)
+        local f = W.forms[i]
+        if not f then return nil end
+        return f.texture, f.active == true, f.castable ~= false, f.spellID
+    end
+    _G.GetShapeshiftFormCooldown = function(i)
+        local cd = W.forms[i] and W.forms[i].cooldown
+        if cd then return cd[1], cd[2], 1 end
+        return 0, 0, 1
+    end
 
     _G.SlashCmdList = {}
     _G.GetCVar = function(k) return W.cvars[k] end

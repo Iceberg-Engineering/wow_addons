@@ -1,0 +1,134 @@
+-- Fettle_ActionBars: pet and stance buttons (roadmap 2.6). Same frames as
+-- the action buttons (Button.Create), with their own secure type and what
+-- they show:
+--   - pet: type "pet" on pet action 1..10; right-click toggles autocast
+--   - stance: type "spell" with the form's spell, set out of combat when
+--     the forms change (forms never change in combat)
+-- Cooldown times go through the same secret check as action cooldowns.
+
+local _, ns = ...
+local Button = ns.Button
+
+local function setCooldown(cd, start, duration)
+    if issecretvalue and (issecretvalue(start) or issecretvalue(duration)) then return end
+    cd:SetCooldown(start or 0, duration or 0) -- secret-ok: checked just above
+end
+
+---------------------------------------------------------------------------
+-- Pet
+---------------------------------------------------------------------------
+
+local PetButton = setmetatable({}, { __index = Button })
+PetButton.__index = PetButton
+ns.PetButton = PetButton
+
+function ns.NewPetButton(bar, index)
+    local self, b = Button.Create(PetButton, bar, index)
+    b:SetAttribute("type", "pet")
+    b:SetAttribute("action", index)
+    -- Right-click toggles autocast, as on the game's pet bar, instead of
+    -- casting (an empty type does nothing).
+    b:SetAttribute("type2", "")
+    b:HookScript("PostClick", function(_, mouse)
+        if mouse == "RightButton" then TogglePetAutocast(index) end
+    end)
+    self.autocast = b:CreateTexture(nil, "OVERLAY")
+    self.autocast:SetTexture("Interface\\Buttons\\WHITE8x8")
+    self.autocast:SetPoint("BOTTOMLEFT", b.icon, "BOTTOMLEFT")
+    self.autocast:SetPoint("BOTTOMRIGHT", b.icon, "BOTTOMRIGHT")
+    self.autocast:SetHeight(3)
+    b:SetScript("OnDragStart", function()
+        if InCombatLockdown() then return end
+        if GetCVarBool("lockActionBars") and not IsModifiedClick("PICKUPACTION") then return end
+        PickupPetAction(index)
+    end)
+    b:SetScript("OnReceiveDrag", function()
+        if InCombatLockdown() then return end
+        if GetCursorInfo() == "petaction" then PickupPetAction(index) end
+    end)
+    b:HookScript("OnEnter", function()
+        if not GetPetActionInfo(index) then return end
+        GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
+        GameTooltip:SetPetAction(index)
+        GameTooltip:Show()
+    end)
+    self:Style()
+    return self
+end
+
+function PetButton:Style()
+    Button.Style(self)
+    if self.autocast then self.autocast:SetVertexColor(ns.host:Color("accent")) end
+end
+
+function PetButton:Update()
+    local b, i = self.frame, self.index
+    local name, texture, isToken, isActive, _, autoCastEnabled = GetPetActionInfo(i)
+    if texture then
+        b.icon:SetTexture(isToken and _G[texture] or texture)
+        b.icon:Show()
+    else
+        b.icon:Hide()
+    end
+    b:SetAlpha((name or ns.grid or ns.host:GetDB().showEmpty) and 1 or 0)
+    b:SetChecked(isActive and true or false)
+    self.autocast:SetShown(autoCastEnabled and true or false)
+    b.count:SetText("")
+    b.macro:SetText("")
+    if name then setCooldown(b.cooldown, GetPetActionCooldown(i)) else b.cooldown:Clear() end
+    self:UpdateHotkey()
+end
+PetButton.UpdateState = PetButton.Update
+PetButton.UpdateCooldown = PetButton.Update
+PetButton.UpdateShown = PetButton.Update
+
+---------------------------------------------------------------------------
+-- Stance
+---------------------------------------------------------------------------
+
+local StanceButton = setmetatable({}, { __index = Button })
+StanceButton.__index = StanceButton
+ns.StanceButton = StanceButton
+
+function ns.NewStanceButton(bar, index)
+    local self, b = Button.Create(StanceButton, bar, index)
+    b:SetAttribute("type", "spell")
+    b:HookScript("OnEnter", function()
+        if index > GetNumShapeshiftForms() then return end
+        GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
+        GameTooltip:SetShapeshift(index)
+        GameTooltip:Show()
+    end)
+    self:Style()
+    return self
+end
+
+function StanceButton:Update()
+    local b, i = self.frame, self.index
+    local texture, isActive, isCastable, spellID
+    if i <= GetNumShapeshiftForms() then
+        texture, isActive, isCastable, spellID = GetShapeshiftFormInfo(i)
+    end
+    if texture then
+        b.icon:SetTexture(texture)
+        b.icon:SetDesaturated(not isCastable)
+        b.icon:Show()
+    else
+        b.icon:Hide()
+    end
+    b:SetAlpha(texture and 1 or 0)
+    b:SetChecked(isActive and true or false)
+    b.count:SetText("")
+    b.macro:SetText("")
+    if texture then setCooldown(b.cooldown, GetShapeshiftFormCooldown(i)) else b.cooldown:Clear() end
+    -- The spell the button casts: set out of combat (forms don't change in
+    -- combat; a change queued then lands when it ends).
+    if spellID ~= self.spell then
+        self.spell = spellID
+        ns.host:RunOutOfCombat(function() b:SetAttribute("spell", spellID) end, "stance." .. i)
+    end
+    self:UpdateHotkey()
+end
+StanceButton.UpdateState = StanceButton.Update
+StanceButton.UpdateCooldown = StanceButton.Update
+StanceButton.UpdateShown = StanceButton.Update

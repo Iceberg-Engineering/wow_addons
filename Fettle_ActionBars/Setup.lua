@@ -27,15 +27,23 @@ ns.BARS = {
         game = { "MultiBar6" }, gameButton = "MultiBar6Button" },
     { key = "bar8", point = "BOTTOM", x = 0, y = 222, label = "Action bar 8", slot = 169, binding = "MULTIACTIONBAR7BUTTON",
         game = { "MultiBar7" }, gameButton = "MultiBar7Button" },
+    -- Pet and stance bars (2.6): ten buttons each, their own kind of button.
+    { key = "pet", point = "BOTTOM", x = -150, y = 140, label = "Pet bar", kind = "pet", count = 10,
+        binding = "BONUSACTIONBUTTON", game = { "PetActionBar", "PetActionBarFrame" }, gameButton = "PetActionButton",
+        visibility = "[petbattle] hide; [overridebar] hide; [vehicleui] hide; [possessbar] hide; [@pet,exists] show; hide" },
+    { key = "stance", point = "BOTTOM", x = 150, y = 140, label = "Stance bar", kind = "stance", count = 10,
+        binding = "SHAPESHIFTBUTTON", game = { "StanceBar", "StanceBarFrame" }, gameButton = "StanceButton",
+        visibility = "[petbattle] hide; [overridebar] hide; [vehicleui] hide; [possessbar] hide; show" },
 }
 
 -- Per bar: enabled (Fettle's bar shows) and hideGame (the game's bar is
 -- hidden), the four-way choice every replaced frame has (DESIGN.md,
 -- "Hiding the Blizzard frames Fettle replaces"). Bars 1 to 5 are Fettle's
--- by default; 6 to 8 stay the game's until the player picks.
-local function bar(on, perRow)
+-- by default; 6 to 8 stay the game's until the player picks. The pet and
+-- stance bars are Fettle's by default, smaller.
+local function bar(on, perRow, buttons, size)
     return {
-        enabled = on, hideGame = on, buttons = 12, perRow = perRow, size = 36, spacing = 4,
+        enabled = on, hideGame = on, buttons = buttons or 12, perRow = perRow, size = size or 36, spacing = 4,
         showHotkeys = true, showMacroText = true,
     }
 end
@@ -44,6 +52,7 @@ ns.DEFAULTS = {
     bar1 = bar(true, 12), bar2 = bar(true, 12), bar3 = bar(true, 12),
     bar4 = bar(true, 1), bar5 = bar(true, 1),
     bar6 = bar(false, 12), bar7 = bar(false, 12), bar8 = bar(false, 12),
+    pet = bar(true, 10, 10, 30), stance = bar(true, 10, 10, 30),
     showEmpty = false, -- empty buttons stay visible (they always show while dragging)
 }
 
