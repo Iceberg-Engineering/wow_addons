@@ -291,6 +291,8 @@ Not possible in combat: placing a specific spell (for example your Renew) in a f
 
 **Click-casting.** Blizzard's Click Bindings run inside `SecureUnitButton_OnClick`, so every Fettle unit, party and raid button that inherits `SecureUnitButtonTemplate` gets them with no extra code. Fettle also registers its buttons in `ClickCastFrames` and uses Clique's `ClickCastHeader` snippet in the group header, so Clique works too, including on buttons the header creates in combat.
 
+**Vehicles.** The player and pet buttons set `toggleForVehicle`, so the secure code sends their clicks to the vehicle and the player while the player is in a vehicle that has its own frame. Each frame keeps a display unit: the vehicle on the player frame and the player on the pet frame while `UnitHasVehiclePlayerFrameUI("player")` (or `UnitHasVehicleUI` on older clients) is true, otherwise its own unit. Both units' events are registered with `RegisterUnitEvent(event, unit, partner)`, and events for the unit not shown are ignored. `UNIT_ENTERED_VEHICLE` and `UNIT_EXITED_VEHICLE` on the player swap both frames. Cast bars stay on the player.
+
 **Group frames.** Built on `SecureGroupHeaderTemplate` (`groupBy = "ASSIGNEDROLE"` or `"GROUP"`), with all 40 buttons pre-spawned out of combat and `initialConfigFunction` setting up anything created in combat. The header shows and hides its own buttons as people join and leave, so people joining mid-fight get working frames; the header itself is shown per group type with a state driver. `RegisterUnitWatch` is used only for single unit frames (target, focus, pet).
 
 **Player buffs.** Built on `SecureAuraHeaderTemplate`, which also makes right-click cancel work in combat. Its internal `OnUpdate` is an accepted exception to the no-polling rule.
@@ -425,7 +427,7 @@ One row per part of Fettle, kept as each part's items merge. Item-by-item status
 | Chat (from Chinwag) | Not started (waits for Chinwag PR #12) |
 | LFG (from Huddle) | Merged |
 | Larder | Merged |
-| Units | In progress (2.1 to 2.3 merged) |
+| Units | In progress (2.1 to 2.3 and 2.16 merged; 2.15 vehicle swap in review) |
 | Group (party/raid, healer tools) | Not started |
 | ActionBars | Not started |
 | Bags | Not started |

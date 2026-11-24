@@ -579,6 +579,9 @@ function T.reset()
     -- Units
     local function unit(u) return W.units[u] end
     _G.UnitExists = function(u) return unit(u) ~= nil and unit(u).exists ~= false end
+    -- In a vehicle with its own player frame (W.inVehicle).
+    _G.UnitHasVehiclePlayerFrameUI = function(u) return u == "player" and W.inVehicle == true end
+    _G.UnitHasVehicleUI = _G.UnitHasVehiclePlayerFrameUI
     _G.UnitName = function(u)
         local d = unit(u) or (u == "player" and W.player)
         if not d then return nil end
