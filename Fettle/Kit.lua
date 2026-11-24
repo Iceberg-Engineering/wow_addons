@@ -964,10 +964,81 @@ local function path(db, key)
     return t, parts[#parts]
 end
 
-function Kit.Render(parent, entries, db, changed)
+-- A row of tabs. labels: { "Player", "Target", ... }; onSelect(i).
+-- bar:Select(i) picks one: its label in the text colour with an accent
+-- underline, the rest muted. bar:Fit(width) wraps the row and returns its
+-- height.
+local TAB_H = 26
+function Kit.Tabs(parent, labels, onSelect)
+    local bar = CreateFrame("Frame", nil, parent)
+    bar:SetHeight(TAB_H)
+    bar.buttons = {}
+    local line = Kit.Fill(bar, "line", "BACKGROUND")
+    line:SetHeight(1)
+    line:SetPoint("BOTTOMLEFT")
+    line:SetPoint("BOTTOMRIGHT")
+    for i, label in ipairs(labels) do
+        local b = CreateFrame("Button", nil, bar)
+        b:SetHeight(TAB_H)
+        b.label = Kit.Text(b, "bodyBold", 12.5, "muted", "CENTER")
+        b.label:SetPoint("CENTER", 0, 1)
+        b.label:SetText(label)
+        b:SetWidth(math.max(40, 20 + (b.label:GetStringWidth() or 40)))
+        b.mark = Kit.Fill(b, "accent", "ARTWORK")
+        b.mark:SetHeight(2)
+        b.mark:SetPoint("BOTTOMLEFT", 6, 0)
+        b.mark:SetPoint("BOTTOMRIGHT", -6, 0)
+        b:SetScript("OnClick", function() bar:Select(i) end)
+        b:SetScript("OnEnter", function(self) self.label:SetTextColor(c("text")) end)
+        b:SetScript("OnLeave", function(self) self.label:SetTextColor(c(self.label.token)) end)
+        bar.buttons[i] = b
+    end
+    -- A row too long for the page wraps onto the next line.
+    function bar:Fit(width)
+        local px, py = 0, 0
+        for _, b in ipairs(self.buttons) do
+            local w = b:GetWidth() or 60
+            if px > 0 and px + w > width then px, py = 0, py + TAB_H end
+            b:ClearAllPoints()
+            b:SetPoint("TOPLEFT", px, -py)
+            px = px + w
+        end
+        self:SetHeight(py + TAB_H)
+        return py + TAB_H
+    end
+    function bar:Select(i)
+        self.selected = i
+        for j, b in ipairs(self.buttons) do
+            b.mark:SetShown(j == i)
+            b.label.token = j == i and "text" or "muted"
+            b.label:SetTextColor(c(b.label.token))
+        end
+        if onSelect then onSelect(i) end
+    end
+    bar:Fit(math.huge)
+    return bar
+end
+
+function Kit.Render(parent, entries, db, changed, opts)
+    opts = opts or {}
     local y, width = 0, math.max(200, (parent:GetWidth() or 0) - 24)
     local controls = {}
     changed = protect(changed)
+    -- Tabs: { type = "tab", text = "..." } starts a tab; the entries after
+    -- it (to the next tab) show only while it is picked. Entries before the
+    -- first tab show above the tab row.
+    local target, ty = parent, nil
+    local tabs, panels, heights, tabsTop
+    local function place(w, h, indent)
+        if target == parent then
+            w:SetPoint("TOPLEFT", 12 + indent, -y)
+            y = y + h
+        else
+            w:SetPoint("TOPLEFT", target, "TOPLEFT", 12 + indent, -ty)
+            ty = ty + h
+            heights[#panels] = ty
+        end
+    end
     for i, e in ipairs(entries) do
         local get, set = protect(e.get), protect(e.set)
         if e.key and not e.get then
@@ -980,35 +1051,64 @@ function Kit.Render(parent, entries, db, changed)
         end
         local indent = e.indent or 0
         local w, h
-        if e.type == "header" then
-            w = Kit.Header(parent, e.text)
+        if e.type == "tab" then
+            if not tabs then
+                tabs = { labels = {} }
+                panels, heights = {}, {}
+                if y > 0 then y = y + 6 end
+                tabsTop = y
+            end
+            tabs.labels[#tabs.labels + 1] = e.text
+            local panel = CreateFrame("Frame", nil, parent)
+            panel:SetWidth(width + 24)
+            panel:SetHeight(1)
+            panels[#panels + 1] = panel
+            heights[#panels] = 0
+            target, ty = panel, 0
+        elseif e.type == "header" then
+            w = Kit.Header(target, e.text)
             h = 26
-            if y > 0 then y = y + 10 end
+            if (target == parent and y > 0) or (target ~= parent and ty > 0) then
+                if target == parent then y = y + 10 else ty = ty + 10 end
+            end
         elseif e.type == "text" then
-            w = Kit.Text(parent, "body", 12, "muted")
+            w = Kit.Text(target, "body", 12, "muted")
             w:SetWidth(width - indent)
             w:SetText(e.text)
             if e.refresh then Kit.Call(e.refresh, w) end
             h = math.max(16, (w:GetStringHeight() or 16)) + 6
         elseif e.type == "toggle" then
-            w, h = Kit.Toggle(parent, e.label, get, set, width - indent), 26
+            w, h = Kit.Toggle(target, e.label, get, set, width - indent), 26
         elseif e.type == "slider" then
-            w, h = Kit.Slider(parent, e.label, get, set, { min = e.min, max = e.max, step = e.step, format = e.format, width = math.min(width - indent, 320) }), 46
+            w, h = Kit.Slider(target, e.label, get, set, { min = e.min, max = e.max, step = e.step, format = e.format, width = math.min(width - indent, 320) }), 46
         elseif e.type == "dropdown" then
             local choices = type(e.choices) == "function" and protect(e.choices) or function() return e.choices end
             local safe = function() return choices() or {} end
-            w, h = Kit.Dropdown(parent, e.label, safe, get, set, math.min(width - indent, 260)), 50
+            w, h = Kit.Dropdown(target, e.label, safe, get, set, math.min(width - indent, 260)), 50
         elseif e.type == "colour" then
-            w, h = Kit.Swatch(parent, e.label, get, set, { reset = protect(e.reset), bind = e.bind, locked = e.locked,
+            w, h = Kit.Swatch(target, e.label, get, set, { reset = protect(e.reset), bind = e.bind, locked = e.locked,
                 alpha = e.alpha, tip = e.tip, width = math.min(width - indent, 320) }), 24
         elseif e.type == "button" then
-            w, h = Kit.Button(parent, e.label, protect(e.onClick), { primary = e.primary }), 30
+            w, h = Kit.Button(target, e.label, protect(e.onClick), { primary = e.primary }), 30
         end
         if w then
-            w:SetPoint("TOPLEFT", 12 + indent, -y)
             controls[i] = w
-            y = y + h
+            place(w, h, indent)
         end
     end
-    return y, controls
+    if not tabs then return y, controls end
+    local bar
+    bar = Kit.Tabs(parent, tabs.labels, function(n)
+        for j, panel in ipairs(panels) do panel:SetShown(j == n) end
+        local total = tabsTop + bar:GetHeight() + 4 + heights[n]
+        if opts.onTab then opts.onTab(n, total) end
+    end)
+    bar:SetPoint("TOPLEFT", 12, -tabsTop)
+    bar:SetPoint("RIGHT", parent, "RIGHT", -12, 0)
+    local barH = bar:Fit(width)
+    for _, panel in ipairs(panels) do panel:SetPoint("TOPLEFT", 0, -(tabsTop + barH + 4)) end
+    controls.tabs = bar
+    local first = math.min(math.max(1, opts.tab or 1), #panels)
+    bar:Select(first)
+    return tabsTop + barH + 4 + heights[first], controls
 end
