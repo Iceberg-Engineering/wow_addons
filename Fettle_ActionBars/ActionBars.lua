@@ -15,7 +15,8 @@ local function apply()
         local bar = bars[def.key]
         local s = db[def.key]
         -- A bar switched on for the first time is made first (out of
-        -- combat; in combat its making is queued ahead of its layout).
+        -- combat; one made after combat lays itself out and binds itself,
+        -- Bar:Build).
         if s.enabled then bar:Build() end
         bar:Layout()
         bar:Enable(s.enabled)
@@ -56,7 +57,8 @@ end
 --     secure page snippet has already redrawn them, Button:UpdatePage)
 --   - bags: the counts of buttons that show one, nothing else
 --   - cooldowns, state: those alone, on buttons with an action
---   - a form change: the icons (as the game's buttons), the stance bar
+--   - a form change: the icons (as the game's buttons), the stance bar;
+--     SPELL_UPDATE_ICON: the icons
 --   - the stance bar's cooldown and grey, the pet bar's cooldown: alone
 local UnitBars = Fettle.UnitBars
 local redraw = { queued = false }
@@ -138,7 +140,7 @@ for _, e in ipairs({
     "UPDATE_VEHICLE_ACTIONBAR", "UPDATE_OVERRIDE_ACTIONBAR", "UPDATE_SHAPESHIFT_FORM", "ACTIONBAR_UPDATE_COOLDOWN",
     "ACTIONBAR_UPDATE_STATE", "SPELL_UPDATE_CHARGES", "UPDATE_BINDINGS",
     "ACTIONBAR_SHOWGRID", "ACTIONBAR_HIDEGRID", "START_AUTOREPEAT_SPELL", "STOP_AUTOREPEAT_SPELL",
-    "BAG_UPDATE_DELAYED", "PET_BATTLE_OPENING_START", "PET_BATTLE_CLOSE",
+    "BAG_UPDATE_DELAYED", "PET_BATTLE_OPENING_START", "PET_BATTLE_CLOSE", "SPELL_UPDATE_ICON",
     -- Pet and stance bars.
     "PET_BAR_UPDATE", "PET_BAR_UPDATE_COOLDOWN", "PET_BAR_UPDATE_USABLE", "PET_UI_UPDATE", "PLAYER_CONTROL_LOST",
     "PLAYER_CONTROL_GAINED", "PET_BAR_SHOWGRID", "PET_BAR_HIDEGRID", "UPDATE_SHAPESHIFT_FORMS", "UPDATE_SHAPESHIFT_COOLDOWN", "UPDATE_SHAPESHIFT_USABLE",
@@ -159,6 +161,8 @@ local MARKS = {
     ACTIONBAR_UPDATE_STATE = "state", START_AUTOREPEAT_SPELL = "state", STOP_AUTOREPEAT_SPELL = "state",
     -- Item counts are all a bag change changes on a button.
     BAG_UPDATE_DELAYED = "count",
+    -- A spell's icon changed (a talent, a proc that swaps the spell).
+    SPELL_UPDATE_ICON = "icon",
     PET_BAR_UPDATE_COOLDOWN = "petCooldown",
     UPDATE_SHAPESHIFT_COOLDOWN = "stanceCooldown", UPDATE_SHAPESHIFT_USABLE = "stanceUsable",
 }

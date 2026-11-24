@@ -62,8 +62,12 @@ function ns.NewBar(def)
 end
 
 -- Make the buttons, once. Secure frames and their attributes: out of
--- combat only, so a bar switched on in combat is made when it ends (the
--- queue keeps the order, so before its layout, drivers and bindings).
+-- combat only, so a bar switched on in combat is made when it ends. The
+-- combat queue keeps a repeated key's first place, so this bar's layout,
+-- drivers or bindings queued earlier in that combat (another bar switched
+-- on, UPDATE_BINDINGS) have run on no buttons by then: a late build lays
+-- out, binds and draws the bar itself. A paging bar's new buttons start on
+-- the page its driver has already picked.
 function Bar:Build()
     if self.built then return end
     local queued = false
@@ -72,13 +76,22 @@ function Bar:Build()
         self.built = true
         local def = self.def
         local new = def.kind == "pet" and ns.NewPetButton or def.kind == "stance" and ns.NewStanceButton or ns.NewButton
+        local page = def.paging and tonumber(self.header:GetAttribute("page"))
         for i = 1, def.count or 12 do
             local btn = new(self, i)
             self.buttons[i] = btn
-            if def.paging then btn.frame:SetAttribute("_childupdate-page", ON_CHILD_PAGE) end
+            if def.paging then
+                btn.frame:SetAttribute("_childupdate-page", ON_CHILD_PAGE)
+                if page then btn.frame:SetAttribute("action", (page - 1) * 12 + i) end
+            end
         end
-        -- Made after combat: Enable's redraw found no buttons, so draw now.
-        if queued then self:Redraw() end
+        -- Made after combat: what was queued for this bar before it ran on
+        -- no buttons, so lay out, bind and draw now (out of combat here).
+        if queued then
+            self:Layout()
+            self:Bind()
+            self:Redraw()
+        end
         if ns.Keybind and ns.Keybind.on then ns.Keybind.HookAll() end
     end, "build." .. self.key)
     queued = not ran
