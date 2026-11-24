@@ -626,6 +626,16 @@ T.eq(tracker:GetHeight(), 690, "sized from the container by UpdateHeight")
 T.check(not select(1, tracker:IsProtected()), "the live quest item button is a plain Button: the tracker isn't protected")
 T.eq(#T.tracker.tainted, 0, "nothing of the game's has run as addon code yet")
 local printedWere = #W.printed
+-- Hidden picked and taken back in combat: Fettle never moved the tracker
+-- (the hide waited for the end of combat), so there is no reload note.
+T.enterCombat()
+choose("none")
+choose("game")
+T.eq(#W.printed, printedWere, "hidden asked back before Fettle moved it: no reload note")
+T.leaveCombat()
+T.eq(tracker:GetParent(), container, "never moved")
+choose("fettle")
+T.eq(#W.printed, printedWere, "and none after combat either")
 T.eq(trackerEntry().get(), "fettle", "Fettle's look by default")
 choose("none")
 T.eq(trackerEntry().get(), "none", "hidden picked")
