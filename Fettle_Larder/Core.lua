@@ -274,6 +274,7 @@ end
 -- Returns usable, notLoaded.
 local function isUsable(itemID, playerLevel)
     local name, _, _, _, minLevel = C_Item.GetItemInfo(itemID)
+    if name then firstMissing[itemID] = nil end
     if not name then
         -- Level requirement unknown yet: skip for now and retry when data
         -- arrives. If it never does, stop waiting and fall back to IsUsableItem.
@@ -356,11 +357,9 @@ function Core.AurasChanged(info)
     local full = info.isFullUpdate
     if issecretvalue and issecretvalue(full) then return true end -- secret-ok
     if full then return true end -- secret-ok
-    for _, key in ipairs({ "addedAuras", "removedAuraInstanceIDs" }) do
-        local list = info[key]
-        if type(list) == "table" and next(list) ~= nil then return true end
-    end
-    return false
+    local added, removed = info.addedAuras, info.removedAuraInstanceIDs
+    return (type(added) == "table" and next(added) ~= nil)
+        or (type(removed) == "table" and next(removed) ~= nil)
 end
 
 function Core.PlayerBuffs()
@@ -378,6 +377,7 @@ local AURA_NAMES = {
     wellRested = { ids = { 429959 }, english = "Well-Rested" },
 }
 local auraNames = {}
+Core.AURA_IDS = { wellFed = AURA_NAMES.wellFed.ids, wellRested = AURA_NAMES.wellRested.ids }
 Core.auraNames = auraNames -- (tests reset it)
 function Core.AuraName(key)
     local cached = auraNames[key]

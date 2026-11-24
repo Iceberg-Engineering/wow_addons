@@ -115,6 +115,7 @@ local function playerBuffs()
     local list = { { name = "Power Word: Fortitude", spellId = 1243 } }
     if W.wellRested then table.insert(list, { name = W.wellRestedName, spellId = 429959 }) end
     if W.wellFed then table.insert(list, { name = W.wellFedName, spellId = W.wellFedSpell }) end
+    if W.extraBuff then table.insert(list, W.extraBuff) end
     return list
 end
 C_UnitAuras = {
@@ -1385,6 +1386,140 @@ do -- R1.13: gear costs nothing, aura and spell-data events are filtered
     fire("UNIT_AURA", "player")
     check(W.auraReads > 0, "Larder: no update info is checked")
     W.level = 60
+end
+
+do -- R1.13 review: no refresh loop, end-to-end aura filtering, combat
+    resetWorld()
+    W.level = 30
+    W.instant[4594] = { 0, 5 }; W.spells[4594] = 40
+    W.instant[8953] = { 0, 5 }; W.spells[8953] = 42
+    W.descs[40] = "Restores 841 health over 27 sec. Must remain seated while eating. If you spend at least 10 sec eating, you will become well fed and gain 12 Fishing Skill for 15 min. Additionally, experience gained from kills is increased by 5%."
+    W.descs[42] = "Restores 2148 health over 27 sec. Must remain seated while eating."
+    bag({ { 4594 }, { 8953 } })
+    -- The client answers each spell-data request with its load result.
+    local requests = {}
+    C_Spell.RequestLoadSpellData = function(id)
+        requests[#requests + 1] = id
+        table.insert(W.timers, { at = W.now + 0.01, fn = function() if W.deliver then W.deliver("SPELL_DATA_LOAD_RESULT", id, W.loadOk ~= false) end end })
+    end
+    reload()
+    -- fire() reaches Larder's frames; the reminder has its own, as in game.
+    local indicator
+    for _, f in ipairs(W.frames) do
+        if f.events.SPELL_DATA_LOAD_RESULT and f.events.PLAYER_UPDATE_RESTING then indicator = f end
+    end
+    local larderFire = fire
+    local function fire(event, ...)
+        larderFire(event, ...)
+        if indicator.events[event] then indicator.onEvent(indicator, event, ...) end
+    end
+    fire("PLAYER_ENTERING_WORLD"); fire("UPDATE_MACROS"); advance(1)
+    W.deliver = fire
+    local HP = function() return W.macros[GetMacroIndexByName("Larder HP")].body end
+    eq(HP(), "#showtooltip\n/use [nocombat] item:4594", "starts on XP food")
+    local r = ns.GetReminderFrame()
+
+    -- A buff whose text never loads (load fails, or loads empty): asked for
+    -- once, then counted as no XP; no endless refreshes.
+    for _, ok in ipairs({ false, true }) do
+        W.loadOk = ok
+        local id = ok and 9002 or 9001
+        W.extraBuff = { name = "Odd Buff " .. id, spellId = id }
+        local before = #requests
+        local calls = 0
+        local realRefresh = ns.RefreshReminder
+        ns.RefreshReminder = function(...) calls = calls + 1 return realRefresh(...) end
+        fire("UNIT_AURA", "player", { addedAuras = { {} } })
+        advance(60)
+        ns.RefreshReminder = realRefresh
+        local mine = 0
+        for i = before + 1, #requests do if requests[i] == id then mine = mine + 1 end end
+        eq(mine, 1, ("spell text asked for once (load %s)"):format(tostring(ok)))
+        check(calls <= 2, ("no refresh loop (load %s): %d refreshes"):format(tostring(ok), calls))
+        eq(ns.xpSpells[id], false, ("counts as no XP (load %s)"):format(tostring(ok)))
+        check(not ns.xpPending[id], "not waiting any more")
+    end
+    W.extraBuff, W.loadOk = nil, nil
+
+    -- Gaining and losing Well Fed through added/removed lists, end to end.
+    W.wellFed = true
+    fire("UNIT_AURA", "player", { addedAuras = { { auraInstanceID = 5 } } }); advance(1)
+    eq(HP(), "#showtooltip\n/use [nocombat] item:8953", "added Well Fed: plain food")
+    eq(r:IsShown(), false, "added Well Fed: reminder hidden")
+    W.wellFed = false
+    fire("UNIT_AURA", "player", { removedAuraInstanceIDs = { 5 } }); advance(1)
+    eq(HP(), "#showtooltip\n/use [nocombat] item:4594", "removed Well Fed: XP food")
+    eq(r:IsShown(), true, "removed Well Fed: reminder back")
+
+    -- A secret isFullUpdate counts as a change.
+    W.wellFed = true
+    local secret = {}
+    _G.issecretvalue = function(v) return v == secret end
+    fire("UNIT_AURA", "player", { isFullUpdate = secret }); advance(1)
+    _G.issecretvalue = nil
+    eq(HP(), "#showtooltip\n/use [nocombat] item:8953", "secret full update is checked")
+    W.wellFed = false
+    fire("UNIT_AURA", "player", { isFullUpdate = true }); advance(1)
+
+    -- In combat: a refresh-only event owes nothing; an added aura owes an
+    -- update, made when combat ends.
+    W.combat = true
+    fire("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 5 } }); advance(1)
+    local _, owed = ns.GetState()
+    eq(owed, false, "combat: a refreshed aura owes no update")
+    W.wellFed = true
+    fire("UNIT_AURA", "player", { addedAuras = { {} } }); advance(1)
+    _, owed = ns.GetState()
+    eq(owed, true, "combat: an added aura owes an update")
+    eq(HP(), "#showtooltip\n/use [nocombat] item:4594", "nothing changed in combat")
+    W.combat = false
+    fire("PLAYER_REGEN_ENABLED"); advance(1)
+    eq(HP(), "#showtooltip\n/use [nocombat] item:8953", "caught up after combat")
+    W.wellFed = false
+    C_Spell.RequestLoadSpellData = function() end
+end
+
+do -- R1.13 review: the localised Well Fed name is picked up when it loads
+    resetWorld()
+    W.level = 30
+    for k in pairs(ns.Core.auraNames) do ns.Core.auraNames[k] = nil end
+    local requested = {}
+    C_Spell.RequestLoadSpellData = function(id) requested[id] = true end
+    reload()
+    fire("PLAYER_ENTERING_WORLD"); advance(2)
+    ns.FindXpBuff()
+    check(requested[19705], "Well Fed's spell data asked for while its name is unknown")
+    check(ns.xpPending[19705], "and waited for")
+    W.spellNames[19705], W.wellFedName, W.wellFed, W.wellFedSpell = "Satt", "Satt", true, 70
+    W.descs[70] = "Stamina increased by 5."
+    local timers = #W.timers
+    for _, f in ipairs(W.frames) do
+        if f.events.SPELL_DATA_LOAD_RESULT and f.events.PLAYER_UPDATE_RESTING then
+            f.onEvent(f, "SPELL_DATA_LOAD_RESULT", 19705, true)
+        end
+    end
+    check(#W.timers > timers, "its load result refreshes the reminder")
+    advance(1)
+    eq(ns.FindXpBuff() and true, true, "the localised name is found")
+    W.spellNames[19705], W.wellFedName, W.wellFed = nil, "Well Fed", false
+    for k in pairs(ns.Core.auraNames) do ns.Core.auraNames[k] = nil end
+    C_Spell.RequestLoadSpellData = function() end
+end
+
+do -- R1.13 review: an item whose info arrives clears its give-up clock
+    resetWorld()
+    reload()
+    fire("PLAYER_ENTERING_WORLD"); advance(2)
+    W.uncached[4540] = true
+    bag({ { 4540, 5 } })
+    Core.Rank(Core.ScanBags(), {})
+    advance(100)
+    W.uncached[4540] = nil
+    Core.Rank(Core.ScanBags(), {})
+    W.uncached[4540] = true
+    local _, retry = Core.Rank(Core.ScanBags(), {})
+    eq(retry, true, "info gone again: waits afresh instead of giving up at once")
+    W.uncached[4540] = nil
 end
 
 eq(W.combatAttempts, 0, "never touched macros in combat (last world)")
