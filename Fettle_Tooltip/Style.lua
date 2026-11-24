@@ -1,7 +1,8 @@
 -- Fettle_Tooltip: the look. Each of the game's tooltips gets a frame of
 -- Fettle's behind its text (a child drawn at the tooltip's own level) with
 -- the theme's background and a 1 px border, and the game's border
--- (NineSlice) is faded out with SetAlpha. The game's health bar under a
+-- (NineSlice) is faded out with SetAlpha (and given the alpha it had
+-- back, not 1, R4-S4). The game's health bar under a
 -- unit tooltip gets a flat texture and the class, reaction or theme colour,
 -- or is faded out. Nothing here writes a field on the game's frames or
 -- replaces their functions: only method calls, a child frame of Fettle's
@@ -15,6 +16,9 @@ local Style = {}
 ns.Style = Style
 
 local skins = {}   -- [tooltip] = Fettle's frame behind it
+-- [NineSlice] = the alpha it had before Fettle faded it (another addon's
+-- may not be 1), given back when the game's look is picked again.
+local nineAlphas = setmetatable({}, { __mode = "k" })
 local hooked = {}  -- [tooltip] = true once its scripts are hooked
 local styled = false
 
@@ -189,7 +193,16 @@ function Style.Apply(db)
                 s:SetShown(styled)
             end
             local nine = nineSlice(tip)
-            if nine and (styled or s) then nine:SetAlpha(styled and 0 or 1) end
+            if nine and styled then
+                if nineAlphas[nine] == nil then
+                    local a = nine:GetAlpha()
+                    nineAlphas[nine] = (ns.readable(a) and type(a) == "number") and a or 1
+                end
+                nine:SetAlpha(0)
+            elseif nine and nineAlphas[nine] ~= nil then
+                nine:SetAlpha(nineAlphas[nine])
+                nineAlphas[nine] = nil
+            end
         end
     end
     applyBar(db)
