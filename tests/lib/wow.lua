@@ -2404,7 +2404,7 @@ end
 -- GameTooltip, ItemRefTooltip, ShoppingTooltip1 and 2, each with lines as
 -- font strings named like the game's (GameTooltipTextLeft1, ...Right1),
 -- its border (tip.NineSlice), GetUnit, GetItem and GetSpell, SetUnit
--- (as the game's data handler) and FadeOut; the
+-- (as the game's data handler) and FadeOut (T.endFade ends it); the
 -- health bar GameTooltipStatusBar (tip.StatusBar), whose own
 -- OnValueChanged colours it green as the game's does;
 -- GameTooltip_SetDefaultAnchor; TooltipDataProcessor with its post-calls
@@ -2455,7 +2455,7 @@ function T.installGameTooltips()
             line(self.numLines, "Right"):SetText(right)
         end
         tip.SetOwner = function(self, owner, anchor)
-            self.owner, self.anchor, self.points = owner, anchor, {}
+            self.owner, self.anchor, self.points, self.fading = owner, anchor, {}, nil
             self:ClearLines()
         end
         -- A forbidden tooltip (the game's protected UI) refuses addon code.
@@ -2508,8 +2508,10 @@ function T.installGameTooltips()
             T.tipUnit(u, self)
             return true
         end
-        -- The game fades it out and then hides it; here at once.
-        tip.FadeOut = function(self) self:Hide() end
+        -- As the game: FadeOut leaves it shown and owned while it fades
+        -- (tip.fading); T.endFade(tip) is the fade ending, which hides it.
+        -- SetOwner (a new tooltip) stops the fade.
+        tip.FadeOut = function(self) self.fading = true end
         return tip
     end
     local game = make("GameTooltip")
@@ -2596,6 +2598,13 @@ function T.installGameTooltips()
         local kind = aura and TYPES.UnitAura or TYPES.Spell
         runPost(tip, kind, { type = kind, id = Secret.maybe(W.aurasSecret and aura, id) })
         tip:Show()
+    end
+    function T.endFade(tip)
+        tip = tip or game
+        if tip.fading then
+            tip.fading = nil
+            tip:Hide()
+        end
     end
     function T.tipLine(tip, i) return _G[tip:GetName() .. "TextLeft" .. i] end
     function T.tipLines(tip)

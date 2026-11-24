@@ -197,12 +197,16 @@ function UnitBars.HideTooltip(owner)
 end
 
 -- The unit behind owner changed (its full redraw): while owner's tooltip
--- shows, fill it for the new unit, or hide it when there is none. One
--- GetOwner call otherwise.
+-- shows and the pointer is still on owner, fill it for the new unit, or
+-- hide it when there is none. After the pointer leaves, the tooltip fades
+-- out still shown and owned; filling it then would bring it back at full
+-- alpha with no OnLeave to follow, so it is left to fade. One GetOwner
+-- call otherwise.
 function UnitBars.RefreshTooltip(owner, unit)
     local tip = _G.GameTooltip
     if not tip or not tip.GetOwner or (tip.IsForbidden and tip:IsForbidden()) then return end
     if tip:GetOwner() ~= owner or not tip:IsShown() then return end
+    if not owner:IsMouseOver() then return end
     if not UnitBars.ShowTooltip(owner, unit) then UnitBars.HideTooltip(owner) end
 end
 

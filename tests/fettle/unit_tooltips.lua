@@ -23,7 +23,7 @@ W.player.role = "HEALER"
 local before = {}
 for k in pairs(tip) do before[k] = true end
 local MOCK = { shown = true, points = true, owner = true, anchor = true, numLines = true, unit = true,
-    setUnits = true, forbidden = true, secretAspects = true, scripts = true, hooks = true, children = true }
+    setUnits = true, forbidden = true, fading = true, secretAspects = true, scripts = true, hooks = true, children = true }
 local function fieldsWritten()
     local bad = {}
     for k in pairs(tip) do
@@ -47,7 +47,18 @@ local tipNS = T.world.addons.Fettle_Tooltip.ns
 local tipDB = tipNS.host:GetDB()
 local spot = _G.FettleTooltipAnchor
 
-local function leave(f) f.scripts.OnLeave(f) end
+-- Pointing at a frame and leaving it, as the game does: the pointer is
+-- over it while pointed at, and the tooltip fades out after leaving.
+local realHover = T.hover
+T.hover = function(f)
+    f.mouseOver = true
+    return realHover(f)
+end
+local function leave(f)
+    f.mouseOver = false
+    f.scripts.OnLeave(f)
+    T.endFade(tip)
+end
 
 ---------------------------------------------------------------------------
 -- Unit frames
@@ -212,8 +223,35 @@ T.check(tip:IsShown() and T.tipLines():find("Kobold", 1, true) ~= nil, "a new ta
 T.check(T.tipLines():find("Gnoll", 1, true) == nil, "the old one's lines gone")
 W.units.target = nil
 T.fire("PLAYER_TARGET_CHANGED")
-T.check(not tip:IsShown(), "target cleared under the pointer: the tooltip goes")
+T.check(tip.fading == true, "target cleared under the pointer: the tooltip fades out")
 leave(tf)
+-- Leaving while it fades: a redraw then doesn't bring it back.
+W.units.target = { name = "Gnoll", isPlayer = false, health = 50, maxHealth = 100, level = 20 }
+T.fire("PLAYER_TARGET_CHANGED")
+T.hover(tf)
+local before = tip.setUnits
+tf.mouseOver = false
+tf.scripts.OnLeave(tf)
+T.check(tip.fading and tip:IsShown(), "leaving: the tooltip fades out, still shown")
+W.units.target = { name = "Kobold", isPlayer = false, health = 50, maxHealth = 100, level = 21 }
+T.fire("PLAYER_TARGET_CHANGED")
+T.eq(tip.setUnits, before, "a new target while it fades: not filled again")
+T.check(tip.fading, "and it keeps fading")
+T.endFade(tip)
+T.check(not tip:IsShown(), "then it is gone")
+-- Hidden by the Tooltip module (in combat): a redraw doesn't show it.
+T.enterCombat()
+tipDB.combat = "hide"
+T.hover(tf)
+T.check(not tip:IsShown(), "in combat, hidden by the Tooltip module")
+before = tip.setUnits
+W.units.target = { name = "Gnoll", isPlayer = false, health = 50, maxHealth = 100, level = 20 }
+T.fire("PLAYER_TARGET_CHANGED")
+T.eq(tip.setUnits, before, "a new target while it is hidden: not filled again")
+T.check(not tip:IsShown(), "and it stays hidden")
+leave(tf)
+tipDB.combat = "show"
+T.leaveCombat()
 -- Another frame's tooltip is left alone by a target change.
 W.units.target = { name = "Gnoll", isPlayer = false, health = 50, maxHealth = 100, level = 20 }
 T.hover(pf)
