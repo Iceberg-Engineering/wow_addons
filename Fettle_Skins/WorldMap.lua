@@ -160,6 +160,22 @@ local function shownMap()
     return ok and number(mapID) or nil
 end
 
+-- Map names by map ID, while the map is open: GetMapInfo makes a table on
+-- each call, and the readout asks ten times a second while the player is
+-- on another map than the one shown. Only readable names are kept;
+-- emptied when the map closes.
+local mapNames = {}
+
+local function mapName(mapID)
+    local name = mapNames[mapID]
+    if name then return name end
+    local okInfo, info = pcall(C_Map.GetMapInfo, mapID)
+    name = okInfo and readable(info) and type(info) == "table" and info.name
+    if not (readable(name) and type(name) == "string" and name ~= "") then return nil end
+    mapNames[mapID] = name
+    return name
+end
+
 -- The player's position, as the game's coordinates panel finds it: on the
 -- map shown; else on the best map for them, with that map's name (nil
 -- when the name can't be read, as the position then can't be told apart
@@ -177,9 +193,8 @@ function Coords.Player()
     local x, y = positionOn(best)
     if not x then return nil end
     if shown == nil then return x, y end
-    local okInfo, info = pcall(C_Map.GetMapInfo, best)
-    local name = okInfo and readable(info) and type(info) == "table" and info.name
-    if not (readable(name) and type(name) == "string" and name ~= "") then return nil end
+    local name = mapName(best)
+    if not name then return nil end
     return x, y, name
 end
 
@@ -217,20 +232,39 @@ end
 
 local holder, box -- Fettle's frames on the map
 
+-- A position (0..1) in tenths of a percent, as the readout shows it.
+local function tenths(v)
+    return v and math.floor(v * 1000 + 0.5)
+end
+
+-- The numbers the last words were made from: the same ones give the same
+-- words, with nothing formatted (most ticks, standing still).
+local lastPX, lastPY, lastCX, lastCY, lastWhere, lastWords
+
 -- What the readout says now: "" for nothing.
 function Coords.Words()
     local px, py, elsewhere = Coords.Player()
     if not px and instanced() then return "" end
     local cx, cy = Coords.Cursor()
+    px, py, cx, cy = tenths(px), tenths(py), tenths(cx), tenths(cy)
+    if lastWords and px == lastPX and py == lastPY and cx == lastCX and cy == lastCY and elsewhere == lastWhere then
+        return lastWords
+    end
     local player
     if elsewhere then
-        player = L["Player %.1f, %.1f (%s)"]:format(px * 100, py * 100, elsewhere)
+        player = L["Player %.1f, %.1f (%s)"]:format(px / 10, py / 10, elsewhere)
     elseif px then
-        player = L["Player %.1f, %.1f"]:format(px * 100, py * 100)
+        player = L["Player %.1f, %.1f"]:format(px / 10, py / 10)
     end
-    local cursor = cx and L["Cursor %.1f, %.1f"]:format(cx * 100, cy * 100)
-    if player and cursor then return player .. "    " .. cursor end
-    return player or cursor or ""
+    local cursor = cx and L["Cursor %.1f, %.1f"]:format(cx / 10, cy / 10)
+    local words
+    if player and cursor then
+        words = player .. "    " .. cursor
+    else
+        words = player or cursor or ""
+    end
+    lastPX, lastPY, lastCX, lastCY, lastWhere, lastWords = px, py, cx, cy, elsewhere, words
+    return words
 end
 
 function Coords.Update()
@@ -267,6 +301,7 @@ end
 
 local function stop()
     if holder then holder:SetScript("OnUpdate", nil) end
+    mapNames = {}
 end
 Coords.Running = function() return holder ~= nil and holder:GetScript("OnUpdate") ~= nil end
 
