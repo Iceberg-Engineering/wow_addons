@@ -296,6 +296,8 @@ end
 local intro = pages.Skins.options[1].text
 T.check(intro:find("Fettle's, the game's or hidden", 1, true), "the page intro names the three choices")
 T.check(intro:find("Errors and alerts", 1, true), "and the section that has them")
+T.check(intro:find("The quest tracker", 1, true), "and the quest tracker, which has them too (R4.2)")
+T.check(offer:find("The quest tracker and those three can also be hidden", 1, true), "the offer says the tracker can be hidden (R4.2)")
 local slider = find("Skins", "Error text position (up/down)")
 T.check(slider and slider.type == "slider", "the error text slider says it is a position")
 T.check(not find("Skins", "Error text height"), "the old name is gone")
