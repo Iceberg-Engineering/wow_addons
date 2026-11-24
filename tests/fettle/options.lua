@@ -331,11 +331,22 @@ for key, t in pairs(palettes) do
 end
 
 -- Themes page (2.18): copy, change colours and fonts, delete.
-local picker = { }
+-- The game's picker calls swatchFunc as it opens and on every drag.
+local picker = { shown = false }
 _G.ColorPickerFrame = picker
-function picker:SetupColorPickerAndShow(info) self.info = info end
+function picker:SetupColorPickerAndShow(info)
+    self.info, self.shown = info, true
+    self.r, self.g, self.b, self.a = info.r, info.g, info.b, info.opacity
+    info.swatchFunc()
+end
 function picker:GetColorRGB() return self.r, self.g, self.b end
 function picker:GetColorAlpha() return self.a end
+function picker:IsShown() return self.shown end
+function picker:Hide() self.shown = false end
+local function drag(r, g, b, a)
+    picker.r, picker.g, picker.b, picker.a = r, g, b, a or picker.a
+    picker.info.swatchFunc()
+end
 local function swatch(words)
     local function walk(frame)
         for _, child in ipairs(frame.children) do
@@ -346,33 +357,66 @@ local function swatch(words)
     end
     return walk(win)
 end
+local applied = 0
+F.bus.On("THEME_CHANGED", function() applied = applied + 1 end)
 F.Themes.Set("raidsage")
 F.OpenOptions("themes")
 T.check(findText(win, "RaidSage is built in") ~= nil, "a built-in says so")
 local accent = swatch("Accent")
 T.check(accent ~= nil, "a swatch per colour")
 T.eq(accent.chip.color[1], F.Themes.builtin.raidsage.accent[1], "showing the theme's colour")
--- Changing a built-in asks to copy it first.
+-- A built-in asks for a copy before the picker opens.
 accent:Click()
-picker.r, picker.g, picker.b, picker.a = 0, 1, 0, 1
-picker.info.swatchFunc()
+T.check(not picker.shown, "no picker on a built-in")
 T.check(win.prompt:IsShown() and win.prompt.label.text:find("can't be changed", 1, true), "built-in: asks for a copy")
 T.eq(win.prompt.input:GetText(), "RaidSage copy", "suggests a name")
 win.prompt.input:SetText("Mine")
 win.prompt.input.scripts.OnEnterPressed(win.prompt.input)
 T.check(rawget(F.DB.account.themes, "Mine") ~= nil, "copy made")
-T.eq(F.Themes.Resolve("Mine").accent[2], 1, "and the change applied to it")
+T.check(picker.shown, "then the picker opens on the copy")
+T.eq(next(F.DB.account.themes.Mine, next(F.DB.account.themes.Mine)), nil, "opening it changed nothing")
 T.check(findText(win, "Based on RaidSage") ~= nil, "the page now edits the copy")
--- Change and cancel.
-accent:Click()
-picker.r, picker.g, picker.b = 1, 0, 0
-picker.info.swatchFunc()
-T.eq(F.Themes.Resolve("Mine").accent[1], 1, "picked colour saved")
+-- Dragging stores each colour; the screen catches up at most every 0.1 s.
+F.Themes.Set("Mine")
+applied = 0
+drag(0, 1, 0)
+drag(0, 0.9, 0)
+T.eq(F.Themes.Resolve("Mine").accent[2], 0.9, "the latest colour is stored")
+T.eq(applied, 0, "not applied on every drag")
+T.advance(0.2)
+T.eq(applied, 1, "applied once after")
+-- Cancel puts back the colour it started with.
 picker.info.cancelFunc()
-T.eq(F.Themes.Resolve("Mine").accent[2], 1, "cancel puts back the colour it started with")
+T.eq(F.Themes.Resolve("Mine").accent[1], F.Themes.builtin.raidsage.accent[1], "cancel puts it back")
+-- Opacity only for backgrounds.
+T.eq(picker.info.hasOpacity, false, "accent stays solid")
+swatch("Window background"):Click()
+T.eq(picker.info.hasOpacity, true, "backgrounds may be see-through")
+drag(0.1, 0.1, 0.1, 0.5)
+T.eq(F.Themes.Resolve("Mine").bg[4], 0.5, "opacity saved")
+-- Right-click puts one back.
+accent:Click()
+drag(1, 0, 0)
 accent:Click("RightButton")
 T.eq(F.Themes.Resolve("Mine").accent[1], F.Themes.builtin.raidsage.accent[1], "right-click puts it back to the base")
 T.check(F.DB.account.themes.Mine.accent == nil, "and stores nothing for it")
+-- Switching the theme being edited closes the picker; late drags go nowhere.
+accent:Click()
+local stale = picker.info
+local themeDropT = findExact(win, "Theme"):GetParent()
+themeDropT.button:Click()
+for _, row in ipairs(F.Kit.DropdownPopup().rows) do
+    if row:IsShown() and row.label.text == "Neutral" then row:Click() break end
+end
+T.check(not picker.shown, "picker closed when another theme is picked")
+picker.r, picker.g, picker.b = 0, 0, 1
+stale.swatchFunc()
+T.check(not win.prompt:IsShown(), "a late drag asks nothing")
+T.eq(F.Themes.Resolve("Mine").accent[3], F.Themes.builtin.raidsage.accent[3], "and changes nothing")
+themeDropT.button:Click()
+for _, row in ipairs(F.Kit.DropdownPopup().rows) do
+    if row:IsShown() and row.label.text == "Mine" then row:Click() break end
+end
 -- Fonts.
 local headDrop = findExact(win, "Headings"):GetParent()
 headDrop.button:Click()
@@ -380,17 +424,32 @@ for _, row in ipairs(F.Kit.DropdownPopup().rows) do
     if row:IsShown() and row.label.text == "JetBrains Mono" then row:Click() break end
 end
 T.eq(F.Themes.Resolve("Mine").fonts.head, F.Themes.FONTS.mono, "heading font changed")
--- Use it, then delete it.
+-- Use it, then delete it (the name must be typed).
+F.Themes.Set("raidsage")
 findButton(win, "Use this theme"):Click()
 T.eq(F.theme.key, "Mine", "the edited theme is used")
 findButton(win, "Delete this theme"):Click()
+win.prompt.input:SetText("mine?")
+win.prompt.input.scripts.OnEnterPressed(win.prompt.input)
+T.check(rawget(F.DB.account.themes, "Mine") ~= nil, "a wrong name doesn't delete")
 win.prompt.input:SetText("Mine")
 win.prompt.input.scripts.OnEnterPressed(win.prompt.input)
 T.check(rawget(F.DB.account.themes, "Mine") == nil, "deleted")
 T.eq(F.theme.key, "raidsage", "the profile goes back to RaidSage")
+T.check(findText(win, "RaidSage is built in") ~= nil, "the page shows the theme in use")
 -- Deleting a built-in is refused.
 findButton(win, "Delete this theme"):Click()
 T.check(not win.prompt:IsShown(), "no question for a built-in")
+-- A theme deleted from chat: the page edits the one in use.
+F.Themes.Copy("raidsage", "Gone")
+F.OpenOptions("themes")
+themeDropT.button:Click()
+for _, row in ipairs(F.Kit.DropdownPopup().rows) do
+    if row:IsShown() and row.label.text == "Gone" then row:Click() break end
+end
+SlashCmdList.FETTLE("theme delete Gone")
+opts.Options.Refresh()
+T.eq(themeDropT.button.label.text, "RaidSage", "after a delete elsewhere the page shows the theme in use")
 
 -- Status words never repeat themselves.
 F.Modules.state.Units = { status = "missing", reason = "not installed" }

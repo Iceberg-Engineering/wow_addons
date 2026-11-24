@@ -117,7 +117,14 @@ function Themes.Resolve(name)
         for k, v in pairs(custom) do
             if not DERIVED[k] then
                 if k == "fonts" and type(v) == "table" then
-                    for which, file in pairs(v) do t.fonts[which] = file end
+                    for which, file in pairs(v) do
+                        -- A bundled font saved on a Latin client is the
+                        -- game's font here when this client needs it.
+                        if NON_LATIN[GetLocale()] and type(file) == "string" and file:sub(1, #MEDIA) == MEDIA then
+                            file = STANDARD_TEXT_FONT
+                        end
+                        t.fonts[which] = file
+                    end
                 else
                     t[k] = copy(v)
                 end
@@ -179,10 +186,8 @@ function Themes.Copy(from, newName)
     if #newName > Themes.MAX_NAME then return nil, "that name is too long" end
     if RESERVED[newName:lower()] then return nil, "pick another name (" .. newName .. " is a command word)" end
     if newName:find("|", 1, true) then return nil, "a name can't have | in it" end
+    -- Find matches built-ins in any case (their keys are their names).
     if Themes.Find(newName) then return nil, "a theme called " .. newName .. " already exists" end
-    for _, t in pairs(Themes.builtin) do
-        if t.name:lower() == newName:lower() then return nil, "a theme called " .. t.name .. " already exists" end
-    end
     local source = Themes.Find(from)
     if not source then return nil, "no theme called " .. tostring(from) end
     local custom
@@ -199,7 +204,7 @@ end
 -- Change one value of a custom theme. Colours are { r, g, b, a }; fonts
 -- merge key by key; a value equal to the base's is removed. Returns false
 -- for unknown or built-in themes and values of the wrong kind.
-function Themes.SetValue(name, key, value)
+function Themes.SetValue(name, key, value, later)
     local custom = rawget(ns.DB.account.themes, name)
     if not custom or DERIVED[key] then return false end
     local base = Themes.builtin[custom.base] or Themes.builtin.raidsage
@@ -224,8 +229,36 @@ function Themes.SetValue(name, key, value)
     else
         if value == want then custom[key] = nil else custom[key] = value end
     end
-    if ns.theme and ns.theme.key == name then Themes.Apply(true) end
+    if not later and ns.theme and ns.theme.key == name then Themes.Apply(true) end
     return true
+end
+
+-- Changes made while dragging in the colour picker: stored at once,
+-- applied to the screen at most every 0.1 s.
+local applySoon
+function Themes.SetValueLive(name, key, value)
+    if not Themes.SetValue(name, key, value, true) then return false end
+    if ns.theme and ns.theme.key == name and not applySoon then
+        applySoon = true
+        C_Timer.After(0.1, function()
+            applySoon = false
+            Themes.Apply(true)
+        end)
+    end
+    return true
+end
+
+-- One value of a theme, without copying the whole theme.
+function Themes.Get(name, key)
+    local custom = rawget(ns.DB.account.themes, name)
+    if type(custom) == "table" then
+        local v = custom[key]
+        if v ~= nil then return v end
+        local base = Themes.builtin[custom.base] or Themes.builtin.raidsage
+        return base[key]
+    end
+    local builtin = Themes.builtin[name] or Themes.builtin.raidsage
+    return builtin[key]
 end
 
 -- Put one value of a custom theme back to its base's (a font role when
@@ -244,13 +277,24 @@ function Themes.ResetValue(name, key, which)
 end
 
 -- Font files offered in the theme editor.
-Themes.FONT_CHOICES = {
-    { value = FONTS.body, text = "Figtree" },
-    { value = FONTS.bodyBold, text = "Figtree SemiBold" },
-    { value = FONTS.head, text = "Familjen Grotesk" },
-    { value = FONTS.mono, text = "JetBrains Mono" },
-    { value = STANDARD_TEXT_FONT, text = "The game's font" },
-}
+-- On clients where every bundled font is the game's (non-Latin), only
+-- that one is offered.
+Themes.FONT_CHOICES = {}
+do
+    local seen = {}
+    for _, ch in ipairs({
+        { value = STANDARD_TEXT_FONT, text = "The game's font" },
+        { value = FONTS.body, text = "Figtree" },
+        { value = FONTS.bodyBold, text = "Figtree SemiBold" },
+        { value = FONTS.head, text = "Familjen Grotesk" },
+        { value = FONTS.mono, text = "JetBrains Mono" },
+    }) do
+        if not seen[ch.value] then
+            seen[ch.value] = true
+            Themes.FONT_CHOICES[#Themes.FONT_CHOICES + 1] = ch
+        end
+    end
+end
 
 function Themes.Delete(name)
     if not rawget(ns.DB.account.themes, name) then return false end
@@ -374,7 +418,7 @@ end
 local THEME_HELP = {
     "/fettle theme: say which theme is used and list them",
     "/fettle theme <name>: use a theme in the active profile",
-    "/fettle theme copy <from> <name>: make your own theme from one (change it in /fettle, Themes)",
+    "/fettle theme copy <from> <name>: make your own theme from one (change it in /fettle, Themes); put names with spaces in quotes",
     "/fettle theme delete <name>: delete one of your own themes",
 }
 

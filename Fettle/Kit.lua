@@ -331,12 +331,19 @@ function Kit.Toggle(parent, label, get, set, width)
     return b
 end
 
--- A colour swatch with a label. get() -> { r, g, b, a }; set(colour);
--- reset() (right-click) puts it back. Left-click opens the game's colour
--- picker; Cancel there restores the colour it started with.
-function Kit.Swatch(parent, label, get, set, reset, width)
+-- A colour swatch with a label. get() -> { r, g, b, a }.
+-- opts.bind() is asked on each click and returns what the change is for
+-- (a target passed to set and reset), or nil to refuse; then
+-- opts.locked(retry) may offer a way in and call retry() to try again.
+-- set(colour, target) runs only when the colour really changes (the game's
+-- picker reports on opening and on every drag); reset(target) on
+-- right-click; Cancel in the picker puts back the colour it started with.
+-- opts.alpha: let the picker change opacity too.
+Kit.pickerOwner = nil -- the swatch the open picker belongs to
+function Kit.Swatch(parent, label, get, set, opts)
+    opts = opts or {}
     local b = CreateFrame("Button", nil, parent)
-    b:SetSize(width or 300, 22)
+    b:SetSize(opts.width or 300, 22)
     b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     local edge = b:CreateTexture(nil, "BACKGROUND")
     edge:SetTexture(WHITE)
@@ -356,34 +363,68 @@ function Kit.Swatch(parent, label, get, set, reset, width)
         chip:SetVertexColor(col[1], col[2], col[3], col[4] or 1)
         edge:SetVertexColor(c("control"))
     end
-    b:SetScript("OnClick", function(self, button)
-        if button == "RightButton" then
-            if reset then reset() end
-            return self:Refresh()
+    local function same(x, y)
+        for i = 1, 4 do
+            if math.abs((x[i] or 1) - (y[i] or 1)) > 0.001 then return false end
+        end
+        return true
+    end
+    local function open()
+        local target = true
+        if opts.bind then
+            target = opts.bind()
+            if target == nil then
+                if opts.locked then opts.locked(function() b:Click("LeftButton") end) end
+                return
+            end
         end
         local cp = ColorPickerFrame
         if not (cp and cp.SetupColorPickerAndShow) then return end
         local start = get() or { 1, 1, 1, 1 }
+        local last = { start[1], start[2], start[3], start[4] or 1 }
+        local function apply(col)
+            if Kit.pickerOwner ~= b or same(col, last) then return end
+            last = col
+            set(col, target)
+            b:Refresh()
+        end
         local function pick()
             local r, g, bl = cp:GetColorRGB()
-            local a = cp.GetColorAlpha and cp:GetColorAlpha() or start[4] or 1
-            set({ r, g, bl, a })
-            self:Refresh()
+            local a = opts.alpha and cp.GetColorAlpha and cp:GetColorAlpha() or start[4] or 1
+            apply({ r, g, bl, a })
         end
+        Kit.pickerOwner = b
         cp:SetupColorPickerAndShow({
-            r = start[1], g = start[2], b = start[3], opacity = start[4] or 1, hasOpacity = true,
+            r = start[1], g = start[2], b = start[3], opacity = start[4] or 1, hasOpacity = opts.alpha and true or false,
             swatchFunc = pick, opacityFunc = pick,
-            cancelFunc = function()
-                set({ start[1], start[2], start[3], start[4] or 1 })
-                self:Refresh()
-            end,
+            cancelFunc = function() apply({ start[1], start[2], start[3], start[4] or 1 }) end,
         })
+    end
+    b:SetScript("OnClick", function(self, button)
+        if button == "RightButton" then
+            local target = true
+            if opts.bind then target = opts.bind() end
+            if target ~= nil and opts.reset then opts.reset(target) end
+            return self:Refresh()
+        end
+        open()
     end)
-    b:SetScript("OnEnter", function(self) Kit.ShowTip(self, "Click to change, right-click to put it back") end)
+    b:SetScript("OnEnter", function(self)
+        local tip = opts.tip
+        if type(tip) == "function" then tip = tip() end
+        Kit.ShowTip(self, tip or "Click to change it")
+    end)
     b:SetScript("OnLeave", function() Kit.HideTip() end)
     b:Refresh()
     remember(b, function() b:Refresh() end)
     return b
+end
+
+-- Close the colour picker if a swatch opened it (the page or the thing
+-- it edits went away).
+function Kit.ClosePicker()
+    if Kit.pickerOwner and ColorPickerFrame and ColorPickerFrame:IsShown() then ColorPickerFrame:Hide() end
+    Kit.pickerOwner = nil
 end
 
 -- A number slider with a label and value. opts: min, max, step, format.
@@ -900,6 +941,8 @@ end
 --   { type = "slider", label = "...", key = "...", min, max, step, format }
 --   { type = "dropdown", label = "...", key = "...", choices = {...} or fn }
 --   { type = "button", label = "...", onClick = fn }
+--   { type = "colour", label = "...", get, set, reset, bind, locked, alpha, tip }
+--     (see Kit.Swatch)
 -- `key` is a dotted path into db() (a function, so a profile change is
 -- picked up); get/set functions may be given instead. changed(key, value)
 -- runs after every write.
@@ -946,7 +989,8 @@ function Kit.Render(parent, entries, db, changed)
             local safe = function() return choices() or {} end
             w, h = Kit.Dropdown(parent, e.label, safe, get, set, math.min(width - indent, 260)), 50
         elseif e.type == "colour" then
-            w, h = Kit.Swatch(parent, e.label, get, set, protect(e.reset), math.min(width - indent, 320)), 24
+            w, h = Kit.Swatch(parent, e.label, get, set, { reset = protect(e.reset), bind = e.bind, locked = e.locked,
+                alpha = e.alpha, tip = e.tip, width = math.min(width - indent, 320) }), 24
         elseif e.type == "button" then
             w, h = Kit.Button(parent, e.label, protect(e.onClick), { primary = e.primary }), 30
         end

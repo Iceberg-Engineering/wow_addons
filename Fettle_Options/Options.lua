@@ -251,6 +251,12 @@ local function builtinName(key)
     return t and t.name or key
 end
 
+-- Edit another theme: a picker still open belongs to the old one.
+local function editTheme(key)
+    Kit.ClosePicker()
+    editing = key
+end
+
 -- A built-in theme can't change: offer to copy it, then edit the copy.
 local function askCopy(then_)
     local from = edited()
@@ -258,7 +264,7 @@ local function askCopy(then_)
         builtinName(from) .. " copy", function(name)
             local made, why = F.Themes.Copy(from, name)
             if not made then return nil, why end
-            editing = made
+            editTheme(made)
             if then_ then then_(made) end
             Options.Refresh()
             return made
@@ -270,24 +276,27 @@ local function change(fn)
     local key = edited()
     if F.Themes.builtin[key] then return askCopy(fn) end
     fn(key)
-    Options.Refresh()
 end
+
+-- Colours that may be see-through (backgrounds); text and bars stay solid.
+local ALPHA = { bg = true, surface = true, surface2 = true, tint = true }
 
 local function themesEntries()
     local T = F.Themes
     local entries = {
         { type = "text", text = "Make your own look: copy a theme, then change its colours and fonts. Your themes are shared by all your characters; each profile picks the theme it uses." },
         { type = "dropdown", label = "Theme", choices = themeChoices,
-            get = edited, set = function(v) editing = v; Options.Refresh() end },
+            get = edited, set = function(v) editTheme(v); Options.Refresh() end },
         { type = "text", text = "", refresh = function(w)
             local key = edited()
             local custom = rawget(F.DB.account.themes, key)
             local inUse = key == chosenTheme() and " You are using it." or ""
+            local later = InCombatLockdown() and " Changes show when combat ends." or ""
             if custom then
-                w:SetText(("Based on %s. Right-click a colour or pick a font to put it back to %s's.%s"):format(
-                    builtinName(custom.base or "raidsage"), builtinName(custom.base or "raidsage"), inUse))
+                w:SetText(("Based on %s. Right-click a colour to put back %s's.%s%s"):format(
+                    builtinName(custom.base or "raidsage"), builtinName(custom.base or "raidsage"), inUse, later))
             else
-                w:SetText(("%s is built in. Changing anything first makes your own copy.%s"):format(builtinName(key), inUse))
+                w:SetText(("%s is built in. Changing anything first makes your own copy.%s%s"):format(builtinName(key), inUse, later))
             end
         end },
         { type = "button", label = "Use this theme", onClick = function()
@@ -298,7 +307,7 @@ local function themesEntries()
             local from = edited()
             Options.Prompt("Name for the copy of " .. builtinName(from), builtinName(from) .. " copy", function(name)
                 local made, why = T.Copy(from, name)
-                if made then editing = made; Options.Refresh() end
+                if made then editTheme(made); Options.Refresh() end
                 return made, why
             end)
         end },
@@ -310,8 +319,8 @@ local function themesEntries()
             end
             Options.Prompt(("Delete %s? Profiles using it go back to RaidSage. Type its name to confirm."):format(key), "", function(typed)
                 if strtrim(typed or "") ~= key then return false, "type " .. key .. " to delete it" end
+                editTheme(nil)
                 T.Delete(key)
-                editing = nil
                 Options.Refresh()
                 return true
             end)
@@ -319,12 +328,21 @@ local function themesEntries()
         { type = "header", text = "Colours" },
     }
     for _, token in ipairs(T.TOKENS) do
-        entries[#entries + 1] = { type = "colour", label = TOKEN_WORDS[token] or token,
-            get = function() return T.Resolve(edited())[token] end,
-            set = function(col) change(function(key) T.SetValue(key, token, col) end) end,
-            reset = function()
+        entries[#entries + 1] = { type = "colour", label = TOKEN_WORDS[token] or token, alpha = ALPHA[token],
+            get = function() return T.Get(edited(), token) end,
+            -- What a click edits: the theme shown now, never a built-in.
+            bind = function()
                 local key = edited()
-                if not T.builtin[key] then T.ResetValue(key, token); Options.Refresh() end
+                if not T.builtin[key] then return key end
+            end,
+            locked = function(retry) askCopy(function() retry() end) end,
+            set = function(col, key) T.SetValueLive(key, token, col) end,
+            reset = function(key) T.ResetValue(key, token) end,
+            tip = function()
+                local key = edited()
+                if T.builtin[key] then return "Click to make your own copy and change it" end
+                local custom = rawget(F.DB.account.themes, key)
+                return ("Click to change it, right-click to put back %s's"):format(builtinName(custom and custom.base or "raidsage"))
             end }
     end
     entries[#entries + 1] = { type = "header", text = "Fonts" }
@@ -437,6 +455,7 @@ end
 function Options.Show(key)
     -- A question belongs to the page it was asked on.
     if window and window.prompt and key ~= current then window.prompt:Hide() end
+    if key ~= current then Kit.ClosePicker() end
     collectModulePages()
     key = pages[key] and key or current or "general"
     for k, page in pairs(pages) do
@@ -554,7 +573,7 @@ function Options.Prompt(question, initial, onOK)
         -- Tall enough for the question (and a refusal under it).
         function p:Fit() self:SetHeight((label:GetStringHeight() or 16) + 90) end
         window.prompt = p
-        window:HookScript("OnHide", function() p:Hide() end)
+        window:HookScript("OnHide", function() p:Hide(); Kit.ClosePicker() end)
     end
     local p = window.prompt
     p.question, p.onOK = question, onOK
