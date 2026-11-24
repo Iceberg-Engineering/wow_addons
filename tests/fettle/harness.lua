@@ -205,17 +205,17 @@ loose:Hide(); loose:Show()
 T.eq(#loose.hooks.OnShow, 1, "a hook is listed")
 T.eq(table.concat(order, ","), "script,hook", "and runs after the script")
 
--- T.trackHooks: like the client, a secure hook runs as addon code even when
--- the game's secure code called the hooked function, so a protected call it
--- makes in combat is recorded. The mock's own hooksecurefunc runs it at the
--- caller's secure depth and records nothing (why the skin suites use this).
+-- Secure hooks: like the client, a hook runs as addon code even when the
+-- game's secure code called the hooked function, so a protected call it
+-- makes in combat is recorded; the game's own call is not. The same with
+-- T.trackHooks, which also lists and counts the hooks.
 local function hookedShow(tracked)
     T.reset()
     local hooked, hookCount = {}, {}
     if tracked then hooked, hookCount = T.trackHooks() end
     local secureBtn = CreateFrame("Button", "FettleTestSecure", UIParent, "SecureUnitButtonTemplate")
     secureBtn:Hide()
-    local game = { Update = function() end }
+    local game = { Update = function() secureBtn:Show() end }
     _G.FettleTestUpdate = function() end
     hooksecurefunc(game, "Update", function() secureBtn:Show() end)
     hooksecurefunc(game, "Update", function() end)
@@ -223,11 +223,11 @@ local function hookedShow(tracked)
     T.world.combat = true
     T.secure(game.Update)
     T.world.combat = false
-    return #T.world.secureCalls, hooked, hookCount, game
+    return table.concat(T.world.secureCalls, ","), hooked, hookCount, game
 end
-T.eq((hookedShow(false)), 0, "untracked: a hook run from the game's secure code records nothing")
-local n, hooked, hookCount, game = hookedShow(true)
-T.eq(n, 1, "tracked: the hook's protected call in combat is recorded")
+T.eq((hookedShow(false)), "Show(FettleTestSecure)", "a hook's protected call in combat is recorded, the game's own is not")
+local calls, hooked, hookCount, game = hookedShow(true)
+T.eq(calls, "Show(FettleTestSecure)", "the same with T.trackHooks")
 T.check(hooked[game] and hooked[game].Update, "the hooked table and key are listed")
 T.eq(hookCount[game].Update, 2, "each hook is counted")
 T.check(hooked[_G].FettleTestUpdate, "a global hooked by name is listed under _G")
