@@ -5,8 +5,10 @@
 -- the same key the game's own bar would use and it shows in the game's Key
 -- Bindings too. This is the one place Fettle changes the player's own key
 -- bindings, on purpose (Fettle's bars otherwise only add override bindings).
--- Escape over a button clears its keys. Out of combat only: key bindings
--- can't change in combat, so the mode ends when combat starts.
+-- Right-click a button to clear its keys. Escape ends the mode, over a
+-- button or not (players press Escape to leave a mode; it never clears).
+-- Out of combat only: key bindings can't change in combat, so the mode
+-- ends when combat starts.
 
 local _, ns = ...
 local host = ns.host
@@ -87,6 +89,11 @@ local function showTip()
 end
 
 local function onKey(key)
+    -- Escape ends the mode, whatever the pointer is over.
+    if key == "ESCAPE" then
+        Keybind.Stop()
+        return
+    end
     if not target or MODIFIERS[key] then return end
     -- The screenshot key keeps taking screenshots, as in the game's window.
     if key == "PRINTSCREEN" or (GetBindingAction and (GetBindingAction(key) == "SCREENSHOT"
@@ -94,14 +101,10 @@ local function onKey(key)
         if Screenshot then Screenshot() end
         return
     end
-    local name = key == "ESCAPE" and key or Keybind.KeyName(key)
+    local name = Keybind.KeyName(key)
     if held == name then return end -- a held key repeats
     held = name
-    if key == "ESCAPE" then
-        Keybind.Clear(target)
-    else
-        Keybind.Bind(target, name)
-    end
+    Keybind.Bind(target, name)
     showTip()
 end
 
@@ -121,10 +124,13 @@ local function makeBinder()
         held = nil
         onKey(delta > 0 and "MOUSEWHEELUP" or "MOUSEWHEELDOWN")
     end)
-    -- Middle and side buttons bind; plain left and right clicks stay clicks.
+    -- Middle and side buttons bind; right-click clears the button's keys;
+    -- a plain left click stays a click.
     binder:SetScript("OnClick", function(_, mouse)
         held = nil
-        if mouse == "MiddleButton" then
+        if mouse == "RightButton" then
+            if target and Keybind.Clear(target) then showTip() end
+        elseif mouse == "MiddleButton" then
             onKey("BUTTON3")
         else
             local n = tonumber(mouse:match("^Button(%d+)$"))
@@ -156,13 +162,14 @@ local function makeDialog()
     dialog.text:SetPoint("TOPLEFT", 12, -10)
     dialog.text:SetPoint("TOPRIGHT", -12, -10)
     dialog.text:SetJustifyH("LEFT")
-    dialog.text:SetText(L["Keybind mode is on. Point at one of Fettle's buttons and press a key to use for it. Escape while pointing at a button clears its keys; Escape anywhere else, or Done, ends keybind mode."])
+    dialog.text:SetText(L["Keybind mode is on. Point at one of Fettle's buttons and press a key to use for it. Right-click a button to clear its keys. Press Escape or Done to end keybind mode."])
     dialog.done = Kit.Button(dialog, L["Done"], function() Keybind.Stop() end, { primary = true, width = 80 })
     dialog.done:SetPoint("BOTTOMRIGHT", -10, 10)
     -- Tall enough for the wrapped text and the Done button under it.
     dialog.text:SetWidth(376)
     dialog:SetHeight(math.max(84, 10 + (dialog.text:GetStringHeight() or 0) + 8 + (dialog.done:GetHeight() or 24) + 10))
-    -- Escape (with no button pointed at) closes it like any window.
+    -- Escape with no button pointed at closes it like any window (over a
+    -- button, the binder takes Escape and ends the mode itself).
     table.insert(UISpecialFrames, "FettleKeybindDialog")
     dialog:SetScript("OnHide", function() if Keybind.on then Keybind.Stop() end end)
     dialog:Hide()

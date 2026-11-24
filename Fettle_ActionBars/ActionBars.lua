@@ -133,7 +133,7 @@ function ns.SetWhich(key, v) Which.Change(which(key), v) end
 local options = {
     { type = "text", text = "Move the bars in Edit Mode (Esc > Edit Mode). Settings follow your profile. Your key bindings for the game's bars work on Fettle's." },
     { type = "button", label = "Keybind mode", onClick = function() ns.Keybind.Toggle() end,
-        tip = "Point at a button and press a key to bind it; Escape clears. Also /fettle bind." },
+        tip = "Point at a button and press a key to bind it. Right-click a button to clear its keys. Escape ends the mode. Also /fettle bind." },
     { type = "toggle", label = "Show empty buttons", key = "showEmpty",
         tip = "Empty buttons always show while you drag a spell or item." },
 }
