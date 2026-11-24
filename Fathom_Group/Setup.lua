@@ -1,7 +1,7 @@
 -- Fathom_Group: party frames (roadmap 3.1) and raid frames (3.2) on the
 -- game's secure group headers, with heal prediction and absorbs (3.3)
--- and click-casting (3.6, the core's ClickCast). More healer tools (3.4,
--- 3.5) come later. Settings follow the active profile; the frames' places
+-- click-casting (3.6, the core's ClickCast), and range fading and status
+-- icons (3.5). Debuffs and dispel highlights (3.4) come later. Settings follow the active profile; the frames' places
 -- follow the Edit Mode layout (core bridge).
 
 local _, ns = ...
@@ -32,6 +32,14 @@ local _, ns = ...
 --   absorbs            absorb shields after the heals, and a glow at the
 --                      bar's end when they don't fit
 --   healAbsorbs        heal absorbs over the end of the health
+-- Range and status (3.5), one set for party and raid (DESIGN.md, "Range
+-- fading and status icons"):
+--   rangeFade          members out of range fade
+--   rangeAlpha         how visible they stay, in percent
+--   readyCheck         each member's ready check answer in the middle
+--   statusIcons        summon, resurrection and phasing icons there too
+-- party.showLeader, raid.showLeader: the leader's crown (and a raid
+-- assistant's flag).
 -- raidTools: the game's raid tools panel (CompactRaidFrameManager: raid
 -- markers, ready check, role check). Fathom has no panel of its own, so it
 -- stays the game's unless the player hides it.
@@ -41,7 +49,7 @@ ns.DEFAULTS = {
         showPlayer = true, showSolo = false, sortByRole = true,
         growth = "down", spacing = 4,
         width = 120, height = 44, showPower = true, powerHeight = 6,
-        showName = true, showRole = true, showRaidIcon = true,
+        showName = true, showRole = true, showRaidIcon = true, showLeader = true,
     },
     raid = {
         enabled = true, hideGame = true,
@@ -52,6 +60,7 @@ ns.DEFAULTS = {
     raidTools = { enabled = false, hideGame = false },
     classColours = true, -- health in class colour
     heals = true, splitHeals = false, absorbs = true, healAbsorbs = true, -- 3.3, party and raid
+    rangeFade = true, rangeAlpha = 40, readyCheck = true, statusIcons = true, -- 3.5, party and raid
 }
 
 -- Number limits: the ranges of the settings page's sliders (they take them
@@ -63,6 +72,7 @@ ns.LIMITS = {
     ["raid.groupsPerLine"] = { 1, 8, true }, ["raid.spacing"] = { 0, 20 }, ["raid.groupSpacing"] = { 0, 40 },
     ["raid.width"] = { 30, 200 }, ["raid.height"] = { 16, 80 }, ["raid.powerHeight"] = { 2, 12 },
     ["raid.nameLength"] = { 0, 12, true },
+    rangeAlpha = { 10, 90, true },
 }
 
 ns.host = Fathom.NewHost("Group", { defaults = ns.DEFAULTS, limits = ns.LIMITS })

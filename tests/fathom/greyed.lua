@@ -224,7 +224,7 @@ local CASES = {
     { "DataBars", "micro", { "Buttons per row", "Spacing", "Fade until you point at it" }, {} },
     { "Units", "player", { "Width", "Height", "Power bar", "Name", "Level", "Health text" }, { "Class and reaction colours", "Incoming heals" } },
     { "Group", "party", { "Show yourself too", "Show your frame when you are not in a group", "The frames line up" }, {} },
-    { "Group", "raid", { "Sort the raid", "Raid leader's crown", "Groups per line", "Letters of the name" }, {} },
+    { "Group", "raid", { "Sort the raid", "Raid leader's crown and assistants' flags", "Groups per line", "Letters of the name" }, {} },
     { "ActionBars", "bar1", { "Buttons", "Buttons per row", "Button size", "Key bindings", "Macro names" }, { "Show empty buttons" } },
     { "Bags", "", { "Slots per row", "Put the window back", "Group items by kind" }, { "Quality borders", "Sell junk when a merchant opens" } },
     { "Bags", "bank", { "Bank slots per row", "Put the bank window back" }, {} },

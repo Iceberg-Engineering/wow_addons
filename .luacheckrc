@@ -61,7 +61,8 @@ local BARS_API = {
 }
 for _, name in ipairs(FATHOM_API) do BARS_API[#BARS_API + 1] = name end
 files["Fathom_ActionBars/**"] = { read_globals = BARS_API }
-local GROUP_API = { "GetRaidTargetIndex", "UnitIsGhost", "UnitIsGroupLeader" }
+local GROUP_API = { "GetRaidTargetIndex", "UnitIsGhost", "UnitIsGroupLeader", "UnitIsGroupAssistant",
+    "GetReadyCheckStatus", "UnitHasIncomingResurrection", "UnitDistanceSquared", "UnitPhaseReason" }
 for _, name in ipairs(FATHOM_API) do GROUP_API[#GROUP_API + 1] = name end
 files["Fathom_Group/**"] = { read_globals = GROUP_API }
 local BAGS_API = { "NUM_BAG_SLOTS", "NUM_CONTAINER_FRAMES", "C_NewItems", "GetMoney", "GetCoinTextureString",

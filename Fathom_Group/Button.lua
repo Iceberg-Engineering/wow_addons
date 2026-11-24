@@ -16,6 +16,16 @@
 -- Heal prediction and absorbs (3.3) are the core's overlays
 -- (Fathom.UnitBars.NewPrediction): StatusBars anchored to the health bar's
 -- fill and given the game's amounts as they come, secret or not.
+--
+-- Range fading and status icons (3.5), as the game's CompactUnitFrame
+-- does them (Blizzard_UnitFrame/Shared/CompactUnitFrame.lua, live and
+-- forever): UnitInRange is always secret, so its answer goes straight to
+-- SetAlphaFromBoolean on the button's own plain pieces (the background,
+-- the two bars and the overlay frame with the texts and icons), never
+-- into an if. The secure button's own alpha is never set. The centre icon
+-- shows a ready check, else an incoming summon, a resurrection or another
+-- phase, in the game's order; each answer is checked with issecretvalue,
+-- and a secret or missing API shows nothing.
 
 local _, ns = ...
 
@@ -57,6 +67,26 @@ local LOOK = {
 local ROLE_ATLAS = { TANK = "roleicon-tiny-tank", HEALER = "roleicon-tiny-healer", DAMAGER = "roleicon-tiny-dps" }
 local RAID_ICONS = "Interface\\TargetingFrame\\UI-RaidTargetingIcons"
 local LEADER_ICON = "Interface\\GroupFrame\\UI-Group-LeaderIcon"
+local ASSIST_ICON = "Interface\\GroupFrame\\UI-Group-AssistantIcon"
+-- Ready check answers (the game's READY_CHECK_*_TEXTURE files).
+local READY_ICONS = {
+    ready = _G.READY_CHECK_READY_TEXTURE or "Interface\\RaidFrame\\ReadyCheck-Ready",
+    notready = _G.READY_CHECK_NOT_READY_TEXTURE or "Interface\\RaidFrame\\ReadyCheck-NotReady",
+    waiting = _G.READY_CHECK_WAITING_TEXTURE or "Interface\\RaidFrame\\ReadyCheck-Waiting",
+}
+-- The centre icons of the game's raid frames (CompactUnitFrame.lua,
+-- centerStatusSetupData): an atlas, and a file where there is one for a
+-- client without the atlas.
+local STATUS_ICONS = {
+    summonPending = { "RaidFrame-Icon-SummonPending" },
+    summonAccepted = { "RaidFrame-Icon-SummonAccepted" },
+    summonDeclined = { "RaidFrame-Icon-SummonDeclined" },
+    resurrect = { "RaidFrame-Icon-Rez", "Interface\\RaidFrame\\Raid-Icon-Rez" },
+    phase = { "RaidFrame-Icon-Phasing" },
+}
+-- The game shows the phasing icon only for members within 250 yards
+-- (CompactUnitFrame's DISTANCE_THRESHOLD_SQUARED).
+local PHASE_DISTANCE_SQUARED = 250 * 250
 
 -- Run by the game's secure code on each button a header makes, in combat
 -- too: size, clicks (left targets, right opens the unit menu, as wildcards
@@ -78,6 +108,18 @@ ns.INIT = [[
 local UNIT_EVENTS = {
     "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_NAME_UPDATE", "UNIT_CONNECTION", "UNIT_FLAGS",
 }
+-- Range: only while range fading is on and the button shows (the game
+-- registers it only while its frame is visible: "C++ does extra work to
+-- send these events while any frame is registered for them").
+local RANGE_EVENTS = { "UNIT_IN_RANGE_UPDATE" }
+-- Phase changes, for the status icon, where the client has them. The
+-- summon, resurrect and ready check events are group-wide (Group.lua).
+local STATUS_EVENTS = {}
+if _G.UnitPhaseReason then STATUS_EVENTS[1] = "UNIT_PHASE" end
+-- Distance, for the phasing icon's 250 yards: like the range event, only
+-- while the button shows (the game's CompactUnitFrame_UpdateUnitEvents).
+local DISTANCE_EVENTS = {}
+if _G.UnitPhaseReason and _G.UnitDistanceSquared then DISTANCE_EVENTS[1] = "UNIT_DISTANCE_CHECK_UPDATE" end
 local POWER_EVENTS = { "UNIT_POWER_FREQUENT", "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER" }
 local PREDICTION_EVENTS = UnitBars.PREDICTION_EVENTS
 local IS_PREDICTION_EVENT = UnitBars.IS_PREDICTION_EVENT
@@ -121,6 +163,16 @@ function ns.NewButton(f, kind)
     self.leader:SetSize(icon, icon)
     self.leader:SetTexture(LEADER_ICON)
     self.leader:Hide()
+    -- The centre: ready check over the status icon (summon, resurrect,
+    -- phase), both in the middle of the health bar.
+    self.statusIcon = over:CreateTexture(nil, "OVERLAY", nil, 1)
+    self.statusIcon:Hide()
+    self.readyIcon = over:CreateTexture(nil, "OVERLAY", nil, 2)
+    self.readyIcon:Hide()
+    self.over = over
+    -- What range fading fades: Fathom's own plain pieces, never the
+    -- secure button (DESIGN.md, "Range fading").
+    self.fades = { self.bg, self.health, self.power, over }
 
     self.events = CreateFrame("Frame", nil, f)
     self.events:SetScript("OnEvent", function(_, event) self:OnEvent(event) end)
@@ -129,7 +181,11 @@ function ns.NewButton(f, kind)
     end)
     -- A hidden button draws nothing (its header, or the whole UI, is
     -- hidden); it catches up in full when it shows.
-    f:HookScript("OnShow", function() self:Update() end)
+    f:HookScript("OnShow", function()
+        self:RegisterUnitEvents() -- the range event only while shown
+        self:Update()
+    end)
+    f:HookScript("OnHide", function() self:RegisterUnitEvents() end)
     -- The member's tooltip on mouseover (the core's UnitBars.HookTooltip).
     UnitBars.HookTooltip(f, function() return self.unit end)
 
@@ -196,6 +252,14 @@ function Button:Layout()
     self.marker:SetPoint("TOPRIGHT", self.health, "TOPRIGHT", -2, -2)
     self.leader:ClearAllPoints()
     self.leader:SetPoint("BOTTOMRIGHT", self.health, "BOTTOMRIGHT", -2, 2)
+    -- The centre icons: a little bigger than the others, never taller
+    -- than the health bar.
+    local centre = math.max(8, math.min(math.floor(icon * 1.4), self:HealthHeight() - 4))
+    for _, t in ipairs({ self.statusIcon, self.readyIcon }) do
+        t:SetSize(centre, centre)
+        t:ClearAllPoints()
+        t:SetPoint("CENTER", self.health, "CENTER", 0, 0)
+    end
     self.name:SetShown(s.showName)
     self:RegisterUnitEvents()
     self:Style()
@@ -220,10 +284,19 @@ end
 -- unit, the power bar or the overlays change.
 function Button:RegisterUnitEvents()
     local unit = self.unit
+    local db = host:GetDB()
     local power = self.power:IsShown()
-    local predict = predictionWanted(host:GetDB())
-    if unit == self.registered and power == self.registeredPower and predict == self.registeredPredict then return end
+    local predict = predictionWanted(db)
+    local range = (db.rangeFade and self.frame:IsVisible()) and true or false
+    local status = db.statusIcons and true or false
+    local distance = (status and self.frame:IsVisible()) and true or false
+    if unit == self.registered and power == self.registeredPower and predict == self.registeredPredict
+        and range == self.registeredRange and status == self.registeredStatus
+        and distance == self.registeredDistance then
+        return
+    end
     self.registered, self.registeredPower, self.registeredPredict = unit, power, predict
+    self.registeredRange, self.registeredStatus, self.registeredDistance = range, status, distance
     local e = self.events
     e:UnregisterAllEvents()
     if not unit then return end
@@ -233,6 +306,15 @@ function Button:RegisterUnitEvents()
     end
     if predict then
         for _, event in ipairs(PREDICTION_EVENTS) do e:RegisterUnitEvent(event, unit) end
+    end
+    if range then
+        for _, event in ipairs(RANGE_EVENTS) do e:RegisterUnitEvent(event, unit) end
+    end
+    if status then
+        for _, event in ipairs(STATUS_EVENTS) do e:RegisterUnitEvent(event, unit) end
+    end
+    if distance then
+        for _, event in ipairs(DISTANCE_EVENTS) do e:RegisterUnitEvent(event, unit) end
     end
 end
 
@@ -301,8 +383,13 @@ function Button:OnEvent(event)
     elseif event == "UNIT_NAME_UPDATE" then
         -- The name, and the class colour, may only now be known.
         self.dName, self.dHealth, self.dColour = true, true, true
+    elseif event == "UNIT_IN_RANGE_UPDATE" then
+        self.dRange = true
+    elseif event == "UNIT_PHASE" or event == "UNIT_DISTANCE_CHECK_UPDATE" then
+        self.dStatus = true
     else -- connection, flags (dead, ghost): recoloured when the word changes
-        self.dHealth = true
+        -- (the game's frames redo the centre icon on these too)
+        self.dHealth, self.dStatus = true, true
     end
     UnitBars.Queue(self)
 end
@@ -313,7 +400,22 @@ end
 -- same all frame long): with a secret GUID it would redraw it twice.
 function Button:MarkRoster()
     if self.drawnAt == GetTime() then return end
-    self.dRoster = true
+    self.dRoster, self.dRange = true, true
+    UnitBars.Queue(self)
+end
+
+-- Group.lua's light refreshes: range (your target changed, a roster
+-- change) and the centre icon (a summon or resurrection for this unit),
+-- drawn at the next frame with everything else marked.
+function Button:MarkRange()
+    if not self.unit or not self.frame:IsVisible() then return end
+    self.dRange = true
+    UnitBars.Queue(self)
+end
+
+function Button:MarkStatus()
+    if not self.unit or not self.frame:IsVisible() then return end
+    self.dStatus = true
     UnitBars.Queue(self)
 end
 
@@ -322,18 +424,22 @@ end
 function Button:Flush()
     local roster, name, health, colour, max = self.dRoster, self.dName, self.dHealth, self.dColour, self.dMax
     local power, powerColour, predict = self.dPower, self.dPowerColour, self.dPredict
+    local range, status = self.dRange, self.dStatus
     self:ClearMarks()
     if not self.unit or not self.frame:IsVisible() then return end -- OnShow redraws it
     if roster and not self:SamePerson(self.unit) then return self:Update() end
+    if roster then self:UpdateLeader() end -- assistants are promoted with a roster change
     if name then self:UpdateName() end
     if health then self:UpdateHealth(colour, max) end
     if power then self:UpdatePower(powerColour) end
+    if range then self:UpdateRange() end
+    if status then self:UpdateStatusIcon() end
     if predict then self:UpdatePrediction(max) end
 end
 
 function Button:ClearMarks()
     self.dRoster, self.dName, self.dHealth, self.dColour, self.dMax = false, false, false, false, false
-    self.dPower, self.dPowerColour, self.dPredict = false, false, false
+    self.dPower, self.dPowerColour, self.dPredict, self.dRange, self.dStatus = false, false, false, false, false
 end
 
 -- Everything, when the unit or the group changes, or the button shows.
@@ -346,11 +452,16 @@ function Button:Update()
     UnitBars.RefreshTooltip(self.frame, unit)
     if not unit or not self.frame:IsVisible() or not UnitExists(unit) then
         self.guid, self.drawn = nil, false -- nobody drawn: the next SetUnit redraws
+        self.ready = nil
         return
     end
     -- Who was drawn (SetUnit's and the roster check's test); nil when secret.
     local guid = UnitGUID(unit)
-    self.guid = readable(guid) and guid or nil -- secret-ok (checked)
+    local known = readable(guid) and guid or nil -- secret-ok (checked)
+    -- Someone else (or nobody can tell): the last person's ready check
+    -- answer, kept while it lingers, isn't theirs.
+    if self.ready and not (known ~= nil and known == self.guid) then self.ready = nil end
+    self.guid = known
     self.drawn, self.drawnAt = true, GetTime()
     self:UpdateName()
     self:UpdateHealth(true, true)
@@ -358,6 +469,9 @@ function Button:Update()
     self:UpdateRole()
     self:UpdateMarker()
     self:UpdateLeader()
+    self:UpdateRange()
+    self:UpdateReadyCheck()
+    self:UpdateStatusIcon()
     -- Last, so nothing above ever waits on it.
     self:UpdatePrediction(true)
 end
@@ -467,13 +581,163 @@ function Button:UpdateMarker()
     end
 end
 
--- The group leader's crown, where the setting asks for it (raid frames);
--- none when the answer is secret.
+-- The group leader's crown, or a raid assistant's flag, where the setting
+-- asks for them; none when the answer is secret.
 function Button:UpdateLeader()
-    local on = false
+    local file
     if self.unit and self:Settings().showLeader then
         local leader = UnitIsGroupLeader(self.unit)
-        on = readable(leader) and leader and true or false -- secret-ok (checked)
+        if readable(leader) and leader then -- secret-ok (checked)
+            file = LEADER_ICON
+        elseif _G.UnitIsGroupAssistant and IsInRaid() then
+            local assist = UnitIsGroupAssistant(self.unit)
+            if readable(assist) and assist then file = ASSIST_ICON end -- secret-ok (checked)
+        end
     end
-    self.leader:SetShown(on)
+    if file then self.leader:SetTexture(file) end
+    self.leader:SetShown(file ~= nil)
+end
+
+---------------------------------------------------------------------------
+-- Range fading (3.5)
+---------------------------------------------------------------------------
+
+-- Is this button you? Your own frame never fades: the game answers "not
+-- checked" for you, and that answer is secret too, so it can't be used.
+-- The token, else UnitIsUnit when readable, else the GUID drawn.
+function Button:IsPlayer()
+    local unit = self.unit
+    if unit == "player" then return true end
+    local same = UnitIsUnit(unit, "player")
+    if readable(same) then return same and true or false end -- secret-ok (checked)
+    local mine = UnitGUID("player")
+    return self.guid ~= nil and readable(mine) and self.guid == mine or false -- secret-ok (checked)
+end
+
+-- Every faded piece at one plain alpha.
+function Button:SetFade(alpha)
+    for _, r in ipairs(self.fades) do r:SetAlpha(alpha) end
+end
+
+-- The out-of-range alpha from the settings (a percent), 0.05 to 1.
+function ns.RangeAlpha(db)
+    local pct = tonumber(db.rangeAlpha) or 40
+    return math.max(0.05, math.min(1, pct / 100))
+end
+
+-- In range: whole; out of range: the setting's alpha. As the game's
+-- CompactUnitFrame_UpdateInRange: a member the game didn't check (you, or
+-- someone it can't see) isn't faded. Readable answers are used as they
+-- are; secret ones go straight to SetAlphaFromBoolean, which takes them.
+-- A piece without that setter (an older client) stays whole.
+function Button:UpdateRange()
+    local unit = self.unit
+    local db = host:GetDB()
+    if not unit or not db.rangeFade or not _G.UnitInRange or self:IsPlayer() then return self:SetFade(1) end
+    local inRange, checked = UnitInRange(unit)
+    if readable(checked) and not checked then return self:SetFade(1) end -- secret-ok (checked)
+    if type(inRange) == "nil" then return self:SetFade(1) end
+    local out = ns.RangeAlpha(db)
+    if readable(inRange) then return self:SetFade(inRange and 1 or out) end -- secret-ok (checked)
+    for _, r in ipairs(self.fades) do
+        if r.SetAlphaFromBoolean then
+            r:SetAlphaFromBoolean(inRange, 1, out)
+        else
+            r:SetAlpha(1)
+        end
+    end
+end
+
+---------------------------------------------------------------------------
+-- Ready check and the centre status icon (3.5)
+---------------------------------------------------------------------------
+
+-- Set texture t to an icon from STATUS_ICONS: the atlas when the client
+-- has it (or can't say), else the file; false when it has neither.
+local function setIcon(t, icon)
+    local C = _G.C_Texture
+    if not (C and C.GetAtlasInfo) or C.GetAtlasInfo(icon[1]) then
+        t:SetAtlas(icon[1])
+        return true
+    end
+    if icon[2] then
+        t:SetTexture(icon[2])
+        return true
+    end
+    return false
+end
+
+-- This member's ready check answer: "ready", "notready", "waiting" or nil
+-- (no check, the setting off, or a secret answer). After the check ends
+-- (ns.readyCheckOver, Group.lua), the answer stays as it was for a few
+-- seconds, with "waiting" turned into "not ready", as the game's frames do.
+function Button:UpdateReadyCheck()
+    local status
+    if self.unit and host:GetDB().readyCheck and _G.GetReadyCheckStatus then
+        if ns.readyCheckOver then
+            status = self.ready
+        else
+            local s = GetReadyCheckStatus(self.unit)
+            if readable(s) and READY_ICONS[s] then status = s end -- secret-ok (checked)
+        end
+    end
+    self.ready = status
+    if status then
+        self.readyIcon:SetTexture(READY_ICONS[status])
+        self.readyIcon:Show()
+    else
+        self.readyIcon:Hide()
+    end
+end
+
+-- The ready check ended: no answer yet means not ready.
+function Button:FinishReadyCheck()
+    if self.ready == "waiting" then self.ready = "notready" end
+    self:UpdateReadyCheck()
+end
+
+-- Which centre icon, in the game's order: a summon (pending, accepted or
+-- declined), a resurrection on its way, then another phase (only within
+-- 250 yards, as the game's frames). Each API is looked up first and each
+-- answer checked with issecretvalue; anything missing or secret is skipped.
+function Button:StatusIconKey()
+    local unit = self.unit
+    local summon = _G.C_IncomingSummon
+    if summon and summon.HasIncomingSummon and summon.IncomingSummonStatus then
+        local has = summon.HasIncomingSummon(unit)
+        if readable(has) and has then -- secret-ok (checked)
+            local st = summon.IncomingSummonStatus(unit)
+            local S = _G.Enum and Enum.SummonStatus or {}
+            if readable(st) then -- secret-ok (checked)
+                if st == (S.Pending or 1) then return "summonPending" end -- secret-ok (checked)
+                if st == (S.Accepted or 2) then return "summonAccepted" end -- secret-ok (checked)
+                if st == (S.Declined or 3) then return "summonDeclined" end -- secret-ok (checked)
+            end
+        end
+    end
+    if _G.UnitHasIncomingResurrection then
+        local res = UnitHasIncomingResurrection(unit)
+        if readable(res) and res then return "resurrect" end -- secret-ok (checked)
+    end
+    if _G.UnitPhaseReason and _G.UnitDistanceSquared then
+        local d, checked = UnitDistanceSquared(unit)
+        if readable(d) and readable(checked) and checked and type(d) == "number" -- secret-ok (checked)
+            and d < PHASE_DISTANCE_SQUARED then -- secret-ok (checked)
+            local reason = UnitPhaseReason(unit)
+            if readable(reason) then return "phase" end -- secret-ok (checked)
+        end
+    end
+    return nil
+end
+
+function Button:UpdateStatusIcon()
+    local key
+    if self.unit and host:GetDB().statusIcons then key = self:StatusIconKey() end
+    if key and setIcon(self.statusIcon, STATUS_ICONS[key]) then
+        self.statusKey = key
+        self.statusIcon:Show()
+    else
+        self.statusKey = nil
+        self.statusIcon:Hide()
+    end
 end
