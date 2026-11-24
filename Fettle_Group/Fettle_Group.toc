@@ -1,0 +1,13 @@
+## Interface: 16001, 120105
+## Title: Fettle Group
+## Notes: Party frames for Fettle.
+## Author: lisberg
+## Version: 0.1.0
+## Dependencies: Fettle
+## LoadOnDemand: 1
+## Category: Unit Frames
+
+Setup.lua
+Button.lua
+Hide.lua
+Group.lua

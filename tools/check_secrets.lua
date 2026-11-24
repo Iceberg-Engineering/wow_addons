@@ -27,7 +27,7 @@ local SECRET_APIS = {
     UnitCastingDuration = true, UnitChannelDuration = true,
     UnitName = true, UnitFullName = true, UnitClass = { [1] = true, [2] = true }, UnitGroupRolesAssigned = true,
     UnitGUID = true, UnitIsUnit = true,
-    UnitThreatSituation = true, UnitDetailedThreatSituation = true,
+    UnitThreatSituation = true, UnitDetailedThreatSituation = true, GetRaidTargetIndex = true,
     ["C_UnitAuras.GetAuraDataByIndex"] = "struct", ["C_UnitAuras.GetAuraDataByAuraInstanceID"] = "struct",
     ["C_UnitAuras.GetPlayerAuraBySpellID"] = "struct", ["C_UnitAuras.GetAuraDataBySlot"] = "struct",
     ["C_UnitAuras.GetAuraDispelTypeColor"] = true, ["C_UnitAuras.GetAuraApplicationDisplayCount"] = true,
