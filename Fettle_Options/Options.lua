@@ -224,6 +224,118 @@ local function generalEntries()
     return entries
 end
 
+---------------------------------------------------------------------------
+-- Themes page (roadmap 2.18): copy a theme, change its colours and fonts,
+-- delete it. Custom themes are account-wide; a profile picks one by name.
+---------------------------------------------------------------------------
+
+local TOKEN_WORDS = {
+    bg = "Window background", surface = "Panels", surface2 = "Raised panels", line = "Lines",
+    line2 = "Strong lines", control = "Edges of buttons and boxes", tint = "Highlight tint", text = "Text",
+    muted = "Quiet text", dim = "Faint text", accent = "Accent", accentHi = "Accent under the mouse",
+    onAccent = "Text on the accent", warn = "Warning", bad = "Bad (errors, interrupted)", good = "Good",
+    health = "Health", mana = "Mana",
+}
+local FONT_ROLES = {
+    { key = "body", label = "Text" }, { key = "bodyBold", label = "Bold text" },
+    { key = "head", label = "Headings" }, { key = "mono", label = "Numbers" },
+}
+local editing -- the theme the Themes page edits
+
+local function edited()
+    if not (editing and F.Themes.Find(editing)) then editing = chosenTheme() end
+    return F.Themes.Find(editing)
+end
+local function builtinName(key)
+    local t = F.Themes.builtin[key]
+    return t and t.name or key
+end
+
+-- A built-in theme can't change: offer to copy it, then edit the copy.
+local function askCopy(then_)
+    local from = edited()
+    Options.Prompt(("%s is built in, so it can't be changed. Name for your own copy"):format(builtinName(from)),
+        builtinName(from) .. " copy", function(name)
+            local made, why = F.Themes.Copy(from, name)
+            if not made then return nil, why end
+            editing = made
+            if then_ then then_(made) end
+            Options.Refresh()
+            return made
+        end)
+end
+
+-- Run change(themeKey) on the edited theme, copying a built-in first.
+local function change(fn)
+    local key = edited()
+    if F.Themes.builtin[key] then return askCopy(fn) end
+    fn(key)
+    Options.Refresh()
+end
+
+local function themesEntries()
+    local T = F.Themes
+    local entries = {
+        { type = "text", text = "Make your own look: copy a theme, then change its colours and fonts. Your themes are shared by all your characters; each profile picks the theme it uses." },
+        { type = "dropdown", label = "Theme", choices = themeChoices,
+            get = edited, set = function(v) editing = v; Options.Refresh() end },
+        { type = "text", text = "", refresh = function(w)
+            local key = edited()
+            local custom = rawget(F.DB.account.themes, key)
+            local inUse = key == chosenTheme() and " You are using it." or ""
+            if custom then
+                w:SetText(("Based on %s. Right-click a colour or pick a font to put it back to %s's.%s"):format(
+                    builtinName(custom.base or "raidsage"), builtinName(custom.base or "raidsage"), inUse))
+            else
+                w:SetText(("%s is built in. Changing anything first makes your own copy.%s"):format(builtinName(key), inUse))
+            end
+        end },
+        { type = "button", label = "Use this theme", onClick = function()
+            T.Set(edited())
+            Options.Refresh()
+        end },
+        { type = "button", label = "Copy this theme", onClick = function()
+            local from = edited()
+            Options.Prompt("Name for the copy of " .. builtinName(from), builtinName(from) .. " copy", function(name)
+                local made, why = T.Copy(from, name)
+                if made then editing = made; Options.Refresh() end
+                return made, why
+            end)
+        end },
+        { type = "button", label = "Delete this theme", onClick = function()
+            local key = edited()
+            if T.builtin[key] then
+                F.Print(builtinName(key) .. " is built in and can't be deleted.")
+                return
+            end
+            Options.Prompt(("Delete %s? Profiles using it go back to RaidSage. Type its name to confirm."):format(key), "", function(typed)
+                if strtrim(typed or "") ~= key then return false, "type " .. key .. " to delete it" end
+                T.Delete(key)
+                editing = nil
+                Options.Refresh()
+                return true
+            end)
+        end },
+        { type = "header", text = "Colours" },
+    }
+    for _, token in ipairs(T.TOKENS) do
+        entries[#entries + 1] = { type = "colour", label = TOKEN_WORDS[token] or token,
+            get = function() return T.Resolve(edited())[token] end,
+            set = function(col) change(function(key) T.SetValue(key, token, col) end) end,
+            reset = function()
+                local key = edited()
+                if not T.builtin[key] then T.ResetValue(key, token); Options.Refresh() end
+            end }
+    end
+    entries[#entries + 1] = { type = "header", text = "Fonts" }
+    for _, role in ipairs(FONT_ROLES) do
+        entries[#entries + 1] = { type = "dropdown", label = role.label, choices = T.FONT_CHOICES,
+            get = function() return T.Resolve(edited()).fonts[role.key] end,
+            set = function(file) change(function(key) T.SetValue(key, "fonts", { [role.key] = file }) end) end }
+    end
+    return entries
+end
+
 local function aboutEntries()
     return {
         { type = "header", text = F.NAME .. " " .. F.VERSION },
@@ -248,7 +360,7 @@ local function collectModulePages()
     end
     wipe(order)
     for key in pairs(pages) do
-        if key ~= "general" and key ~= "profiles" and key ~= "about" then order[#order + 1] = key end
+        if key ~= "general" and key ~= "profiles" and key ~= "themes" and key ~= "about" then order[#order + 1] = key end
     end
     table.sort(order, function(a, b)
         local ma, mb = F.Modules.byKey[a], F.Modules.byKey[b]
@@ -256,6 +368,7 @@ local function collectModulePages()
         if oa ~= ob then return oa < ob end
         return a < b
     end)
+    table.insert(order, 1, "themes")
     table.insert(order, 1, "profiles")
     table.insert(order, 1, "general")
     order[#order + 1] = "about"
@@ -392,6 +505,7 @@ local function createWindow()
 
     addPage("general", "General", generalEntries())
     addPage("profiles", "Profiles", profilesEntries())
+    addPage("themes", "Themes", themesEntries())
     addPage("about", "About", aboutEntries())
 
     F.bus.On("THEME_CHANGED", function()

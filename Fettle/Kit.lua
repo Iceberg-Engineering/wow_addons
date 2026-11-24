@@ -331,6 +331,61 @@ function Kit.Toggle(parent, label, get, set, width)
     return b
 end
 
+-- A colour swatch with a label. get() -> { r, g, b, a }; set(colour);
+-- reset() (right-click) puts it back. Left-click opens the game's colour
+-- picker; Cancel there restores the colour it started with.
+function Kit.Swatch(parent, label, get, set, reset, width)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(width or 300, 22)
+    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    local edge = b:CreateTexture(nil, "BACKGROUND")
+    edge:SetTexture(WHITE)
+    edge:SetSize(30, 16)
+    edge:SetPoint("LEFT")
+    local chip = b:CreateTexture(nil, "ARTWORK")
+    chip:SetTexture(WHITE)
+    chip:SetSize(28, 14)
+    chip:SetPoint("CENTER", edge, "CENTER")
+    b.chip = chip
+    b.label = Kit.Text(b, "body", 12.5, "text")
+    b.label:SetPoint("LEFT", 40, 0)
+    b.label:SetPoint("RIGHT")
+    b.label:SetText(label)
+    function b:Refresh()
+        local col = get() or { 1, 1, 1, 1 }
+        chip:SetVertexColor(col[1], col[2], col[3], col[4] or 1)
+        edge:SetVertexColor(c("control"))
+    end
+    b:SetScript("OnClick", function(self, button)
+        if button == "RightButton" then
+            if reset then reset() end
+            return self:Refresh()
+        end
+        local cp = ColorPickerFrame
+        if not (cp and cp.SetupColorPickerAndShow) then return end
+        local start = get() or { 1, 1, 1, 1 }
+        local function pick()
+            local r, g, bl = cp:GetColorRGB()
+            local a = cp.GetColorAlpha and cp:GetColorAlpha() or start[4] or 1
+            set({ r, g, bl, a })
+            self:Refresh()
+        end
+        cp:SetupColorPickerAndShow({
+            r = start[1], g = start[2], b = start[3], opacity = start[4] or 1, hasOpacity = true,
+            swatchFunc = pick, opacityFunc = pick,
+            cancelFunc = function()
+                set({ start[1], start[2], start[3], start[4] or 1 })
+                self:Refresh()
+            end,
+        })
+    end)
+    b:SetScript("OnEnter", function(self) Kit.ShowTip(self, "Click to change, right-click to put it back") end)
+    b:SetScript("OnLeave", function() Kit.HideTip() end)
+    b:Refresh()
+    remember(b, function() b:Refresh() end)
+    return b
+end
+
 -- A number slider with a label and value. opts: min, max, step, format.
 function Kit.Slider(parent, label, get, set, opts)
     local f = CreateFrame("Frame", nil, parent)
@@ -890,6 +945,8 @@ function Kit.Render(parent, entries, db, changed)
             local choices = type(e.choices) == "function" and protect(e.choices) or function() return e.choices end
             local safe = function() return choices() or {} end
             w, h = Kit.Dropdown(parent, e.label, safe, get, set, math.min(width - indent, 260)), 50
+        elseif e.type == "colour" then
+            w, h = Kit.Swatch(parent, e.label, get, set, protect(e.reset), math.min(width - indent, 320)), 24
         elseif e.type == "button" then
             w, h = Kit.Button(parent, e.label, protect(e.onClick), { primary = e.primary }), 30
         end

@@ -148,7 +148,7 @@ ns.commands.profile = function(rest)
 end
 
 ns.commands.help = function()
-    ns.Print("/fettle (settings), /fettle modules, /fettle profile (help for more), /fettle theme <name>, /fettle scale <percent>, /fettle perf, /fettle takeover, /fettle welcome")
+    ns.Print("/fettle (settings), /fettle modules, /fettle profile (help for more), /fettle theme (help for more), /fettle scale <percent>, /fettle perf, /fettle takeover, /fettle welcome")
 end
 
 SLASH_FETTLE1 = "/fettle"
