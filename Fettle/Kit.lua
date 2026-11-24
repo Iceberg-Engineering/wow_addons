@@ -332,7 +332,10 @@ function Kit.Button(parent, label, onClick, opts)
             b.label:SetTextColor(c(on and "text" or "muted"))
         end
     end
-    b:SetScript("OnClick", function(self, button) if onClick then onClick(self, button) end end)
+    b:SetScript("OnClick", function(self, button)
+        if self.off then return end -- greyed out (Kit.SetEnabled)
+        if onClick then onClick(self, button) end
+    end)
     b:SetScript("OnEnter", function(self)
         hover(true)
         if opts.tooltip then Kit.ShowTip(self, opts.tooltip) end
@@ -366,6 +369,7 @@ function Kit.Toggle(parent, label, get, set, width)
     end
     function b:IsOn() return get() and true or false end
     b:SetScript("OnClick", function(self)
+        if self.off then return end -- greyed out (Kit.SetEnabled)
         set(not get())
         self:Refresh()
     end)
@@ -448,6 +452,7 @@ function Kit.Swatch(parent, label, get, set, opts)
         })
     end
     b:SetScript("OnClick", function(self, button)
+        if self.off then return end -- greyed out (Kit.SetEnabled)
         if button == "RightButton" then
             local target = true
             if opts.bind then target = opts.bind() end
@@ -459,7 +464,10 @@ function Kit.Swatch(parent, label, get, set, opts)
     b:SetScript("OnEnter", function(self)
         local tip = opts.tip
         if type(tip) == "function" then tip = tip() end
-        Kit.ShowTip(self, tip or "Click to change it")
+        tip = tip or "Click to change it"
+        -- Greyed out (Kit.SetEnabled): the reason first.
+        if self.offWhy then tip = self.offWhy .. "\n\n" .. tip end
+        Kit.ShowTip(self, tip)
     end)
     b:SetScript("OnLeave", function() Kit.HideTip() end)
     b:Refresh()
@@ -712,6 +720,20 @@ end
 
 function Kit.HideTip()
     GameTooltip:Hide()
+end
+
+-- Grey a control out (on false) or bring it back. A greyed control shows
+-- but takes no change: clicks are ignored and a slider's bar takes no
+-- mouse (the row under it still does, for the tooltip). why: the sentence
+-- Kit.Render's tooltip puts first while it is greyed.
+Kit.GREYED = 0.45
+function Kit.SetEnabled(w, on, why)
+    on = on and true or false
+    w.off = not on
+    w.offWhy = not on and why or nil
+    w:SetAlpha(on and 1 or Kit.GREYED)
+    if w.button then w.button.off = w.off end
+    if w.slider then w.slider:EnableMouse(on) end
 end
 
 ---------------------------------------------------------------------------
@@ -1116,6 +1138,13 @@ function Kit.Render(parent, entries, db, changed, opts)
     local y, width = 0, math.max(200, (parent:GetWidth() or 0) - 24)
     local controls = {}
     changed = protect(changed)
+    -- Entries with enabledWhen() grey out while it returns false, saying
+    -- why (whyNot) in their tooltip: checked at build, after every change
+    -- made on this page and at each Refresh.
+    local gates = {}
+    local function regate()
+        for g = 1, #gates do gates[g]() end
+    end
     -- Tabs: { type = "tab", text = "..." } starts a tab; the entries after
     -- it (to the next tab) show only while it is picked. Entries before the
     -- first tab show above the tab row.
@@ -1140,6 +1169,13 @@ function Kit.Render(parent, entries, db, changed, opts)
                 t[k] = v
                 if changed then changed(e.key, v) end
             end)
+        end
+        if set then
+            local inner = set
+            set = function(...)
+                inner(...)
+                regate()
+            end
         end
         local indent = e.indent or 0
         local w, h
@@ -1194,12 +1230,44 @@ function Kit.Render(parent, entries, db, changed, opts)
         if w then
             controls[i] = w
             place(w, h, indent)
+            local when = e.enabledWhen
+            if when then
+                local function gate()
+                    local why = e.whyNot
+                    if type(why) == "function" then
+                        local ok, said = Kit.Call(why)
+                        why = ok and said or nil
+                    end
+                    local ok, on = Kit.Call(when)
+                    Kit.SetEnabled(w, ok and on and true or false, why)
+                end
+                gates[#gates + 1] = gate
+                local refresh = w.Refresh
+                w.Refresh = function(self)
+                    if refresh then refresh(self) end
+                    gate()
+                end
+                gate()
+            end
             -- The tip goes on what takes the mouse: a dropdown's button,
-            -- not its (mouse-less) container.
-            local hover = w.button or w
-            if e.tip and e.type ~= "colour" and hover.HookScript then
-                hover:HookScript("OnEnter", function(self) Kit.ShowTip(self, e.tip) end)
-                hover:HookScript("OnLeave", function() Kit.HideTip() end)
+            -- not its (mouse-less) container; a slider's row and its bar.
+            -- While greyed, the reason comes first.
+            if (e.tip or when) and e.type ~= "colour" then
+                local hovers = { w.button or w }
+                if w.slider then
+                    w:EnableMouse(true)
+                    hovers[2] = w.slider
+                end
+                local function showTip(self)
+                    local words = w.offWhy and (e.tip and w.offWhy .. "\n\n" .. e.tip or w.offWhy) or e.tip
+                    if words then Kit.ShowTip(self, words) end
+                end
+                for _, hover in ipairs(hovers) do
+                    if hover.HookScript then
+                        hover:HookScript("OnEnter", showTip)
+                        hover:HookScript("OnLeave", function() Kit.HideTip() end)
+                    end
+                end
             end
         end
     end
