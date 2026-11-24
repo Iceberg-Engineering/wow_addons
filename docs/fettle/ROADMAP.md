@@ -22,7 +22,7 @@ Goal: the core exists, the three addons we already have run as modules, existing
 | 1.2 | Build script `tools/build.lua` (Fettle zip, standalone zips, `--install`) and a GitHub Actions job that attaches the zips to PRs and tags | | Merged |
 | 1.3 | Test harness: secret value mock (opaque values, erroring aura calls), `tools/check_secrets.lua` lint, luacheck rules for Fettle folders | | Merged |
 | 1.4 | Aura and secrets probe: a ready-made test addon with a `/probe` command that records which aura, range, cast, identity and Edit Mode calls error or return secrets, and dumps the results for pasting back. Not shipped. (The in-game runs are 1.4b.) | 1.3 | Merged |
-| 1.4b | **(Linus)** runs the probe in open-world combat, a dungeon and a raid and pastes the report back; the findings go into DESIGN.md (Probe findings) | 1.4 | Not started |
+| 1.4b | **(Linus)** runs the probe in open-world combat, a dungeon and a raid and pastes the report back; the findings go into DESIGN.md (Probe findings) | 1.4 | Open world done (auras closed to addon code in combat); dungeon and raid runs still wanted |
 | 1.5 | Core: module registry, load-on-demand loader (from `ADDON_LOADED`, failure reasons), `FettleDB`/`FettleCharDB` with defaults via metatables, module scope (profile / global / character) | 1.2 | Merged |
 | 1.6 | Core: callback bus, combat queue, `/fettle`, host interface including `OnReady` | 1.5 | Merged |
 | 1.7 | Core: theme system with RaidSage and Neutral themes | 1.6 | Merged |
@@ -80,14 +80,14 @@ Items in the first table block the first release, [0.1.0](#release-010-beta). Th
 | 2.4 | Class power and combo points (pips or segmented bar by secrecy) | 2.1 | Merged |
 | 2.5 | `Fettle_ActionBars`: main and extra bars, paging (stance, form, vehicle), hiding Blizzard's | 1.3, 1.9 | Merged |
 | 2.6 | ActionBars: pet and stance bars | 2.5 | Merged |
-| 2.7 | ActionBars: range and usable colouring, cooldown text | 2.5, 1.4b | Not started |
+| 2.7 | ActionBars: range and usable colouring, cooldown text (taking secrets: `FromBoolean` setters, no comparison) | 2.5 | Not started |
 | 2.8 | ActionBars: keybind mode | 2.5 | Merged |
-| 2.9 | `Fettle_Auras`: player buffs and debuffs on the secure aura header, weapon enchants | 1.4b, 1.9, R2.10 | Not started |
+| 2.9 | Player buffs and debuffs. Forever has no secure aura header and addon code can't read auras in combat (Probe findings), so this becomes the game's own buff and debuff frames, restyled and placed; approach waits on Linus | 1.4b, 1.9, R2.10 | Replanning |
 | 2.10 | Profiles: per-character override, per-spec and opt-in per-role switching; new, copy, rename and delete [UX-22] | 1.8, R1.17 | Merged |
 | 2.11 | Profiles: import/export strings with preview, validation and size cap | 2.10 | Merged |
 | 2.12 | Full first-run wizard (theme, modules, layout preset, profiles, takeover) | 1.13, 2.10 | Merged |
 | 2.13 | Release 0.2.0. Folded into [Release 0.1.0 (Beta)](#release-010-beta): round 2 ships in the first release | 2.1 to 2.12, 2.14, 2.15, 2.17 | Folded |
-| 2.14 | Units: target and focus buffs and debuffs (display-only in combat); then hiding the game's player and target frames can default to on | 2.1, 2.4, 1.4b | Not started |
+| 2.14 | Units: target and focus buffs and debuffs. Addon code can't read auras in combat on Forever (Probe findings); approach waits on Linus | 2.1, 2.4, 1.4b | Replanning |
 | 2.15 | Units: vehicle swap (player frame shows the vehicle, `toggleForVehicle`), pet frame follows vehicle changes | 2.2 | Merged |
 | 2.16 | Cast bars: "Interrupted" and "Failed" with a short fade, empower stage markers | 2.3 | Merged |
 | 2.17 | One voice in every part. A small string table (`ns.L`) in the core and the standalone host that new modules must use, with core, Options, LFG and Larder text moved over as each is next touched; whole-sentence messages in sentence case through `host:Print` ("Fettle: Theme set to RaidSage."); one slash-command pattern everywhere: "Unknown command 'xyz'. Type /<cmd> help.", one help line per command saying what it does, only the usage line for a known command with a bad value, and every `/fettle` command on the About page [UX-12, UX-20, UX-21] | 1.8 | Merged |
@@ -189,8 +189,8 @@ From the round 3 project review (2026-11-24, at `c0434f5`; reports in the projec
 | 3.1 | `Fettle_Group`: party frames on the secure group header, hiding Blizzard's party and raid frames | 2.1 | Merged |
 | 3.2 | Raid frames 1 to 40 (pre-spawned), sorting by group or role | 3.1 | Merged |
 | 3.3 | Healer tools: heal prediction and absorbs | 3.2 | Merged |
-| 3.4 | Healer tools: dispel highlight by type | 3.2, 1.4b | Not started |
-| 3.5 | Healer tools: own-vs-others buffs, range fading, status icons | 3.2, 1.4b | Not started |
+| 3.4 | Healer tools: dispel highlight by type. Needs aura data in combat, which addon code can't read on Forever (Probe findings); approach waits on Linus | 3.2, 1.4b | Replanning |
+| 3.5 | Healer tools: range fading (`FromBoolean` setters) and status icons; own-vs-others buffs go with 3.4 | 3.2 | Not started |
 | 3.6 | Click-casting: Blizzard Click Bindings check, `ClickCastFrames` and Clique header support | 3.1 | Merged |
 | 3.7 | `Fettle_Bags`: combined bag window, the game's own item buttons (right-click use in combat), search, quality and item level, sell junk, Bagnon detection | 1.8 | Merged |
 | 3.8 | Bags: bank window, sorting (`C_Container.SortBags`) and categories | 3.7 | Merged |
