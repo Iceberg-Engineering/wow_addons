@@ -698,3 +698,6 @@ end
 function Windows.PlaceEditBoxes()
     for box in pairs(boxes) do placeBox(box) end
 end
+
+-- Test hook: Chinwag's background frame behind a game input box.
+function Windows._boxBackground(box) return boxes[box] end
