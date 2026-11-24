@@ -342,7 +342,8 @@ end
 function picker:GetColorRGB() return self.r, self.g, self.b end
 function picker:GetColorAlpha() return self.a end
 function picker:IsShown() return self.shown end
-function picker:Hide() self.shown = false end
+function picker:Hide() self.shown = false if self.onHide then self.onHide() end end
+function picker:HookScript(_, fn) self.onHide = fn end
 local function drag(r, g, b, a)
     picker.r, picker.g, picker.b, picker.a = r, g, b, a or picker.a
     picker.info.swatchFunc()
@@ -378,10 +379,17 @@ T.eq(next(F.DB.account.themes.Mine, next(F.DB.account.themes.Mine)), nil, "openi
 T.check(findText(win, "Based on RaidSage") ~= nil, "the page now edits the copy")
 -- Dragging stores each colour; the screen catches up at most every 0.1 s.
 F.Themes.Set("Mine")
+picker.shown = false
 applied = 0
+accent:Click()
+T.advance(0.2)
+T.eq(applied, 0, "opening the picker on the theme in use changes nothing")
+T.check(F.DB.account.themes.Mine.accent == nil, "and stores nothing")
 drag(0, 1, 0)
 drag(0, 0.9, 0)
 T.eq(F.Themes.Resolve("Mine").accent[2], 0.9, "the latest colour is stored")
+T.eq(F.Themes.Get("Mine", "accent")[2], 0.9, "Get reads the saved value")
+T.eq(accent.chip.color[2], 0.9, "the swatch shows it")
 T.eq(applied, 0, "not applied on every drag")
 T.advance(0.2)
 T.eq(applied, 1, "applied once after")
@@ -417,6 +425,22 @@ themeDropT.button:Click()
 for _, row in ipairs(F.Kit.DropdownPopup().rows) do
     if row:IsShown() and row.label.text == "Mine" then row:Click() break end
 end
+-- Changing page or closing the window closes our picker, not someone else's.
+accent:Click()
+F.OpenOptions("general")
+T.check(not picker.shown, "picker closed on another page")
+F.OpenOptions("themes")
+accent:Click()
+win:Hide()
+T.check(not picker.shown, "and when the window closes")
+F.OpenOptions("themes")
+accent:Click()
+picker:Hide() -- OK in the picker
+picker.shown = true -- another addon opens it
+F.OpenOptions("general")
+T.check(picker.shown, "another addon's picker stays open")
+picker.shown = false
+F.OpenOptions("themes")
 -- Fonts.
 local headDrop = findExact(win, "Headings"):GetParent()
 headDrop.button:Click()

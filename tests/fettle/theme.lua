@@ -224,6 +224,8 @@ _G.GetLocale = function() return "ruRU" end
 ns = T.loadAddon("Fettle")
 T.eq(ns.theme.fonts.body, STANDARD_TEXT_FONT, "ruRU uses the game font")
 T.eq(#ns.Themes.FONT_CHOICES, 1, "only the game's font is offered there")
+ns.DB.account.themes.Lat = { base = "raidsage", fonts = { head = "Interface\\AddOns\\Fettle\\media\\fonts\\JetBrainsMono-Regular.ttf" } }
+T.eq(ns.Themes.Resolve("Lat").fonts.head, STANDARD_TEXT_FONT, "a bundled font saved elsewhere shows as the game's font")
 T.login()
 
 T.done("theme")

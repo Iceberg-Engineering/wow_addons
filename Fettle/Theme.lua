@@ -248,7 +248,8 @@ function Themes.SetValueLive(name, key, value)
     return true
 end
 
--- One value of a theme, without copying the whole theme.
+-- One value of a theme, without copying the whole theme. Read-only: it
+-- may be the stored table itself.
 function Themes.Get(name, key)
     local custom = rawget(ns.DB.account.themes, name)
     if type(custom) == "table" then
