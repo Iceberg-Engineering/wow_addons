@@ -6,6 +6,7 @@
 ## Version: 0.2.1
 ## SavedVariables: HuddleDB
 ## Category: Social
+## X-Curse-Project-ID: 1824975
 
 Shared\Kit.lua
 Shared\Secret.lua

@@ -6,6 +6,7 @@
 ## Version: 0.2.1
 ## SavedVariablesPerCharacter: LarderCharDB
 ## Category: Inventory
+## X-Curse-Project-ID: 1807119
 
 Shared\Kit.lua
 Shared\Secret.lua
