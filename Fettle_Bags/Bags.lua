@@ -157,6 +157,11 @@ for _, e in ipairs({
     -- An event this client doesn't have is skipped rather than an error.
     pcall(events.RegisterEvent, events, e)
 end
+-- Quest status (an item that starts or belongs to a quest, the Quest
+-- group): the game's own bags redraw on these two, the second for the
+-- player only (ContainerFrame_OnEvent).
+pcall(events.RegisterEvent, events, "QUEST_ACCEPTED")
+pcall(events.RegisterUnitEvent, events, "UNIT_QUEST_LOG_CHANGED", "player")
 local infoPending = false
 events:SetScript("OnEvent", function(_, event, a1, a2)
     if event == "BAG_UPDATE" then
@@ -179,6 +184,13 @@ events:SetScript("OnEvent", function(_, event, a1, a2)
         if BankWindow.IsShown() then
             BankWindow.MarkNew()
             Bank.Changed()
+        end
+    elseif event == "QUEST_ACCEPTED" or event == "UNIT_QUEST_LOG_CHANGED" then
+        -- Names no bag: every bag of the bag window, once, at the next
+        -- frame (closed: on the next open).
+        if Window.IsLaidOut() and (event == "QUEST_ACCEPTED" or a1 == "player") then
+            Window.MarkAll()
+            queue()
         end
     elseif event == "ITEM_LOCK_CHANGED" then
         if a2 then
