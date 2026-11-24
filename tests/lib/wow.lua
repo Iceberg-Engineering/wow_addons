@@ -657,9 +657,17 @@ function Frame:GetPoint(i)
 end
 function Frame:GetNumPoints() return #self.points end
 function Frame:SetAllPoints(rel) self.points = { { "ALL", rel } } end
-function Frame:SetSize(w, h) guarded(self, "SetSize") self.width, self.height = w, h end
-function Frame:SetWidth(w) guarded(self, "SetWidth") self.width = w end
-function Frame:SetHeight(h) guarded(self, "SetHeight") self.height = h end
+-- A change of size runs OnSizeChanged (width, height), as the client does.
+local function sized(self, w, h)
+    if (w ~= self.width or h ~= self.height) then
+        self.width, self.height = w, h
+        local fn = self.scripts and self.scripts.OnSizeChanged
+        if fn then fn(self, w, h) end
+    end
+end
+function Frame:SetSize(w, h) guarded(self, "SetSize") sized(self, w, h) end
+function Frame:SetWidth(w) guarded(self, "SetWidth") sized(self, w, self.height) end
+function Frame:SetHeight(h) guarded(self, "SetHeight") sized(self, self.width, h) end
 -- A frame sized only by SetAllPoints has its anchor's size (as the client).
 local function allPoints(self)
     local p = self.points[1]

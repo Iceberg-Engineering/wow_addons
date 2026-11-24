@@ -200,7 +200,9 @@ local updates = 0
 local realUpdate = page.frame.Update
 page.frame.Update = function(...) updates = updates + 1 return realUpdate(...) end
 Options.subButtons[1]:Click()
-T.eq(updates, 1, "scroll area updated on a switch")
+-- (once from the switch; the child's OnSizeChanged may add one more, as in
+-- the client)
+T.check(updates >= 1 and updates <= 2, "scroll area updated on a switch")
 page.frame.Update = realUpdate
 -- The hide switch explains itself on hover.
 local tipText
