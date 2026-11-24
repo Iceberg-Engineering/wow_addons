@@ -84,6 +84,7 @@ jobs:
         with:
           name: release
           path: out/
+          retention-days: 7 # handed to the publish job below; not kept 90 days
 
   # Only this job can write, and it runs no code from the tagged tree.
   publish:
