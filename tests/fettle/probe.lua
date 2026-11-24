@@ -32,6 +32,10 @@ T.check(text:find("calculator:GetDamageAbsorbs() after (player,player) | ok: num
 -- which the probe records as an error instead.
 T.check(text:find("nocombat/none | secret == nil (number, UnitHealth(player)) | allowed: == nil gives false, ~= nil gives true", 1, true),
     "secret == nil recorded for a secret number")
+T.check(text:find("nocombat/none | secret == nil (number, UnitHealth(target)) | allowed:", 1, true),
+    "the target's health tried too")
+T.check(text:find("nocombat/none | secret == nil (number, UnitHealth(party1)) |", 1, true), "and party1's")
+T.check(text:find("nocombat/none | issecretvalue(nil) | ok: boolean", 1, true), "issecretvalue(nil) recorded")
 T.check(text:find("nocombat/none | secret == nil (boolean, calculator clamped) | not secret here", 1, true),
     "a value that isn't secret is not taken for an answer")
 T.check(text:find("Fettle heal prediction calculator last error", 1, true) == nil, "no Fettle loaded: no Fettle lines")
@@ -63,12 +67,23 @@ ns = T.loadAddon("Fettle_Probe")
 -- The hook reads the probe's own source to see its comparisons.
 local unhook = T.Secret.strictNil("Probe%.lua$")
 FettleProbeDB.results = {}
+-- And a client whose issecretvalue refuses nil, and whose UnitHealth
+-- fails for the target.
+T.world.strictIsSecret = true
+local realHealth = _G.UnitHealth
+_G.UnitHealth = function(u) if u == "target" then error("no target") end return realHealth(u) end
 SlashCmdList.FETTLEPROBE("")
+_G.UnitHealth = realHealth
+T.world.strictIsSecret = false
 unhook()
 text = ""
 for line in pairs(FettleProbeDB.results) do text = text .. line .. "\n" end
 T.check(text:find("secret == nil (number, UnitHealth(player)) | ERROR: attempt to compare a secret value with nil", 1, true),
     "a client that refuses it: recorded as an error (" .. (text:match("[^\n]*secret == nil %(number[^\n]*") or "none") .. ")")
+T.check(text:find("| issecretvalue(nil) | ERROR: issecretvalue: bad argument #1", 1, true),
+    "issecretvalue refusing nil recorded as an error")
+T.check(text:find("| secret == nil (number, UnitHealth(target)) | setup failed: no target", 1, true),
+    "a failed setup recorded apart from the answer")
 T.check(not text:find("PROBE BUG", 1, true), "no probe bugs on a strict client: " .. (text:match("[^\n]*PROBE BUG[^\n]*") or ""))
 
 -- With Fettle loaded: why its calculator isn't in use, and the last
