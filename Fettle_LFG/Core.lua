@@ -263,7 +263,8 @@ function Core.ReadResult(id)
     }
     if row.mood == 0 then row.mood = nil end
     if not row.name or row.name == "" then return nil end
-    row.readAt = GetTime()
+    -- When it was listed, on our clock: ages read at different times compare.
+    if row.age then row.listedAt = GetTime() - row.age end
     row.nameLower = row.name:lower()
 
     if solo then
@@ -352,22 +353,26 @@ end
 
 -- Forget the read rows (all, or just result id, which is read again now).
 function Core.Invalidate(id)
+    if isSecret(id) then id = nil end -- an event argument; drop everything
     if id and cachedRows then
+        local fresh = not Core.Locked() and Core.ReadResult(id)
         for i, row in ipairs(cachedRows) do
             if row.id == id then
-                local fresh = not Core.Locked() and Core.ReadResult(id)
                 if fresh then cachedRows[i] = fresh else table.remove(cachedRows, i) end
                 return
             end
         end
+        -- Not in the list (it couldn't be read before): add it if it can now.
+        if fresh then cachedRows[#cachedRows + 1] = fresh end
+        return
     end
     cachedRows = nil
 end
 
 -- How long a row has been listed, counted on from when it was read.
 function Core.Age(row)
-    if not row.age then return nil end
-    return row.age + (GetTime() - (row.readAt or GetTime()))
+    if not row.listedAt then return nil end
+    return GetTime() - row.listedAt
 end
 
 ---------------------------------------------------------------------------
@@ -475,7 +480,7 @@ Core.SORT_KEYS = {
     dungeon = function(r) return r.activity ~= "" and r.activityLower or nil end,
     mood = function(r) return r.mood end,
     size = function(r) return r.size end,
-    age = function(r) return r.age end,
+    age = function(r) return r.listedAt and -r.listedAt end, -- older = larger
 }
 
 -- Sorts in place. Your own listing first, delisted ones last, then by key;
