@@ -2,12 +2,14 @@
 -- one grid of slots for all the bags, and a footer with your money, the
 -- free slots and, at a merchant, "Sell junk". It is dragged where you want
 -- it and stays there (saved like Huddle's window, not in Edit Mode: a bag
--- window is opened and moved often, and is closed while Edit Mode is open).
+-- window is opened and moved often, by hand).
 --
--- Laying out the slots (making buttons, anchoring them, showing or hiding
--- them) happens out of combat only; a bag that changes size in combat is
--- laid out again when combat ends. Drawing the items (icons, counts,
--- borders, search) works any time.
+-- The window itself is a plain frame and is made whenever it is first
+-- needed, in combat too. Laying out the slots (making the item buttons,
+-- anchoring them, showing or hiding them) happens out of combat only, and
+-- only once Fettle's bags are in use: a bag that changes size in combat
+-- (or a window first opened in combat) is laid out when combat ends.
+-- Drawing the items (icons, counts, borders, search) works any time.
 
 local _, ns = ...
 local host = ns.host
@@ -26,6 +28,7 @@ local sizes = {}      -- [bag] = slots laid out
 local made = 0        -- buttons made so far (for their names)
 local query = ""      -- search text, lower case
 local dirty = true    -- something changed while the window was closed
+local laidOut = false -- the slots were laid out at least once
 
 local function db() return host:GetDB() end
 
@@ -43,6 +46,9 @@ local function moneyText(copper)
     return Window.Money(copper)
 end
 
+-- How far left Fettle's window starts when the game's bags show too.
+Window.BESIDE_GAME = 480
+
 local function place()
     win:ClearAllPoints()
     local p = db().point
@@ -51,8 +57,12 @@ local function place()
         if not saved or saved < 0.5 or saved > 2 then saved = 1 end -- (hand-edited)
         local k = saved / (win:GetScale() or 1)
         win:SetPoint(p[1], UIParent, p[2] or p[1], (tonumber(p[3]) or 0) * k, (tonumber(p[4]) or 0) * k)
-    else
+    elseif db().hideGame then
         win:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -60, 110)
+    else
+        -- Both windows show: leave the bottom right, where the game's bags
+        -- open, to them.
+        win:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -Window.BESIDE_GAME, 110)
     end
 end
 
@@ -103,8 +113,11 @@ local function build()
         Window.Refresh()
         sell:SetShown(ns.Junk.merchantOpen == true)
     end)
+    -- The close button and Esc (UISpecialFrames) both just hide the
+    -- window; OnHide below does the rest for either.
     win:SetScript("OnHide", function()
         search:ClearFocus()
+        ns.Hide.CloseHidden()
         -- As the game does when its bags close: items are no longer new.
         if C_NewItems and C_NewItems.ClearAll then C_NewItems.ClearAll() end
     end)
@@ -113,12 +126,13 @@ end
 -- Lay the slots out: as many as each bag has, row by row, the reagent bag
 -- on a row of its own. Out of combat only: in combat it waits.
 function Window.Layout()
+    if not win then build() end -- a plain frame: fine in combat
     if InCombatLockdown() then
         host:RunOutOfCombat(Window.Layout, "layout")
         Window.Refresh() -- the slots there are still drawn now
         return false
     end
-    if not win then build() end
+    laidOut = true
     local s = db()
     local cols = math.max(1, math.floor(tonumber(s.columns) or 10))
     local size = math.max(16, tonumber(s.size) or 37)
@@ -208,7 +222,7 @@ end
 function Window.UpdateSlot(bag, slot)
     local list = buttons[bag]
     local b = list and slot and slot <= (sizes[bag] or 0) and list[slot]
-    if b and win:IsShown() then Item.Update(b, query) end
+    if b and win and win:IsShown() then Item.Update(b, query) end
 end
 
 function Window.UpdateCooldowns()
@@ -227,7 +241,7 @@ function Window.Search(text)
 end
 
 function Window.SetSearch(text)
-    if not win then build() end
+    if not win then build() end -- (tests)
     search:SetText(text or "")
     return Window.Search(text)
 end
@@ -240,8 +254,9 @@ function Window.IsShown() return win ~= nil and win:IsShown() end
 
 function Window.SetShown(on)
     if on then
-        if not win or Window.SizesChanged() then Window.Layout() end
-        if win then win:Show() end
+        -- Laid out on first use, and again when a bag changed size.
+        if not laidOut or Window.SizesChanged() then Window.Layout() end
+        win:Show()
     elseif win then
         win:Hide()
     end
@@ -259,6 +274,7 @@ function Window.Restyle()
 end
 
 function Window.IsDirty() return dirty end
+function Window.IsLaidOut() return laidOut end
 function Window.Frame() return win end
 function Window.Grid() return grid end
 function Window.BagFrame(bag) return bagFrames[bag] end

@@ -1121,7 +1121,9 @@ function T.reset()
             return id, nil, nil, it.equipLoc, nil, i[1], i[2]
         end,
         GetDetailedItemLevelInfo = function(item)
-            local it = bagEntry(idOf(item))
+            local id = idOf(item)
+            if not id or W.uncached[id] then return nil end -- not in the item cache yet
+            local it = bagEntry(id)
             return it and it.level or nil
         end,
         GetItemQualityColor = function(q)

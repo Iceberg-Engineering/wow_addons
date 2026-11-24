@@ -170,6 +170,17 @@ T.advance(0.1)
 ToggleAllBags()
 T.check(win:IsShown(), "after closing with the cross, the bag key opens it again")
 win:Hide()
+-- Closing Fettle's window closes the game's hidden bag windows with it, so
+-- the game doesn't think its bags are still open (they were never visible,
+-- so no game code runs).
+ContainerFrame1:Show()
+ContainerFrameCombinedBags:Show()
+T.advance(0.1)
+ToggleAllBags()
+T.check(win:IsShown(), "open")
+win.close:Click()
+T.check(not win:IsShown(), "the close button closes it")
+T.check(not ContainerFrame1:IsShown() and not ContainerFrameCombinedBags:IsShown(), "and the game's hidden bag windows")
 -- A merchant opens the bags and closes them again, but leaves bags you
 -- opened yourself open.
 T.advance(0.1)
@@ -220,6 +231,23 @@ T.check(not part(0, 4).border[1]:IsShown(), "borders off")
 T.check(not part(0, 3).junk:IsShown(), "junk coin off")
 T.check(not part(1, 1).glow:IsShown(), "glow off")
 db.showItemLevel, db.showQuality, db.showJunk, db.showNew = true, true, true, true
+-- Worn gear only: armour that isn't worn shows no item level.
+T.world.bags[3][2] = item(7000, "Odd Trinket Box", 2, { level = 10, classID = 4, equipLoc = "" })
+W.Refresh()
+T.eq(part(3, 2).level.text, "", "no item level on armour that isn't worn")
+-- Gear not in the item cache yet gets its item level when the data arrives.
+T.world.bags[3][2] = item(7100, "Uncached Helm", 2, { level = 40, classID = 4, equipLoc = "INVTYPE_HEAD" })
+T.world.uncached[7100] = true
+W.Refresh()
+T.eq(part(3, 2).level.text, "", "no item level while uncached")
+T.world.uncached[7100] = nil
+T.fire("GET_ITEM_INFO_RECEIVED", 7100, true)
+T.fire("GET_ITEM_INFO_RECEIVED", 7100, true)
+T.eq(part(3, 2).level.text, "", "redrawn after a short wait, once for a burst")
+T.advance(0.2)
+T.eq(part(3, 2).level.text, "40", "item level once the data arrived")
+T.world.bags[3][2] = nil
+W.Refresh()
 -- An item lock changes one slot.
 T.world.bags[0][2].locked = true
 T.fire("ITEM_LOCK_CHANGED", 0, 2)
@@ -233,9 +261,22 @@ T.check(not T.world.bags[1][1].new, "closing the bags clears new items")
 T.world.bags[3][1] = item(2589, "Linen Cloth", 1, { count = 4 })
 T.fire("BAG_UPDATE_DELAYED")
 T.check(W.IsDirty(), "nothing redrawn while closed")
+T.world.bags[0][2].stackCount = 19
+T.fire("ITEM_LOCK_CHANGED", 0, 2)
+T.eq(part(0, 2).count.text, "20", "a lock change while closed waits too")
+T.world.bags[0][2].stackCount = 20
 T.advance(0.1)
 ToggleAllBags()
 T.eq(part(3, 1).count.text, "4", "redrawn on open")
+-- A bag that changed size while closed is laid out on open, event or not.
+win:Hide()
+T.world.bags[2] = bag(4)
+T.advance(0.1)
+ToggleAllBags()
+T.check(W.Button(2, 1) ~= nil and W.Button(2, 1):IsShown(), "laid out on open")
+T.world.bags[2] = { size = 0 }
+T.fire("BAG_UPDATE_DELAYED")
+T.check(not W.Button(2, 1):IsShown(), "and again when it goes")
 
 -- Money and free slots.
 T.world.money = 123456
@@ -256,6 +297,9 @@ T.eq(W.Button(0, 9).alpha, 0.25, "empty slots dim")
 T.eq(W.SetSearch("heal"), 1, "part of a name")
 T.eq(W.Button(1, 2).alpha, 1, "the potion")
 T.eq(W.SetSearch("zzz"), 0, "nothing")
+local okFind, found = pcall(W.SetSearch, "(broken")
+T.check(okFind and found == 0, "search text is plain text, not a pattern: " .. tostring(found))
+T.eq(W.SetSearch("[%a"), 0, "brackets and percent signs too")
 W.SetSearch("")
 T.eq(W.Button(0, 1).alpha, 1, "an empty search shows everything")
 -- A new item drawn while a search is on is dimmed or not straight away.
@@ -308,6 +352,20 @@ T.advance(ns.Junk.TICK)
 T.eq(#T.world.used, 6, "the rest on the next step")
 T.check(not ns.Junk.IsSelling(), "done")
 T.check(printed():find("Sold 6 junk items for 6s 0c.", 1, true), "says how much: " .. printed())
+-- An item that changed in its slot between steps is left alone.
+for slot = 9, 14 do T.world.bags[0][slot] = item(3300 + slot, "Scrap " .. slot, 0, { sellPrice = 100 }) end
+T.world.used = {}
+ns.Junk.Sell(false)
+T.world.bags[0][13] = item(5100, "Green Blade", 2, { sellPrice = 500 })
+T.advance(ns.Junk.TICK)
+T.eq(table.concat(T.world.used, ","), "0:9,0:10,0:11,0:12,0:14", "a green item swapped into a queued slot is not sold")
+T.world.bags[0][13] = nil
+-- A locked grey item (being moved) is not sold.
+T.world.bags[0][9] = item(3309, "Scrap", 0, { sellPrice = 1, locked = true })
+T.world.used = {}
+T.check(not ns.Junk.Sell(false), "nothing to sell")
+T.eq(#T.world.used, 0, "a locked grey item is left alone")
+T.world.bags[0][9] = nil
 -- Combat stops it part way.
 for slot = 9, 14 do T.world.bags[0][slot] = item(3300 + slot, "Scrap " .. slot, 0, { sellPrice = 100 }) end
 T.world.used = {}
@@ -327,7 +385,7 @@ ns.Junk.Sell(false)
 T.merchant(false)
 T.advance(1)
 T.eq(#T.world.used, 4, "only what sold before the merchant closed")
-T.check(printed():find("because the merchant closed", 1, true), "says so: " .. printed())
+T.check(table.concat(T.world.printed, "\n"):find("because the merchant closed", 1, true), "says so")
 T.check(not sellButton:IsShown(), "Sell junk gone with the merchant")
 -- Automatic selling, when switched on.
 T.world.bags[0][13], T.world.bags[0][14] = nil, nil
@@ -382,6 +440,7 @@ T.check(not table.concat(T.world.printed, "\n"):find("reload", 1, true), "no rel
 T.advance(0.1)
 ToggleAllBags()
 T.check(win:IsShown() and game.open, "one key opens both")
+T.eq(win.points[1][4], -W.BESIDE_GAME, "Fettle's window starts clear of the game's bags")
 T.advance(0.1)
 ToggleAllBags()
 T.check(not win:IsShown() and not game.open, "and closes both")
@@ -399,6 +458,7 @@ whichEntry.set("fettle")
 T.advance(0.1)
 ToggleAllBags()
 T.check(win:IsShown(), "Fettle's again")
+T.eq(win.points[1][4], -60, "at the bottom right again")
 
 -- A bag that grows in combat is laid out after combat; the window still
 -- opens and draws in combat.
@@ -459,7 +519,11 @@ T.eq(#ns.Junk.List(), 0, "secret items are never sold")
 T.eq(W.SetSearch("cloth"), 0, "nor matched")
 W.SetSearch("")
 ok, err = pcall(W.UpdateCooldowns)
-T.check(ok, "secret cooldowns are left alone: " .. tostring(err))
+T.check(ok, "a secret cooldown the client refuses doesn't error: " .. tostring(err))
+T.eq(ns.plain(T.Secret.new(3)), nil, "a secret value reads as nothing")
+T.eq(ns.plain(3), 3, "a plain one as itself")
+T.check(not ns.Item.IsJunk({ quality = 0, hasNoValue = T.Secret.new(false) }), "junk only when its price flag is readable")
+T.check(ns.Item.IsJunk({ quality = 0, hasNoValue = false }), "and readable junk is junk")
 T.world.bagsSecret, T.world.cooldownsSecret = false, false
 
 ---------------------------------------------------------------------------
@@ -479,6 +543,7 @@ T.check(not ns.IsHooked(), "bag keys not hooked")
 ToggleAllBags()
 T.check(not ns.Window.IsShown(), "the bag key leaves Fettle's window shut")
 T.eq(ContainerFrameCombinedBags:GetParent(), UIParent, "the game's bags left alone")
+T.eq(ns.Window.Button(0, 1), nil, "no item buttons made while Bagnon runs")
 -- The page's texts, joined.
 local function pageText()
     local out = {}
@@ -505,6 +570,58 @@ T.eq(ns.overlap, "AdiBags", "found at login")
 T.check(not ns.IsHooked(), "not hooked")
 T.eq(ContainerFrameCombinedBags:GetParent(), UIParent, "the game's bags back")
 T.check(pageText():find("AdiBags is running", 1, true), "named on the page")
+
+-- Baganator is one of the bag addons too.
+T.reset()
+gameWorld()
+bagsWorld()
+T.world.addons.Baganator = {}
+T.world.loaded.Baganator = true
+T.addon("Fettle_Bags")
+F = T.loadAddon("Fettle", { modulesOn = true })
+T.login()
+ns = T.world.addons.Fettle_Bags.ns
+T.eq(ns.overlap, "Baganator", "Baganator found")
+T.check(not ns.IsHooked(), "not hooked")
+
+-- The game's bags picked: no item buttons are made until Fettle's are.
+T.reset()
+gameWorld()
+bagsWorld()
+T.world.sv.FettleDB = { global = { Bags = { enabled = false, hideGame = false } } }
+T.addon("Fettle_Bags")
+F = T.loadAddon("Fettle", { modulesOn = true })
+T.login()
+ns = T.world.addons.Fettle_Bags.ns
+T.eq(ns.Which(), "game", "the game's bags")
+T.eq(ns.Window.Button(0, 1), nil, "no item buttons for the game's bags")
+T.eq(ContainerFrameCombinedBags:GetParent(), UIParent, "the game's bags shown")
+for _, e in ipairs(F.settingsPages.Bags.options) do
+    if e.type == "dropdown" then e.set("none") end
+end
+T.eq(ns.Window.Button(0, 1), nil, "nor with Neither")
+for _, e in ipairs(F.settingsPages.Bags.options) do
+    if e.type == "dropdown" then e.set("fettle") end
+end
+T.check(ns.Window.Button(0, 1) ~= nil, "made once Fettle's are picked")
+
+-- Loaded in combat: the window opens at once; its slots come when combat ends.
+T.reset()
+gameWorld()
+bagsWorld()
+T.addon("Fettle_Bags")
+T.enterCombat()
+F = T.loadAddon("Fettle", { modulesOn = true })
+T.login()
+ns = T.world.addons.Fettle_Bags.ns
+T.check(ns.Window.Frame() ~= nil, "the window is made in combat")
+T.eq(ns.Window.Button(0, 1), nil, "its item buttons wait")
+ToggleAllBags()
+T.check(ns.Window.IsShown(), "and it opens in combat")
+T.eq(#T.world.secureCalls, 0, "no protected calls in combat")
+T.leaveCombat()
+T.check(ns.Window.Button(0, 1) ~= nil and ns.Window.Button(0, 1):IsShown(), "slots laid out when combat ends")
+T.eq(ns.Item.parts[ns.Window.Button(0, 2)].count.text, "20", "and drawn")
 
 -- Without the reagent bag (older clients): five bags.
 T.reset()

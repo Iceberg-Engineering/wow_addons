@@ -43,6 +43,20 @@ function Hide.Apply(on)
     ns.host:RunOutOfCombat(function() apply(on and true or false) end, "hideBlizzard")
 end
 
+-- When Fettle's window closes (its close button, Esc, a bag key), close
+-- the game's hidden bag windows too, so the game doesn't think its bags are
+-- still open. Calling the game's CloseAllBags from here would run its bag
+-- code as Fettle's (tainted) and leave its own state written by addon
+-- code, so instead each hidden frame still marked shown is hidden
+-- directly: under the hidden parent it was never visible, so neither its
+-- OnShow nor its OnHide ever runs, and no game code or field is touched.
+-- Hide works on these frames in combat (they are not protected).
+function Hide.CloseHidden()
+    for f in pairs(moved) do
+        if f:IsShown() and not f:IsVisible() then f:Hide() end
+    end
+end
+
 -- True while the game's bag windows are hidden.
 function Hide.IsHidden()
     return next(moved) ~= nil
