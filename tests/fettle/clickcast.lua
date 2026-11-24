@@ -281,13 +281,15 @@ local below = shown.controls[noteIndex + 1]
 local room = note.points[1][5] - below.points[1][5]
 local probe = F.Kit.Text(UIParent, "body", 12, "muted")
 probe:SetWidth(note:GetWidth())
+-- The Clique note as the module draws it (its {name} filled by L).
+local CLIQUE_NOTE = F.L["Clique is loaded, so it sets the clicks on {name}'s unit, party and raid frames. Change them in Clique's settings. A frame on Clique's blacklist keeps {name}'s own clicks."]
 local need = 0
-for _, v in ipairs({ "Clique is loaded, so it sets the clicks on Fettle's unit, party and raid frames. Change them in Clique's settings. A frame on Clique's blacklist keeps Fettle's own clicks.", ns.ClickNote() }) do
+for _, v in ipairs({ CLIQUE_NOTE, ns.ClickNote() }) do
     probe:SetText(v)
     need = math.max(need, probe:GetStringHeight())
 end
 T.check(room >= need + 6, ("room for the longest note (%d of %d px)"):format(room, need + 6))
-probe:SetText("Clique is loaded, so it sets the clicks on Fettle's unit, party and raid frames. Change them in Clique's settings. A frame on Clique's blacklist keeps Fettle's own clicks.")
+probe:SetText(CLIQUE_NOTE)
 T.check(probe:GetStringHeight() > (function() probe:SetText(ns.ClickNote()) return probe:GetStringHeight() end)(),
     "the Clique note is taller than the one drawn (the room matters)")
 -- Clique loads (in combat): the refs wait for combat to end.

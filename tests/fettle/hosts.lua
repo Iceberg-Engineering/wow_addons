@@ -75,6 +75,7 @@ for _, kind in ipairs(HOSTS) do
     local named = host.L["Open {name}, {name}'s"]
     T.check(not named:find("{", 1, true) and named:match("^Open (%w+), %1's$") ~= nil,
         name("L fills {name} with the addon's name"))
+    T.eq(rawget(host.L, "Open {name}, {name}'s"), named, name("L keeps the filled text"))
 
     -- READY and OnReady: callbacks queued before login run at login, in
     -- order, before READY; an error in one doesn't stop the rest.
