@@ -105,6 +105,60 @@ SlashCmdList.FETTLE("")
 T.eq(F.Modules.state.LFG.status, "loaded", "opening /fettle loads it")
 T.check(F.settingsPages.LFG ~= nil, "so its settings page is there")
 
+-- Switched on while the settings window is open: it loads once (its page
+-- reopening the window must not load it again) and its page is listed.
+T.reset()
+stubLFG()
+T.addon("Fettle_LFG")
+T.addon("Fettle_Options")
+T.world.sv.FettleDB = { modules = { LFG = false } }
+F = T.loadAddon("Fettle", { modulesOn = true })
+T.login()
+SlashCmdList.FETTLE("")
+local realLoad = C_AddOns.LoadAddOn
+local depth, deepest, loads = 0, 0, 0
+C_AddOns.LoadAddOn = function(name)
+    if name ~= "Fettle_LFG" then return realLoad(name) end
+    loads, depth = loads + 1, depth + 1
+    deepest = math.max(deepest, depth)
+    local ok, why = realLoad(name)
+    depth = depth - 1
+    return ok, why
+end
+local statuses = {}
+F.bus.On("MODULE_LOADED", function(_, key, status) if key == "LFG" then statuses[#statuses + 1] = status end end)
+local Options = T.world.addons.Fettle_Options.ns.Options
+local lfgSwitch
+for _, e in ipairs(Options.pages.general.entries) do if e.module and e.module.key == "LFG" then lfgSwitch = e end end
+lfgSwitch.set(true)
+Options.Show("about")
+SlashCmdList.FETTLE_LFG("help")
+C_AddOns.LoadAddOn = realLoad
+T.eq(deepest, 1, "never loaded while already loading")
+T.eq(table.concat(statuses, ","), "loaded", "loaded once, never shown as failed")
+T.check(F.settingsPages.LFG ~= nil, "its page is listed at once")
+
+-- Switched off in the game's AddOns list: says so at login, not "on".
+T.reset()
+stubLFG()
+T.addon("Fettle_LFG", { enabled = false })
+F = T.loadAddon("Fettle", { modulesOn = true })
+T.login()
+T.eq(F.Modules.state.LFG.status, "failed", "a module that can't load isn't shown as waiting")
+T.eq((F.Modules.StatusText("LFG")), "can't load: switched off in the game's AddOns list", "and says why")
+T.check(SlashCmdList.FETTLE_LFG == nil, "no stand-in /huddle for it")
+
+-- Switched on in Fettle with the standalone Huddle enabled: the standalone
+-- keeps /huddle and the panel.
+T.reset()
+stubLFG()
+T.addon("Fettle_LFG")
+T.addon("Huddle", { loadOnDemand = false })
+F = T.loadAddon("Fettle", { modulesOn = true })
+T.login()
+T.eq(F.Modules.state.LFG.status, "standalone", "switched on, the standalone still keeps it off")
+T.check(SlashCmdList.FETTLE_LFG == nil, "no stand-in /huddle next to the standalone's")
+
 -- With the standalone Huddle enabled nothing waits.
 T.reset()
 stubLFG()

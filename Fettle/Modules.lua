@@ -90,7 +90,7 @@ end
 -- A module's state in words for the settings window and /fettle modules:
 -- the status, then the reason when it says more.
 local WORDS = {
-    loaded = "on", ready = "on", off = "off", pending = "on after combat", standalone = "kept off",
+    loaded = "on", ready = "on", loading = "on", off = "off", pending = "on after combat", standalone = "kept off",
     missing = "not installed", failed = "can't load",
 }
 -- Also returns the status word and the reason on their own (the settings
@@ -131,6 +131,10 @@ function Modules.Load(key)
         Modules.state[key] = { status = "standalone", reason = m.standalone .. " is installed and enabled" }
         return false
     end
+    -- A module that loads on open can be asked again while it is loading
+    -- (its settings page reopens the settings window): load it once.
+    if Modules.state[key] and Modules.state[key].status == "loading" then return false end
+    Modules.state[key] = { status = "loading", reason = "loading" }
     local ok, why = C_AddOns.LoadAddOn(m.addon)
     if ok then
         Modules.state[key] = { status = "loaded" }
@@ -216,6 +220,15 @@ function Modules.Arm(key)
     if not Modules.IsInstalled(m) then
         Modules.state[key] = { status = "missing", reason = REASONS.MISSING }
         return false
+    end
+    -- Say now if it couldn't load when opened (switched off in the AddOns
+    -- list, out of date), as loading at login would have.
+    if C_AddOns.IsAddOnLoadable then
+        local ok, why = C_AddOns.IsAddOnLoadable(m.addon, playerName(), true)
+        if not ok and why ~= "DEMAND_LOADED" then
+            Modules.state[key] = { status = "failed", reason = REASONS[why] or tostring(why) }
+            return false
+        end
     end
     Modules.state[key] = { status = "ready", reason = "loads when you open it" }
     armStandIns(m)
