@@ -240,6 +240,10 @@ function Info.UpdateCalendar()
     b.invites = invites
     Kit.SetBorder(b.edge, invites > 0 and "accent" or "line2")
     b.text:SetTextColor(host:Color(invites > 0 and "accent" or "text"))
+    -- As wide as the date at the frame text size; it grows to the left,
+    -- away from the map's edge, and keeps its height (the tracking button
+    -- sits under it).
+    b:SetWidth(math.max(18, math.ceil((b.text:GetStringWidth() or 0) + 6)))
     b:Show()
 end
 
@@ -444,21 +448,27 @@ for _, def in ipairs(PROXIES) do makeProxy(def) end
 -- Look, settings and events
 ---------------------------------------------------------------------------
 
+-- Every text follows the account's frame text size all the way (R4.4);
+-- what holds it grows with it: the difficulty line moves down under a
+-- taller zone name, the clock's click area and the calendar button grow,
+-- and the coordinates sit over the taller clock.
 function Info.Style()
-    host:SetFont(Info.zone, "bodyBold", 11, "OUTLINE", 14)
-    host:SetFont(Info.difficulty, "body", 10, "OUTLINE", 13)
-    host:SetFont(Info.clock.text, "mono", 11, "OUTLINE", 14)
-    host:SetFont(Info.coords, "mono", 10, "OUTLINE", 13)
-    host:SetFont(Info.calendar.text, "bodyBold", 9, "", 10)
+    local scale = host:FrameTextScale()
+    host:SetFont(Info.zone, "bodyBold", 11, "OUTLINE")
+    host:SetFont(Info.difficulty, "body", 10, "OUTLINE")
+    host:SetFont(Info.clock.text, "mono", 11, "OUTLINE")
+    host:SetFont(Info.coords, "mono", 10, "OUTLINE")
+    host:SetFont(Info.calendar.text, "bodyBold", 9, "")
     Info.difficulty:SetTextColor(host:Color("warn"))
     Info.clock.text:SetTextColor(host:Color("text"))
     Info.coords:SetTextColor(host:Color("muted"))
     local db = host:GetDB()
     local w = math.max(40, (db.size or 180) - 56)
     Info.zone:SetWidth(w)
+    Info.difficulty:ClearAllPoints()
+    Info.difficulty:SetPoint("TOPLEFT", overlay, "TOPLEFT", 4, -(9 + math.floor(11 * scale + 0.5)))
     -- The clock's click area grows with the frame text size (Kit.px is for
     -- windows; these are frames in the world).
-    local scale = host:FrameTextScale()
     Info.clock:SetSize(math.ceil(60 * scale), math.ceil(16 * scale))
     Info.coords:ClearAllPoints()
     Info.coords:SetPoint("BOTTOM", overlay, "BOTTOM", 0, 2 + math.ceil(16 * scale))

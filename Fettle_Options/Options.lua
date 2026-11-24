@@ -430,7 +430,8 @@ local function textEntries()
     end }
     entries[#entries + 1] = { type = "tab", text = "Sizes" }
     entries[#entries + 1] = { type = "header", text = "Sizes" }
-    entries[#entries + 1] = { type = "dropdown", label = "Text on frames (unit frames, cast bars)", choices = frameTextChoices,
+    entries[#entries + 1] = { type = "dropdown", label = "Text on Fettle's frames (unit frames, bars, minimap)", choices = frameTextChoices,
+        tip = F.L["The text on Fettle's frames in the world: unit, party and raid frames, cast bars, action buttons, the XP and reputation bars, and the minimap's text and buttons. Bars and buttons grow with their text. Windows have their own sizes below."],
         get = function() return T.FrameTextSetting() end,
         set = function(v) T.SetFrameText(v) end }
     entries[#entries + 1] = { type = "dropdown", label = "Text in windows", choices = windowTextChoices,

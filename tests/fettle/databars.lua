@@ -499,6 +499,19 @@ T.eq(xp.frame.width .. "x" .. xp.frame.height, "400x14", "resized from the setti
 T.eq(xp.text.font[2], 10, "text at its size")
 db.xp.width, db.xp.height = 236, 10
 page.onChange(host, "xp.width", 236)
+
+-- The account's frame text size reaches the bar text all the way (R4.4;
+-- it stopped at the bar's height), and the bar grows down by as much.
+F.Themes.SetFrameText(1.5)
+T.eq(xp.text.font[2], 15, "150%: text 10 -> 15")
+T.eq(xp.frame.width .. "x" .. xp.frame.height, "236x15", "the bar grows with it")
+T.eq(rep.text.font[2] .. "," .. rep.frame.height, "15,15", "the reputation bar too")
+T.eq(xp.frame.points[1][1] .. "," .. xp.frame.points[1][5], "TOP,-2", "from the same top")
+F.Themes.SetFrameText(0.8)
+T.eq(xp.text.font[2], 8, "80%: smaller text")
+T.eq(xp.frame.height, 10, "the bar keeps the height set")
+F.Themes.SetFrameText(1)
+T.eq(xp.text.font[2] .. "," .. xp.frame.height, "10,10", "100%: as set")
 -- Resizing in combat is fine: the bars are not protected.
 T.enterCombat()
 db.rep.width = 300

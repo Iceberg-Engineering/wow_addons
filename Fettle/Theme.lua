@@ -559,8 +559,8 @@ function Themes.ResetFonts()
     Themes.Apply(true)
 end
 
--- Text on Fettle's frames in the world (unit frames, cast bars and those
--- to come), apart from the window size: these frames are laid out around
+-- Text on Fettle's frames in the world (unit frames, cast bars, action
+-- buttons, data bars, the minimap), apart from the window size: these frames are laid out around
 -- their text, so they need no reflow.
 Themes.FRAME_TEXT_SCALES = { 0.8, 0.9, 1, 1.1, 1.25, 1.5 }
 -- The saved size (what the settings page shows).

@@ -156,8 +156,8 @@ function Host:RunOutOfCombat(fn, key)
 end
 
 -- Set a font string's font from the theme ("body", "bodyBold", "head", "mono").
--- For text on frames in the world only (unit frames, cast bars; Kit
--- windows scale as a whole instead): the size follows the account's frame
+-- For text on frames in the world only (unit frames, cast bars, data bars,
+-- the minimap; Kit windows scale as a whole instead): the size follows the account's frame
 -- text size (Themes.FrameText, roadmap 2.23). max: the most the text may
 -- grow to (the bar it sits on), so large sizes never spill out of a small
 -- frame.

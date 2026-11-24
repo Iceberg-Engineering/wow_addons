@@ -125,7 +125,11 @@ T.eq(Th.ChosenFont("bodyBold"), mono, "the page sets the font")
 T.eq(byLabel["Bold text"].get(), mono, "and shows it")
 T.eq(byLabel["Text"].get(), "", "unchosen shows From the theme")
 T.eq(byLabel["Text"].choices()[1].text, "From the theme", "first choice follows the theme")
-byLabel["Text on frames (unit frames, cast bars)"].set(0.9)
+local frameEntry = byLabel["Text on Fettle's frames (unit frames, bars, minimap)"]
+T.check(frameEntry ~= nil, "the frame text size names what it affects")
+T.check(frameEntry.tip:find("XP and reputation bars", 1, true) and frameEntry.tip:find("minimap", 1, true),
+    "its tooltip names the data bars and the minimap")
+frameEntry.set(0.9)
 T.eq(Th.FrameText(), 0.9, "the page sets the frame text size")
 byLabel["Bold text"].set(mono)
 byLabel["Use the theme's fonts"].onClick()
