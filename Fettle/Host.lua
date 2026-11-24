@@ -92,6 +92,13 @@ function Host:AddMovable(frame, key, opts)
     return ns.EditMode.Add(self.key, frame, self.key .. "." .. key, opts)
 end
 
+-- Save at logout: fn runs before the core prunes and saves (DB.OnShutdown,
+-- which runs each one protected). Never save from a module's own
+-- PLAYER_LOGOUT handler.
+function Host:OnLogout(fn) -- luacheck: ignore 212
+    ns.DB.OnShutdown(fn)
+end
+
 function Host:RunOutOfCombat(fn, key)
     return ns.combat.Run(fn, key and (self.key .. ":" .. key))
 end

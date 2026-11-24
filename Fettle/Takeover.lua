@@ -97,8 +97,13 @@ function Takeover.Copy(m)
     if m.scope == "character" and type(source.data) == "table" then
         rawset(ns.DB.char.data, m.key, copy(source.data))
     end
+    -- The character table, copied whole (Chinwag keeps its history at the
+    -- top of it); like the account copy, what Fettle already has stays.
     if m.charVar and type(_G[m.charVar]) == "table" then
-        rawset(ns.DB.char.data, m.key, copy(_G[m.charVar]))
+        local have = rawget(ns.DB.char.data, m.key)
+        if not (type(have) == "table" and next(have)) then
+            rawset(ns.DB.char.data, m.key, copy(_G[m.charVar]))
+        end
     end
     return true
 end
@@ -115,7 +120,11 @@ function Takeover.Run(list)
     for _, m in ipairs(list) do
         if Takeover.ReadyModule(m) and Takeover.Copy(m) then
             C_AddOns.DisableAddOn(m.standalone, playerName())
-            if not ns.Modules.IsEnabled(m.key) then ns.DB.char.modules[m.key] = true end
+            -- A standalone the player had switched off in itself (/chinwag
+            -- off) stays off: its settings come along, the module isn't on.
+            local source = _G[m.savedVar]
+            local wasOff = type(source) == "table" and source.enabled == false
+            if not wasOff and not ns.Modules.IsEnabled(m.key) then ns.DB.char.modules[m.key] = true end
             ns.DB.char.migrated[m.standalone] = true
             ns.DB.char.declined[m.standalone] = nil
             done = done + 1

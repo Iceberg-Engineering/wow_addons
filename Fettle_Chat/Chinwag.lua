@@ -147,7 +147,11 @@ SlashCmdList[PREFIX] = function(msg)
         end
         say("is off from the next /reload. The game's chat window comes back.")
     elseif cmd == "on" then
-        if not ns.host.isFettle then db.enabled = true end
+        if ns.host.isFettle then
+            Fettle.Modules.SetEnabled("Chat", true)
+        else
+            db.enabled = true
+        end
         say("is on from the next /reload.")
     else
         for _, line in ipairs(HELP) do say(line) end
@@ -158,11 +162,33 @@ end
 -- Start
 ---------------------------------------------------------------------------
 
+-- At logout, through the host (inside Fettle that is before the core saves
+-- and prunes the module's data).
+ns.host:OnLogout(function()
+    if not db then return end
+    if started then
+        -- Saved per character: each character keeps its own chat.
+        local p = active()
+        char.history = p.keepHistory and Windows.ExportHistory(p.historyHours * 3600) or nil
+    end
+    -- Switched off in Fettle this session: a module that is off never
+    -- loads, so give back the player's own whisper setting now.
+    if ns.host.isFettle and db.oldWhisperMode and SetCVar and not Fettle.Modules.IsEnabled("Chat") then
+        SetCVar("whisperMode", db.oldWhisperMode)
+        db.oldWhisperMode = nil
+    end
+end)
+
+-- A new theme: build the windows again with its colours (the kit only
+-- restyles its own parts, not the colours set from the settings).
+ns.host:On("THEME_CHANGED", function()
+    if started then rebuild() end
+end)
+
 local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
-events:RegisterEvent("PLAYER_LOGOUT")
 pcall(events.RegisterEvent, events, "EDIT_MODE_LAYOUTS_UPDATED")
 pcall(events.RegisterEvent, events, "UPDATE_CHAT_WINDOWS")
 events:SetScript("OnEvent", function(_, event, arg1, arg2)
@@ -202,10 +228,6 @@ events:SetScript("OnEvent", function(_, event, arg1, arg2)
         end
     elseif not started then
         return
-    elseif event == "PLAYER_LOGOUT" then
-        -- Saved per character: each character keeps its own chat.
-        local p = active()
-        char.history = p.keepHistory and Windows.ExportHistory(p.historyHours * 3600) or nil
     elseif event == "PLAYER_LOGIN" then
         -- Labels made before our fonts loaded can come up blank; set them again.
         C_Timer.After(1, UI.Refont)

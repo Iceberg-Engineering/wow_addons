@@ -63,7 +63,7 @@ for _, kind in ipairs(HOSTS) do
     T.check(type(host.title) == "string", name("title"))
     T.eq(host.isFettle, kind.name:find("Fettle", 1, true) == 1, name("isFettle"))
     for _, method in ipairs({ "GetDB", "GetCharDB", "Theme", "SetFont", "Color", "AddSettingsPage", "AddMovable",
-        "FrameTextScale", "On", "Off", "OnReady", "RunOutOfCombat", "Print" }) do
+        "FrameTextScale", "On", "Off", "OnReady", "OnLogout", "RunOutOfCombat", "Print" }) do
         T.check(type(host[method]) == "function", name("has " .. method))
     end
 
