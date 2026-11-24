@@ -142,7 +142,7 @@ From the round 2 project review (2026-11-24, at `b28d4a1`; reports in the projec
 | --- | --- | --- | --- |
 | 4.1 | `Fettle_Minimap`: shape, clock, coordinates, indicators, addon button drawer | 1.9 | Merged |
 | 4.2 | `Fettle_Tooltip` (TooltipDataProcessor, throttled out-of-combat inspect) | 1.7 | Not started |
-| 4.3 | `Fettle_DataBars`: XP and reputation bars | 1.9 | Not started |
+| 4.3 | `Fettle_DataBars`: XP and reputation bars | 1.9 | Merged |
 | 4.4 | DataBars: micro menu and bag bar from Blizzard's own buttons | 4.3 | Not started |
 | 4.5 | `Fettle_Skins`: quest tracker (Questie-safe) | 1.7 | Not started |
 | 4.6 | Skins: world map (theme, coordinates, windowed mode; no moving or scaling) | 4.5 | Not started |
