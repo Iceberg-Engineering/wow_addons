@@ -127,7 +127,7 @@ From the round 2 project review (2026-11-24, at `b28d4a1`; reports in the projec
 | # | Item | Depends on | Status |
 | --- | --- | --- | --- |
 | 3.1 | `Fettle_Group`: party frames on the secure group header, hiding Blizzard's party and raid frames | 2.1 | Merged |
-| 3.2 | Raid frames 1 to 40 (pre-spawned), sorting by group or role | 3.1 | In review |
+| 3.2 | Raid frames 1 to 40 (pre-spawned), sorting by group or role | 3.1 | Merged |
 | 3.3 | Healer tools: heal prediction and absorbs | 3.2 | Not started |
 | 3.4 | Healer tools: dispel highlight by type | 3.2, 1.4b | Not started |
 | 3.5 | Healer tools: own-vs-others buffs, range fading, status icons | 3.2, 1.4b | Not started |
