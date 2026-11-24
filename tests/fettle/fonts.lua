@@ -69,6 +69,29 @@ T.eq(right[4], -60, "cast bar name leaves room for the bigger time text")
 Th.SetFrameText(1)
 T.eq(player.name.font[2], 12, "back to normal: no rounding of the asked size")
 
+-- The cap only limits growth: at 100% a small frame keeps its normal text
+-- size, and a bigger text size never makes text smaller than normal.
+do
+    local ps = player:Settings()
+    local h, ph, sp = ps.height, ps.powerHeight, ps.showPower
+    ps.height, ps.powerHeight, ps.showPower = 20, 30, true
+    player:Style()
+    T.eq(player.name.font[2], 12, "small frame at 100%: name keeps 12")
+    Th.SetFrameText(1.5)
+    T.eq(player.name.font[2], 12, "small frame at 150%: name no smaller than 12")
+    Th.SetFrameText(1)
+    ps.height, ps.powerHeight, ps.showPower = h, ph, sp
+    player:Style()
+    local cs = units.casts.player:Settings()
+    local ch = cs.height
+    cs.height = 8
+    units.casts.player:Style()
+    T.eq(units.casts.player.name.font[2], 11, "8 px cast bar at 100%: name keeps 11")
+    T.eq(units.casts.player.time.font[2], 10, "8 px cast bar at 100%: time keeps 10")
+    cs.height = ch
+    units.casts.player:Style()
+end
+
 -- In combat a change waits, and then everything changes together.
 T.enterCombat()
 Th.SetChosenFont("bodyBold", mono)

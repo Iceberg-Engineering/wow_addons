@@ -63,7 +63,7 @@ for _, kind in ipairs(HOSTS) do
     T.check(type(host.title) == "string", name("title"))
     T.eq(host.isFettle, kind.name:find("Fettle", 1, true) == 1, name("isFettle"))
     for _, method in ipairs({ "GetDB", "GetCharDB", "Theme", "SetFont", "Color", "AddSettingsPage", "AddMovable",
-        "On", "Off", "OnReady", "RunOutOfCombat", "Print" }) do
+        "FrameTextScale", "On", "Off", "OnReady", "RunOutOfCombat", "Print" }) do
         T.check(type(host[method]) == "function", name("has " .. method))
     end
 
@@ -224,6 +224,15 @@ for _, kind in ipairs(HOSTS) do
     file, size = fs:GetFont()
     T.eq(file, theme.fonts.body, name("SetFont defaults to body"))
     T.eq(size, theme.fontSize, name("SetFont defaults to the theme size"))
+    -- max only caps growth from the text size: at 100% the size asked for
+    -- stands even above max, on every host.
+    T.eq(host:FrameTextScale(), 1, name("frame text size starts at 100%"))
+    host:SetFont(fs, "body", 12, nil, 8)
+    file, size = fs:GetFont()
+    T.eq(size, 12, name("SetFont with max keeps the size asked for at 100%"))
+    host:SetFont(fs, "body", 12.5)
+    file, size = fs:GetFont()
+    T.eq(size, 12.5, name("SetFont keeps a fractional size at 100%"))
 
     -- Pages and movables can be registered at file load.
     host, ns = kind.make()
