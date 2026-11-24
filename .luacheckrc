@@ -52,7 +52,7 @@ files["Fettle_LFG/**"] = { globals = { "SlashCmdList" }, read_globals = LFG_API 
 -- depends on table order, so the write to Fettle is allowed by code too.
 files["Fettle_Options/**"] = { globals = { "SlashCmdList", "Fettle" }, read_globals = FETTLE_API, ignore = { "212", "122" } }
 local BARS_API = {
-    "HasAction", "GetActionTexture", "GetActionCount", "GetActionText", "IsConsumableAction", "IsStackableAction",
+    "HasAction", "GetActionInfo", "GetActionTexture", "GetActionCount", "GetActionText", "IsConsumableAction", "IsStackableAction",
     "IsCurrentAction", "IsAutoRepeatAction", "GetActionCooldown", "GetBindingKey", "SetOverrideBindingClick",
     "ClearOverrideBindings", "PickupAction", "PlaceAction", "IsModifiedClick",
     "GetPetActionInfo", "GetPetActionCooldown", "TogglePetAutocast", "PickupPetAction", "GetCursorInfo",

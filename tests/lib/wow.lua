@@ -1406,6 +1406,14 @@ function T.reset()
     W.actions, W.bindings, W.overrideBindings, W.picked = {}, {}, {}, {}
     local function action(slot) return W.actions[slot] end
     _G.HasAction = function(slot) return action(slot) ~= nil end
+    -- a.spell = spellID makes it a spell action; W.holdSpells[spellID] =
+    -- true: a press-and-hold (empowered) spell.
+    _G.GetActionInfo = function(slot)
+        local a = action(slot)
+        if not a then return nil end
+        if a.spell then return "spell", a.spell end
+        return "item", a.item or 0
+    end
     _G.GetActionTexture = function(slot) return action(slot) and action(slot).texture end
     _G.GetActionCount = function(slot) return action(slot) and action(slot).count or 0 end
     _G.GetActionText = function(slot) return action(slot) and action(slot).text end
@@ -2139,6 +2147,7 @@ function T.reset()
         GetSpellDescription = function(spellID) return W.descs[spellID] end,
         GetSpellName = function(spellID) return W.spellNames[spellID] end,
         RequestLoadSpellData = function() end,
+        IsPressHoldReleaseSpell = function(spellID) return (W.holdSpells or {})[spellID] == true end,
     }
     -- Where the player is: W.resting, W.mapID, W.zone; W.player.taxi and
     -- W.player.dead; W.xpDisabled (XP turned off at a vendor).

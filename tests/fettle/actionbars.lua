@@ -148,6 +148,27 @@ T.fire("ACTIONBAR_SLOT_CHANGED", 4)
 T.nextFrame()
 T.eq(bar1.buttons[4].frame.alpha, 1, "new action shows")
 T.eq(bar1.buttons[4].frame.icon.texture, 1, "with its icon")
+-- Press and Hold Casting: the release runs "actionrelease", and a slot
+-- holding a press-and-hold (empowered) spell is marked, out of combat only.
+local b4 = bar1.buttons[4].frame
+T.eq(b4:GetAttribute("typerelease"), "actionrelease", "key release handled")
+T.eq(b4:GetAttribute("pressAndHoldAction") or false, false, "an item isn't press-and-hold")
+T.world.holdSpells = { [357208] = true }
+T.world.actions[4] = { texture = 2, spell = 357208 }
+T.fire("ACTIONBAR_SLOT_CHANGED", 4)
+T.nextFrame()
+T.eq(b4:GetAttribute("pressAndHoldAction"), true, "a press-and-hold spell is marked")
+T.enterCombat()
+T.world.actions[4] = { texture = 3, spell = 100 }
+T.fire("ACTIONBAR_SLOT_CHANGED", 4)
+T.nextFrame()
+T.eq(b4:GetAttribute("pressAndHoldAction"), true, "not changed in combat")
+T.leaveCombat()
+T.eq(b4:GetAttribute("pressAndHoldAction"), false, "changed once combat ends")
+T.world.actions[4] = { texture = 1 }
+T.fire("ACTIONBAR_SLOT_CHANGED", 4)
+T.nextFrame()
+T.world.holdSpells = nil
 T.world.actions[1].current = true
 T.fire("ACTIONBAR_UPDATE_STATE")
 T.nextFrame()

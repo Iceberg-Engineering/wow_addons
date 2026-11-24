@@ -85,6 +85,12 @@ function ns.NewButton(bar, index)
     b:SetAttribute("checkselfcast", true)
     b:SetAttribute("checkfocuscast", true)
     b:SetAttribute("checkmouseovercast", true)
+    -- Press and Hold Casting (and empowered spells): the release of the key
+    -- runs "typerelease", as on the game's buttons (SecureTemplates.lua,
+    -- SecureActionButton_OnClick); pressAndHoldAction is kept per slot
+    -- (UpdatePressAndHold).
+    b:SetAttribute("typerelease", "actionrelease")
+    self.holdable = true
 
     -- Drag spells on and off, out of combat, as the game's bars do (the
     -- "Lock action bars" option needs the pick-up modifier).
@@ -188,6 +194,28 @@ function Button:Update()
     end
     self:UpdateState()
     if has then setCooldown(b.cooldown, slot) else b.cooldown:Clear() end
+    if self.holdable then self:UpdatePressAndHold() end
+end
+
+-- Whether the slot holds a press-and-hold spell (an empowered spell), as the
+-- game's buttons keep it (ActionButton.lua, UpdatePressAndHoldAction): the
+-- secure click code then casts on key down and releases on key up. An
+-- attribute of a secure button: set out of combat only (after combat if
+-- the slot changed during it).
+function Button:UpdatePressAndHold()
+    if InCombatLockdown() then
+        ns.host:RunOutOfCombat(function() self:UpdatePressAndHold() end, "hold." .. self.frame:GetName())
+        return
+    end
+    local slot = self.frame:GetAttribute("action")
+    local hold = false
+    if slot and HasAction(slot) and C_Spell and C_Spell.IsPressHoldReleaseSpell then
+        local kind, id = GetActionInfo(slot)
+        if kind == "spell" and id then hold = C_Spell.IsPressHoldReleaseSpell(id) and true or false end
+    end
+    if (self.frame:GetAttribute("pressAndHoldAction") or false) ~= hold then
+        self.frame:SetAttribute("pressAndHoldAction", hold)
+    end
 end
 
 -- Bar 1 only: redraw if its page put another slot on the button.
