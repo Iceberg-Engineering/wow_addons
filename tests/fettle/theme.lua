@@ -58,6 +58,14 @@ local function green(c) local h = hue(c) return h ~= nil and h >= 75 and h <= 16
 local function red(c) local h = hue(c) return h ~= nil and (h <= 20 or h >= 340) end
 T.check(green({ 0.37, 0.69, 0.35 }) and red({ 0.55, 0.17, 0.17 }) and not green({ 0.87, 0.98, 1 }), "the hue test tells green and red")
 local HEALTHS = { "health", "good", "warn", "bad" }
+-- The game's long-standing class colours (RAID_CLASS_COLORS; 12.x fills it
+-- from client data, not the UI source, and the mock's are all white).
+local CLASS_COLOURS = {
+    DEATHKNIGHT = { 0.77, 0.12, 0.23 }, DEMONHUNTER = { 0.64, 0.19, 0.79 }, DRUID = { 1, 0.49, 0.04 },
+    EVOKER = { 0.2, 0.58, 0.5 }, HUNTER = { 0.67, 0.83, 0.45 }, MAGE = { 0.25, 0.78, 0.92 },
+    MONK = { 0, 1, 0.6 }, PALADIN = { 0.96, 0.55, 0.73 }, PRIEST = { 1, 1, 1 }, ROGUE = { 1, 0.96, 0.41 },
+    SHAMAN = { 0, 0.44, 0.87 }, WARLOCK = { 0.53, 0.53, 0.93 }, WARRIOR = { 0.78, 0.61, 0.43 },
+}
 for key, theme in pairs(ns.Themes.builtin) do
     local surface = theme.surface
     local edge = theme.bg
@@ -73,6 +81,16 @@ for key, theme in pairs(ns.Themes.builtin) do
     at(3, edge, heal, "edge against your heals")
     at(3, edge, other, "edge against others' heals")
     at(3, edge, absorb, "absorb stripes against the absorb")
+    -- Heals and a shield are close in colour (about 1.2:1), so the edge
+    -- that ends all heals carries the difference: at least 3:1 against
+    -- both sides of it.
+    at(3, edge, heal, "heals edge against your heals (heals meeting a shield)")
+    at(3, edge, other, "heals edge against others' heals (heals meeting a shield)")
+    at(3, edge, absorb, "heals edge against the absorb after it")
+    -- Health in a reaction colour, or a class colour (on by default): any
+    -- colour at all, so the edge alone carries the difference there.
+    for _, h in ipairs(HEALTHS) do at(3, edge, theme[h], "edge against health in " .. h) end
+    for class, c in pairs(CLASS_COLOURS) do at(3, edge, c, "edge against " .. class .. " health") end
     at(1.5, heal, other, "your heals against others'")
     for _, h in ipairs(HEALTHS) do
         local health = theme[h]
