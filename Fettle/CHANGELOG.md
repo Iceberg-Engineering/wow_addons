@@ -56,6 +56,7 @@ Fettle's first release: a complete, lightweight replacement for the game's inter
 - Heal prediction and absorbs on the player, target and focus frames (see Party and raid frames).
 - Point at a unit frame to see the unit's tooltip, as on the game's frames. With Fettle's tooltips on, it shows where you set them and follows their "In combat" choice.
 - The target and focus frames are drawn once when they appear, not twice.
+- New starting places so nothing of Fettle's overlaps on a smaller screen: the unit frames, cast bars and class power now sit just above the action bars, and in the Healer layout the party and raid frames start above the pet and stance bars. The raid frames start a little higher. Frames you have moved in Edit Mode stay where you put them.
 
 ### Party and raid frames
 
@@ -77,7 +78,7 @@ Fettle's first release: a complete, lightweight replacement for the game's inter
 
 - Fettle's own bars 1 to 8, with your key bindings and drag and drop. Bar 1 follows your stance or form, and the creature you control, as the game's main bar does. Set buttons, buttons per row, size and spacing per bar.
 - Pet bar (right-click to switch autocast) and stance bar, with their key bindings and their own size and layout.
-- The bars now start just above the game's XP and reputation bars, where the game puts its own main bar, instead of on top of them. The pet and stance bars no longer overlap each other. Bars you have moved in Edit Mode stay where you put them.
+- The bars now start just above the game's XP and reputation bars, where the game puts its own main bar, instead of on top of them. The pet and stance bars no longer overlap each other. Bars you have moved in Edit Mode stay where you put them. If you moved only some of your bars, open Edit Mode and check that bar 1 doesn't now sit on one of them.
 - The game's vehicle bar still shows in a vehicle, and in pet battles your keys work the battle as usual.
 - Keybind mode: press Keybind mode on the Action bars page (or type `/fettle bind`), point at any of Fettle's buttons and press a key, mouse button or wheel, with Shift, Ctrl, Alt or Cmd if you like. Fettle tells you if the key was already in use. Right-click a button to clear its keys; Escape or Done ends keybind mode. The keys are the game's own bindings, so they also show in the game's Key Bindings.
 - Smoother action bars. Looting, using a potion or a global cooldown now redraws only what changed (an item count, a cooldown) instead of every button; changing form redraws bar 1 once; dragging a settings slider redoes only that bar. Bars 6 to 8 are made only once you switch them on.

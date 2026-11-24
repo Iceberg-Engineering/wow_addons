@@ -31,7 +31,8 @@ T.check(F.Modules.byKey.ActionBars.optIn ~= nil, "opt-in: replacing the bars is 
 -- 17 of StatusTrackingBarManager; the game's own main bar starts at 45,
 -- MAIN_ACTION_BAR_DEFAULT_OFFSET_Y in the live Blizzard_EditMode), and no
 -- two bottom bars overlap at their default sizes, bars 6 to 8 included.
--- (Fettle's data bars are at the top of the screen: databars.lua.)
+-- (Fettle's data bars are at the top of the screen: databars.lua; the unit,
+-- cast, class power and group frames against these: layout.lua.)
 do
     local GAME_MAIN_BAR_Y = 45
     local rects = {}
