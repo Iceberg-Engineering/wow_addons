@@ -111,6 +111,28 @@ T.check(win.prompt.label.text:find("type Off-tank to delete it", 1, true), "and 
 win.prompt.input:SetText("Off-tank")
 win.prompt.input.scripts.OnEnterPressed(win.prompt.input)
 T.check(not F.DB.ProfileExists("Off-tank"), "deleted")
+local function findExact(frame, words)
+    for _, child in ipairs(frame.children) do
+        if child.text == words and child:GetParent().button then return child end
+        local found = findExact(child, words)
+        if found then return found end
+    end
+end
+local manageDrop = findExact(win, "Profile"):GetParent()
+T.check(F.DB.ProfileExists(manageDrop.button.label.text), "after a delete the picker shows a profile that exists")
+-- A refused name keeps the box ready to type in; closing the window or
+-- changing page puts the question away.
+findButton(win, "New profile"):Click()
+win.prompt.input:SetText("Raid")
+win.prompt.input.scripts.OnEnterPressed(win.prompt.input)
+T.check(win.prompt.input:HasFocus(), "after a refusal the box has the focus again")
+win:Hide()
+T.check(not win.prompt:IsShown(), "closing the window puts the question away")
+F.OpenOptions("profiles")
+findButton(win, "New profile"):Click()
+F.OpenOptions("general")
+T.check(not win.prompt:IsShown(), "so does another page")
+F.OpenOptions("profiles")
 -- Role and spec pickers write the assignments.
 local tankDrop = findText(win, "Tank role uses"):GetParent()
 tankDrop.button:Click()

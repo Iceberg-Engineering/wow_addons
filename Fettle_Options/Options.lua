@@ -60,6 +60,9 @@ local function profilesEntries()
     local assign = function() return F.DB.account.assign end
     local entries = {
         { type = "text", text = "", refresh = activeText },
+        { type = "text", text = "", refresh = function(w)
+            w:SetText(F.DB.Held() and "|cffe8c23dYour saved settings are from a newer Fettle (or couldn't be updated), so changes here last only until you log out.|r" or "")
+        end },
         { type = "text", text = "The first that applies is used: this character's choice, then your spec's, then your role's, then the account default. Each profile keeps its own theme and settings for unit frames and other parts that follow the profile." },
         { type = "header", text = "Which profile is used" },
         { type = "dropdown", label = "This character uses", choices = profileChoices("Follow the rules below"),
@@ -319,6 +322,8 @@ function Options.Refresh()
 end
 
 function Options.Show(key)
+    -- A question belongs to the page it was asked on.
+    if window and window.prompt and key ~= current then window.prompt:Hide() end
     collectModulePages()
     key = pages[key] and key or current or "general"
     for k, page in pairs(pages) do
@@ -415,7 +420,7 @@ function Options.Prompt(question, initial, onOK)
         label:SetWidth(316)
         local input = Kit.Input(p, 316, { commitOnBlur = false, onCommit = function() p.ok:Click() end,
             onCancel = function() p:Hide() end })
-        input:SetPoint("BOTTOMLEFT", 12, 40)
+        input:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, -8)
         p.input = input
         p.ok = Kit.Button(p, "OK", function()
             local ok, why = p.onOK(input:GetText() or "")
@@ -424,17 +429,23 @@ function Options.Prompt(question, initial, onOK)
                 Options.Refresh()
             else
                 p.label:SetText(p.question .. "\n|cffff6b6b" .. tostring(why) .. "|r")
+                p:Fit()
+                input:SetFocus() -- Enter let go of the box; keep typing
             end
         end, { primary = true })
         p.ok:SetPoint("BOTTOMRIGHT", -12, 8)
         local cancel = Kit.Button(p, "Cancel", function() p:Hide() end)
         cancel:SetPoint("RIGHT", p.ok, "LEFT", -8, 0)
         p.label = label
+        -- Tall enough for the question (and a refusal under it).
+        function p:Fit() self:SetHeight((label:GetStringHeight() or 16) + 90) end
         window.prompt = p
+        window:HookScript("OnHide", function() p:Hide() end)
     end
     local p = window.prompt
     p.question, p.onOK = question, onOK
     p.label:SetText(question)
+    p:Fit()
     p.input:SetText(initial or "")
     p:Show()
     p.input:SetFocus()

@@ -265,6 +265,10 @@ function Frame:SetPropagateKeyboardInput(on)
     self.propagate = on
 end
 function Frame:EnableKeyboard(on) self.keyboard = on end
+-- Text box focus (scripts are the caller's to fire, as before).
+function Frame:SetFocus() self.focused = true end
+function Frame:ClearFocus() self.focused = false end
+function Frame:HasFocus() return self.focused == true end
 function Frame:SetMotionScriptsWhileDisabled(on) self.motionWhileDisabled = on end
 -- Point at a frame as the game would: a greyed-out button gets OnEnter only
 -- with motion scripts while disabled switched on.
