@@ -131,6 +131,7 @@ local Options = T.world.addons.Fettle_Options.ns.Options
 local lfgSwitch
 for _, e in ipairs(Options.pages.general.entries) do if e.module and e.module.key == "LFG" then lfgSwitch = e end end
 lfgSwitch.set(true)
+T.check(F.settingsPages.LFG ~= nil, "switching it on in the window lists its page at once")
 Options.Show("about")
 SlashCmdList.FETTLE_LFG("help")
 C_AddOns.LoadAddOn = realLoad
