@@ -476,10 +476,20 @@ local function suite(build)
         eq(W.rolePolls, 1, "Role Check starts the game's role check")
         for _, grouped in ipairs({ false, true }) do
             for _, lead in ipairs({ false, true }) do
-                W.inGroup, W.leader = grouped, lead
-                eq(Core.RoleCheckWhyNot() == nil, Core.CanRoleCheck(), "role check reason agrees")
+                for _, assist in ipairs({ false, true }) do
+                    W.inGroup, W.leader, W.assistant = grouped, lead, assist
+                    eq(Core.RoleCheckWhyNot() == nil, Core.CanRoleCheck(), "role check reason agrees")
+                end
             end
         end
+        -- A new leader: the button follows without anything else happening.
+        W.inGroup, W.leader, W.assistant = true, false, false
+        ns.Refresh()
+        eq(f.roleCheck.enabled, false, "not leading: greyed out")
+        W.leader = true
+        fire("PARTY_LEADER_CHANGED")
+        runTimers()
+        eq(f.roleCheck.enabled, true, "made leader: Role Check lights up")
         W.inGroup, W.leader, W.rolePolls = false, false, nil
         ns.Refresh()
 
@@ -1095,8 +1105,10 @@ local function suite(build)
         check(page.status:GetText():find("leader"), "says only the leader can")
         eq(page.roleChips[1]:IsShown(), false, "no role chips in a group")
         eq(f.roleCheck:IsShown(), true, "Role Check shows on the listing page in a group")
-        local _, statusX = page.status:GetPoint(1)
-        check(statusX > f.roleCheck:GetWidth(), "the status line moves over for Role Check")
+        local _, _, _, statusX = page.status:GetPoint(1)
+        eq(statusX, ns.Browser.kit.PAD + f.roleCheck:GetWidth() + 10, "the status line moves over for Role Check")
+        local _, rightOf = page.status:GetPoint(2)
+        eq(rightOf, page.post, "and stops at the List button")
         eq(f.listButton.label:GetText(), "Back to list", "header button while open")
         W.leader = true
         W.groupSize = 5
@@ -1109,7 +1121,7 @@ local function suite(build)
         eq(page.post.label:GetText(), "List your group", "button says List your group")
         W.inGroup, W.leader, W.groupSize = false, false, 1
         ns.Refresh()
-        local _, soloX = page.status:GetPoint(1)
+        local _, _, _, soloX = page.status:GetPoint(1)
         eq(soloX, ns.Browser.kit.PAD, "solo: the status line is back at the edge")
 
         -- Lockdown: nothing changes.

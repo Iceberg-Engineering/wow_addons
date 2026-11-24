@@ -230,9 +230,11 @@ function Listing.Render()
     -- Beside the window's Role Check button when it shows (Browser.lua).
     local roleCheck = ns.Browser.GetFrame().roleCheck
     local left = roleCheck and roleCheck:IsShown() and (k.PAD + roleCheck:GetWidth() + 10) or k.PAD
+    -- Its right edge stops at the buttons, so big text sizes get room; it
+    -- sits mid-footer, where a wrapped second line still fits.
     page.status:ClearAllPoints()
-    page.status:SetPoint("BOTTOMLEFT", left, 16)
-    page.status:SetWidth(k.WIDTH - 380 - (left - k.PAD))
+    page.status:SetPoint("LEFT", page, "BOTTOMLEFT", left, k.FOOTER / 2)
+    page.status:SetPoint("RIGHT", active and page.remove or page.post, "LEFT", -12, 0)
 
     page.post:setLabel(active and "Update listing" or (solo and "List yourself" or "List your group"))
     k.setEnabled(page.post, ok and not posting)
@@ -511,9 +513,7 @@ local function build()
     -- Footer
     local footLine = UI.fill(page, "BORDER", UI.LINE)
     footLine:SetPoint("BOTTOMLEFT", 1, k.FOOTER); footLine:SetPoint("BOTTOMRIGHT", -1, k.FOOTER); footLine:SetHeight(1)
-    page.status = UI.text(page, "body", 11.5, UI.MUTED)
-    page.status:SetPoint("BOTTOMLEFT", PAD, 16)
-    page.status:SetWidth(k.WIDTH - 380)
+    page.status = UI.text(page, "body", 11.5, UI.MUTED) -- placed in Render
     page.post = UI.button(page, "List yourself", function() post() end, true)
     page.post:SetPoint("BOTTOMRIGHT", -PAD, 10)
     page.remove = UI.button(page, "Remove listing", function() remove() end)
