@@ -43,10 +43,14 @@ T.check(ns.DB.account == FettleDB, "the core reads the migrated file")
 T.fire("PLAYER_LOGOUT")
 T.eq(FettleDB.version, 3, "version kept at logout")
 T.eq(FettleCharDB.version, 3, "character version kept at logout")
-T.saveVariables("FettleDB", "FettleCharDB")
-
 -- The next load runs nothing again.
-T.reset()
+local relog = function()
+    T.saveVariables("FettleDB", "FettleCharDB")
+    local sv = T.world.sv
+    T.reset()
+    T.world.sv.FettleDB, T.world.sv.FettleCharDB = sv.FettleDB, sv.FettleCharDB
+end
+relog()
 local again = 0
 loadAt(3, { [2] = { account = function() again = again + 1 end, char = function() again = again + 1 end },
     [3] = { account = function() again = again + 1 end } })
@@ -60,35 +64,111 @@ loadAt(3, { [2] = { account = function() ran = ran + 1 end, char = function() ra
 T.eq(ran, 0, "nothing to migrate on a new install")
 T.eq(rawget(FettleDB, "version"), 3, "new file at the current schema")
 
--- A step that errors is reported; loading carries on.
+local function deepEq(a, b)
+    if type(a) ~= "table" or type(b) ~= "table" then return a == b end
+    for k, v in pairs(a) do if not deepEq(v, b[k]) then return false end end
+    for k in pairs(b) do if a[k] == nil then return false end end
+    return true
+end
+local function snapshot(v)
+    if type(v) ~= "table" then return v end
+    local out = {}
+    for k, x in pairs(v) do out[k] = snapshot(x) end
+    return out
+end
+
+-- A step that errors: reported, the file is held exactly as loaded (no
+-- partial step, no later steps, not stamped, not saved), so a fixed build
+-- can try again.
 T.reset()
 local errors = {}
 _G.geterrorhandler = function() return function(e) errors[#errors + 1] = e end end
-T.world.sv.FettleDB = { version = 1, profiles = { Default = {} } }
+T.world.sv.FettleDB = { version = 1, half = "old", profiles = { Default = {} }, modules = { LFG = true } }
+local before = snapshot(T.world.sv.FettleDB)
 local after = false
-loadAt(3, { [2] = { account = function() error("bad step") end }, [3] = { account = function() after = true end } })
+ns = loadAt(3, { [2] = { account = function(db) db.half = "changed"; error("bad step") end },
+    [3] = { account = function() after = true end } })
 T.eq(#errors, 1, "failing step reported")
-T.check(said("couldn't update some saved settings to version 2"), "player told")
-T.check(after, "later steps still run")
-T.eq(rawget(FettleDB, "version"), 3, "file stamped anyway")
+T.check(said("couldn't update saved settings to version 2"), "player told")
+T.check(said("won't be saved"), "player told changes won't be saved")
+T.check(not after, "later steps don't run")
+T.check(ns.DB.heldAccount and not ns.DB.heldChar, "only the failing file is held")
+T.check(ns.DB.account ~= FettleDB, "the session uses a copy")
+T.check(ns.Modules.IsEnabled("LFG"), "settings still read")
+ns.DB.account.modules.Chat = false
+T.fire("PLAYER_LOGOUT")
+T.check(deepEq(FettleDB, before), "the saved file is exactly as loaded")
+T.eq(rawget(FettleCharDB, "version"), 3, "the other file is still migrated and saved")
 
--- A file from a newer version: read, never migrated, pruned or re-stamped,
--- so settings this version doesn't know survive a downgrade.
+-- The next build fixes the step: it runs again on the untouched file.
+relog()
+local seen
+ns = loadAt(3, { [2] = { account = function(db) seen = db.half; db.half = "new" end } })
+T.eq(seen, "old", "the fixed step sees the original data")
+T.eq(rawget(FettleDB, "version"), 3, "now stamped")
+T.eq(rawget(FettleDB, "half"), "new", "and migrated")
+
+-- A step can fix a section's shape before Repair would reset it.
+T.reset()
+T.world.sv.FettleDB = { version = 1, modules = "LFG", profiles = { Default = {} } }
+ns = loadAt(2, { [2] = { account = function(db)
+    if type(db.modules) == "string" then db.modules = { [db.modules] = true } end
+end } })
+T.check(ns.Modules.IsEnabled("LFG"), "the reshaped section survives Repair")
+T.check(not said("damaged"), "nothing reported as damaged")
+
+-- Versions must be whole numbers of 1 or more; anything else counts as 1.
+T.reset()
+T.world.sv.FettleDB = { version = 2.5, profiles = { Default = {} } }
+local ranFrom
+loadAt(3, { [2] = { account = function() ranFrom = 2 end } })
+T.eq(ranFrom, 2, "a fractional version migrates from 1")
+T.reset()
+T.world.sv.FettleDB = { version = "3", profiles = { Default = {} } }
+ranFrom = nil
+loadAt(3, { [2] = { account = function() ranFrom = 2 end } })
+T.eq(ranFrom, 2, "a text version migrates from 1")
+
+-- A new character on an account that is already versioned: the empty
+-- character file starts at the current schema.
+T.reset()
+T.world.sv.FettleDB = { version = 3, profiles = { Default = {} } }
+T.world.sv.FettleCharDB = nil
+local charRan = false
+loadAt(3, { [2] = { char = function() charRan = true end } })
+T.check(not charRan, "no character steps for a new character")
+T.eq(rawget(FettleCharDB, "version"), 3, "new character file at the current schema")
+
+-- A file from a newer version: used from a copy, never migrated, pruned or
+-- saved, so a downgrade can't change it, even with settings changed or a
+-- section this version would reset.
 T.reset()
 T.world.sv.FettleDB = { version = 9, future = { keep = true }, modules = { LFG = true },
+    global = "a shape this version doesn't know",
     profiles = { Default = { Units = { scale = 1 } } } }
 T.world.sv.FettleCharDB = { version = 9, futureChar = {} }
+local beforeA, beforeC = snapshot(T.world.sv.FettleDB), snapshot(T.world.sv.FettleCharDB)
 local touched = false
 ns = loadAt(3, { [2] = { account = function() touched = true end } })
 T.check(not touched, "no steps on a newer file")
 T.check(said("from a newer version"), "player warned")
+T.check(said("won't be saved"), "player told changes won't be saved")
 T.check(ns.Modules.IsEnabled("LFG"), "settings still read")
+ns.DB.account.modules.LFG = false
 T.fire("PLAYER_LOGOUT")
-T.eq(FettleDB.version, 9, "newer version kept")
-T.eq(FettleCharDB.version, 9, "newer character version kept")
-T.check(FettleDB.future and FettleDB.future.keep, "unknown section kept")
-T.check(FettleCharDB.futureChar ~= nil, "empty unknown character section kept")
-T.eq(FettleDB.profiles.Default.Units.scale, 1, "a value equal to this version's default is kept")
-T.eq(getmetatable(FettleDB.profiles), nil, "metatables stripped")
+T.check(deepEq(FettleDB, beforeA), "newer account file exactly as loaded")
+T.check(deepEq(FettleCharDB, beforeC), "newer character file exactly as loaded")
+T.eq(getmetatable(FettleDB.profiles), nil, "no metatables in the saved file")
+
+-- Mixed: a newer account file with a current character file. Only the
+-- newer one is held.
+T.reset()
+T.world.sv.FettleDB = { version = 9, profiles = { Default = {} } }
+T.world.sv.FettleCharDB = { version = 3 }
+ns = loadAt(3)
+T.check(ns.DB.heldAccount and not ns.DB.heldChar, "only the newer file is held")
+T.check(ns.DB.char == FettleCharDB, "the current file is used directly")
+T.fire("PLAYER_LOGOUT")
+T.eq(FettleCharDB.version, 3, "the current file is saved")
 
 T.done("migrations")
