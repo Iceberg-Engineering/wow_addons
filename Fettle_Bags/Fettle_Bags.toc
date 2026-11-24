@@ -1,6 +1,6 @@
 ## Interface: 16001, 120105
 ## Title: Fettle Bags
-## Notes: One window for all your bags, for Fettle.
+## Notes: One window for all your bags and one for your bank, for Fettle.
 ## Author: lisberg
 ## Version: 0.1.0
 ## Dependencies: Fettle
@@ -9,7 +9,10 @@
 
 Setup.lua
 Item.lua
+Category.lua
 Window.lua
+Sort.lua
 Junk.lua
 Hide.lua
+Bank.lua
 Bags.lua

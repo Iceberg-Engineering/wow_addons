@@ -10,7 +10,10 @@
 -- count as the addon's, which the game refuses in combat. What Fettle
 -- draws on top (count, item level, quality border, junk coin, new-item
 -- glow) are its own regions, kept in a table of its own (`parts`).
--- Buttons are made out of combat only (Window.Layout).
+-- Buttons are made out of combat only (Window.Layout). The bank window's
+-- slots are the same buttons under a parent per bank bag or bank tab, so
+-- right-click moves an item between the bags and the bank (the template
+-- does it, not Fettle).
 
 local _, ns = ...
 local host = ns.host
@@ -71,10 +74,14 @@ local function newRegion(b, layer, sub)
     return t
 end
 
--- A new slot button under a bag's parent frame. n: a running number for
--- its global name (the template's children are named after it).
-function Item.New(parent, n)
-    local name = "FettleBagsItem" .. n
+-- A new slot button under a bag's parent frame. Its global name carries a
+-- running number shared by the bag and bank windows (the template's
+-- children are named after it).
+local made = 0
+function Item.Count() return made end
+function Item.New(parent)
+    made = made + 1
+    local name = "FettleBagsItem" .. made
     local b = CreateFrame("ItemButton", name, parent, "ContainerFrameItemButtonTemplate")
     local p = {}
     parts[b] = p
