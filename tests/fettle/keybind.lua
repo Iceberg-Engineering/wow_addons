@@ -82,10 +82,32 @@ T.world.bindFails = nil
 T.eq(T.world.savedBindings, before, "a refused key saves nothing")
 T.check(T.world.printed[#T.world.printed]:find("Couldn't bind", 1, true), "and says it couldn't bind")
 saves = T.world.savedBindings
--- Escape clears the button's keys.
+-- Escape over a button ends the mode and leaves the button's keys.
+local keys = #T.world.bindings.ACTIONBUTTON2
+T.check(keys > 0, "button 2 has keys")
 binder.scripts.OnKeyDown(binder, "ESCAPE")
-T.eq(#T.world.bindings.ACTIONBUTTON2, 0, "Escape clears")
+T.check(not K.on, "Escape over a button ends keybind mode")
+T.check(not binder:IsShown(), "the binder goes")
+T.check(not _G.FettleKeybindDialog:IsShown(), "and the dialog")
+T.eq(#T.world.bindings.ACTIONBUTTON2, keys, "Escape leaves the button's keys")
+T.eq(T.world.savedBindings, saves, "and saves nothing")
+binder.scripts.OnKeyUp(binder, "ESCAPE")
+K.Start()
+b2.frame.scripts.OnEnter(b2.frame)
+-- Right-click in combat does nothing (bindings can't change in it).
+T.world.combat = true
+local lines = #T.world.printed
+binder.scripts.OnClick(binder, "RightButton")
+T.world.combat = false
+T.eq(#T.world.bindings.ACTIONBUTTON2, keys, "right-click in combat clears nothing")
+T.eq(T.world.savedBindings, saves, "and saves nothing")
+T.eq(#T.world.printed, lines, "and says nothing")
+-- Right-click clears the button's keys, saves, and says so.
+binder.scripts.OnClick(binder, "RightButton")
+T.eq(#T.world.bindings.ACTIONBUTTON2, 0, "right-click clears")
 T.eq(T.world.savedBindings, saves + 1, "and saves")
+T.check(T.world.printed[#T.world.printed]:find("Keys cleared from Action bar 1 button 2.", 1, true), "in words")
+T.check(K.on and binder:IsShown(), "and the mode stays on")
 -- Leaving the button hides the binder; keys then do nothing.
 binder.scripts.OnLeave(binder)
 T.check(not binder:IsShown(), "binder gone off the button")
@@ -108,6 +130,10 @@ T.leaveCombat()
 K.Start()
 local dialog = _G.FettleKeybindDialog
 T.check(dialog:IsShown(), "the dialog shows")
+-- The dialog is tall enough for its wrapped text and the Done button.
+T.check(dialog.text:GetText():find("Right-click a button to clear its keys.", 1, true), "the dialog says right-click clears")
+T.check(dialog.text:GetText():find("Press Escape or Done to end keybind mode.", 1, true), "and Escape ends the mode")
+T.check(dialog:GetHeight() >= 10 + dialog.text:GetStringHeight() + 8 + dialog.done:GetHeight() + 10, "the dialog fits its text")
 K.Toggle()
 T.check(not K.on, "toggle stops it")
 T.check(not dialog:IsShown(), "and the dialog goes")
