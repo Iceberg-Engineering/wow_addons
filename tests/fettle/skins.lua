@@ -518,9 +518,10 @@ for _, e in ipairs(page.options) do
     if e.tip then T.check(e.tip:find("%.$"), "tip is a sentence: " .. e.tip) end
     if e.type == "text" then T.check(e.text:find("^%u") and e.text:find("%.$"), "text is a sentence: " .. e.text) end
 end
-T.eq(table.concat(tabs, ","), "Quest tracker", "a tab per skin")
+T.eq(tabs[1], "Quest tracker", "the quest tracker's tab first")
+T.eq(#tabs, #ns.Skins.list, "a tab per skin")
 local toggle
-for _, e in ipairs(page.options) do if e.type == "toggle" then toggle = e end end
+for _, e in ipairs(page.options) do if e.type == "toggle" and not toggle then toggle = e end end
 T.eq(toggle.key, "tracker.enabled", "its on/off switch")
 
 local function fitsAll(label)

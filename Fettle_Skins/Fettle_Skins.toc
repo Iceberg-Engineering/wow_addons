@@ -11,4 +11,5 @@ Setup.lua
 Style.lua
 Skins.lua
 Tracker.lua
+Talents.lua
 Page.lua
