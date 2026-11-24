@@ -2,7 +2,6 @@
 -- from standalone Huddle or Larder (the logic is in Fettle/Takeover.lua).
 -- The full first-run wizard (round 2) reuses this as its last page.
 
-local _, ns = ...
 local F = Fettle
 local Kit = Fettle.Kit
 

@@ -54,9 +54,19 @@ local function protect(fn)
 end
 Kit.protect = protect
 
+-- A theme token ("accent"), or "RRGGBB" for a fixed colour, as r, g, b, a.
+local fixed = {}
 local function c(token, alpha)
     local t = Kit.theme() or FALLBACK
-    local col = t[token] or FALLBACK[token] or FALLBACK.text
+    local col = t[token] or FALLBACK[token]
+    if not col and type(token) == "string" and token:find("^%x%x%x%x%x%x$") then
+        col = fixed[token]
+        if not col then
+            col = { tonumber(token:sub(1, 2), 16) / 255, tonumber(token:sub(3, 4), 16) / 255, tonumber(token:sub(5, 6), 16) / 255, 1 }
+            fixed[token] = col
+        end
+    end
+    col = col or FALLBACK.text
     return col[1], col[2], col[3], alpha or col[4] or 1
 end
 Kit.color = c
@@ -423,6 +433,262 @@ end
 
 function Kit.HideTip()
     GameTooltip:Hide()
+end
+
+---------------------------------------------------------------------------
+-- Module widgets: the API Huddle and Larder (and later modules) build
+-- their windows with, in both builds. Colours are theme tokens (Kit.INK and
+-- friends below are token names) or a fixed "RRGGBB"; every widget follows
+-- the theme on Kit.Restyle(). Get one with host:Kit(), plus the module's own
+-- media from Kit.ForModule.
+---------------------------------------------------------------------------
+
+Kit.BG, Kit.SURFACE, Kit.SURFACE2 = "bg", "surface", "surface2"
+Kit.LINE, Kit.LINE2, Kit.CONTROL, Kit.TINT = "line", "line2", "control", "tint"
+Kit.INK, Kit.MUTED, Kit.DIM = "text", "muted", "dim"
+Kit.ACCENT, Kit.ACCENT_HI, Kit.ON_ACCENT = "accent", "accentHi", "onAccent"
+Kit.WARN, Kit.BAD, Kit.GOOD = "warn", "bad", "good"
+
+-- Font key "player": the game's own font, for text players write (names,
+-- notes, search): it covers every script; the theme fonts cover Latin.
+local function setFontKey(fs, key, size)
+    if key == "player" then
+        fs:SetFont(STANDARD_TEXT_FONT, size, "")
+    else
+        Kit.setFont(fs, key or "body", size)
+    end
+end
+Kit.setFontKey = setFontKey
+
+local texts = {} -- font strings, so Refont can set their text again
+
+function Kit.text(parent, key, size, colour, justify)
+    local fs = parent:CreateFontString(nil, "OVERLAY")
+    fs:SetJustifyH(justify or "LEFT")
+    texts[#texts + 1] = fs
+    remember(fs, function()
+        setFontKey(fs, key, size)
+        fs:SetTextColor(c(colour or "text"))
+    end)
+    return fs
+end
+
+-- The game loads a font file the first time it is used, and text set at
+-- that moment can stay blank: set every text again (and re-measure buttons).
+function Kit.Refont()
+    Kit.Restyle()
+    for _, fs in ipairs(texts) do
+        local words = fs:GetText()
+        fs:SetText("")
+        fs:SetText(words)
+    end
+end
+
+-- A flat colour (a colour texture, so module code may recolour it later;
+-- a theme change puts the base colour back).
+function Kit.fill(parent, layer, colour, alpha)
+    local t = parent:CreateTexture(nil, layer or "BACKGROUND")
+    remember(t, function() t:SetColorTexture(c(colour, alpha)) end)
+    return t
+end
+
+function Kit.border(parent, colour)
+    return Kit.Border(parent, colour)
+end
+
+-- A round dot from the module's own texture.
+function Kit.dot(parent, file, size, colour, layer, sublevel)
+    local t = parent:CreateTexture(nil, layer or "ARTWORK", nil, sublevel)
+    t:SetTexture(file)
+    t:SetSize(size, size)
+    remember(t, function() t:SetVertexColor(c(colour)) end)
+    return t
+end
+
+-- A movable flat window without a title bar; Esc closes it.
+function Kit.window(name, width, height)
+    local f = CreateFrame("Frame", name, UIParent)
+    f:SetSize(width, height)
+    f:SetPoint("CENTER")
+    Kit.fill(f, "BACKGROUND", "bg", 0.95):SetAllPoints()
+    Kit.Border(f, "line2")
+    f:SetFrameStrata("DIALOG")
+    f:SetMovable(true)
+    f:EnableMouse(true)
+    f:SetClampedToScreen(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", f.StartMoving)
+    f:SetScript("OnDragStop", f.StopMovingOrSizing)
+    if name then table.insert(UISpecialFrames, name) end
+    f:Hide()
+    return f
+end
+
+-- A tooltip on any control: words, or a function returning words (nil for
+-- none). b:SetTip(words) changes it; a greyed-out control can say why.
+local function tip(b, words)
+    b.tip = words
+    if b.tipHooked then return end
+    b.tipHooked = true
+    b:HookScript("OnEnter", function(self)
+        local w = self.tip
+        if type(w) == "function" then w = w(self) end
+        if w and w ~= "" then Kit.ShowTip(self, w) end
+    end)
+    b:HookScript("OnLeave", function() Kit.HideTip() end)
+end
+Kit.SetTip = tip
+
+-- A flat button; `primary` is the accent one. b:setLabel(words) sizes it.
+function Kit.button(parent, label, onClick, primary)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetHeight(24)
+    local base, hover = primary and "accent" or "surface2", primary and "accentHi" or "line2"
+    local bg = Kit.fill(b, "BACKGROUND", base)
+    bg:SetAllPoints()
+    local edge = Kit.Border(b, primary and "accent" or "control")
+    b.label = Kit.text(b, "bodyBold", 12, primary and "onAccent" or "text")
+    b.label:SetPoint("CENTER", 0, 0)
+    b.setLabel = function(self, words)
+        self.label:SetText(words)
+        self:SetWidth(math.max(24, 24 + self.label:GetStringWidth()))
+    end
+    b.SetTip = tip
+    b:setLabel(label)
+    b:SetScript("OnClick", onClick)
+    b:SetScript("OnEnter", function()
+        bg:SetColorTexture(c(hover))
+        if not primary then Kit.SetBorder(edge, "accent") end
+    end)
+    b:SetScript("OnLeave", function()
+        bg:SetColorTexture(c(base))
+        if not primary then Kit.SetBorder(edge, "control") end
+    end)
+    return b
+end
+
+-- A small square button with one glyph (close cross, minus, plus).
+function Kit.glyphButton(parent, glyph, size, onClick, boxed)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(size, size)
+    local bg
+    if boxed then
+        bg = Kit.fill(b, "BACKGROUND", "surface2")
+        bg:SetAllPoints()
+        Kit.Border(b, "control")
+    end
+    b.label = Kit.text(b, "bodyBold", boxed and 14 or 20, "muted", "CENTER")
+    b.label:SetPoint("CENTER", 0, boxed and 1 or 0)
+    b.label:SetText(glyph)
+    b.SetTip = tip
+    b:SetScript("OnClick", onClick)
+    b:SetScript("OnEnter", function()
+        b.label:SetTextColor(c("text"))
+        if bg then bg:SetColorTexture(c("line2")) end
+    end)
+    b:SetScript("OnLeave", function()
+        b.label:SetTextColor(c("muted"))
+        if bg then bg:SetColorTexture(c("surface2")) end
+    end)
+    return b
+end
+
+-- An on/off switch with a label. b.IsOn() reads it, b.refresh() redraws.
+function Kit.toggle(parent, label, width, get, set)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(width, 20)
+    local track = b:CreateTexture(nil, "BACKGROUND")
+    track:SetSize(28, 14)
+    track:SetPoint("LEFT")
+    local knob = b:CreateTexture(nil, "ARTWORK")
+    knob:SetTexture(WHITE)
+    knob:SetSize(10, 10)
+    b.label = Kit.text(b, "body", 12.5, "text")
+    b.label:SetPoint("LEFT", 38, 0)
+    b.label:SetWidth(width - 40)
+    b.label:SetText(label)
+    b.SetTip = tip
+    b.IsOn = function() return get() and true or false end
+    b.refresh = function()
+        local on = b.IsOn()
+        track:SetColorTexture(c(on and "accent" or "control"))
+        knob:ClearAllPoints()
+        knob:SetPoint("LEFT", track, "LEFT", on and 16 or 2, 0)
+        knob:SetVertexColor(c(on and "onAccent" or "text"))
+    end
+    b:SetScript("OnClick", function()
+        set(not b.IsOn())
+        b.refresh()
+    end)
+    remember(b, b.refresh)
+    return b
+end
+
+-- A small on/off pill for filters (Tank, Relaxed, ...). b.refresh() redraws.
+function Kit.chip(parent, label, get, set)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetHeight(20)
+    local bg = b:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    local edge = Kit.Border(b, "control")
+    b.label = Kit.text(b, "body", 11.5, "text", "CENTER")
+    b.label:SetPoint("CENTER", 0, 0)
+    b.label:SetText(label)
+    b:SetWidth(math.max(20, 16 + b.label:GetStringWidth()))
+    b.SetTip = tip
+    b.IsOn = function() return get() and true or false end
+    b.refresh = function()
+        local on = b.IsOn()
+        bg:SetColorTexture(c(on and "accent" or "surface2"))
+        b.label:SetTextColor(c(on and "onAccent" or "text"))
+        Kit.SetBorder(edge, on and "accent" or "control")
+    end
+    b:SetScript("OnClick", function()
+        set(not b.IsOn())
+        b.refresh()
+    end)
+    remember(b, b.refresh)
+    return b
+end
+
+-- A flat one-line text box. mono: numbers; player: text players write.
+function Kit.textBox(parent, width, mono, player)
+    local box = CreateFrame("EditBox", nil, parent)
+    box:SetSize(width, 22)
+    Kit.fill(box, "BACKGROUND", "surface"):SetAllPoints()
+    Kit.Border(box, "control")
+    remember(box, function()
+        setFontKey(box, player and "player" or mono and "mono" or "body", 12)
+        box:SetTextColor(c("text"))
+    end)
+    box:SetTextInsets(6, 6, 0, 0)
+    box:SetAutoFocus(false)
+    box:SetScript("OnEscapePressed", box.ClearFocus)
+    box:SetScript("OnEnterPressed", box.ClearFocus)
+    return box
+end
+
+-- A flat number box (mono font, centred, five digits).
+function Kit.numberBox(parent, width)
+    local box = Kit.textBox(parent, width, true)
+    box:SetHeight(20)
+    box:SetJustifyH("CENTER")
+    box:SetTextInsets(4, 4, 0, 0)
+    box:SetMaxLetters(5)
+    box:SetScript("OnEscapePressed", nil)
+    box:SetScript("OnEnterPressed", nil)
+    return box
+end
+
+-- The kit for one module: Kit plus the module's media (LOGO, DOT, FONTS)
+-- and a dot() that uses the module's dot texture.
+function Kit.ForModule(media, fonts)
+    local m = setmetatable({ LOGO = media .. "logo", DOT = media .. "dot", FONTS = fonts }, { __index = Kit })
+    m.dot = function(parent, size, colour, layer, sublevel)
+        return Kit.dot(parent, m.DOT, size, colour, layer, sublevel)
+    end
+    m.setFont = setFontKey
+    return m
 end
 
 ---------------------------------------------------------------------------

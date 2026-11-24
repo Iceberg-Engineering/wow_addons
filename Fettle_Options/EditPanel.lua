@@ -2,7 +2,7 @@
 -- Mode (scale, reset, undo, settings). The bridge itself is in the core
 -- (Fettle/EditMode.lua); this loads the first time a frame is selected.
 
-local _, ns = ...
+
 local F = Fettle
 local Kit = Fettle.Kit
 local Edit = F.EditMode

@@ -54,3 +54,6 @@ files["Fettle_Options/**"] = { globals = { "SlashCmdList", "Fettle" }, read_glob
 files["Fettle_Probe/**"] = { globals = { "FettleProbeDB", "SLASH_FETTLEPROBE1", "SlashCmdList" }, read_globals = FETTLE_API }
 files["tools/**"] = { globals = { "arg" } }
 files["Standalone/**"] = { read_globals = { "GetLocale", "geterrorhandler", "IsLoggedIn" } }
+-- The widget kit (in the core, copied into standalones): methods on frames
+-- keep their self argument.
+files["Fettle/Kit.lua"] = { globals = { "Fettle" }, read_globals = FETTLE_API, ignore = { "212" } }
