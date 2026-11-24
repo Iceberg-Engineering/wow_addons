@@ -251,4 +251,26 @@ T.eq(cb.name.text, "Interrupted", "the shown cast's interrupt ends it")
 T.world.units.player.cast = nil
 cb.frame.scripts.OnUpdate(cb.frame, 1)
 
+-- A stage of no length ends the marks.
+_G.GetUnitEmpowerStageDuration = function(_, i) return ({ 500, 0, 500 })[i + 1] end
+T.world.units.player.channel = { name = "Fire Breath", startMs = 500000, endMs = 501500, empowered = true, stages = 3 }
+T.fire("UNIT_SPELLCAST_EMPOWER_START", "player")
+shown = 0
+for _, t in ipairs(cb.ticks) do if t:IsShown() then shown = shown + 1 end end
+T.eq(shown, 1, "no marks after a stage of no length")
+T.world.units.player.channel = nil
+T.fire("UNIT_SPELLCAST_EMPOWER_STOP", "player", "E3", 1, true)
+
+-- A new target already casting (no start event seen): its interrupt isn't
+-- compared with the old target's castGUID.
+T.world.units.target = { name = "Murloc", health = 10, maxHealth = 10, cast = { name = "Mud", startMs = 900000, endMs = 901000 } }
+T.fire("PLAYER_TARGET_CHANGED")
+T.fire("UNIT_SPELLCAST_START", "target", "T1")
+T.world.units.target = { name = "Gnoll", health = 10, maxHealth = 10, cast = { name = "Bark", startMs = 900000, endMs = 901000 } }
+T.fire("PLAYER_TARGET_CHANGED")
+T.eq(tcb.name.text, "Bark", "new target's cast shown")
+T.world.units.target.cast = nil
+T.fire("UNIT_SPELLCAST_INTERRUPTED", "target", "T2")
+T.eq(tcb.name.text, "Interrupted", "and its interrupt shows")
+
 T.done("castbar")

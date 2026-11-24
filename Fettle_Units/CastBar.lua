@@ -127,7 +127,7 @@ local STARTED = { UNIT_SPELLCAST_START = true, UNIT_SPELLCAST_CHANNEL_START = tr
 -- Is this event about the cast the bar shows? Compared by castGUID when
 -- both are readable; otherwise "the unit isn't casting any more" decides.
 function CastBar:IsShownCast(castGUID)
-    if self.castGUID ~= nil and castGUID ~= nil and readable(self.castGUID, castGUID) then
+    if readable(self.castGUID, castGUID) and self.castGUID ~= nil and castGUID ~= nil then -- secret-ok: checked first
         return castGUID == self.castGUID -- secret-ok: both checked
     end
     return not self:Casting()
@@ -147,9 +147,9 @@ function CastBar:OnEvent(event, _, castGUID, _, fourth)
     if showing and not word then
         -- A channel stopped by an interrupt says who did it (recent
         -- clients); an empower that didn't complete was interrupted.
-        if event == "UNIT_SPELLCAST_CHANNEL_STOP" and fourth ~= nil and readable(fourth) then
+        if event == "UNIT_SPELLCAST_CHANNEL_STOP" and readable(fourth) and fourth ~= nil then -- secret-ok: checked first
             word = "Interrupted"
-        elseif event == "UNIT_SPELLCAST_EMPOWER_STOP" and fourth == false then -- secret-ok: a secret is never == false
+        elseif event == "UNIT_SPELLCAST_EMPOWER_STOP" and readable(fourth) and fourth == false then -- secret-ok: checked first
             word = "Interrupted"
         end
     end
