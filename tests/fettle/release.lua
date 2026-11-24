@@ -89,6 +89,9 @@ ok, err = pcall(RC.checkTag, "nope-v1.0.0")
 T.check(not ok and err:find("no addon with the tag prefix nope", 1, true), "unknown prefix refused")
 ok, err = pcall(RC.checkTag, "larder-0.2.2")
 T.check(not ok and err:find("is not <addon>-vX.Y.Z", 1, true), "badly formed tag refused")
+files["Larder/CHANGELOG.md"] = "## 0.2.2 (2026-11-25)\n\n## 0.2.1 (2026-11-24)\n\n- older\n"
+ok, err = pcall(RC.checkTag, "larder-v0.2.2")
+T.check(not ok and err:find("section is empty", 1, true), "a release with no notes refused")
 files["Larder/CHANGELOG.md"] = "## 0.2.3 (unreleased)\n\n## 0.2.2 (2026-11-25)\n"
 ok, err = pcall(RC.checkTag, "larder-v0.2.2")
 T.check(not ok and err:find("top CHANGELOG.md heading must be", 1, true), "a release tag needs its version dated on top")
