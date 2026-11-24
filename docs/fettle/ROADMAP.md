@@ -138,7 +138,7 @@ From the round 4 project review (2026-11-24, at `d1b71e0`; reports in the projec
 
 | # | Item | Depends on | Status |
 | --- | --- | --- | --- |
-| R4.1 | Skins says what it does: the module offer lists every window and text it themes, can move or can hide; the page intro names the three choices; "Error text height" says it moves the text; settings that only work with "Fettle's" grey out and say why [UX R4-U1, U7, U8] | | Not started |
+| R4.1 | Skins says what it does: the module offer lists every window and text it themes, can move or can hide; the page intro names the three choices; "Error text height" says it moves the text; settings that only work with "Fettle's" grey out and say why [UX R4-U1, U7, U8] | | Merged |
 | R4.2 | Every covered frame can be hidden, by the owner's rule: the quest tracker gets "hidden"; hiding raid warnings keeps their Edit Mode box so they can still be moved [UX R4-U11; R4-S3] | | Not started |
 | R4.3 | Defaults don't take things away: data bars leave the game's status bars on while Fettle has no honor or other tracks; hiding the minimap or the addon menu keeps a way back to Fettle; `/fettle minimap` opens the Minimap page [UX R4-U2, U6, U9] | | Merged |
 | R4.4 | Readable for everyone: the account text size reaches data bars and the calendar, and its label says so; meaning shown only by red, yellow or green also gets a word or mark, and follows the game's colour-blind mode; rested XP at least 3:1 against the empty bar [UX R4-U3, U4, U5] | | Not started |
