@@ -47,15 +47,14 @@ host:On("THEME_CHANGED", function() Style.Restyle() end)
 
 local Which = Fettle.Which
 
-local function which()
-    return Which.Entry({
-        label = L["Tooltip shown"], host = host, apply = apply, noun = L["tooltip"], noBoth = true,
-        tip = L["Fettle's: the game's tooltip in your theme, where you choose, with Fettle's extra lines. The game's: Fettle changes nothing. Hidden: tooltips for people and creatures don't show; item, spell and other tooltips still show as the game's, because you need them to play."],
-        settings = function() return host:GetDB() end,
-        -- Fettle puts the game's look back without a reload.
-        wasHidden = function() return false end,
-    })
-end
+local WHICH = {
+    label = L["Tooltip shown"], host = host, apply = apply, noun = L["tooltip"], noBoth = true,
+    tip = L["Fettle's: the game's tooltip in your theme, where you choose, with Fettle's extra lines. The game's: Fettle changes nothing. Hidden: tooltips for people and creatures don't show; item, spell and other tooltips still show as the game's, because you need them to play."],
+    settings = function() return host:GetDB() end,
+    -- Fettle puts the game's look back without a reload.
+    wasHidden = function() return false end,
+}
+local function which() return Which.Entry(WHICH) end
 function ns.Which() return Which.Get(host:GetDB()) end
 function ns.SetWhich(v)
     Which.Change({ settings = function() return host:GetDB() end, apply = apply, host = host, noun = L["tooltip"],
@@ -72,7 +71,7 @@ local options = {
     { type = "dropdown", label = L["In combat"], key = "combat",
         choices = { { value = "show", text = L["Shown"] }, { value = "hide", text = L["Hidden"] },
             { value = "shift", text = L["Shown while you hold Shift"] } },
-        tip = L["Only with Fettle's tooltip: tooltips for people and creatures while you are in combat. Item and spell tooltips always show."] },
+        tip = L["Tooltips for people and creatures while you are in combat. Item and spell tooltips always show."] },
     { type = "dropdown", label = L["Health bar"], key = "healthBar",
         choices = { { value = "class", text = L["Class or reaction colour"] }, { value = "theme", text = L["Theme colour"] },
             { value = "game", text = L["The game's"] }, { value = "none", text = L["Hidden"] } },
@@ -96,6 +95,11 @@ local options = {
     { type = "toggle", label = L["Item border in the item's quality colour"], key = "qualityBorder",
         tip = L["Uncommon items and better."] },
 }
+-- Every setting after the choice changes only Fettle's tooltip: greyed
+-- out, saying so, with the game's or hidden.
+for i = 4, #options do
+    if options[i].type ~= "tab" then Which.Needs(WHICH, options[i]) end
+end
 ns.OPTIONS = options
 
 host:AddSettingsPage({

@@ -124,20 +124,20 @@ local function which(path, label, tip, canHide)
 end
 function ns.Which(path) return Which.Get(settingsAt(path)) end
 function ns.SetWhich(path, v) Which.Change(which(path, nil, nil, true), v) end
--- canHide false: the game's frame can't be hidden on its own (target of
--- target goes with the game's target frame), so only on or off.
-local function whichEntry(path, label, tip, canHide)
-    return Which.Entry(which(path, label, tip, canHide))
-end
+-- which(): canHide false means the game's frame can't be hidden on its own
+-- (target of target goes with the game's target frame), so only on or off.
 
 -- One tab per frame (roadmap 2.22: tabs instead of one long page). The
 -- sliders' ranges are ns.LIMITS (Setup.lua).
+-- The settings after a frame's choice change only Fettle's frame: greyed
+-- out, saying so, with the game's or hidden (Which.Needs).
 local function frameEntries(key, title)
+    local frame = which(key, "Frame shown", (CARRIES[key] or "") .. RELOAD, ns.Hide.CanHide(key))
     local list = {
         { type = "tab", text = title },
-        whichEntry(key, "Frame shown", (CARRIES[key] or "") .. RELOAD, ns.Hide.CanHide(key)),
+        Which.Entry(frame),
     }
-    for _, e in ipairs({
+    for _, e in ipairs(Which.Needs(frame, {
         { type = "slider", label = "Width", key = key .. ".width", step = 2 },
         { type = "slider", label = "Height", key = key .. ".height", step = 1 },
         { type = "toggle", label = "Power bar", key = key .. ".showPower" },
@@ -145,7 +145,7 @@ local function frameEntries(key, title)
         { type = "toggle", label = "Name", key = key .. ".showName" },
         { type = "toggle", label = "Level", key = key .. ".showLevel" },
         { type = "dropdown", label = "Health text", key = key .. ".healthText", choices = HEALTH_TEXT },
-    }) do list[#list + 1] = e end
+    })) do list[#list + 1] = e end
     return list
 end
 
@@ -158,22 +158,24 @@ for _, def in ipairs(LIST) do
 end
 for _, def in ipairs(CASTS) do
     local key = "cast." .. def.key
-    for _, e in ipairs({
-        { type = "tab", text = def.label },
-        whichEntry(key, "Cast bar shown", L["The game's cast bar stays when you hide the game's frame it belongs to. A game cast bar you hide comes back only after a reload."], true),
+    local bar = which(key, "Cast bar shown", L["The game's cast bar stays when you hide the game's frame it belongs to. A game cast bar you hide comes back only after a reload."], true)
+    options[#options + 1] = { type = "tab", text = def.label }
+    options[#options + 1] = Which.Entry(bar)
+    for _, e in ipairs(Which.Needs(bar, {
         { type = "slider", label = "Width", key = key .. ".width", step = 2 },
         { type = "slider", label = "Height", key = key .. ".height", step = 1 },
         { type = "toggle", label = "Spell icon", key = key .. ".showIcon" },
         { type = "toggle", label = "Time left (when the game shares it)", key = key .. ".showTime" },
-    }) do options[#options + 1] = e end
+    })) do options[#options + 1] = e end
 end
 
+local CLASS_POWER = which("classPower", "Bar shown", L["The game's class power bar stays when you hide the game's player frame. A game bar you hide comes back only after a reload."], true)
 for _, e in ipairs({
     { type = "tab", text = "Class power" },
     { type = "text", text = "Combo points, holy power, soul shards, chi, arcane charges and essence, for the classes and specs that have them." },
-    whichEntry("classPower", "Bar shown", L["The game's class power bar stays when you hide the game's player frame. A game bar you hide comes back only after a reload."], true),
-    { type = "slider", label = "Width", key = "classPower.width", step = 2 },
-    { type = "slider", label = "Height", key = "classPower.height", step = 1 },
+    Which.Entry(CLASS_POWER),
+    Which.Needs(CLASS_POWER, { type = "slider", label = "Width", key = "classPower.width", step = 2 }),
+    Which.Needs(CLASS_POWER, { type = "slider", label = "Height", key = "classPower.height", step = 1 }),
     -- Heal prediction and absorbs (roadmap 3.3), one set for the player,
     -- target and focus frames.
     { type = "tab", text = L["Heals and absorbs"] },

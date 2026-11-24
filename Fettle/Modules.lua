@@ -47,7 +47,7 @@ Modules.list = {
     { key = "DataBars", addon = "Fettle_DataBars", title = "Data bars", scope = "profile",
         optIn = L["adds XP and reputation bars beside the game's status bars (which keep honor and other bars until you choose), and moves the game's micro menu and bag buttons into bars you place in Edit Mode"] },
     { key = "Skins", addon = "Fettle_Skins", title = "Skins", scope = "profile",
-        optIn = L["gives the game's own quest tracker your theme's colours and fonts, without moving it"] },
+        optIn = L["gives your theme to the game's quest tracker, world map, character panel, talent window, spellbook and loot window, and to the error text, raid warnings and toasts. Those three can also be hidden, and the error text moved up or down"] },
 }
 Modules.byKey = {}
 for i, m in ipairs(Modules.list) do

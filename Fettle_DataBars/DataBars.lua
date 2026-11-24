@@ -236,6 +236,11 @@ for _, e in ipairs({
 }) do options[#options + 1] = e end
 for _, e in ipairs(size("rep")) do options[#options + 1] = e end
 options[#options + 1] = { type = "toggle", label = L["Faction name in the text"], key = "rep.showName" }
+-- The XP and reputation settings change only Fettle's bars: greyed out,
+-- saying so, with the game's bars or hidden (Which.Needs).
+for i = 3, #options do
+    if options[i].type ~= "tab" then Which.Needs(WHICH, options[i]) end
+end
 for _, e in ipairs(ns.ButtonOptions()) do options[#options + 1] = e end
 
 host:AddSettingsPage({

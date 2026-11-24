@@ -221,13 +221,16 @@ local function addPage()
     for _, e in ipairs({
         Which.Entry(which),
         { type = "tab", text = L["Window"] },
-        { type = "slider", label = L["Slots per row"], key = "columns", step = 1 },
-        { type = "slider", label = L["Slot size"], key = "size", step = 1 },
-        { type = "slider", label = L["Spacing"], key = "spacing", step = 1 },
-        { type = "button", label = L["Put the window back"], onClick = function() Window.ResetPosition() end },
+        -- The window's settings change only Fettle's bags: greyed out,
+        -- saying so, with the game's or hidden (Which.Needs). The Items
+        -- settings are for the bank window too, so they stay.
+        Which.Needs(which, { type = "slider", label = L["Slots per row"], key = "columns", step = 1 }),
+        Which.Needs(which, { type = "slider", label = L["Slot size"], key = "size", step = 1 }),
+        Which.Needs(which, { type = "slider", label = L["Spacing"], key = "spacing", step = 1 }),
+        Which.Needs(which, { type = "button", label = L["Put the window back"], onClick = function() Window.ResetPosition() end }),
         { type = "tab", text = L["Categories"] },
         { type = "text", text = L["Group the items in the bag window under headings: new items, junk, quest items, equipment, consumables, trade goods and the rest, with the empty slots last. Items that change group in combat move when combat ends."] },
-        { type = "toggle", label = L["Group items by kind"], key = "categories" },
+        Which.Needs(which, { type = "toggle", label = L["Group items by kind"], key = "categories" }),
         { type = "tab", text = L["Items"] },
         { type = "toggle", label = L["Quality borders"], key = "showQuality",
             tip = L["A border in the item's quality colour, for uncommon items and better."] },
@@ -242,8 +245,8 @@ local function addPage()
         { type = "text", text = L["When you talk to a banker, Fettle's bank window opens beside the game's bank. Right-click an item to move it between your bags and the bank. With both banks shown, right-click puts it into the bank that the game's bank window has picked, not the tab shown in Fettle's window. Buy bank tabs and change their settings in the game's bank."] },
         { type = "text", text = L["Fettle's alone hides the game's bank. Right-click on an item in Fettle's bags then stores it in the bank of the tab shown in Fettle's bank window, never uses or equips it, and does nothing in combat. With Shift, Ctrl or Alt held, right-click does what it does in the game's bags. The game's bank hides only while the game's bags are hidden too (Bags shown: Fettle's or Neither), because right-click in the game's bags would use the item. Picked while you are at a banker, the game's bank hides when you leave."] },
         Which.Entry(bankWhich),
-        { type = "slider", label = L["Bank slots per row"], key = "bankColumns", step = 1 },
-        { type = "button", label = L["Put the bank window back"], onClick = function() BankWindow.ResetPosition() end },
+        Which.Needs(bankWhich, { type = "slider", label = L["Bank slots per row"], key = "bankColumns", step = 1 }),
+        Which.Needs(bankWhich, { type = "button", label = L["Put the bank window back"], onClick = function() BankWindow.ResetPosition() end }),
         { type = "tab", text = L["Sorting"] },
     }) do options[#options + 1] = e end
     if Sort.CanSortBags() then

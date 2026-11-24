@@ -309,6 +309,16 @@ options[#options + 1] = { type = "text", text = L["Without a binding, left-click
 if ClickCast.GameAvailable() then
     options[#options + 1] = { type = "button", label = L["Open the game's Click Bindings"], onClick = function() ns.OpenClickBindings() end }
 end
+-- The party and raid settings change only Fettle's frames: greyed out,
+-- saying so, with the game's or hidden (Which.Needs). Health in class
+-- colours is for both, so it stays.
+do
+    local party, raid = which("party", L["Party frames shown"]), which("raid", L["Raid frames shown"])
+    for _, e in ipairs(options) do
+        local k = type(e.key) == "string" and e.key:match("^(%a+)%.")
+        if k == "party" then Which.Needs(party, e) elseif k == "raid" then Which.Needs(raid, e) end
+    end
+end
 host:AddSettingsPage({
     title = L["Party and raid frames"],
     options = options,

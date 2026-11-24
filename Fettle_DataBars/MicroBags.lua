@@ -218,9 +218,11 @@ function ns.ButtonOptions()
         { type = "tab", text = L["Micro menu"] },
         Which.Entry(MICRO),
     }
-    for _, e in ipairs(layout("micro")) do out[#out + 1] = e end
+    -- The layout changes only Fettle's bar: greyed out, saying so, with
+    -- the game's buttons or hidden (Which.Needs).
+    for _, e in ipairs(Which.Needs(MICRO, layout("micro"))) do out[#out + 1] = e end
     out[#out + 1] = { type = "tab", text = L["Bag bar"] }
     out[#out + 1] = Which.Entry(BAGS)
-    for _, e in ipairs(layout("bags")) do out[#out + 1] = e end
+    for _, e in ipairs(Which.Needs(BAGS, layout("bags"))) do out[#out + 1] = e end
     return out
 end

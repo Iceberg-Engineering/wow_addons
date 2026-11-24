@@ -360,22 +360,27 @@ end
 -- The skin
 ---------------------------------------------------------------------------
 
-local function entry(key, label, tip)
-    return Which.Entry({
+local function frameChoice(key, label, tip)
+    return {
         label = label, tip = tip, noBoth = true, host = host, noun = label,
         settings = function() return settings()[key] end,
         apply = function() Skins.Refresh(skin) end,
         wasHidden = function() return false end, -- shown again with no reload
-    })
+    }
 end
+local function entry(key, label, tip) return Which.Entry(frameChoice(key, label, tip)) end
+local ERRORS = frameChoice("errors", L["Error text"], L["The red and yellow messages in the middle of the screen. Fettle's gives them your theme's font and moves them up or down by the position below. Hidden still lets the game play its error sounds."])
 
 skin = Skins.Register({
     id = "alerts",
     tab = L["Errors and alerts"],
     switch = false, -- each frame has its own choice
     options = {
-        entry("errors", L["Error text"], L["The red and yellow messages in the middle of the screen. Fettle's gives them your theme's font and the height below. Hidden still lets the game play its error sounds."]),
-        { type = "slider", label = L["Error text height"], key = "alerts.errorsY", min = MOVE_MIN, max = MOVE_MAX, step = 10, format = "%d" },
+        Which.Entry(ERRORS),
+        -- Where the text sits, not its size (R4-U8). Only Fettle's moves it.
+        Which.Needs(ERRORS, { type = "slider", label = L["Error text position (up/down)"], key = "alerts.errorsY",
+            min = MOVE_MIN, max = MOVE_MAX, step = 10, format = "%d",
+            tip = L["Moves the error text up (more) or down (less), in pixels. At 0 it sits where the game puts it."] }),
         entry("raid", L["Raid warnings and boss emotes"], L["Fettle's gives them your theme's heading font. Hidden also hides boss emotes and whispers, which often tell you what to do next in a fight. Private aura warnings still show."]),
         entry("toasts", L["Toasts"], L["Achievements, loot won, new mounts and the like. Fettle's gives their text your theme's font; their pictures stay the game's."]),
     },

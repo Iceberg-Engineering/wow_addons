@@ -384,7 +384,7 @@ skin = Skins.Register({
         L["The panel opens where the game puts it, at the game's size."],
     },
     options = {
-        { type = "toggle", label = L["Item slot borders in the item's quality colour"], key = "character.quality",
+        { type = "toggle", label = L["Item slot borders in the item's quality colour"], key = "character.quality", needsSkin = true,
             tip = L["Each item slot gets a thin border in the colour of the item in it. Untick it to keep the game's own quality border."] },
     },
     -- The panel loads with the game's interface; the currency list comes

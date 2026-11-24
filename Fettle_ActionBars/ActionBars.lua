@@ -141,10 +141,13 @@ local options = {
 for _, def in ipairs(ns.BARS) do
     local key = def.key
     local tab = def.label:gsub("Action bar ", "Bar ")
-    for _, e in ipairs({
-        { type = "tab", text = tab },
-        Which.Entry(which(key, "Bar shown",
-            "A game bar you hide comes back only after a reload. With Neither, the bar's keys still work the game's hidden bar. The game's vehicle and override bars always stay the game's.")),
+    local bar = which(key, "Bar shown",
+        "A game bar you hide comes back only after a reload. With Neither, the bar's keys still work the game's hidden bar. The game's vehicle and override bars always stay the game's.")
+    options[#options + 1] = { type = "tab", text = tab }
+    options[#options + 1] = Which.Entry(bar)
+    -- The bar's settings change only Fettle's bar: greyed out, saying so,
+    -- with the game's or hidden (Which.Needs).
+    for _, e in ipairs(Which.Needs(bar, {
         -- Ranges: ns.LIMITS (Setup.lua).
         { type = "slider", label = def.kind == "stance" and "Buttons (at most your number of forms)" or "Buttons", key = key .. ".buttons",
             step = 1 },
@@ -153,7 +156,7 @@ for _, def in ipairs(ns.BARS) do
         { type = "slider", label = "Spacing", key = key .. ".spacing", step = 1 },
         { type = "toggle", label = "Key bindings", key = key .. ".showHotkeys" },
         not def.kind and { type = "toggle", label = "Macro names", key = key .. ".showMacroText" } or nil,
-    }) do options[#options + 1] = e end
+    })) do options[#options + 1] = e end
 end
 
 host:AddSettingsPage({

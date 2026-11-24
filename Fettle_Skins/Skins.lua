@@ -9,7 +9,9 @@
 --                                          -- its Sync writes settings.enabled
 --                                          -- and refreshes, as Alerts.lua does)
 --       notes = { L["..."] },              -- whole sentences under the switch (optional)
---       options = { ... },                 -- more settings entries on its tab (optional)
+--       options = { ... },                 -- more settings entries on its tab (optional;
+--                                          -- needsSkin = true greys one out while
+--                                          -- the skin is off, Which.Needs)
 --       addon = "Blizzard_ObjectiveTracker", -- the ADDON_LOADED name (or a list of
 --                                          -- names) it waits for, nil when the
 --                                          -- game always loads its target
