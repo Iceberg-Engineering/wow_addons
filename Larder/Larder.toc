@@ -8,6 +8,7 @@
 ## Category: Inventory
 
 Shared\Kit.lua
+Shared\Secret.lua
 Shared\Host.lua
 Defaults.lua
 Setup.lua

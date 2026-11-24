@@ -13,6 +13,7 @@
 ## AddonCompartmentFuncOnLeave: Fettle_OnAddonCompartmentLeave
 
 Init.lua
+Secret.lua
 DB.lua
 Modules.lua
 Bus.lua

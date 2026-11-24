@@ -33,9 +33,7 @@ local CVAR = "colorblindMode"
 -- clients' name for the same choice.
 local NAMES = { [CVAR] = true, USE_COLORBLIND_MODE = true }
 
-local function readable(v)
-    return v ~= nil and not (issecretvalue and issecretvalue(v)) -- secret-ok: checked first
-end
+local readable = ns.Secret.Readable
 
 local function read()
     local C = _G.C_CVar

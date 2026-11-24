@@ -53,9 +53,7 @@ ns.host = Fettle.NewHost("Skins", { defaults = ns.DEFAULTS, limits = ns.LIMITS }
 ns.L = ns.host.L
 
 -- Not secret, and not nil.
-function ns.readable(v)
-    return v ~= nil and not (issecretvalue and issecretvalue(v)) -- secret-ok
-end
+ns.readable = Fettle.Secret.Readable
 
 -- Run fn(...) protected: an error goes to the error handler and nothing
 -- else stops. A skin's hooks run right after the game's own code, which

@@ -149,7 +149,7 @@ local function setCooldown(cd, slot)
         return
     end
     -- Secret in combat: Cooldown setters refuse them; leave the swipe as it is.
-    if issecretvalue and (issecretvalue(start) or issecretvalue(duration)) then return end
+    if not Fettle.Secret.NoneSecret(start, duration) then return end
     cd:SetCooldown(start or 0, duration or 0) -- secret-ok: checked just above
 end
 

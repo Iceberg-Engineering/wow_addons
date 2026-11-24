@@ -95,9 +95,7 @@ ns.L = ns.host.L
 
 -- Not secret, and not nil. Some minimap calls (position in an instance)
 -- can be restricted.
-function ns.readable(v)
-    return v ~= nil and not (issecretvalue and issecretvalue(v)) -- secret-ok
-end
+ns.readable = Fettle.Secret.Readable
 
 -- A game piece by path: "MinimapCluster.IndicatorFrame.MailFrame". Only
 -- reads. Returns a frame or texture, or nil.

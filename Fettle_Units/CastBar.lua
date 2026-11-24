@@ -22,13 +22,8 @@ ns.CastBar = CastBar
 local WHITE = "Interface\\Buttons\\WHITE8x8"
 local TEXT_EVERY = 0.1 -- seconds between remaining-time text updates
 
-local function readable(...)
-    if not issecretvalue then return true end
-    for i = 1, select("#", ...) do
-        if issecretvalue((select(i, ...))) then return false end -- secret-ok
-    end
-    return true
-end
+-- None of the values is secret (nil passes: callers test it themselves).
+local noneSecret = Fettle.Secret.NoneSecret
 
 local EVENTS = {
     "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_INTERRUPTED",
@@ -141,7 +136,7 @@ local STARTED = { UNIT_SPELLCAST_START = true, UNIT_SPELLCAST_CHANNEL_START = tr
 -- Is this event about the cast the bar shows? Compared by castGUID when
 -- both are readable; otherwise "the unit isn't casting any more" decides.
 function CastBar:IsShownCast(castGUID)
-    if readable(self.castGUID, castGUID) and self.castGUID ~= nil and castGUID ~= nil then -- secret-ok: checked first
+    if noneSecret(self.castGUID, castGUID) and self.castGUID ~= nil and castGUID ~= nil then -- secret-ok: checked first
         return castGUID == self.castGUID -- secret-ok: both checked
     end
     return not self:Casting()
@@ -178,9 +173,9 @@ function CastBar:OnEvent(event, eventUnit, castGUID, _, fourth)
     if showing and not word then
         -- A channel stopped by an interrupt says who did it (recent
         -- clients); an empower that didn't complete was interrupted.
-        if event == "UNIT_SPELLCAST_CHANNEL_STOP" and readable(fourth) and fourth ~= nil then -- secret-ok: checked first
+        if event == "UNIT_SPELLCAST_CHANNEL_STOP" and noneSecret(fourth) and fourth ~= nil then -- secret-ok: checked first
             word = "Interrupted"
-        elseif event == "UNIT_SPELLCAST_EMPOWER_STOP" and readable(fourth) and fourth == false then -- secret-ok: checked first
+        elseif event == "UNIT_SPELLCAST_EMPOWER_STOP" and noneSecret(fourth) and fourth == false then -- secret-ok: checked first
             word = "Interrupted"
         end
     end
@@ -248,7 +243,7 @@ end
 function CastBar:Ticks(stages, totalMs)
     self:HideTicks()
     self.stageInfo = nil
-    if not readable(stages) or type(stages) ~= "number" or stages < 1 or not GetUnitEmpowerStageDuration
+    if not noneSecret(stages) or type(stages) ~= "number" or stages < 1 or not GetUnitEmpowerStageDuration
         or not (totalMs and totalMs > 0) then return end
     self.stageInfo = { stages, totalMs } -- placed again when the bar resizes
     local width = self.bar:GetWidth() or 0
@@ -256,7 +251,7 @@ function CastBar:Ticks(stages, totalMs)
     local at = 0
     for i = 0, stages - 1 do
         local d = GetUnitEmpowerStageDuration(self.display, i)
-        if not readable(d) or type(d) ~= "number" then return self:HideTicks() end
+        if not noneSecret(d) or type(d) ~= "number" then return self:HideTicks() end
         if d <= 0 then break end
         at = at + d
         local t = self.ticks[i + 1]
@@ -311,10 +306,10 @@ function CastBar:Start(channel, empowered, name, icon, startMs, endMs, notInterr
     local s, host = self:Settings(), ns.host
     self.ending = false
     self.frame:SetAlpha(1)
-    local open = readable(startMs, endMs)
+    local open = noneSecret(startMs, endMs)
     if empowered and open and GetUnitEmpowerHoldAtMaxTime then
         local hold = GetUnitEmpowerHoldAtMaxTime(self.display)
-        if readable(hold) and type(hold) == "number" then endMs = endMs + hold end
+        if noneSecret(hold) and type(hold) == "number" then endMs = endMs + hold end
     end
     self.name:SetText(name)
     self.icon:SetTexture(icon)

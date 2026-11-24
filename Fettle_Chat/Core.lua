@@ -348,8 +348,9 @@ end
 -- at the same moment. Lines that repeat in the same window are kept.
 function Core.NewDeduper()
     local seen, stamp = {}, nil
+    local isSecret = ns.host:Secret().IsSecret
     return function(now, source, text, id)
-        if type(text) ~= "string" or (issecretvalue and issecretvalue(text)) then return false end
+        if type(text) ~= "string" or isSecret(text) then return false end
         if stamp ~= now then seen, stamp = {}, now end
         local key = tostring(id) .. "\1" .. text
         local first = seen[key]

@@ -156,8 +156,14 @@ for _, c in ipairs(cases) do
     out, code = lint(c[1])
     T.check(code == 1, "lint flags " .. c[2] .. ": " .. out)
 end
-out, code = lint("local r = UnitGroupRolesAssigned(u)\nif not issecretvalue(r) then return r end\n")
-T.check(code == 0, "issecretvalue(x) checks are not flagged: " .. out)
+out, code = lint("local r = UnitGroupRolesAssigned(u)\nif not Secret.IsSecret(r) then return r end\nif readable(r) then end\n")
+T.check(code == 0, "Fettle.Secret checks are not flagged: " .. out)
+-- One secret check (R4.9): issecretvalue only in Fettle/Secret.lua, even
+-- with a secret-ok comment.
+out, code = lint("local function isSecret(v) return issecretvalue and issecretvalue(v) end -- secret-ok\n")
+T.check(code == 1 and out:find("issecretvalue used directly", 1, true) ~= nil, "a copy of the secret check is flagged: " .. out)
+out, code = lint("-- issecretvalue in a comment\nlocal x = 1\n")
+T.check(code == 0, "issecretvalue named in a comment is fine: " .. out)
 out, code = lint("local aura = C_UnitAuras.GetAuraDataByIndex(u, i)\nif aura then icon:SetTexture(aura.icon) end\nwhile aura do aura = nil end\n")
 T.check(code == 0, "nil check on an aura table is fine: " .. out)
 out, code = lint("local hp = UnitHealth(u)\nbar:SetValue(hp)\nif hp == 0 then end -- secret-ok: test\n")

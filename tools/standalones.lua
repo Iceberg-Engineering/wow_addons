@@ -14,9 +14,9 @@
 -- media/ too, so media lives once in the repo; the standalone folder keeps
 -- only its listing art (never shipped).
 return {
-    { name = "Chinwag", module = "Fettle_Chat", fettleOnly = { "FettleSetup.lua" }, shared = { "Fettle/Kit.lua", "Standalone/Host.lua" }, fonts = "Fettle/media/fonts" },
-    { name = "Huddle", module = "Fettle_LFG", fettleOnly = { "FettleSetup.lua" }, shared = { "Fettle/Kit.lua", "Standalone/Host.lua" }, fonts = "Fettle/media/fonts" },
-    { name = "Larder", module = "Fettle_Larder", fettleOnly = { "FettleSetup.lua" }, shared = { "Fettle/Kit.lua", "Standalone/Host.lua" }, fonts = "Fettle/media/fonts" },
+    { name = "Chinwag", module = "Fettle_Chat", fettleOnly = { "FettleSetup.lua" }, shared = { "Fettle/Kit.lua", "Fettle/Secret.lua", "Standalone/Host.lua" }, fonts = "Fettle/media/fonts" },
+    { name = "Huddle", module = "Fettle_LFG", fettleOnly = { "FettleSetup.lua" }, shared = { "Fettle/Kit.lua", "Fettle/Secret.lua", "Standalone/Host.lua" }, fonts = "Fettle/media/fonts" },
+    { name = "Larder", module = "Fettle_Larder", fettleOnly = { "FettleSetup.lua" }, shared = { "Fettle/Kit.lua", "Fettle/Secret.lua", "Standalone/Host.lua" }, fonts = "Fettle/media/fonts" },
     -- Not part of Fettle (Linus, 2026-11-23): ships its own folder as it is.
     { name = "SealBark" },
 }
