@@ -290,6 +290,50 @@ local function newObject(kind, name, parent)
 end
 T.newObject = newObject
 
+-- ContainerFrameItemButtonTemplate's overlay textures, shown or hidden and
+-- at the alpha its XML gives them (live Blizzard_UIPanels_Game/Mainline/
+-- ContainerFrame.xml, lines 95-144). BattlepayItemTexture (the store's
+-- blue item highlight) has neither hidden="true" nor alpha="0": it shows
+-- on every button until ContainerFrameItemButtonMixin:UpdateNewItem (only
+-- the game's own ContainerFrameMixin:UpdateItems calls it) or the hover
+-- path (OnEnter -> OnUpdate) hides it. NewItemTexture and flash are shown
+-- at alpha 0 and only glow through their animations. The keys the
+-- template adds to the button are in T.CONTAINER_ITEM_KEYS.
+local CONTAINER_ITEM_REGIONS = {
+    -- key, file or atlas, shown, alpha
+    { "IconQuestTexture", nil, true, 1 },
+    { "UpgradeIcon", "bags-greenarrow", false, 1 },
+    { "flash", "bags-glow-flash", true, 0 },
+    { "NewItemTexture", "bags-glow-green", true, 0 },
+    { "BattlepayItemTexture", "Interface\\Store\\store-item-highlight", true, 1 },
+    { "BagIndicator", "Interface\\Store\\store-item-highlight", false, 1 },
+    { "ExtendedSlot", "Interface\\Buttons\\UI-Quickslot2", false, 0.5 },
+    { "JunkIcon", "bags-junkcoin", false, 1 },
+}
+T.CONTAINER_ITEM_KEYS = {}
+for _, r in ipairs(CONTAINER_ITEM_REGIONS) do T.CONTAINER_ITEM_KEYS[r[1]] = true end
+function T.containerItemRegions(b)
+    for _, r in ipairs(CONTAINER_ITEM_REGIONS) do
+        local t = newObject("Texture", nil, b)
+        -- (the template's own keys, as the client sets them from its XML)
+        T.cstate(t, "layer", "OVERLAY")
+        T.cstate(t, "texture", r[2])
+        T.cstate(t, "shown", r[3])
+        T.cstate(t, "alpha", r[4])
+        T.cstate(b, r[1], t)
+    end
+end
+-- Which of the template's own overlays a viewer sees on b (shown under a
+-- visible button, alpha above 0), as "key,key" in the order above.
+function T.containerItemGlows(b)
+    local out = {}
+    for _, r in ipairs(CONTAINER_ITEM_REGIONS) do
+        local t = rawget(b, r[1])
+        if t and t:IsVisible() and (t.alpha or 1) > 0 and t.texture then out[#out + 1] = r[1] end
+    end
+    return table.concat(out, ",")
+end
+
 -- The game's shared font objects as live defines them (tests/lib/fonts.lua).
 T.FONTS = dofile("tests/lib/fonts.lua")
 
@@ -1082,6 +1126,7 @@ function T.reset()
         if template then
             for t in tostring(template):gmatch("[^,%s]+") do
                 if SECURE[t] then f.protected = true end
+                if t == "ContainerFrameItemButtonTemplate" then T.containerItemRegions(f) end
                 if t == "SecureGroupHeaderTemplate" then
                     -- Starts hidden, and follows the roster while shown.
                     f.groupHeader, f.shown = true, false

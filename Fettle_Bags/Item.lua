@@ -9,7 +9,8 @@
 -- button's fields, and a value written by addon code would make that click
 -- count as the addon's, which the game refuses in combat. What Fettle
 -- draws on top (count, item level, quality border, junk coin, new-item
--- glow) are its own regions, kept in a table of its own (`parts`).
+-- glow) are its own regions, kept in a table of its own (`parts`); the
+-- template's own new-item and store glows are hidden (hideGameGlows).
 -- Buttons are made out of combat only (Window.Layout). The bank window's
 -- slots are the same buttons under a parent per bank bag or bank tab, so
 -- right-click moves an item between the bags and the bank (the template
@@ -83,6 +84,23 @@ local function onLeave(self)
     if q and q.bag then Item.UpdateNew(self) end
 end
 
+-- The template's own new-item and store glows, hidden once when the button
+-- is made. In ContainerFrame.xml BattlepayItemTexture (the store's blue
+-- item highlight) is shown by default, and NewItemTexture and flash are
+-- shown at alpha 0 for their animations; only the game's UpdateNewItem
+-- (called by its own bag windows' UpdateItems) or pointing at the slot
+-- (OnEnter -> OnUpdate) hides them. Fettle doesn't call UpdateNewItem (it
+-- shows its own glow, p.glow) and nothing else shows them again, so this
+-- is enough. Hiding a texture writes no field on the button and calls
+-- nothing of the template's.
+local GAME_GLOWS = { "BattlepayItemTexture", "NewItemTexture", "flash" }
+local function hideGameGlows(b)
+    for _, key in ipairs(GAME_GLOWS) do
+        local t = b[key]
+        if type(t) == "table" and t.Hide then t:Hide() end
+    end
+end
+
 -- A new slot button under a bag's parent frame. Its global name carries a
 -- running number shared by the bag and bank windows (the template's
 -- children are named after it).
@@ -96,6 +114,7 @@ function Item.New(parent, deposit)
     local b = CreateFrame("ItemButton", name, parent, "ContainerFrameItemButtonTemplate")
     local p = {}
     parts[b] = p
+    hideGameGlows(b)
     -- The template's own icon and cooldown, read (never written).
     local function region(v) return type(v) == "table" and v or nil end
     p.icon = region(b.icon) or region(_G[name .. "IconTexture"])

@@ -134,7 +134,7 @@ T.eq(W.Button(3, 2):GetID(), 2, "slot 2")
 local MOCK = { kind = 1, name = 1, parent = 1, shown = 1, scripts = 1, events = 1, attributes = 1, points = 1,
     children = 1, alpha = 1, width = 1, height = 1, hooks = 1, secretAspects = 1, template = 1, id = 1, level = 1 }
 local extra = {}
-for k in pairs(b1) do if not MOCK[k] then extra[#extra + 1] = tostring(k) end end
+for k in pairs(b1) do if not MOCK[k] and not T.CONTAINER_ITEM_KEYS[k] then extra[#extra + 1] = tostring(k) end end
 T.eq(table.concat(extra, ","), "", "no fields written on the item buttons")
 
 -- Opening: the game's bag keys, heard through hooks.
@@ -220,6 +220,15 @@ T.check(not part(0, 5).junk:IsShown(), "none on a grey item that doesn't sell")
 T.check(not part(0, 2).junk:IsShown(), "none on other items")
 T.check(part(1, 1).glow:IsShown(), "new items glow")
 T.check(not part(0, 1).glow:IsShown(), "others don't")
+-- Only Fettle's glow: the template's BattlepayItemTexture shows by default
+-- (no hidden="true" in ContainerFrame.xml) and only the game's
+-- UpdateNewItem, which Fettle never calls, or pointing at the slot hides
+-- it, so every slot, empty ones too, glowed blue on opening.
+for _, at in ipairs({ { 1, 1 }, { 0, 1 }, { 0, 7 } }) do
+    local b = W.Button(at[1], at[2])
+    T.check(b:IsVisible(), "slot " .. at[1] .. "," .. at[2] .. " shown")
+    T.eq(T.containerItemGlows(b), "", "none of the game's glows on slot " .. at[1] .. "," .. at[2])
+end
 T.eq(part(1, 2).cooldown.cooldown[2], 60, "item cooldown")
 T.check(part(1, 3).icon.desaturated, "a locked item is greyed")
 T.check(not part(0, 7).icon.texture, "empty slot")

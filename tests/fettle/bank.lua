@@ -145,10 +145,12 @@ T.eq(b:GetParent():GetID(), 6, "parent ID is the bank tab")
 local MOCK = { kind = 1, name = 1, parent = 1, shown = 1, scripts = 1, events = 1, attributes = 1, points = 1,
     children = 1, alpha = 1, width = 1, height = 1, hooks = 1, secretAspects = 1, template = 1, id = 1, level = 1 }
 local extra = {}
-for k in pairs(b) do if not MOCK[k] then extra[#extra + 1] = tostring(k) end end
+for k in pairs(b) do if not MOCK[k] and not T.CONTAINER_ITEM_KEYS[k] then extra[#extra + 1] = tostring(k) end end
 T.eq(table.concat(extra, ","), "", "no fields written on the bank's item buttons (right-click is the template's)")
 local P = ns.Item.parts
 T.eq(P[BW.Button(6, 1)].count.text, "12", "bank items drawn")
+T.eq(T.containerItemGlows(BW.Button(6, 1)), "", "none of the game's glows on a bank slot")
+T.eq(T.containerItemGlows(BW.Button(6, 98)), "", "nor on an empty one")
 T.eq(P[BW.Button(6, 2)].level.text, "20", "with item level")
 local x, y = BW.Button(6, 15).points[1][4], BW.Button(6, 15).points[1][5]
 T.check(x == 0 and y == -41, "14 slots per row: slot 15 starts row 2")
