@@ -5,7 +5,7 @@
 -- ("statehidden"), as other bar addons do. (On current clients the buttons
 -- are mostly driven by shared event frames, which are left alone so the
 -- extra action button keeps working; hidden buttons cost little.) No
--- fields are written on the frames and no functions replaced. The game's override, vehicle and possess bars are never
+-- fields are written on the frames and no functions replaced (secure hooks only). The game's override, vehicle and possess bars are never
 -- touched. Showing a hidden bar again needs a /reload.
 
 local _, ns = ...
@@ -22,8 +22,8 @@ local done = {}
 -- taken out of the container, unregistered and hidden, and put back under
 -- the hidden frame if the game reparents them anyway.
 local function holdBar(f)
-    local container = f.GetManagedFrameContainer and f:GetManagedFrameContainer()
-        or _G.UIParentBottomManagedFrameContainer
+    local ok, container = pcall(function() return f.GetManagedFrameContainer and f:GetManagedFrameContainer() end)
+    container = ok and container or _G.UIParentBottomManagedFrameContainer
     if container and container.RemoveManagedFrame then pcall(container.RemoveManagedFrame, container, f) end
     f:UnregisterAllEvents()
     f:Hide()
