@@ -12,6 +12,7 @@ T.recordMenus()
 -- container in the cluster, with the cluster's decorations around it.
 local new = T.newObject
 _G.MinimapCluster = new("Frame", "MinimapCluster", UIParent)
+MinimapCluster:EnableMouse(true) -- the game's cluster takes the mouse
 local cluster = MinimapCluster
 local container = new("Frame", nil, cluster)
 local Minimap = T.installMinimap()
@@ -91,7 +92,7 @@ _G.hooksecurefunc = function(tbl, name, fn)
 end
 -- The mock's own bookkeeping (state a real frame keeps inside the client).
 local MOCK = { shown = true, points = true, parent = true, width = true, height = true, scripts = true, hooks = true,
-    mouseWheel = true, mask = true, zoom = true, level = true, strata = true, children = true, scale = true }
+    mouseWheel = true, mouse = true, mask = true, zoom = true, level = true, strata = true, children = true, scale = true }
 local function fieldsWritten()
     local bad = {}
     for _, f in ipairs(GAME) do
@@ -134,6 +135,7 @@ T.eq(holder.width, 180, "Fettle's frame too")
 T.eq(Minimap.mask, ns.Map.SQUARE_MASK, "square by default")
 T.eq(GetMinimapShape(), "SQUARE", "other addons are told it is square")
 T.eq(F.EditMode.Position("Minimap.map"), "TOPRIGHT", "moves in Edit Mode, top right by default")
+T.eq(cluster.mouse, false, "the empty game minimap area doesn't block clicks")
 
 -- The game moves its map (an Edit Mode layout, a resize): Fettle keeps it,
 -- and notes where the game wanted it.
@@ -146,18 +148,40 @@ holder:SetScale(1.5)
 T.eq(Minimap.width, 270, "map sized to the scaled frame")
 holder:SetScale(1)
 T.eq(Minimap.width, 180, "and back")
--- The game's frames around the map are scaled (its own size setting).
+-- The game's Edit Mode minimap size scales the frames around the map:
+-- followed at once, with no apply from Fettle.
 container:SetScale(2)
+T.eq(Minimap.width, 90, "sized in screen pixels when the game's container is scaled")
+container:SetScale(1)
+T.eq(Minimap.width, 180, "and back")
+cluster:SetScale(1.5)
+T.eq(Minimap.width, 120, "the cluster's scale too")
+cluster:SetScale(1)
+T.eq(Minimap.width, 180, "and back")
 db.size = 200
 ns.Apply()
-T.eq(Minimap.width, 100, "sized in screen pixels, whatever the game's scale")
 T.eq(holder.width, 200, "the frame is the size asked")
-container:SetScale(1)
-ns.Apply()
 T.eq(Minimap.width, 200, "new size")
+-- The game's anchor list stays bounded however often the game moves it.
+for i = 1, 50 do Minimap:SetPoint("TOP", container, "TOP", 0, i) end
+T.check(anchoredTo(Minimap, holder), "still in Fettle's frame")
 
--- Round.
+-- Round. LibDBIcon places the buttons left on the minimap for the shape
+-- (those in the drawer don't need it).
+local refreshed = {}
+_G.LibStub = function(name, silent)
+    if name == "LibDBIcon-1.0" then
+        return { Refresh = function(_, button) refreshed[#refreshed + 1] = button end }
+    end
+    assert(silent, "no library " .. tostring(name))
+end
+db.drawer.keep.LibDBIcon10_Foo = true
+ns.Apply()
+refreshed = {}
 db.shape = "round"
+ns.Apply()
+T.eq(table.concat(refreshed, ","), "Foo", "a shape change asks LibDBIcon to place the kept button")
+db.drawer.keep.LibDBIcon10_Foo = nil
 ns.Apply()
 T.eq(Minimap.mask, ns.Map.ROUND_MASK, "round mask")
 T.eq(GetMinimapShape(), "CORNER-TOPRIGHT", "round: the answer from before Fettle")
@@ -184,17 +208,21 @@ T.check(anchoredTo(Minimap, container) and Minimap.points[1][1] == "TOP", "the m
 T.eq(Minimap.width, 140, "at the game's size")
 T.eq(Minimap.mask, ns.Map.ROUND_MASK, "round again")
 T.eq(GetMinimapShape(), "CORNER-TOPRIGHT", "shape answer handed back")
+T.eq(cluster.mouse, true, "the game's minimap area takes the mouse again")
 Minimap:ClearAllPoints()
 Minimap:SetPoint("CENTER", container, "CENTER", 0, 0)
 T.check(anchoredTo(Minimap, container), "the game moves its own map freely")
 T.eq(cluster:GetParent(), UIParent, "the game's minimap shows")
 
--- In combat the map waits.
+-- In combat the map waits, and so does Fettle's frame.
 T.enterCombat()
 ns.SetWhich("map", "fettle")
 T.check(anchoredTo(Minimap, container), "not moved in combat")
+T.check(not holder:IsShown(), "Fettle's frame not shown in combat")
+T.eq(cluster.mouse, true, "nor the mouse taken")
 T.leaveCombat()
 T.check(anchoredTo(Minimap, holder), "moved after combat")
+T.check(holder:IsShown(), "and shown")
 -- The game moving it in combat: put back after combat.
 T.enterCombat()
 Minimap:ClearAllPoints()
@@ -226,7 +254,7 @@ T.eq(Minimap.ZoomIn:GetParent(), hidden, "zoom in")
 T.eq(Minimap.ZoomOut:GetParent(), hidden, "zoom out")
 T.eq(compass:GetParent(), hidden, "the round compass border")
 T.eq(_G.GameTimeFrame:GetParent(), hidden, "the calendar")
-T.eq(_G.ExpansionLandingPageMinimapButton:GetParent(), Minimap, "the expansion button stays the game's")
+T.eq(_G.ExpansionLandingPageMinimapButton:GetParent(), hidden, "the expansion button")
 T.eq(compartment:GetParent(), cluster, "the addon menu is never reparented")
 local Info = ns.Info
 T.check(Info.zone:IsShown() and Info.zone.text == "Elwynn Forest", "Fettle's zone name")
@@ -254,11 +282,34 @@ T.eq(cluster.Tracking:GetParent(), hidden, "not shown in combat")
 T.leaveCombat()
 T.eq(cluster.Tracking:GetParent(), cluster, "shown after combat")
 ns.SetWhich("tracking", "fettle")
--- A piece Fettle has no version of: the game's or hidden.
-ns.SetWhich("landing", "none")
-T.eq(_G.ExpansionLandingPageMinimapButton:GetParent(), hidden, "expansion button hidden")
+-- The expansion button: Fettle's is a secure button that clicks the
+-- game's (hidden) one, shown only while the game's would be.
+local landing = _G.ExpansionLandingPageMinimapButton
+local proxy = Info.proxies.landing.button
+T.eq(proxy.template, "SecureActionButtonTemplate", "a secure button")
+T.eq(proxy:GetAttribute("type"), "click", "that clicks")
+T.eq(proxy:GetAttribute("clickbutton"), landing, "the game's expansion button")
+T.check(proxy:IsShown(), "shown while the game's would be")
+landing:Hide()
+T.check(not proxy:IsShown(), "hidden with the game's")
+T.enterCombat()
+landing:Show()
+T.check(not proxy:IsShown(), "not shown in combat")
+T.leaveCombat()
+T.check(proxy:IsShown(), "shown after combat")
+landing:SetShown(false)
+T.check(not proxy:IsShown(), "SetShown followed too")
+landing:SetShown(true)
+ns.SetWhich("landing", "both")
+T.check(proxy:IsShown() and landing:GetParent() == Minimap, "both")
 ns.SetWhich("landing", "game")
-T.eq(_G.ExpansionLandingPageMinimapButton:GetParent(), Minimap, "and back")
+T.check(not proxy:IsShown() and landing:GetParent() == Minimap, "the game's")
+ns.SetWhich("landing", "none")
+T.check(not proxy:IsShown() and landing:GetParent() == hidden, "neither")
+ns.SetWhich("landing", "fettle")
+T.check(proxy:IsShown() and landing:GetParent() == hidden, "Fettle's")
+-- This client has no world map button: no Fettle button, no setting.
+T.eq(Info.proxies.worldmap, nil, "no world map button without the game's")
 -- The game's clock loads later: hidden as it arrives.
 local clockButton = new("Button", "TimeManagerClockButton", cluster)
 T.fire("ADDON_LOADED", "Blizzard_TimeManager")
@@ -287,6 +338,30 @@ T.check(Info.difficulty:IsShown() and Info.difficulty.text == "Heroic", "difficu
 instance = { "Elwynn Forest", "none", 0, "", 0 }
 T.fire("ZONE_CHANGED_NEW_AREA")
 T.check(not Info.difficulty:IsShown(), "gone outside")
+
+-- Secret answers. Where a missed check would show, the test looks at what
+-- shows; where a secret would just compare false (the mock can't catch
+-- `secret == x`), it checks the code asked issecretvalue about it.
+local asked = {}
+local realIsSecret = _G.issecretvalue
+_G.issecretvalue = function(v)
+    if Secret.is(v) then asked[Secret.reveal(v)] = true end
+    return realIsSecret(v)
+end
+instance = { "Deadmines", Secret.new("party"), 2, "Heroic", 5 }
+T.fire("PLAYER_DIFFICULTY_CHANGED")
+T.check(not Info.difficulty:IsShown(), "a secret instance type: no difficulty")
+instance = { "Deadmines", "party", 2, Secret.new("Mythic"), 5 }
+T.fire("PLAYER_DIFFICULTY_CHANGED")
+T.check(not Info.difficulty:IsShown(), "a secret difficulty name isn't shown")
+instance = { "Elwynn Forest", "none", 0, "", 0 }
+T.fire("PLAYER_DIFFICULTY_CHANGED")
+pvp = Secret.new("hostile")
+T.fire("ZONE_CHANGED")
+T.check(asked.hostile, "a secret PvP type is checked before use")
+T.eq(Info.zone.textColor[1], select(1, host:Color("text")), "and coloured plainly")
+pvp = "contested"
+T.fire("ZONE_CHANGED")
 
 ---------------------------------------------------------------------------
 -- Clock
@@ -363,9 +438,24 @@ T.check(not Info.CoordsRunning() and not Info.ClockRunning(), "timers stop when 
 W.mapPos = { 0.1, 0.1 }
 T.advance(1)
 T.eq(Info.coords.text, "50.0, 25.0", "no updates while hidden")
+-- Settings applied while the map is hidden don't start them either.
+ns.Apply()
+T.fire("PLAYER_ENTERING_WORLD")
+T.check(not Info.CoordsRunning(), "coordinates don't start while the map is hidden")
+T.check(not Info.ClockRunning(), "nor the clock")
 Info.overlay:Show()
 T.check(Info.CoordsRunning() and Info.ClockRunning(), "and start when it shows")
 T.eq(Info.coords.text, "10.0, 10.0", "updated at once")
+-- Standing still: the text isn't set again.
+local sets = 0
+local realSet = Info.coords.SetText
+Info.coords.SetText = function(self, t) sets = sets + 1 return realSet(self, t) end
+T.advance(1)
+T.eq(sets, 0, "an unchanged position isn't set again")
+W.mapPos = { 0.2, 0.2 }
+T.advance(0.21)
+T.eq(sets, 1, "a new one is")
+Info.coords.SetText = nil
 db.coords.enabled = false
 ns.Apply()
 T.check(not Info.CoordsRunning() and not Info.coords:IsShown(), "coordinates off: no timer")
@@ -382,6 +472,10 @@ T.fire("CALENDAR_UPDATE_PENDING_INVITES")
 T.check(Info.calendar.edge[1].color[1] == select(1, host:Color("accent")), "an invitation lights it up")
 Info.calendar:Click()
 T.eq(calendarOpened, 1, "click opens the calendar")
+invites = Secret.new(3)
+T.fire("CALENDAR_UPDATE_PENDING_INVITES")
+T.check(Info.calendar.edge[1].color[1] == select(1, host:Color("line2")), "a secret invitation count isn't read")
+invites = 0
 
 T.check(Info.tracking:IsShown(), "tracking button")
 T.eq(Info.tracking.icon.texture, "herbs", "showing what is tracked")
@@ -392,6 +486,20 @@ T.check(not T.menuEntry("Find Minerals").isOn(), "and unticked")
 T.menuEntry("Find Minerals").click()
 T.eq(trackingSets[1], 2, "ticking sets that tracking")
 T.check(tracking[2].active, "now on")
+-- Secret tracking answers: a secret name isn't listed, a secret "on" reads
+-- as off.
+tracking[3] = { name = Secret.new("Find Fish"), texture = "fish", active = false }
+tracking[1].active = Secret.new(true)
+tracking[2].active = false
+T.fire("MINIMAP_UPDATE_TRACKING")
+Info.tracking:Click()
+T.eq(#T.menu(), 3, "the secret name left out (title and two kinds)")
+T.check(asked[true], "a secret 'on' is checked before use")
+T.check(not T.menuEntry("Find Herbs").isOn(), "and reads as off")
+T.eq(Info.tracking.icon.texture, "Interface\\Minimap\\Tracking\\None", "no active kind to show")
+tracking[3] = nil
+tracking[1].active = true
+T.fire("MINIMAP_UPDATE_TRACKING")
 
 T.check(not Info.mail:IsShown(), "no mail, no letter")
 mail = true
@@ -399,9 +507,16 @@ T.fire("UPDATE_PENDING_MAIL")
 T.check(Info.mail:IsShown(), "new mail shows a letter")
 T.hover(Info.mail)
 T.check(T.tooltip:Text():find("From Bob", 1, true) and T.tooltip:Text():find("From Alice", 1, true), "tooltip names the senders")
+asked[true] = nil
 mail = Secret.new(true)
 T.fire("UPDATE_PENDING_MAIL")
 T.check(not Info.mail:IsShown(), "a secret answer isn't read")
+T.check(asked[true], "it is checked before use")
+mail = true
+T.fire("UPDATE_PENDING_MAIL")
+_G.GetLatestThreeSenders = function() return Secret.new("Eve"), "Alice" end
+T.hover(Info.mail)
+T.check(T.tooltip:Text():find("From Alice", 1, true) and not T.tooltip:Text():find("Eve", 1, true), "a secret sender isn't named")
 mail = false
 T.fire("UPDATE_PENDING_MAIL")
 
@@ -412,7 +527,10 @@ for _ = 1, 10 do Minimap.scripts.OnMouseWheel(Minimap, 1) end
 T.eq(Minimap.zoom, 5, "no further than the last level")
 for _ = 1, 10 do Minimap.scripts.OnMouseWheel(Minimap, -1) end
 T.eq(Minimap.zoom, 0, "and out to the first")
+T.enterCombat()
 ns.SetWhich("zoom", "game")
+T.eq(Minimap.mouseWheel, true, "the wheel isn't changed in combat")
+T.leaveCombat()
 T.eq(Minimap.mouseWheel, false, "the game's zoom: the wheel is the camera's again")
 Minimap.scripts.OnMouseWheel(Minimap, 1)
 T.eq(Minimap.zoom, 0, "and Fettle doesn't zoom")
@@ -428,7 +546,7 @@ T.eq(foo:GetParent(), panel, "an addon's button moved into the drawer")
 T.eq(bar:GetParent(), panel, "and another")
 T.eq(other:GetParent(), Minimap, "a button that isn't LibDBIcon's stays")
 T.eq(Minimap.ZoomIn:GetParent(), hidden, "the game's frames are never collected (only hidden by their choice)")
-T.eq(_G.ExpansionLandingPageMinimapButton:GetParent(), Minimap, "the game's button stays on the minimap")
+T.eq(_G.ExpansionLandingPageMinimapButton:GetParent(), hidden, "the game's button is never collected, only hidden by its own choice")
 T.eq(Drawer.Count(), 2, "two buttons")
 T.eq(Drawer.toggle.text.text, "2", "the drawer button counts them")
 -- Laid out in a grid, sorted by name: Bar, then Foo.
@@ -444,6 +562,17 @@ T.check(not panel:IsShown(), "and closes")
 foo:ClearAllPoints()
 foo:SetPoint("CENTER", Minimap, "CENTER", 10, 10)
 T.eq(foo.points[1][2], panel, "kept in the drawer")
+-- LibDBIcon hides and shows a button (its own "hide" setting): the grid
+-- closes up and opens again.
+foo:Hide()
+T.eq(bar.points[1][4], 6, "Bar still first")
+T.eq(foo.points[1][2], panel, "a hidden button stays in the drawer")
+foo:Show()
+T.eq(foo.points[1][4], 38, "shown again: back in its slot")
+foo:Hide()
+T.eq(panel.width, 44, "one button showing: one slot wide")
+foo:Show()
+T.eq(panel.width, 76, "two showing: two slots wide")
 -- A button made later, in combat: moved after combat.
 T.enterCombat()
 local baz = libButton("Baz", 0)
@@ -465,8 +594,10 @@ local keepOut = entry("Keep a button on the minimap")
 local names = {}
 for _, ch in ipairs(keepOut.choices()) do names[#names + 1] = ch.text end
 T.eq(table.concat(names, ","), "Pick a button,Bar,Baz,Foo", "the settings list the drawer's buttons")
+refreshed = {}
 keepOut.set("LibDBIcon10_Foo")
 T.eq(foo:GetParent(), Minimap, "kept on the minimap")
+T.eq(refreshed[1], "Foo", "LibDBIcon places it for the minimap's shape")
 T.eq(foo.points[1][2], Minimap, "where it was")
 T.eq(foo:GetFrameStrata(), "MEDIUM", "as it was")
 T.eq(db.drawer.keep.LibDBIcon10_Foo, true, "saved")
@@ -523,12 +654,11 @@ for _, e in ipairs(page.options) do
     if e.type == "dropdown" and e.choices == F.Which.CHOICES then choices[#choices + 1] = e.label end
 end
 T.eq(tabs, 4, "four tabs")
-T.eq(table.concat(choices, ","), "Border,Zoom,Zone name,Instance difficulty,Clock,Calendar,Tracking,New mail",
-    "every piece Fettle has a version of has the four choices")
+T.eq(table.concat(choices, ","), "Border,Zoom,Zone name,Instance difficulty,Clock,Calendar,Tracking,New mail,Expansion button",
+    "every piece but the map and the addon menu has the four choices")
 T.eq(entry("Minimap shown").choices, F.Which.NO_BOTH, "the map: Fettle's, the game's or hidden")
 T.eq(entry("Addon menu").choices, F.Which.NO_BOTH, "the addon menu too")
-T.eq(entry("Expansion button").choices, F.Which.GAME_ONLY, "a game-only piece: shown or hidden")
-T.eq(entry("World map button").choices, F.Which.GAME_ONLY, "the world map button too")
+T.eq(entry("World map button"), nil, "no world map setting on a client without the game's button")
 entry("Zone name").set("none")
 T.eq(zoneButton:GetParent(), hidden, "the page's choice hides the game's")
 T.eq(entry("Zone name").get(), "none", "and reads back")
@@ -584,5 +714,45 @@ T.check(not ns.Info.tracking:IsShown(), "no tracking calls: no tracking button")
 T.eq(ns.Info.coords.text, "", "no map position: no coordinates")
 ns.SetWhich("map", "none")
 T.check(true, "hiding a minimap the client has no cluster for doesn't error")
+
+---------------------------------------------------------------------------
+-- A classic-style client: a world map button, and the map some zones use
+-- loading later.
+---------------------------------------------------------------------------
+T.reset()
+T.strictFrames = true
+T.installTooltip()
+local classic = T.installMinimap()
+local worldButton = T.newObject("Button", "MiniMapWorldMapButton", classic)
+_G.date = function(fmt) return os.date(fmt, clock) end
+T.addon("Fettle_Minimap")
+F = T.loadAddon("Fettle", { modulesOn = true })
+T.login()
+ns = T.world.addons.Fettle_Minimap.ns
+local wm = ns.Info.proxies.worldmap
+T.check(wm ~= nil, "Fettle's world map button")
+T.eq(wm.button:GetAttribute("type"), "click", "clicks")
+T.eq(wm.button:GetAttribute("clickbutton"), worldButton, "the game's button")
+T.check(wm.button:IsShown(), "shown")
+T.eq(worldButton:GetParent(), ns.Hide.Parent(), "the game's hidden")
+local wmEntry
+for _, e in ipairs(F.settingsPages.Minimap.options) do if e.label == "World map button" then wmEntry = e end end
+T.check(wmEntry ~= nil and #wmEntry.choices == 4, "a setting with the four choices")
+wmEntry.set("both")
+T.check(wm.button:IsShown() and worldButton:GetParent() == classic, "both")
+wmEntry.set("fettle")
+T.eq(ns.Info.proxies.landing, nil, "no expansion button on this client")
+-- The game's other map loads in a zone: masked square too.
+local masks = {}
+_G.HybridMinimap = {
+    MapCanvas = { SetUseMaskTexture = function(_, on) masks[#masks + 1] = on end },
+    CircleMask = { SetTexture = function(_, file) masks.file = file end },
+}
+T.fire("ADDON_LOADED", "Blizzard_HybridMinimap")
+T.eq(masks.file, "Interface\\Buttons\\WHITE8x8", "the other map is masked square")
+T.eq(masks[1], false, "mask switched off")
+T.eq(masks[2], true, "and on again")
+ns.SetWhich("map", "game")
+T.eq(masks.file, ns.Map.ROUND_MASK, "round again with the game's map")
 
 T.done("minimap_module")

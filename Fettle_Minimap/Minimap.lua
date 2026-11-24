@@ -72,7 +72,7 @@ local function which(key)
         settings = function() return host:GetDB()[key] end,
         -- Fettle puts the game's pieces back without a reload.
         wasHidden = function() return false end,
-        noBoth = p.move, gameOnly = not p.fettle,
+        noBoth = p.move,
     })
 end
 function ns.Which(key) return Which.Get(host:GetDB()[key]) end
@@ -85,7 +85,7 @@ end
 local PICK = { value = "", text = L["Pick a button"] }
 
 local options = {
-    { type = "text", text = L["Move the minimap in Edit Mode (Esc, then Edit Mode). Each piece of the game's minimap can be Fettle's, the game's, both or hidden. Settings follow your profile."] },
+    { type = "text", text = L["Move the minimap in Edit Mode (Esc, then Edit Mode). The minimap itself and the addon menu can be Fettle's, the game's or hidden: there is only one of each, so not both. Every other piece can be Fettle's, the game's, both or hidden. Settings follow your profile."] },
     { type = "tab", text = L["Map"] },
     which("map"),
     { type = "dropdown", label = L["Shape"], key = "shape",
@@ -108,7 +108,6 @@ local options = {
     which("tracking"),
     which("mail"),
     which("landing"),
-    which("worldmap"),
     { type = "tab", text = L["Addon buttons"] },
     { type = "toggle", label = L["Gather addon buttons into a drawer"], key = "drawer.enabled",
         tip = L["Buttons other addons put on the minimap move into a drawer that opens from a small button on the map. They move after combat if you are fighting."] },
@@ -132,6 +131,16 @@ local options = {
         get = function() return "" end,
         set = function(v) Drawer.Keep(v, false) end },
 }
+
+-- The world map button: only on clients that have the game's (classic-style).
+if #Hide.Frames("worldmap") > 0 then
+    for i, e in ipairs(options) do
+        if e.label == L[ns.PIECE.landing.label] then
+            table.insert(options, i + 1, which("worldmap"))
+            break
+        end
+    end
+end
 
 host:AddSettingsPage({
     title = L["Minimap"],

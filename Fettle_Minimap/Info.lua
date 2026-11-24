@@ -198,12 +198,16 @@ local FORMATS = { [0] = "%.0f, %.0f", "%.1f, %.1f", "%.2f, %.2f" }
 
 function Info.UpdateCoords()
     local x, y = Info.Position()
-    if not x then
-        Info.coords:SetText("")
-        return
+    local words = ""
+    if x then
+        local fmt = FORMATS[host:GetDB().coords.decimals] or FORMATS[1]
+        words = fmt:format(x * 100, y * 100)
     end
-    local fmt = FORMATS[host:GetDB().coords.decimals] or FORMATS[1]
-    Info.coords:SetText(fmt:format(x * 100, y * 100))
+    -- Five times a second, mostly standing still: set only what changed.
+    if words ~= Info.coordsText then
+        Info.coordsText = words
+        Info.coords:SetText(words)
+    end
 end
 
 local function stopCoords()
@@ -282,8 +286,9 @@ function Info.TrackingList()
             else
                 name, texture, active = a, b, c
             end
-            if type(name) == "string" then
-                out[#out + 1] = { index = i, name = name, texture = texture, active = active and true or false }
+            if readable(name) and type(name) == "string" then
+                if not readable(texture) then texture = nil end
+                out[#out + 1] = { index = i, name = name, texture = texture, active = readable(active) and (active == true or active == 1) }
             end
         end
     end
@@ -364,6 +369,76 @@ Info.mail:SetScript("OnEnter", function(self)
 end)
 
 ---------------------------------------------------------------------------
+-- Expansion and world map buttons
+---------------------------------------------------------------------------
+
+-- Fettle's versions are secure buttons that click the game's own button
+-- (type "click", clickbutton), which stays where Fettle hides it. So the
+-- game's button does what it always does, from the game's own code: Fettle
+-- never opens the expansion summary or the world map itself. Attributes
+-- and showing or hiding these buttons happen out of combat. A piece whose
+-- game button this client doesn't have (the world map button exists only
+-- on classic-style clients) gets no button.
+local PROXIES = {
+    { key = "landing", point = "BOTTOMRIGHT", x = -4, y = 26, icon = "Interface\\Icons\\INV_Misc_Book_09",
+        title = "Expansion summary", follow = true },
+    { key = "worldmap", point = "TOPRIGHT", x = -4, y = -64, icon = "Interface\\Icons\\INV_Misc_Map_01",
+        title = "World map" },
+}
+Info.proxies = {}
+
+local function makeProxy(def)
+    local game = ns.Hide.Frames(def.key)[1]
+    if not game then return end
+    local b = CreateFrame("Button", "FettleMinimap_" .. def.key, overlay, "SecureActionButtonTemplate")
+    b:SetSize(18, 18)
+    b:SetPoint(def.point, overlay, def.point, def.x, def.y)
+    b.bg = Kit.Fill(b, "bg", "BACKGROUND", 0.8)
+    b.bg:SetAllPoints()
+    b.edge = Kit.Border(b, "line2")
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetPoint("TOPLEFT", 2, -2)
+    b.icon:SetPoint("BOTTOMRIGHT", -2, 2)
+    b.icon:SetTexture(def.icon)
+    b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    b:RegisterForClicks("AnyUp")
+    b:Hide()
+    local p = { def = def, button = b, game = game, gameShown = game:IsShown() and true or false }
+    Info.proxies[def.key] = p
+    host:RunOutOfCombat(function()
+        b:SetAttribute("type", "click")
+        b:SetAttribute("clickbutton", game)
+    end, "proxy." .. def.key)
+    b:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        GameTooltip:SetText(L[def.title])
+        GameTooltip:AddLine(L["Click to open it."], 0.7, 0.7, 0.7, true)
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    -- The expansion button shows only while the game's would (the game
+    -- shows it once the expansion's summary is open to you).
+    if def.follow then
+        local function follow()
+            p.gameShown = game:IsShown() and true or false
+            Info.UpdateProxies()
+        end
+        hooksecurefunc(game, "Show", follow)
+        hooksecurefunc(game, "Hide", follow)
+        hooksecurefunc(game, "SetShown", follow)
+    end
+end
+
+function Info.UpdateProxies()
+    for key, p in pairs(Info.proxies) do
+        local want = shown(key) and (not p.def.follow or p.gameShown)
+        host:RunOutOfCombat(function() p.button:SetShown(want) end, "proxyShown." .. key)
+    end
+end
+
+for _, def in ipairs(PROXIES) do makeProxy(def) end
+
+---------------------------------------------------------------------------
 -- Look, settings and events
 ---------------------------------------------------------------------------
 
@@ -379,6 +454,12 @@ function Info.Style()
     local db = host:GetDB()
     local w = math.max(40, (db.size or 180) - 56)
     Info.zone:SetWidth(w)
+    -- The clock's click area grows with the frame text size (Kit.px is for
+    -- windows; these are frames in the world).
+    local scale = host:FrameTextScale()
+    Info.clock:SetSize(math.ceil(60 * scale), math.ceil(16 * scale))
+    Info.coords:ClearAllPoints()
+    Info.coords:SetPoint("BOTTOM", overlay, "BOTTOM", 0, 2 + math.ceil(16 * scale))
 end
 
 function Info.UpdateAll()
@@ -389,6 +470,7 @@ function Info.UpdateAll()
     Info.UpdateCalendar()
     Info.UpdateTracking()
     Info.UpdateMail()
+    Info.UpdateProxies()
 end
 
 -- db: the module's settings.

@@ -224,7 +224,12 @@ function Frame:GetSize() return self.width, self.height end
 function Frame:SetScale(s) guarded(self, "SetScale") self.scale = s end
 function Frame:RegisterForClicks(...) guarded(self, "RegisterForClicks") self.clicks = { ... } end
 function Frame:GetScale() return self.scale or 1 end
-function Frame:GetEffectiveScale() return self.scale or 1 end
+-- The scale on screen: its own times its parents' (as the client).
+function Frame:GetEffectiveScale()
+    local p = rawget(self, "parent")
+    local up = (type(p) == "table" and p.GetEffectiveScale) and p:GetEffectiveScale() or 1
+    return (self.scale or 1) * up
+end
 -- Screen position: tests set f.left and f.bottom (default 0).
 function Frame:GetLeft() return self.left or 0 end
 function Frame:GetBottom() return self.bottom or 0 end
@@ -381,6 +386,7 @@ function Frame:CreateFontString(name, layer) local t = newObject("FontString", n
 function Frame:CreateMaskTexture(name) return newObject("MaskTexture", name, self) end
 function Frame:CreateAnimationGroup() return newObject("AnimationGroup", nil, self) end
 function Frame:EnableMouse(on) self.mouse = on end
+function Frame:IsMouseEnabled() return self.mouse ~= false and self.mouse ~= nil end
 function Frame:EnableMouseWheel(on) self.mouseWheel = on end
 function Frame:SetMovable(on) self.movable = on end
 function Frame:IsMovable() return self.movable end
@@ -449,6 +455,7 @@ function T.reset()
     T.world = W
 
     _G.issecretvalue = Secret.is
+    _G.type = Secret.type -- type(secret) is the hidden value's type, as in the client
     _G.C_Secrets = {
         ShouldAurasBeSecret = function() return W.aurasSecret end,
         ShouldUnitAuraIndexBeSecret = function() return W.aurasSecret end,
