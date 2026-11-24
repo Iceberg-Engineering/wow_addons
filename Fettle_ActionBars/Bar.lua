@@ -1,0 +1,137 @@
+-- Fettle_ActionBars: one bar. A secure state header holds the buttons:
+--   - visibility: hidden in pet battles and while the game shows its
+--     override or vehicle bar (those stay the game's, DESIGN.md), else shown
+--   - bar 1 only: a page driver, as the game's main bar pages: possess,
+--     vehicle and override pages, the skyriding bar, bars 2 to 6 picked with
+--     Shift+number or the page arrows, then stance and form pages
+-- Page changes run in the secure snippet, so they work in combat. Layout,
+-- showing the bar and key bindings are out of combat only.
+
+local _, ns = ...
+local host = ns.host
+
+local Bar = {}
+Bar.__index = Bar
+ns.Bar = Bar
+
+local VISIBILITY = "[petbattle] hide; [overridebar] hide; [vehicleui] hide; show"
+
+-- "possess" is resolved in the snippet to whichever special bar is up.
+ns.PAGING = "[overridebar] possess; [vehicleui] possess; [possessbar] possess; [shapeshift] possess; "
+    .. "[bonusbar:5] 11; [bar:2] 2; [bar:3] 3; [bar:4] 4; [bar:5] 5; [bar:6] 6; "
+    .. "[bonusbar:1] 7; [bonusbar:2] 8; [bonusbar:3] 9; [bonusbar:4] 10; 1"
+
+local ON_PAGE = [[
+    local page = newstate
+    if page == "possess" then
+        if HasVehicleActionBar() then
+            page = GetVehicleBarIndex()
+        elseif HasOverrideActionBar() then
+            page = GetOverrideBarIndex()
+        elseif HasTempShapeshiftActionBar() then
+            page = GetTempShapeshiftBarIndex()
+        elseif HasBonusActionBar() then
+            page = GetBonusBarIndex()
+        else
+            page = 12
+        end
+    end
+    page = tonumber(page) or 1
+    self:SetAttribute("page", page)
+    control:ChildUpdate("page", page)
+]]
+
+local ON_CHILD_PAGE = [[
+    self:SetAttribute("action", (message - 1) * 12 + self:GetAttribute("index"))
+    self:CallMethod("Refresh")
+]]
+
+function ns.NewBar(def)
+    local header = CreateFrame("Frame", "FettleActionBars_" .. def.key, UIParent, "SecureHandlerStateTemplate")
+    local self = setmetatable({ def = def, key = def.key, header = header, buttons = {} }, Bar)
+    for i = 1, 12 do
+        local btn = ns.NewButton(self, i)
+        self.buttons[i] = btn
+        if def.paging then btn.frame:SetAttribute("_childupdate-page", ON_CHILD_PAGE) end
+    end
+    if def.paging then
+        header:SetAttribute("_onstate-page", ON_PAGE)
+    end
+    header:Hide()
+    return self
+end
+
+function Bar:Settings()
+    return host:GetDB()[self.key]
+end
+
+-- Size, button grid and which buttons show. Out of combat only (secure).
+function Bar:Layout()
+    host:RunOutOfCombat(function()
+        local s = self:Settings()
+        local n = math.max(1, math.min(12, s.buttons))
+        local perRow = math.max(1, math.min(n, s.perRow))
+        local size, gap = s.size, s.spacing
+        local rows = math.ceil(n / perRow)
+        self.header:SetSize(perRow * size + (perRow - 1) * gap, rows * size + (rows - 1) * gap)
+        for i, btn in ipairs(self.buttons) do
+            local b = btn.frame
+            b:SetSize(size, size)
+            b:ClearAllPoints()
+            local col, row = (i - 1) % perRow, math.floor((i - 1) / perRow)
+            b:SetPoint("TOPLEFT", self.header, "TOPLEFT", col * (size + gap), -row * (size + gap))
+            b:SetShown(i <= n)
+            btn:RegisterClicks()
+        end
+    end, "layout." .. self.key)
+end
+
+-- Fettle's bar on or off: the visibility and page drivers run only while
+-- it is on. Out of combat only.
+function Bar:Enable(on)
+    self.on = on
+    host:RunOutOfCombat(function()
+        if on then
+            if self.def.paging then RegisterStateDriver(self.header, "page", ns.PAGING) end
+            RegisterStateDriver(self.header, "visibility", VISIBILITY)
+        else
+            if self.def.paging then UnregisterStateDriver(self.header, "page") end
+            UnregisterStateDriver(self.header, "visibility")
+            self.header:Hide()
+        end
+    end, "enable." .. self.key)
+    self:Bind()
+    self:Update()
+end
+
+-- The game's key bindings for this bar's buttons click Fettle's buttons
+-- while Fettle's bar is on (override bindings, owned by the header, so
+-- the player's bindings are never changed). Out of combat only.
+function Bar:Bind()
+    host:RunOutOfCombat(function()
+        ClearOverrideBindings(self.header)
+        if not self.on then return end
+        local n = self:Settings().buttons
+        for i, btn in ipairs(self.buttons) do
+            if i > n then break end
+            local keys = { GetBindingKey(self.def.binding .. i) }
+            for _, key in ipairs(keys) do
+                SetOverrideBindingClick(self.header, false, key, btn.frame:GetName())
+            end
+        end
+    end, "bind." .. self.key)
+end
+
+function Bar:Update()
+    if not self.on then return end
+    for _, btn in ipairs(self.buttons) do btn:Update() end
+end
+
+function Bar:Each(method)
+    if not self.on then return end
+    for _, btn in ipairs(self.buttons) do btn[method](btn) end
+end
+
+function Bar:Style()
+    for _, btn in ipairs(self.buttons) do btn:Style() end
+end

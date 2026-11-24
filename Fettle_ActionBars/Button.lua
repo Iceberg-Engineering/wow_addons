@@ -1,0 +1,186 @@
+-- Fettle_ActionBars: one action button. A SecureActionButton (type
+-- "action"), so it casts in combat; its "action" attribute is the slot,
+-- set by the bar (and, on bar 1, by the secure page snippet). Everything
+-- drawn here only reads the slot and passes the game's values straight to
+-- widgets. Cooldown times can be secret in combat, and Cooldown setters
+-- refuse secrets from addon code (DESIGN.md, "Probe findings"), so a
+-- cooldown is drawn from a duration object where the client has one and
+-- skipped when its times are secret.
+
+local _, ns = ...
+
+local Button = {}
+Button.__index = Button
+ns.Button = Button
+
+local WHITE = "Interface\\Buttons\\WHITE8x8"
+
+-- Short key names for the hotkey text: "SHIFT-MOUSEWHEELUP" -> "SWU".
+local SHORT = {
+    { "ALT%-", "A" }, { "CTRL%-", "C" }, { "SHIFT%-", "S" }, { "META%-", "M" },
+    { "MOUSEWHEELUP", "WU" }, { "MOUSEWHEELDOWN", "WD" }, { "MIDDLEBUTTON", "M3" },
+    { "BUTTON", "M" }, { "NUMPAD", "N" }, { "PAGEUP", "PU" }, { "PAGEDOWN", "PD" },
+    { "SPACE", "Sp" }, { "INSERT", "Ins" }, { "DELETE", "Del" }, { "HOME", "Hm" }, { "END", "End" },
+    { "BACKSPACE", "BS" }, { "CAPSLOCK", "Caps" },
+}
+function ns.ShortKey(key)
+    if not key then return "" end
+    for _, r in ipairs(SHORT) do key = key:gsub(r[1], r[2]) end
+    return key
+end
+
+local function text(parent, which, size, point, x, y)
+    local fs = parent:CreateFontString(nil, "OVERLAY")
+    ns.host:SetFont(fs, which, size, "OUTLINE")
+    fs:SetPoint(point, parent, point, x, y)
+    fs:SetJustifyH(point:find("LEFT") and "LEFT" or "RIGHT")
+    return fs
+end
+
+-- index: 1..12 on its bar. The frame is named so key bindings can click it.
+function ns.NewButton(bar, index)
+    local def = bar.def
+    local b = CreateFrame("CheckButton", "FettleActionBars_" .. def.key .. "_" .. index, bar.header,
+        "SecureActionButtonTemplate")
+    local self = setmetatable({ bar = bar, index = index, frame = b }, Button)
+    b:SetAttribute("type", "action")
+    b:SetAttribute("index", index)
+    b:SetAttribute("action", def.slot + index - 1)
+    b:RegisterForDrag("LeftButton", "RightButton")
+
+    b.bg = b:CreateTexture(nil, "BACKGROUND")
+    b.bg:SetTexture(WHITE)
+    b.bg:SetAllPoints()
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetPoint("TOPLEFT", 1, -1)
+    b.icon:SetPoint("BOTTOMRIGHT", -1, 1)
+    b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    b.cooldown = CreateFrame("Cooldown", nil, b, "CooldownFrameTemplate")
+    b.cooldown:SetAllPoints(b.icon)
+    b.hotkey = text(b, "mono", 10, "TOPRIGHT", -2, -2)
+    b.count = text(b, "bodyBold", 11, "BOTTOMRIGHT", -2, 2)
+    b.macro = text(b, "body", 9, "BOTTOMLEFT", 2, 2)
+    b.macro:SetPoint("RIGHT", b, "RIGHT", -2, 0)
+    for _, which in ipairs({ "Highlight", "Pushed", "Checked" }) do
+        local t = b:CreateTexture(nil, "OVERLAY")
+        t:SetTexture(WHITE)
+        t:SetAllPoints(b.icon)
+        b["Set" .. which .. "Texture"](b, t)
+        self[which:lower()] = t
+    end
+
+    -- Drag spells on and off, out of combat, as the game's bars do (the
+    -- "Lock action bars" option needs the pick-up modifier).
+    b:SetScript("OnDragStart", function()
+        if InCombatLockdown() then return end
+        if GetCVarBool("lockActionBars") and not IsModifiedClick("PICKUPACTION") then return end
+        PickupAction(self.slot)
+        self:Update()
+    end)
+    b:SetScript("OnReceiveDrag", function()
+        if InCombatLockdown() then return end
+        PlaceAction(self.slot)
+        self:Update()
+    end)
+    b:HookScript("OnEnter", function()
+        if not HasAction(self.slot) then return end
+        GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
+        GameTooltip:SetAction(self.slot)
+        GameTooltip:Show()
+    end)
+    b:HookScript("OnLeave", function() GameTooltip:Hide() end)
+    -- Called from the secure page snippet when bar 1 changes page.
+    b.Refresh = function() self:Update() end
+    self:Style()
+    return self
+end
+
+-- Clicks: on key down when the game's "cast on key down" option is on (key
+-- bindings click these buttons, sending down and up), otherwise on release.
+function Button:RegisterClicks()
+    self.frame:RegisterForClicks(GetCVarBool("ActionButtonUseKeyDown") and "AnyDown" or "AnyUp")
+end
+
+function Button:Style()
+    local b, host = self.frame, ns.host
+    b.bg:SetVertexColor(host:Color("surface"))
+    local r, g, bl = host:Color("accent")
+    self.highlight:SetVertexColor(1, 1, 1, 0.15)
+    self.pushed:SetVertexColor(r, g, bl, 0.35)
+    self.checked:SetVertexColor(r, g, bl, 0.3)
+    host:SetFont(b.hotkey, "mono", 10, "OUTLINE")
+    host:SetFont(b.count, "bodyBold", 11, "OUTLINE")
+    host:SetFont(b.macro, "body", 9, "OUTLINE")
+    b.hotkey:SetTextColor(host:Color("muted"))
+    b.count:SetTextColor(host:Color("text"))
+    b.macro:SetTextColor(host:Color("text"))
+end
+
+local function setCooldown(cd, slot)
+    if C_ActionBar and C_ActionBar.GetActionCooldownDuration and cd.SetCooldownFromDurationObject then
+        local d = C_ActionBar.GetActionCooldownDuration(slot)
+        if d then cd:SetCooldownFromDurationObject(d) else cd:Clear() end
+        return
+    end
+    local start, duration
+    if GetActionCooldown then
+        start, duration = GetActionCooldown(slot)
+    elseif C_ActionBar and C_ActionBar.GetActionCooldown then
+        local info = C_ActionBar.GetActionCooldown(slot)
+        if not info then cd:Clear() return end
+        start, duration = info.startTime, info.duration
+    else
+        return
+    end
+    -- Secret in combat: Cooldown setters refuse them; leave the swipe as it is.
+    if issecretvalue and (issecretvalue(start) or issecretvalue(duration)) then return end
+    cd:SetCooldown(start or 0, duration or 0) -- secret-ok: checked just above
+end
+
+-- Everything the button shows for its current slot.
+function Button:Update()
+    local b = self.frame
+    local slot = b:GetAttribute("action")
+    self.slot = slot
+    local s = self.bar:Settings()
+    local has = HasAction(slot)
+    if has then
+        b.icon:SetTexture(GetActionTexture(slot))
+        b.icon:Show()
+    else
+        b.icon:Hide()
+    end
+    self:UpdateShown(has)
+    if has and (IsConsumableAction(slot) or IsStackableAction(slot)) then
+        b.count:SetText(GetActionCount(slot))
+        b.macro:SetText("")
+    else
+        b.count:SetText("")
+        b.macro:SetText(has and s.showMacroText and GetActionText(slot) or "")
+    end
+    self:UpdateState()
+    if has then setCooldown(b.cooldown, slot) else b.cooldown:Clear() end
+    self:UpdateHotkey()
+end
+
+-- Empty buttons are see-through (not hidden: hiding a secure button needs
+-- out of combat), except while dragging or with "show empty buttons".
+function Button:UpdateShown(has)
+    if has == nil then has = HasAction(self.slot) end
+    self.frame:SetAlpha((has or ns.grid or ns.host:GetDB().showEmpty) and 1 or 0)
+end
+
+function Button:UpdateState()
+    local slot = self.slot
+    self.frame:SetChecked(IsCurrentAction(slot) or IsAutoRepeatAction(slot) or false)
+end
+
+function Button:UpdateCooldown()
+    if HasAction(self.slot) then setCooldown(self.frame.cooldown, self.slot) end
+end
+
+function Button:UpdateHotkey()
+    local s = self.bar:Settings()
+    local key = GetBindingKey(self.bar.def.binding .. self.index)
+    self.frame.hotkey:SetText(s.showHotkeys and ns.ShortKey(key) or "")
+end
