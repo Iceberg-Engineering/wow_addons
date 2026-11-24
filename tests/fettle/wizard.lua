@@ -162,7 +162,7 @@ end
 -- Back to the defaults: DPS drops the preset and saved moves.
 F.EditMode.ApplyPreset("DPS")
 px, py = select(2, F.EditMode.Position("Units.player"))
-T.check(px == -260 and py == -180, "DPS is where the frames start")
+T.check(px == -260 and py == -144, "DPS is where the frames start")
 T.eq(rawget(F.DB.account.presets, "Mine"), nil, "nothing stored for it")
 
 -- Switching parts off in the wizard: a loaded part goes after a reload.

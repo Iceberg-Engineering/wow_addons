@@ -125,7 +125,7 @@ ns.Apply = apply
 -- Healer layout leaves to group frames, and left of centre for tanks,
 -- near the fight.
 ns.PRESETS = {
-    Healer = { "BOTTOM", 0, 200 },
+    Healer = { "BOTTOM", 0, 207 }, -- just above the pet and stance bars (R4.10)
     Tank = { "CENTER", -480, 0 },
 }
 host:AddMovable(anchor, "party", { label = L["Party frames"], point = "TOPLEFT", x = 20, y = -200, presets = ns.PRESETS })
