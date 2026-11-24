@@ -388,29 +388,54 @@ T.check(F.Themes.CheckName(got) == got, "and follows the rules")
 -- Valid data is left byte-identical
 ---------------------------------------------------------------------------
 
+-- The fixture is at the current schema (version 2, roadmap 3.2), so no
+-- migration runs and anything that changes is the check's doing. Raid
+-- settings sit at their sliders' ends and away from their defaults.
 local VALID = {
     FettleDB = {
+        version = 2,
         modules = { Units = true, ActionBars = true, Group = true },
         profiles = {
             Default = { theme = "Mine",
                 Units = { player = { width = 300, healthText = "both" }, cast = { focus = { enabled = false } }, classColours = false },
                 ActionBars = { bar1 = { size = 40, perRow = 6 }, showEmpty = true },
-                Group = { party = { growth = "up", width = 150 } } },
-            Healer = { Units = { pet = { height = 30 } } },
+                Group = { party = { growth = "up", width = 150 },
+                    raid = { enabled = false, hideGame = false, sortBy = "role", growth = "right", groupsPerLine = 8,
+                        spacing = 0, groupSpacing = 40, width = 200, height = 16, showPower = true, powerHeight = 12,
+                        nameLength = 0, showLeader = false },
+                    raidTools = { enabled = true, hideGame = true } } },
+            Healer = { Units = { pet = { height = 30 } },
+                Group = { raid = { groupsPerLine = 1, width = 30, height = 80, nameLength = 12, powerHeight = 2 },
+                    classColours = false } },
         },
         themes = { Mine = { base = "neutral", accent = { 1, 0.5, 0, 1 }, fonts = { head = MONO }, edge = 2 } },
-        layouts = { Modern = { ["Units.player"] = { "TOPLEFT", 40, -60, 1.25 }, ["ActionBars.bar1"] = { "BOTTOM", 0, 20, 1 } } },
+        layouts = { Modern = { ["Units.player"] = { "TOPLEFT", 40, -60, 1.25 }, ["ActionBars.bar1"] = { "BOTTOM", 0, 20, 1 },
+            ["Group.raid"] = { "TOPLEFT", 20, -200, 1 } } },
     },
 }
 local before = copy(VALID)
 F = boot(copy(VALID))
+T.eq(F.DB.SCHEMA, VALID.FettleDB.version, "the fixture is at the current schema")
 T.eq(F.Modules.state.Units.status, "loaded", "the modules load")
+T.eq(F.Modules.state.Group.status, "loaded", "raid settings included")
 T.check(printedMatching("damaged") == nil, "no line for good settings")
+T.eq(F.hosts.Group:GetDB().raid.groupsPerLine, 8, "raid settings at a slider's end are kept")
 T.fire("PLAYER_LOGOUT")
 T.saveVariables("FettleDB")
 local saved = T.world.sv.FettleDB
-for _, key in ipairs({ "profiles", "themes", "layouts", "modules" }) do
+for _, key in ipairs({ "version", "profiles", "themes", "layouts", "modules" }) do
     T.check(same(saved[key], before.FettleDB[key]), key .. " saved exactly as they were")
 end
+
+-- A schema 1 file: the migration to 2 (not the check) sets its raid
+-- choice, and nothing is reported as damaged.
+local OLD = copy(VALID)
+OLD.FettleDB.version = nil
+OLD.FettleDB.profiles.Default.Group.raid = nil
+OLD.FettleDB.profiles.Default.Group.raidTools = nil
+F = boot(OLD)
+T.check(printedMatching("damaged") == nil, "migrating a schema 1 file reports nothing")
+T.eq(F.DB.GetProfile("Default").Group.raid.enabled, false, "the migration's raid choice stands")
+T.eq(F.DB.GetProfile("Healer").Group.raid.groupsPerLine, 1, "and good raid settings stay")
 
 T.done("settings_guard")
