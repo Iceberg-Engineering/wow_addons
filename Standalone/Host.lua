@@ -145,11 +145,12 @@ function Host:Kit()
     return Kit
 end
 
--- max: the most the text may grow to (as Fettle's host; no text size here).
+-- max caps only growth from the frame text size, as in Fettle's host; the
+-- standalone has no text size, so text is always the size asked for.
 function Host:SetFont(fs, which, size, flags, max) -- luacheck: ignore 212
+    local _ = max
     local file = THEME.fonts[which or "body"] or THEME.fonts.body
     size = size or THEME.fontSize
-    if max and max > 0 and size > max then size = max end
     if not fs:SetFont(file, size, flags or "") then fs:SetFont(STANDARD_TEXT_FONT, size, flags or "") end
 end
 

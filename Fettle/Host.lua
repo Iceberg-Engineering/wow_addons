@@ -105,9 +105,12 @@ end
 function Host:SetFont(fs, which, size, flags, max) -- luacheck: ignore 212
     local t = ns.theme or ns.Themes.builtin.raidsage
     size = size or t.fontSize
+    local asked = size
     local scale = ns.Themes.FrameText()
     if scale ~= 1 then size = math.floor(size * scale + 0.5) end
-    if max and max > 0 and size > max then size = max end
+    -- max caps only the growth from the frame text size: text never ends
+    -- up smaller than the size asked for.
+    if max and max > 0 and size > max then size = math.max(max, math.min(asked, size)) end
     ns.Themes.SetFont(fs, which, size, flags)
 end
 
