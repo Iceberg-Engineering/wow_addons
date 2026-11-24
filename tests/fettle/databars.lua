@@ -1,0 +1,560 @@
+-- XP and reputation bars (roadmap 4.3): Fettle's two bars, their events and
+-- tooltips, text modes, rested XP, the level cap, standing colours,
+-- paragon and renown, Edit Mode presets, the four-way choice for the
+-- game's status bars, and the settings page at 100% and 130% text.
+local T = dofile("tests/lib/wow.lua")
+local Secret = T.Secret
+local W
+
+local function settingsStub()
+    _G.Settings = {
+        RegisterCanvasLayoutCategory = function(frame, name) return { frame = frame, name = name } end,
+        RegisterAddOnCategory = function() end,
+    }
+end
+
+local function world(opts)
+    settingsStub()
+    T.installTooltip()
+    T.installDataBars(opts)
+    W = T.world
+    W.player.level = 42
+end
+
+world()
+T.strictFrames = true
+
+-- The game's status bars, as a modern client builds them.
+local new = T.newObject
+local manager = new("Frame", "StatusTrackingBarManager", UIParent)
+local mainBars = new("Frame", "MainStatusTrackingBarContainer", UIParent)
+local secondBars = new("Frame", "SecondaryStatusTrackingBarContainer", UIParent)
+mainBars:RegisterEvent("PLAYER_XP_UPDATE")
+local GAME = { manager, mainBars, secondBars }
+
+-- Writing fields on the game's frames taints them. Remember what each one
+-- holds now; only secure hooks (hooksecurefunc) may add to them.
+local before = {}
+for _, f in ipairs(GAME) do
+    local keys = {}
+    for k in pairs(f) do keys[k] = true end
+    before[f] = keys
+end
+local hooked = {}
+local realHook = _G.hooksecurefunc
+_G.hooksecurefunc = function(tbl, name, fn)
+    if type(tbl) == "table" then hooked[tbl] = hooked[tbl] or {}; hooked[tbl][name] = true end
+    return realHook(tbl, name, fn)
+end
+local MOCK = { shown = true, points = true, parent = true, width = true, height = true, scripts = true, hooks = true,
+    events = true, children = true }
+local function fieldsWritten()
+    local bad = {}
+    for _, f in ipairs(GAME) do
+        for k in pairs(f) do
+            if not before[f][k] and not MOCK[k] and not (hooked[f] and hooked[f][k]) then
+                bad[#bad + 1] = tostring(f.name or "?") .. "." .. tostring(k)
+            end
+        end
+    end
+    return table.concat(bad, ", ")
+end
+
+W.xp.cur, W.xp.max, W.xp.rested = 1200, 4000, 1000
+W.watched = { name = "Stormwind", factionID = 72, reaction = 5, currentReactionThreshold = 3000,
+    nextReactionThreshold = 9000, currentStanding = 4800 }
+
+T.addon("Fettle_Options")
+T.addon("Fettle_DataBars")
+local F = T.loadAddon("Fettle", { modulesOn = true })
+T.login()
+T.eq(F.Modules.state.DataBars.status, "loaded", "module loaded")
+T.check(F.Modules.byKey.DataBars.optIn ~= nil, "opt-in: hiding the game's status bars is the player's choice")
+local toc = T.readToc("Fettle_DataBars/Fettle_DataBars.toc")
+T.eq(toc.LoadOnDemand, "1", "load on demand")
+T.eq(toc.Dependencies, "Fettle", "needs the core")
+local ns = W.addons.Fettle_DataBars.ns
+local host = ns.host
+local db = host:GetDB()
+local xp, rep = ns.xpBar, ns.repBar
+local hidden = ns.Hide.Parent()
+local tip = T.tooltip
+
+local function colour(fs)
+    local c = fs.barColor
+    return table.concat({ c[1], c[2], c[3] }, ",")
+end
+
+local function tipHas(words)
+    for _, l in ipairs(tip.lines) do if l == words then return true end end
+    return false
+end
+
+---------------------------------------------------------------------------
+-- XP
+---------------------------------------------------------------------------
+T.check(xp:IsShowing(), "the XP bar shows")
+T.eq(xp.frame.width .. "x" .. xp.frame.height, "236x10", "at its default size")
+T.eq(xp.fill.min .. "," .. xp.fill.max .. "," .. xp.fill.value, "0,4000,1200", "XP out of the level's total")
+T.eq(xp.text.text, "30% (25% rested)", "percent, with rested XP")
+T.check(xp.rested:IsShown(), "rested XP shows past the fill")
+T.eq(xp.rested.value .. "/" .. xp.rested.max, "2200/4000", "as far as XP plus rested")
+T.eq(xp.rested.alpha, 0.5, "lighter")
+local r, g, b = host:Color("accent")
+T.eq(colour(xp.fill), table.concat({ r, g, b }, ","), "XP in the theme's accent")
+-- Rested past the level's end stops at its end.
+W.xp.rested = 9000
+T.fire("UPDATE_EXHAUSTION")
+T.eq(xp.rested.value, 4000, "rested stops at the end of the level")
+T.eq(xp.text.text, "30% (225% rested)", "and says how much there is")
+W.xp.rested = 1000
+T.fire("UPDATE_EXHAUSTION")
+
+-- Events: only the XP ones, nothing polling.
+local ev = xp.events.events
+T.check(ev.PLAYER_XP_UPDATE and ev.UPDATE_EXHAUSTION and ev.PLAYER_LEVEL_UP and ev.DISABLE_XP_GAIN
+    and ev.ENABLE_XP_GAIN and ev.PLAYER_UPDATE_RESTING, "listens for the XP events")
+T.eq(type(ev.PLAYER_XP_UPDATE) == "table" and ev.PLAYER_XP_UPDATE[1], "player", "PLAYER_XP_UPDATE for the player only")
+T.check(rep.events.events.UPDATE_FACTION and not rep.events.events.PLAYER_XP_UPDATE, "the reputation bar only for reputation")
+for _, f in ipairs(T.frames) do
+    T.check(f.scripts.OnUpdate == nil, "no OnUpdate on any frame (" .. tostring(f.name) .. ")")
+end
+W.xp.cur = 2000
+T.fire("PLAYER_XP_UPDATE", "target")
+T.eq(xp.fill.value, 1200, "another unit's XP event is not heard")
+T.fire("PLAYER_XP_UPDATE", "player")
+T.eq(xp.fill.value, 2000, "the player's is")
+T.eq(xp.text.text, "50% (25% rested)", "text follows")
+
+-- Text modes.
+local function textFor(mode)
+    db.xp.text = mode
+    ns.Apply()
+    return xp.text.text
+end
+T.eq(textFor("value"), "2,000 / 4,000", "value")
+T.eq(textFor("remaining"), "2,000 to go", "remaining")
+T.eq(textFor("full"), "2,000 / 4,000 (50%) (25% rested)", "value and percent")
+T.eq(textFor("none"), "", "none")
+T.eq(textFor("percent"), "50% (25% rested)", "percent")
+W.xp.cur, W.xp.max = 1234567, 2000000
+T.fire("PLAYER_XP_UPDATE", "player")
+T.eq(textFor("value"), "1,234,567 / 2,000,000", "large numbers grouped")
+_G.BreakUpLargeNumbers = function(n) return "<" .. n .. ">" end
+T.eq(textFor("value"), "<1234567> / <2000000>", "the game's own grouping when it has one")
+_G.BreakUpLargeNumbers = nil
+W.xp.cur, W.xp.max = 2000, 4000
+textFor("percent")
+-- Rested off.
+db.xp.rested = false
+ns.Apply()
+T.check(not xp.rested:IsShown(), "rested XP off: no lighter part")
+T.eq(xp.text.text, "50%", "and none in the text")
+db.xp.rested = true
+ns.Apply()
+W.xp.rested = nil
+T.fire("UPDATE_EXHAUSTION")
+T.check(not xp.rested:IsShown(), "not rested: no lighter part")
+T.eq(xp.text.text, "50%", "nothing rested in the text")
+W.xp.rested = 1000
+T.fire("UPDATE_EXHAUSTION")
+
+-- The tooltip.
+W.resting = true
+T.hover(xp.body)
+T.eq(tip.owner, xp.body, "pointing at the bar shows a tooltip")
+T.eq(tip.anchor, "ANCHOR_TOP", "above a bar low on the screen")
+T.eq(tip.lines[1], "Experience", "titled")
+T.check(tipHas("Level 42"), "the level")
+T.check(tipHas("2,000 / 4,000 (50%)"), "the XP")
+T.check(tipHas("2,000 to the next level"), "what is left")
+T.check(tipHas("Rested: 1,000 (25% of a level)"), "rested XP")
+T.check(tipHas("You are resting, so rested XP builds up."), "resting")
+W.xp.cur = 3000
+T.fire("PLAYER_XP_UPDATE", "player")
+T.check(tipHas("3,000 / 4,000 (75%)"), "an open tooltip follows an update")
+xp.body.scripts.OnLeave(xp.body)
+T.eq(tip.owner, nil, "and goes when the mouse leaves")
+W.resting = false
+
+-- The level cap: hidden by default, or a full bar.
+W.player.level = 59
+W.xp.cur = 3900
+T.fire("PLAYER_XP_UPDATE", "player")
+T.check(xp:IsShowing(), "level 59 shows")
+T.fire("PLAYER_LEVEL_UP", 60)
+T.check(not xp:IsShowing(), "hidden at the cap, from the level the event gives (UnitLevel may lag)")
+T.check(xp.frame:IsShown(), "the frame stays, so Edit Mode can still move it")
+W.player.level = 60
+db.xp.hideAtMax = false
+ns.Apply()
+T.check(xp:IsShowing(), "kept at the cap when asked")
+T.eq(xp.text.text, "Highest level", "says so")
+T.eq(xp.fill.value .. "/" .. xp.fill.max, "1/1", "a full bar")
+r, g, b = host:Color("dim")
+T.eq(colour(xp.fill), table.concat({ r, g, b }, ","), "in a dim colour")
+T.check(not xp.rested:IsShown(), "no rested part")
+T.hover(xp.body)
+T.check(tipHas("You are at the highest level."), "the tooltip says so")
+xp.body.scripts.OnLeave(xp.body)
+-- The game's own answer wins when it has one.
+_G.IsPlayerAtEffectiveMaxLevel = function() return false end
+ns.Apply()
+T.eq(xp.text.text, "97% (25% rested)", "IsPlayerAtEffectiveMaxLevel: not at the cap")
+_G.IsPlayerAtEffectiveMaxLevel = nil
+W.player.level = 42
+db.xp.hideAtMax = true
+W.xp.cur = 2000
+-- XP gain off.
+W.xpDisabled = true
+T.fire("DISABLE_XP_GAIN")
+T.check(not xp:IsShowing(), "XP gain off: hidden")
+db.xp.hideAtMax = false
+ns.Apply()
+T.eq(xp.text.text, "XP gain is off", "or says so")
+T.hover(xp.body)
+T.check(tipHas("XP gain is turned off."), "the tooltip too")
+xp.body.scripts.OnLeave(xp.body)
+db.xp.hideAtMax = true
+W.xpDisabled = false
+T.fire("ENABLE_XP_GAIN")
+T.check(xp:IsShowing(), "back when XP gain is on")
+-- Secret XP: never used in maths; the bar hides rather than guessing.
+local realXP = _G.UnitXP
+_G.UnitXP = function() return Secret.new(2000) end
+local ok, err = pcall(T.fire, "PLAYER_XP_UPDATE", "player")
+T.check(ok, "secret XP doesn't error: " .. tostring(err))
+T.check(not xp:IsShowing(), "and hides the bar")
+_G.UnitXP = function() error("not on this client") end
+ok, err = pcall(T.fire, "PLAYER_XP_UPDATE", "player")
+T.check(ok and not xp:IsShowing(), "an XP call that errors: hidden, no error " .. tostring(err))
+_G.UnitXP = realXP
+T.fire("PLAYER_XP_UPDATE", "player")
+T.check(xp:IsShowing(), "back")
+
+---------------------------------------------------------------------------
+-- Reputation
+---------------------------------------------------------------------------
+T.check(rep:IsShowing(), "the reputation bar shows the watched faction")
+T.eq(rep.fill.value .. "/" .. rep.fill.max, "1800/6000", "progress within the standing")
+T.eq(rep.text.text, "Stormwind: 30%", "name and percent")
+T.eq(colour(rep.fill), "0,0.6,0.1", "Friendly in green")
+-- The game's standing colours and labels when it has them.
+_G.FACTION_BAR_COLORS = { [5] = { r = 0.1, g = 0.2, b = 0.3 } }
+_G.FACTION_STANDING_LABEL5 = "Amical"
+T.fire("UPDATE_FACTION")
+T.eq(colour(rep.fill), "0.1,0.2,0.3", "the game's colour for the standing")
+T.hover(rep.body)
+T.eq(tip.lines[1], "Stormwind", "tooltip titled with the faction")
+T.check(tipHas("Amical"), "the game's word for the standing")
+T.check(tipHas("1,800 / 6,000 (30%)"), "progress")
+T.check(tipHas("4,200 to go"), "what is left")
+T.check(tipHas("Pick the faction to watch in the game's reputation panel."), "how to change it")
+rep.body.scripts.OnLeave(rep.body)
+_G.FACTION_BAR_COLORS, _G.FACTION_STANDING_LABEL5 = nil, nil
+-- Standings and their colours.
+W.watched.reaction = 2
+T.fire("UPDATE_FACTION")
+T.eq(colour(rep.fill), "0.8,0.3,0.22", "Hostile in red")
+W.watched.reaction = 4
+T.fire("UPDATE_FACTION")
+T.eq(colour(rep.fill), "0.9,0.7,0", "Neutral in yellow")
+W.watched.reaction = 5
+-- Text modes and the name.
+db.rep.text = "remaining"
+ns.Apply()
+T.eq(rep.text.text, "Stormwind: 4,200 to go", "remaining")
+db.rep.showName = false
+ns.Apply()
+T.eq(rep.text.text, "4,200 to go", "without the name")
+db.rep.text = "none"
+ns.Apply()
+T.eq(rep.text.text, "", "none")
+db.rep.text, db.rep.showName = "percent", true
+ns.Apply()
+-- Nothing watched: hidden.
+local watched = W.watched
+W.watched = nil
+T.fire("UPDATE_FACTION")
+T.check(not rep:IsShowing(), "hidden while no faction is watched")
+T.check(rep.frame:IsShown(), "the frame stays for Edit Mode")
+W.watched = { name = "", factionID = 0 }
+T.fire("UPDATE_FACTION")
+T.check(not rep:IsShowing(), "an empty answer is nothing watched too")
+W.watched = watched
+T.fire("UPDATE_FACTION")
+T.check(rep:IsShowing(), "back when one is")
+-- Exalted, no paragon: a full bar naming the standing.
+W.watched = { name = "Darnassus", factionID = 69, reaction = 8, currentReactionThreshold = 42000,
+    nextReactionThreshold = 42000, currentStanding = 42000 }
+T.fire("UPDATE_FACTION")
+T.eq(rep.text.text, "Darnassus: Exalted", "exalted: the standing")
+T.eq(rep.fill.value .. "/" .. rep.fill.max, "1/1", "a full bar")
+-- Paragon.
+W.paragon[69] = { value = 12500, threshold = 10000, rewardPending = false }
+T.fire("UPDATE_FACTION")
+T.eq(rep.fill.value .. "/" .. rep.fill.max, "2500/10000", "paragon: this round's progress")
+T.eq(rep.text.text, "Darnassus: 25%", "as a percent")
+T.hover(rep.body)
+T.check(tipHas("Paragon"), "the tooltip says paragon")
+rep.body.scripts.OnLeave(rep.body)
+W.paragon[69].rewardPending = true
+T.fire("UPDATE_FACTION")
+T.eq(rep.fill.value .. "/" .. rep.fill.max, "10000/10000", "a reward waiting: a full round")
+T.hover(rep.body)
+T.check(tipHas("A paragon reward is waiting for you."), "and the tooltip says so")
+rep.body.scripts.OnLeave(rep.body)
+-- Renown.
+W.watched = { name = "Maruuk Centaur", factionID = 2503, reaction = 8, currentReactionThreshold = 0,
+    nextReactionThreshold = 2500, currentStanding = 1250 }
+W.renown[2503] = { renownLevel = 7, renownReputationEarned = 1000, renownLevelThreshold = 2500 }
+T.fire("MAJOR_FACTION_RENOWN_LEVEL_CHANGED")
+T.eq(rep.fill.value .. "/" .. rep.fill.max, "1000/2500", "renown: progress to the next level")
+T.eq(rep.text.text, "Maruuk Centaur: 40%", "as a percent")
+T.hover(rep.body)
+T.check(tipHas("Renown 7"), "the renown level")
+rep.body.scripts.OnLeave(rep.body)
+W.renown[2503].maxed = true
+T.fire("UPDATE_FACTION")
+T.eq(rep.text.text, "Maruuk Centaur: Renown 7", "the top renown: the level")
+T.eq(rep.fill.value .. "/" .. rep.fill.max, "1/1", "a full bar")
+W.paragon[2503] = { value = 500, threshold = 1000 }
+T.fire("UPDATE_FACTION")
+T.eq(rep.fill.value .. "/" .. rep.fill.max, "500/1000", "paragon past the top renown")
+-- The modern call erroring: the older one answers.
+W.watched = watched
+local realData = C_Reputation.GetWatchedFactionData
+C_Reputation.GetWatchedFactionData = function() error("broken") end
+T.fire("UPDATE_FACTION")
+T.eq(rep.text.text, "Stormwind: 30%", "GetWatchedFactionInfo when the modern call fails")
+C_Reputation.GetWatchedFactionData = realData
+-- Secret numbers: the bar shows full rather than doing maths.
+W.watched = { name = "Stormwind", factionID = 72, reaction = 5, currentReactionThreshold = Secret.new(3000),
+    nextReactionThreshold = 9000, currentStanding = 4800 }
+ok, err = pcall(T.fire, "UPDATE_FACTION")
+T.check(ok, "secret reputation numbers don't error: " .. tostring(err))
+T.eq(rep.fill.value .. "/" .. rep.fill.max, "1/1", "a full bar")
+W.watched = watched
+T.fire("UPDATE_FACTION")
+
+---------------------------------------------------------------------------
+-- Pet battles, Edit Mode and presets
+---------------------------------------------------------------------------
+W.petBattle = true
+T.runStateDrivers()
+T.check(not xp.frame:IsShown() and not rep.frame:IsShown(), "hidden in a pet battle")
+W.petBattle = false
+T.runStateDrivers()
+T.check(xp.frame:IsShown() and rep.frame:IsShown(), "back after")
+
+local E = F.EditMode
+local function pos(key)
+    local point, x, y = E.Position("DataBars." .. key)
+    return table.concat({ point, x, y }, ",")
+end
+T.eq(pos("xp"), "BOTTOM,-120,1", "XP bar under action bar 1, left half")
+T.eq(pos("rep"), "BOTTOM,120,1", "reputation bar under it, right half")
+T.check(E.ApplyPreset("Healer"), "the Healer layout applies")
+T.eq(pos("xp"), "TOP,0,-6", "healer: XP at the top")
+T.eq(pos("rep"), "TOP,0,-20", "reputation under it")
+T.eq(xp.frame.points[1][1], "TOP", "the bar moved")
+E.ApplyPreset("Tank")
+T.eq(pos("xp") .. "|" .. pos("rep"), "TOP,0,-6|TOP,0,-20", "tank: at the top too")
+E.ApplyPreset("DPS")
+T.eq(pos("xp"), "BOTTOM,-120,1", "damage: back to the default")
+
+-- Width, height and text from the settings.
+local page = F.settingsPages.DataBars
+db.xp.width, db.xp.height = 400, 14
+page.onChange(host, "xp.width", 400)
+T.eq(xp.frame.width .. "x" .. xp.frame.height, "400x14", "resized from the settings")
+T.eq(xp.text.font[2], 10, "text at its size")
+db.xp.width, db.xp.height = 236, 10
+page.onChange(host, "xp.width", 236)
+-- Resizing in combat is fine: the bars are not protected.
+T.enterCombat()
+db.rep.width = 300
+ns.Apply()
+T.eq(rep.frame.width, 300, "resized in combat")
+db.rep.width = 236
+ns.Apply()
+T.leaveCombat()
+
+---------------------------------------------------------------------------
+-- The game's status bars: Fettle's, the game's, both or hidden
+---------------------------------------------------------------------------
+T.eq(ns.Which(), "fettle", "Fettle's by default")
+for _, f in ipairs(GAME) do T.eq(f:GetParent(), hidden, "the game's " .. f.name .. " is hidden") end
+T.check(mainBars:IsEventRegistered("PLAYER_XP_UPDATE"), "keeping its events")
+local printed = #W.printed
+ns.SetWhich("game")
+T.check(not xp.frame:IsShown() and not rep.frame:IsShown(), "the game's: Fettle's bars go")
+T.check(not xp.events.events.PLAYER_XP_UPDATE, "and stop listening")
+for _, f in ipairs(GAME) do T.eq(f:GetParent(), UIParent, "the game's " .. f.name .. " is back") end
+T.eq(#W.printed, printed, "with no reload, so no reload note")
+ns.SetWhich("both")
+T.check(xp:IsShowing() and rep:IsShowing(), "both: Fettle's show")
+T.eq(mainBars:GetParent(), UIParent, "and the game's")
+ns.SetWhich("none")
+T.check(not xp.frame:IsShown() and mainBars:GetParent() == hidden, "neither")
+ns.SetWhich("fettle")
+T.check(xp:IsShowing() and mainBars:GetParent() == hidden, "Fettle's again")
+-- In combat the game's frames wait.
+T.enterCombat()
+ns.SetWhich("both")
+T.eq(mainBars:GetParent(), hidden, "not shown in combat")
+T.check(xp:IsShowing(), "Fettle's bars carry on")
+T.leaveCombat()
+T.eq(mainBars:GetParent(), UIParent, "shown after combat")
+ns.SetWhich("fettle")
+-- The game moves a hidden frame: hidden again, and it returns there.
+local elsewhere = new("Frame", nil, UIParent)
+secondBars:SetParent(elsewhere)
+T.eq(secondBars:GetParent(), hidden, "a hidden frame the game moves stays hidden")
+T.enterCombat()
+secondBars:SetParent(UIParent)
+T.eq(secondBars:GetParent(), UIParent, "in combat the game's move stands")
+T.leaveCombat()
+T.eq(secondBars:GetParent(), hidden, "hidden again after combat")
+ns.SetWhich("game")
+T.eq(secondBars:GetParent(), UIParent, "back where the game last put it")
+secondBars:SetParent(UIParent)
+ns.SetWhich("fettle")
+-- Fettle's bars off, the game's hidden: just the XP bar off.
+db.xp.show = false
+ns.Apply()
+T.check(not xp.frame:IsShown() and rep:IsShowing(), "the XP bar alone can be switched off")
+T.check(not next(xp.events.events), "and stops listening")
+db.xp.show = true
+ns.Apply()
+
+---------------------------------------------------------------------------
+-- Profiles, theme, settings page
+---------------------------------------------------------------------------
+F.DB.CreateProfile("Plain")
+F.DB.GetProfile("Plain").DataBars = { enabled = false, hideGame = false }
+F.DB.char.override = "Plain"
+F.SetProfileChanged()
+T.check(not xp.frame:IsShown() and mainBars:GetParent() == UIParent, "a profile with the game's bars gives them back")
+F.DB.char.override = nil
+F.SetProfileChanged()
+T.check(xp:IsShowing() and mainBars:GetParent() == hidden, "and back")
+db = host:GetDB()
+
+F.Themes.Set("neutral")
+T.eq(xp.text.textColor[1], F.Themes.builtin.neutral.text[1], "text follows the theme")
+T.eq(xp.fill.barColor[1], F.Themes.builtin.neutral.accent[1], "so does the XP colour")
+F.Themes.Set("raidsage")
+
+local function entry(label)
+    for _, e in ipairs(page.options) do if e.label == label then return e end end
+end
+local tabs = {}
+for _, e in ipairs(page.options) do
+    if e.type == "tab" then tabs[#tabs + 1] = e.text end
+    if e.tip then T.check(e.tip:find("%.$"), "tip is a sentence: " .. e.tip) end
+    if e.type == "text" then T.check(e.text:find("%.$"), "text is a sentence") end
+end
+T.eq(table.concat(tabs, ","), "XP,Reputation", "two tabs")
+local which = entry("Bars shown")
+T.eq(which.choices, F.Which.CHOICES, "the four choices")
+which.set("game")
+T.eq(mainBars:GetParent(), UIParent, "the page's choice applies")
+T.eq(which.get(), "game", "and reads back")
+which.set("fettle")
+
+-- The page in the settings window: every tab fits.
+local function fitsAll(Fx, label)
+    SlashCmdList.FETTLE("")
+    local Options = W.addons.Fettle_Options.ns.Options
+    Options.Show("DataBars")
+    local shown = Options.pages.DataBars
+    T.check(shown and shown.controls.tabs ~= nil, label .. ": page shown with tabs")
+    local view = Options.HEIGHT - 29 - 8 - 36
+    for _, bt in ipairs(shown.controls.tabs.buttons) do
+        bt:Click()
+        T.check(shown.content.height <= view - 30,
+            ("%s: %s fits (%d of %d px)"):format(label, bt.label.text, shown.content.height, view))
+    end
+    return Fx
+end
+fitsAll(F, "100% text")
+
+-- Nothing written on the game's frames.
+T.eq(fieldsWritten(), "", "no fields written on the game's frames (secure hooks only)")
+T.eq(#W.secureCalls, 0, "no protected calls in combat")
+
+-- Logout keeps settings small.
+db.xp.width = 300
+T.fire("PLAYER_LOGOUT")
+T.saveVariables("FettleDB")
+local saved = W.sv.FettleDB.profiles.Default.DataBars
+T.eq(saved.xp.width, 300, "a changed width is saved")
+T.eq(saved.xp.text, nil, "defaults aren't")
+
+---------------------------------------------------------------------------
+-- 130% text in windows (set before loading, as after a /reload): every
+-- tab still fits.
+---------------------------------------------------------------------------
+T.reset()
+world()
+T.world.sv = { FettleDB = { windowText = 1.3 } }
+W.watched = watched
+T.addon("Fettle_Options")
+T.addon("Fettle_DataBars")
+F = T.loadAddon("Fettle", { modulesOn = true })
+T.login()
+T.eq(F.Kit.textScale(), 1.3, "text in windows at 130%")
+fitsAll(F, "130% text")
+
+---------------------------------------------------------------------------
+-- A classic-style client: the game's XP and reputation bars by their
+-- older names, and only GetWatchedFactionInfo.
+---------------------------------------------------------------------------
+T.reset()
+world({ classic = true })
+T.strictFrames = true
+local mainMenuBar = new("Frame", "MainMenuBar", UIParent)
+local expBar = new("StatusBar", "MainMenuExpBar", mainMenuBar)
+local watchBar = new("Frame", "ReputationWatchBar", mainMenuBar)
+W.watched = { name = "Ironforge", factionID = 47, reaction = 6, currentReactionThreshold = 9000,
+    nextReactionThreshold = 21000, currentStanding = 12000 }
+T.addon("Fettle_DataBars")
+F = T.loadAddon("Fettle", { modulesOn = true })
+T.login()
+ns = W.addons.Fettle_DataBars.ns
+T.eq(expBar:GetParent(), ns.Hide.Parent(), "the game's XP bar hidden")
+T.eq(watchBar:GetParent(), ns.Hide.Parent(), "the game's reputation bar hidden")
+T.eq(ns.repBar.text.text, "Ironforge: 25%", "the watched faction from GetWatchedFactionInfo")
+T.eq(colour(ns.repBar.fill), "0,0.6,0.1", "Honored in green")
+ns.SetWhich("game")
+T.check(expBar:GetParent() == mainMenuBar and watchBar:GetParent() == mainMenuBar, "both back under the game's bar")
+W.watched = nil
+T.fire("UPDATE_FACTION")
+ns.SetWhich("fettle")
+T.check(not ns.repBar:IsShowing(), "nothing watched: hidden")
+
+---------------------------------------------------------------------------
+-- A client with none of the XP or reputation calls: loads, shows nothing,
+-- never errors.
+---------------------------------------------------------------------------
+T.reset()
+world({ bare = true })
+T.strictFrames = true
+T.addon("Fettle_DataBars")
+F = T.loadAddon("Fettle", { modulesOn = true })
+T.login()
+T.eq(F.Modules.state.DataBars.status, "loaded", "loads on a client without the XP calls")
+ns = W.addons.Fettle_DataBars.ns
+T.check(not ns.xpBar:IsShowing(), "no XP bar without XP numbers")
+host = ns.host
+host:GetDB().xp.hideAtMax = false
+ns.Apply()
+T.check(not ns.xpBar:IsShowing(), "not even a full one: nothing is known")
+T.check(not ns.repBar:IsShowing(), "no reputation bar")
+ok, err = pcall(T.fire, "PLAYER_XP_UPDATE", "player")
+T.check(ok, "events don't error: " .. tostring(err))
+ns.SetWhich("none")
+T.check(true, "hiding with none of the game's bars on this client doesn't error")
+
+T.done("databars")
