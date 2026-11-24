@@ -1,7 +1,7 @@
 -- Fathom_Skins: the restyling kit every skin uses. Each skin gets its own
 -- recorder (ns.NewStyle), which changes a game frame only through widget
--- methods (SetFont, SetTextColor, SetAlpha, SetStatusBarTexture and
--- SetStatusBarColor), frames of Fathom's own and textures of Fathom's own
+-- methods (SetFont, SetTextColor, SetAlpha, SetTexCoord,
+-- SetStatusBarTexture and SetStatusBarColor), frames of Fathom's own and textures of Fathom's own
 -- made on a game frame (Fill, Edges), and remembers what each
 -- region had before, so RestoreAll gives the game's look back without a
 -- /reload. Nothing here writes a field on a game frame or replaces a game
@@ -110,6 +110,7 @@ function ns.NewStyle(id, skin, later)
         colours = {},   -- [fontString] = { r, g, b, a } it had
         alphas = {},    -- [region] = the alpha it had
         bars = {},      -- [statusBar] = { atlas, file, r, g, b, a } it had
+        coords = {},    -- [texture] = the eight texture coordinates it had
         backdrops = {}, -- [game frame] = Fathom's backdrop behind it (kept for reuse)
         fills = {},     -- [game frame] = { [layer] = Fathom's texture on it } (kept for reuse)
         edges = {},     -- [game frame] = Fathom's four border lines on it (kept for reuse)
@@ -195,6 +196,26 @@ function Style:Undim(region)
         region:SetAlpha(a)
         self.alphas[region] = nil
     end
+end
+
+-- Trim the edge of one of the game's textures (an icon's built-in border):
+-- inset is the share cut from each side (0.08 for spell icons). Records
+-- the coordinates it had the first time, for restore.
+function Style:Crop(tex, inset)
+    if not ns.Usable(tex) or type(tex.SetTexCoord) ~= "function" then return end
+    if self.coords[tex] == nil then
+        local c = { 0, 0, 0, 1, 1, 0, 1, 1 }
+        if type(tex.GetTexCoord) == "function" then
+            local got = { tex:GetTexCoord() }
+            local ok = #got == 8
+            for i = 1, #got do
+                if not (ns.readable(got[i]) and type(got[i]) == "number") then ok = false end
+            end
+            if ok then c = got end
+        end
+        self.coords[tex] = c
+    end
+    tex:SetTexCoord(inset, 1 - inset, inset, 1 - inset)
 end
 
 -- A status bar in the theme: a flat fill in a theme colour, or, with no
@@ -363,6 +384,10 @@ function Style:RestoreAll()
         if b[3] then bar:SetStatusBarColor(b[3], b[4], b[5], b[6]) end
         self.bars[bar] = nil
     end
+    for tex, c in pairs(self.coords) do
+        tex:SetTexCoord(c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8])
+        self.coords[tex] = nil
+    end
     for _, f in pairs(self.backdrops) do f:Hide() end
     for _, mine in pairs(self.fills) do
         for _, t in pairs(mine) do t:Hide() end
@@ -375,5 +400,5 @@ end
 -- Is anything restyled now? (Tests, and a skin that wants to know.)
 function Style:IsEmpty()
     return next(self.fonts) == nil and next(self.colours) == nil and next(self.alphas) == nil
-        and next(self.bars) == nil
+        and next(self.bars) == nil and next(self.coords) == nil
 end

@@ -10,7 +10,7 @@ local Which = Fathom.Which
 
 -- The page intro names every choice a section can have (R4-U1).
 local options = {
-    { type = "text", text = L["Skins give parts of the game's own interface your theme's colours and fonts. Most skins are on or off: off brings back the game's look with no reload. The quest tracker, and each text under Errors and alerts, has three choices instead: {name}'s, the game's or hidden. Settings follow your profile."] },
+    { type = "text", text = L["Skins give parts of the game's own interface your theme's colours and fonts. Most skins are on or off: off brings back the game's look with no reload. The quest tracker, your buffs and debuffs, and each text under Errors and alerts have three choices instead: {name}'s, the game's or hidden. Settings follow your profile."] },
 }
 for _, skin in ipairs(Skins.list) do
     options[#options + 1] = { type = "tab", text = skin.tab }

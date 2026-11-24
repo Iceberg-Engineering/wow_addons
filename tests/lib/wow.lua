@@ -879,6 +879,15 @@ function Frame:GetTexture() return self.texture end
 function Frame:SetAtlas(a, _, _, _, wrapH, wrapV) self.atlas, self.wrapH, self.wrapV = a, wrapH, wrapV end
 function Frame:GetAtlas() return self.atlas end
 function Frame:SetTexCoord(...) self.texCoord = { ... } end
+-- As the client: the eight corners (ULx, ULy, LLx, LLy, URx, URy, LRx,
+-- LRy), from either form SetTexCoord was given (left, right, top, bottom,
+-- or the eight); the whole texture until set.
+function Frame:GetTexCoord()
+    local t = self.texCoord
+    if not t then return 0, 0, 0, 1, 1, 0, 1, 1 end
+    if #t == 4 then return t[1], t[3], t[1], t[4], t[2], t[3], t[2], t[4] end
+    return unpack(t, 1, 8)
+end
 function Frame:SetAlpha(a) self.alpha = a end
 function Frame:GetAlpha()
     if self.secretAspects.Alpha then return Secret.new(self.alpha) end

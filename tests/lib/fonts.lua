@@ -36,6 +36,7 @@ return {
     GameFontNormalSmall = { FRIZ, 10, "", NORMAL },     -- SystemFont_Shadow_Small
     GameFontHighlightSmall = { FRIZ, 10, "", WHITE },
     GameFontNormalSmall2 = { FRIZ, 11, "", NORMAL },    -- SystemFont_Shadow_Small2
+    GameFontHighlightSmall2 = { FRIZ, 11, "", WHITE },  -- SystemFont_Small2
     GameFontNormalMed3 = { FRIZ, 14, "", NORMAL },      -- SystemFont_Shadow_Med3
     GameFontHighlightMedium = { FRIZ, 14, "", WHITE },
     GameFontNormalLarge = { FRIZ, 16, "", NORMAL },     -- SystemFont_Shadow_Large
@@ -45,6 +46,7 @@ return {
     GameFontWhiteTiny2 = { FRIZ, 8, "", WHITE },        -- SystemFont_Tiny2
     NumberFontNormal = { ARIALN, 14, "OUTLINE", WHITE }, -- NumberFont_Outline_Med (Mainline/Fonts.xml)
     ErrorFont = { FRIZ, 16, "", NORMAL },               -- GameFontNormalLarge
+    TextStatusBarText = { FRIZ, 10, "OUTLINE", WHITE },  -- SystemFont_Outline_Small (Mainline/GameFontStyles.xml)
     -- Shared/GameFonts.xml
     Game32Font = { FRIZ, 32, "", WHITE },
     Game15Font_o1 = { FRIZ, 15, "OUTLINE", WHITE },
