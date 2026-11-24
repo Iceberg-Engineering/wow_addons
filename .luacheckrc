@@ -25,7 +25,7 @@ local FETTLE_API = {
     "RegisterStateDriver", "UnregisterStateDriver", "RegisterUnitWatch", "UnregisterUnitWatch",
     "RegisterAttributeDriver", "SecureHandlerWrapScript", "SecureHandlerSetFrameRef",
     "UnitExists", "UnitName", "UnitFullName", "GetNormalizedRealmName", "UnitClass", "UnitLevel", "UnitHealth", "UnitHealthMax", "UnitPower",
-    "UnitPowerMax", "UnitPowerType", "UnitInRange", "UnitIsDeadOrGhost", "UnitIsConnected", "UnitIsUnit",
+    "UnitPowerMax", "UnitPowerType", "UnitInRange", "UnitIsDeadOrGhost", "UnitIsConnected", "UnitIsUnit", "UnitHasVehicleUI", "UnitHasVehiclePlayerFrameUI",
     "UnitIsPlayer", "UnitGroupRolesAssigned", "UnitCastingInfo", "UnitChannelInfo", "UnitReaction",
     "UnitIsEnemy", "UnitIsFriend", "UnitCanAttack", "UnitAffectingCombat", "UnitGUID", "UnitRace", "UnitSex",
     "GetSpecialization", "C_SpecializationInfo", "GetSpecializationInfo", "GetSpecializationRole", "IsInGroup", "IsInRaid",

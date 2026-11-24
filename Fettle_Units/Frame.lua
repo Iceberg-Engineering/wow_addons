@@ -45,16 +45,23 @@ local function bar(parent)
     return b
 end
 
+-- The unit each frame shows instead while the player is in a vehicle with
+-- its own unit frame (the player frame shows the vehicle, the pet frame
+-- the player, as the game's own frames do).
+local VEHICLE_PARTNER = { player = "vehicle", pet = "player" }
+
 -- key: the settings key ("player", "target", "focus", ...).
 function ns.NewUnitFrame(key, unit, label)
     local f = CreateFrame("Button", "FettleUnits_" .. key, UIParent, "SecureUnitButtonTemplate")
-    local self = setmetatable({ key = key, unit = unit, frame = f, label = label }, UnitFrame)
+    local self = setmetatable({ key = key, unit = unit, display = unit, frame = f, label = label }, UnitFrame)
     f:SetAttribute("unit", unit)
     f:SetAttribute("*type1", "target")
     f:SetAttribute("*type2", "togglemenu")
     f:RegisterForClicks("AnyUp")
-    -- No toggleForVehicle yet: clicks would go to the vehicle while the
-    -- frame still shows the player (vehicle swap is ROADMAP 2.15).
+    -- In a vehicle the player frame acts on and shows the vehicle, and the
+    -- pet frame the player (ROADMAP 2.15). The secure code swaps the unit
+    -- clicks go to; Fettle swaps what is shown (self.display).
+    if VEHICLE_PARTNER[unit] then f:SetAttribute("toggleForVehicle", true) end
     -- Clique and other click-casting addons look here.
     ClickCastFrames = ClickCastFrames or {}
     ClickCastFrames[f] = true
@@ -76,7 +83,7 @@ function ns.NewUnitFrame(key, unit, label)
     self.name:SetWordWrap(false)
 
     self.events = CreateFrame("Frame", nil, f)
-    self.events:SetScript("OnEvent", function(_, event) self:OnEvent(event) end)
+    self.events:SetScript("OnEvent", function(_, event, eventUnit) self:OnEvent(event, eventUnit) end)
     return self
 end
 
@@ -145,6 +152,7 @@ local UNIT_EVENTS = {
 local CHANGED = {
     target = { "PLAYER_TARGET_CHANGED" },
     focus = { "PLAYER_FOCUS_CHANGED" },
+    player = { "UNIT_ENTERED_VEHICLE", "UNIT_EXITED_VEHICLE" }, -- for the player
     pet = { "UNIT_PET", "UNIT_ENTERED_VEHICLE", "UNIT_EXITED_VEHICLE", "PET_UI_UPDATE" }, -- UNIT_* for the player
     targettarget = { "PLAYER_TARGET_CHANGED", "UNIT_TARGET" }, -- UNIT_TARGET for "target"
 }
@@ -157,7 +165,9 @@ function UnitFrame:Enable(on)
     e:SetScript("OnUpdate", nil)
     if on then
         if not POLLED[self.unit] then
-            for _, event in ipairs(UNIT_EVENTS) do e:RegisterUnitEvent(event, self.unit) end
+            -- Both units a frame can show (unit and its vehicle partner);
+            -- OnEvent keeps the ones for the unit shown now.
+            for _, event in ipairs(UNIT_EVENTS) do e:RegisterUnitEvent(event, self.unit, VEHICLE_PARTNER[self.unit]) end
         end
         e:RegisterEvent("PLAYER_ENTERING_WORLD")
         for _, event in ipairs(CHANGED[self.unit] or {}) do
@@ -197,7 +207,28 @@ function UnitFrame:Enable(on)
     if on then self:Update() end
 end
 
-function UnitFrame:OnEvent(event)
+-- Which unit to show: the partner while the player is in a vehicle that
+-- has its own frame. Never secret (the game's own frames branch on it).
+local function inVehicle()
+    local has = UnitHasVehiclePlayerFrameUI or UnitHasVehicleUI
+    if not has then return false end
+    local v = has("player")
+    return readable(v) and v and true or false -- secret-ok (checked)
+end
+
+function UnitFrame:DisplayUnit()
+    local partner = VEHICLE_PARTNER[self.unit]
+    if partner and inVehicle() then return partner end
+    return self.unit
+end
+
+local IS_UNIT_EVENT = {}
+for _, event in ipairs(UNIT_EVENTS) do IS_UNIT_EVENT[event] = true end
+
+function UnitFrame:OnEvent(event, eventUnit)
+    -- A unit event for the other of the pair (the player while the vehicle
+    -- is shown, say) is not for this frame now.
+    if IS_UNIT_EVENT[event] and eventUnit ~= nil and eventUnit ~= self.display then return end
     if event == "UNIT_HEALTH" or event == "UNIT_MAXHEALTH" then
         self:UpdateHealth()
     elseif event == "UNIT_POWER_FREQUENT" or event == "UNIT_MAXPOWER" then
@@ -219,13 +250,14 @@ end
 -- level and colours change with the unit, on PLAYER_TARGET_CHANGED and
 -- UNIT_TARGET.
 function UnitFrame:Poll()
-    if not UnitExists(self.unit) then return end
+    if not UnitExists(self.display) then return end
     self:UpdateHealth(true) -- recolour too: no events tell it of a faction change
     self:UpdatePower()
 end
 
 function UnitFrame:Update()
-    if not UnitExists(self.unit) then return end
+    self.display = self:DisplayUnit()
+    if not UnitExists(self.display) then return end
     self:UpdateName()
     self:UpdateLevel()
     self:UpdateHealth(true)
@@ -233,11 +265,11 @@ function UnitFrame:Update()
 end
 
 function UnitFrame:UpdateName()
-    self.name:SetText((UnitName(self.unit))) -- nil clears it
+    self.name:SetText((UnitName(self.display))) -- nil clears it
 end
 
 function UnitFrame:UpdateLevel()
-    local level = UnitLevel(self.unit)
+    local level = UnitLevel(self.display)
     if readable(level) and level <= 0 then -- secret-ok (checked)
         self.level:SetText("??")
     else
@@ -247,15 +279,15 @@ end
 
 -- Dead or offline: a word over the bar, health text hidden.
 function UnitFrame:StatusWord()
-    local connected = UnitIsConnected(self.unit)
+    local connected = UnitIsConnected(self.display)
     if readable(connected) and not connected then return "Offline" end -- secret-ok (checked)
-    local dead = UnitIsDeadOrGhost(self.unit)
+    local dead = UnitIsDeadOrGhost(self.display)
     if readable(dead) and dead then return "Dead" end -- secret-ok (checked)
     return nil
 end
 
 function UnitFrame:UpdateHealth(recolour)
-    local unit, s = self.unit, self:Settings()
+    local unit, s = self.display, self:Settings()
     self.health:SetMinMaxValues(0, UnitHealthMax(unit))
     self.health:SetValue(UnitHealth(unit))
     if recolour then self:UpdateColour() end
@@ -274,19 +306,19 @@ function UnitFrame:UpdateHealth(recolour)
 end
 
 function UnitFrame:UpdateColour()
-    self.health:SetStatusBarColor(ns.Colors.Health(self.unit, ns.host:GetDB().classColours))
+    self.health:SetStatusBarColor(ns.Colors.Health(self.display, ns.host:GetDB().classColours))
 end
 
 -- Text setters run through pcall (formatting game values may fail) without
 -- making a closure per health event.
 local function setPercent(self)
-    self.healthText:SetFormattedText("%.0f%%", healthPercent(self.unit))
+    self.healthText:SetFormattedText("%.0f%%", healthPercent(self.display))
 end
 local function setCurrent(self)
-    self.healthText:SetText(AbbreviateNumbers(UnitHealth(self.unit)))
+    self.healthText:SetText(AbbreviateNumbers(UnitHealth(self.display)))
 end
 local function setBoth(self)
-    self.healthText:SetFormattedText("%s  %.0f%%", AbbreviateNumbers(UnitHealth(self.unit)), healthPercent(self.unit))
+    self.healthText:SetFormattedText("%s  %.0f%%", AbbreviateNumbers(UnitHealth(self.display)), healthPercent(self.display))
 end
 
 -- The value from UnitHealthPercent may be secret, so it is never tested:
@@ -302,7 +334,7 @@ function UnitFrame:SetCurrent(withPercent)
 end
 
 function UnitFrame:UpdatePower(recolour)
-    local unit = self.unit
+    local unit = self.display
     self.power:SetMinMaxValues(0, UnitPowerMax(unit))
     self.power:SetValue(UnitPower(unit))
     if recolour then self.power:SetStatusBarColor(ns.Colors.Power(unit)) end

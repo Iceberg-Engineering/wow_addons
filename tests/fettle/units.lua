@@ -142,6 +142,34 @@ ns.host:GetDB().targettarget.enabled = true
 ns.Apply()
 T.eq(_G.FettleUnits_targettarget.width, 120, "small frame defaults")
 
+-- Vehicles (roadmap 2.15): the player frame shows the vehicle, the pet
+-- frame the player; clicks follow (toggleForVehicle).
+local pl = ns.frames.player
+T.check(pl.frame.attributes.toggleForVehicle and pet.frame.attributes.toggleForVehicle, "player and pet frames swap clicks in a vehicle")
+T.check(not focus.frame.attributes.toggleForVehicle, "other frames don't")
+T.eq(pl.events.events.UNIT_HEALTH[2], "vehicle", "player frame listens for the vehicle too")
+T.eq(pet.events.events.UNIT_HEALTH[2], "player", "pet frame listens for the player too")
+T.world.units.vehicle = { name = "Siege Engine", health = 300, maxHealth = 500, level = 60 }
+T.world.inVehicle = true
+T.fire("UNIT_ENTERED_VEHICLE", "player")
+T.eq(pl.name.text, "Siege Engine", "player frame shows the vehicle")
+T.eq(pl.health.value, 300, "and its health")
+T.eq(pet.name.text, T.world.units.player.name, "pet frame shows the player")
+T.world.units.player.health = 7
+T.fire("UNIT_HEALTH", "player")
+T.eq(pl.health.value, 300, "player health doesn't reach the vehicle frame")
+T.eq(pet.health.value, 7, "it reaches the pet frame showing the player")
+T.world.units.vehicle.health = 250
+T.fire("UNIT_HEALTH", "vehicle")
+T.eq(pl.health.value, 250, "vehicle health updates the player frame")
+T.world.inVehicle = false
+T.world.units.vehicle = nil
+T.fire("UNIT_EXITED_VEHICLE", "player")
+T.eq(pl.name.text, T.world.units.player.name, "back to the player after the vehicle")
+T.eq(pet.name.text, "Mechano-Hog", "and the pet")
+T.fire("UNIT_HEALTH", "vehicle")
+T.eq(pl.health.value, 7, "a stray vehicle event is ignored")
+
 -- Settings changes in combat wait for combat to end.
 T.enterCombat()
 ns.host:GetDB().player.width = 300
