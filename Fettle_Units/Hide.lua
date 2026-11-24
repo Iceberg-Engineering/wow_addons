@@ -24,12 +24,19 @@ local FRAMES = {
     ["cast.player"] = { "PlayerCastingBarFrame" },
     ["cast.target"] = { "TargetFrameSpellBar" },
     ["cast.focus"] = { "FocusFrameSpellBar" },
+    -- The game's class power bars (whichever exist on this client).
+    classPower = { "RogueComboPointBarFrame", "DruidComboPointBarFrame", "PaladinPowerBarFrame",
+        "WarlockPowerFrame", "MonkHarmonyBarFrame", "MageArcaneChargesFrame", "EssencePlayerFrame" },
 }
 -- Frames that stay with their parent and only stop listening: the game's
 -- target and focus frames call methods on their cast bar's parent
 -- (ShouldAnchorSpellBarToAuraContainer), so moving those bars would error.
 -- Without events they never show again, and they hide with their parent.
-local KEEP_PARENT = { TargetFrameSpellBar = true, FocusFrameSpellBar = true }
+-- The class power bars sit in the player frame's managed-frames
+-- container, which lays out its children; they stay there too.
+local KEEP_PARENT = { TargetFrameSpellBar = true, FocusFrameSpellBar = true, RogueComboPointBarFrame = true,
+    DruidComboPointBarFrame = true, PaladinPowerBarFrame = true, WarlockPowerFrame = true,
+    MonkHarmonyBarFrame = true, MageArcaneChargesFrame = true, EssencePlayerFrame = true }
 -- Bars inside a unit frame that register their own events.
 local CHILDREN = { "healthbar", "manabar", "spellbar", "powerBarAlt" }
 

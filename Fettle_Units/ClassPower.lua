@@ -30,31 +30,39 @@ local function powerType(name, number)
     return pt or number
 end
 
+-- The player's spec index, or nil (as the core's DB.SpecIndex).
+local function specIndex()
+    local get = C_SpecializationInfo and C_SpecializationInfo.GetSpecialization or GetSpecialization
+    local spec = get and get()
+    if not readable(spec) or type(spec) ~= "number" then return nil end -- secret-ok (the check)
+    return spec
+end
+
 -- Which power a class shows, if any, right now. need: a further test
 -- (druids in cat form, arcane mages).
 local CLASS = {
-    ROGUE = { name = "ComboPoints", number = 4 },
-    DRUID = { name = "ComboPoints", number = 4, need = function()
+    ROGUE = { name = "ComboPoints", number = 4, token = "COMBO_POINTS" },
+    DRUID = { name = "ComboPoints", number = 4, token = "COMBO_POINTS", need = function()
         local pt = UnitPowerType("player")
         return readable(pt) and pt == powerType("Energy", 3) -- secret-ok (checked)
     end },
-    PALADIN = { name = "HolyPower", number = 9 },
-    WARLOCK = { name = "SoulShards", number = 7 },
-    MONK = { name = "Chi", number = 12, need = function()
-        local spec = GetSpecialization and GetSpecialization()
-        return spec == 3 -- Windwalker
-    end },
-    MAGE = { name = "ArcaneCharges", number = 16, need = function()
-        local spec = GetSpecialization and GetSpecialization()
-        return spec == 1 -- Arcane
-    end },
-    EVOKER = { name = "Essence", number = 19 },
+    PALADIN = { name = "HolyPower", number = 9, token = "HOLY_POWER" },
+    WARLOCK = { name = "SoulShards", number = 7, token = "SOUL_SHARDS" },
+    MONK = { name = "Chi", number = 12, token = "CHI", need = function() return specIndex() == 3 end }, -- Windwalker
+    MAGE = { name = "ArcaneCharges", number = 16, token = "ARCANE_CHARGES", need = function() return specIndex() == 1 end }, -- Arcane
+    EVOKER = { name = "Essence", number = 19, token = "ESSENCE" },
 }
 
-local EVENTS_UNIT = { "UNIT_POWER_FREQUENT", "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER",
-    "UNIT_ENTERED_VEHICLE", "UNIT_EXITED_VEHICLE" }
-local EVENTS = { "PLAYER_ENTERING_WORLD", "UPDATE_SHAPESHIFT_FORM", "PLAYER_SPECIALIZATION_CHANGED",
-    "PLAYER_TALENT_UPDATE" }
+-- Events that can change which power shows (or whether any does).
+local EVENTS_UNIT = { "UNIT_DISPLAYPOWER", "UNIT_ENTERED_VEHICLE", "UNIT_EXITED_VEHICLE", "PLAYER_SPECIALIZATION_CHANGED" }
+local EVENTS = { "PLAYER_ENTERING_WORLD", "UPDATE_SHAPESHIFT_FORM", "VEHICLE_UPDATE" }
+-- Events about the amount: only acted on for the power shown.
+local AMOUNT = { UNIT_POWER_FREQUENT = true, UNIT_MAXPOWER = true, UNIT_POWER_POINT_CHARGE = true }
+
+local function classDef()
+    local _, class = UnitClass("player")
+    return readable(class) and CLASS[class] or nil -- secret-ok (checked)
+end
 
 function ns.NewClassPower()
     local f = CreateFrame("Frame", "FettleUnits_classpower", UIParent)
@@ -68,7 +76,7 @@ function ns.NewClassPower()
     self.bar.bg:SetAllPoints()
     self.bar:Hide()
     self.events = CreateFrame("Frame", nil, UIParent)
-    self.events:SetScript("OnEvent", function() self:Update() end)
+    self.events:SetScript("OnEvent", function(_, event, _, token) self:OnEvent(event, token) end)
     return self
 end
 
@@ -76,14 +84,22 @@ function ClassPower.Settings()
     return ns.host:GetDB().classPower
 end
 
--- The power type to show now, or nil.
+-- The power type to show now (and its event token), or nil.
 function ClassPower.PowerType()
-    local _, class = UnitClass("player")
-    local def = readable(class) and CLASS[class] -- secret-ok (checked)
+    local def = classDef()
     if not def or (def.need and not def.need()) then return nil end
-    local vehicle = UnitHasVehicleUI and UnitHasVehicleUI("player")
-    if readable(vehicle) and vehicle then return nil end -- secret-ok (checked)
-    return powerType(def.name, def.number)
+    if ns.InVehicle and ns.InVehicle() then return nil end
+    return powerType(def.name, def.number), def.token
+end
+
+function ClassPower:OnEvent(event, token)
+    if AMOUNT[event] then
+        -- Energy and mana ticks come many times a second: skip them.
+        if not self.pt or (token ~= nil and token ~= self.token) then return end
+    else
+        self.pt, self.token = ClassPower.PowerType()
+    end
+    self:Update()
 end
 
 function ClassPower:Layout()
@@ -97,7 +113,10 @@ function ClassPower:Style()
     local host = ns.host
     self.bar.bg:SetVertexColor(host:Color("surface"))
     self.bar:SetStatusBarColor(host:Color("accent"))
-    for _, p in ipairs(self.pips) do p.bg:SetVertexColor(host:Color("surface")) end
+    for _, p in ipairs(self.pips) do
+        p.bg:SetVertexColor(host:Color("surface"))
+        p:SetVertexColor(host:Color("accent"))
+    end
     for _, m in ipairs(self.marks) do m:SetVertexColor(host:Color("bg")) end
     self.laidOut = nil
     if self.frame:IsShown() then self:Update() end
@@ -107,8 +126,12 @@ function ClassPower:Enable(on)
     local e = self.events
     e:UnregisterAllEvents()
     if on then
+        -- Nothing to listen for on a class without class power.
+        if not classDef() then return self.frame:Hide() end
         for _, event in ipairs(EVENTS_UNIT) do e:RegisterUnitEvent(event, "player") end
+        for event in pairs(AMOUNT) do e:RegisterUnitEvent(event, "player") end
         for _, event in ipairs(EVENTS) do e:RegisterEvent(event) end
+        self.pt, self.token = ClassPower.PowerType()
         self:Update()
     else
         self.frame:Hide()
@@ -124,6 +147,7 @@ local function pip(self, i)
         p.bg:SetTexture(WHITE)
         p.bg:SetAllPoints(p)
         p.bg:SetVertexColor(ns.host:Color("surface"))
+        p:SetVertexColor(ns.host:Color("accent"))
         self.pips[i] = p
     end
     return p
@@ -133,7 +157,7 @@ end
 function ClassPower:PlacePips(n)
     if self.laidOut == n then return end
     local s = self:Settings()
-    local w = (s.width - GAP * (n - 1)) / n
+    local w = math.floor((s.width - GAP * (n - 1)) / n) -- whole pixels: crisp edges
     for i = 1, MAX_PIPS do
         local p = pip(self, i)
         if i <= n then
@@ -170,7 +194,7 @@ function ClassPower:Marks(n)
 end
 
 function ClassPower:Update()
-    local pt = ClassPower.PowerType()
+    local pt = self.pt
     if not pt then
         self.frame:Hide()
         return
@@ -184,11 +208,8 @@ function ClassPower:Update()
         max = math.min(max, MAX_PIPS)
         self.bar:Hide()
         self:PlacePips(max)
-        local r, g, b = ns.host:Color("accent")
         for i = 1, max do -- secret-ok (checked)
-            local p = self.pips[i]
-            p:SetVertexColor(r, g, b)
-            p:SetShown(i <= cur) -- secret-ok (checked)
+            self.pips[i]:SetShown(i <= cur) -- secret-ok (checked)
         end
         self.mode = "pips"
     else
