@@ -111,7 +111,7 @@ function Bar:Bind()
     host:RunOutOfCombat(function()
         ClearOverrideBindings(self.header)
         if not self.on then return end
-        if C_PetBattles and C_PetBattles.IsInBattle() then return end
+        if ns.inPetBattle then return end
         local n = math.max(1, math.min(#self.buttons, self:Settings().buttons))
         for i, btn in ipairs(self.buttons) do
             if i > n then break end
