@@ -26,7 +26,7 @@
 -- Fettle.ClickCast. DESIGN.md, "Click-casting".
 
 local _, ns = ...
--- luacheck: globals ClickCastFrames ClickCastHeader Clique C_ClickBindings ToggleClickBindingFrame ClickBindingFrame ShowUIPanel LoadAddOn
+-- luacheck: globals ClickCastFrames ClickCastHeader Clique C_ClickBindings ToggleClickBindingFrame ClickBindingFrame
 
 local ClickCast = {}
 ns.ClickCast = ClickCast
@@ -82,9 +82,10 @@ function ClickCast.Register(frame)
 end
 
 -- Group headers whose initialConfigFunction uses HEADER_SNIPPET: each gets
--- the "clickcast_header" frame ref (out of combat), now and whenever a
--- click-casting addon loads later.
--- (No field is written on the headers: they are the game's secure frames.)
+-- the "clickcast_header" frame ref (out of combat), now, at login and
+-- whenever a click-casting addon loads later. Which addon header each one
+-- has been given is kept here, in a table of this file's own, rather than
+-- in a field on the header frame.
 local headers, attached = {}, {}
 local function attach(h)
     local cc = ClickCast.Header()
@@ -96,33 +97,31 @@ function ClickCast.AttachHeader(h)
     headers[#headers + 1] = h
     ns.combat.Run(function() attach(h) end, "clickcast:header:" .. tostring(h:GetName() or h))
 end
-ns.On("ADDON_LOADED", function()
+-- Clique is in Fettle's OptionalDeps, so it normally loads first; another
+-- addon may load later, or set its header up only at login.
+local function reattach()
     if not ClickCast.Header() then return end
     for _, h in ipairs(headers) do
         if attached[h] ~= ClickCast.Header() then
             ns.combat.Run(function() attach(h) end, "clickcast:header:" .. tostring(h:GetName() or h))
         end
     end
-end)
+end
+ns.On("ADDON_LOADED", reattach)
+ns.On("PLAYER_LOGIN", reattach)
 
--- Open the game's Click Bindings window. Out of combat only. Returns true,
--- or false and why ("combat" or "missing").
+-- Open the game's Click Bindings window, out of combat only, through the
+-- game's own ToggleClickBindingFrame (what its spellbook button calls),
+-- never ShowUIPanel or LoadAddOn from here: those would run the panel
+-- manager and the window's loading from addon code. An open window is left
+-- open (the toggle would close it). Returns true, or false and why
+-- ("combat" or "missing").
 function ClickCast.OpenGame()
     if InCombatLockdown() then return false, "combat" end
     if not ClickCast.GameAvailable() then return false, "missing" end
     local f = rawget(_G, "ClickBindingFrame")
     if f and f:IsShown() then return true end
-    -- The game's own way in (the spellbook's button) where it has one.
-    if not f and type(rawget(_G, "ToggleClickBindingFrame")) == "function" then
-        ToggleClickBindingFrame()
-        return true
-    end
-    if not f then
-        local load = (C_AddOns and C_AddOns.LoadAddOn) or rawget(_G, "LoadAddOn")
-        if load then pcall(load, "Blizzard_ClickBindingUI") end
-        f = rawget(_G, "ClickBindingFrame")
-    end
-    if not f then return false, "missing" end
-    if type(rawget(_G, "ShowUIPanel")) == "function" then ShowUIPanel(f) else f:Show() end
+    if type(rawget(_G, "ToggleClickBindingFrame")) ~= "function" then return false, "missing" end
+    ToggleClickBindingFrame()
     return true
 end

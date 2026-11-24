@@ -217,9 +217,11 @@ local SORT_CHOICES = {
 }
 
 -- Click-casting (3.6): which system sets the clicks, and a way into the
--- game's Click Bindings. The note is worked out when the page is drawn
--- (Clique may load after this module) and again each time it shows.
+-- game's Click Bindings. The note is worked out when the page is drawn and
+-- again each time it shows (a click-casting addon may load after this
+-- module); the page keeps room for the longest of the notes (variants).
 local ClickCast = Fettle.ClickCast
+local CLICK_ORDER = { "clique", "addon", "game", "none" }
 local CLICK_NOTES = {
     clique = L["Clique is loaded, so it sets the clicks on Fettle's unit, party and raid frames. Change them in Clique's settings. A frame on Clique's blacklist keeps Fettle's own clicks."],
     addon = L["A click-casting addon is loaded, so it sets the clicks on Fettle's unit, party and raid frames. Change them in that addon's settings."],
@@ -227,9 +229,9 @@ local CLICK_NOTES = {
     none = L["This game has no Click Bindings of its own. A click-casting addon such as Clique works on Fettle's unit, party and raid frames."],
 }
 function ns.ClickNote() return CLICK_NOTES[ClickCast.Active()] or CLICK_NOTES.none end
-local clickNote = setmetatable({ type = "text", refresh = function(w) w:SetText(ns.ClickNote()) end }, {
-    __index = function(_, k) if k == "text" then return ns.ClickNote() end end,
-})
+local clickVariants = {}
+for i, k in ipairs(CLICK_ORDER) do clickVariants[i] = CLICK_NOTES[k] end
+local clickNote = { type = "text", text = "", variants = clickVariants, refresh = function(w) w:SetText(ns.ClickNote()) end }
 function ns.OpenClickBindings()
     local ok, why = ClickCast.OpenGame()
     if ok then return true end
