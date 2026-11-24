@@ -9,13 +9,18 @@
 --
 -- Rules every skin follows (DESIGN.md, "Skins"):
 --   - never move, size or scale a game frame (Edit Mode owns that);
---   - never touch a protected frame (quest item buttons are secure), and
---     never parent anything to one;
+--   - never touch an explicitly protected frame (quest item buttons are
+--     secure), and never make or anchor anything inside a protected one in
+--     combat;
 --   - backgrounds are frames of Fettle's, behind the game's frame; the
---     game's own art (NineSlice pieces, header atlases, bar borders) is
+--     game's own art (NineSlice pieces, header atlases, bar frames) is
 --     only faded out with SetAlpha(0), and faded back in on restore;
 --   - fonts take the theme's face at the size the game gave, so the game's
---     own line heights still fit;
+--     own line heights still fit. Where the game's strings inherit a font
+--     object of the panel's own (the tracker's line and header fonts), the
+--     face goes on that object, so the strings keep following it (and the
+--     game's text size); a string given a font of its own gets its font
+--     object back on restore;
 --   - leave other addons' frames alone (Questie's above all).
 
 local _, ns = ...
@@ -78,7 +83,8 @@ Style.__index = Style
 function ns.NewStyle(id, skin, later)
     return setmetatable({
         id = id, skin = skin, later = later,
-        fonts = {},     -- [fontString] = the font file it had
+        fonts = {},     -- [fontString or Font object] = the font file it had
+        objects = {},   -- [fontString] = the font object it followed, if any
         done = {},      -- [fontString] = { file asked for, file the client then reported }
         colours = {},   -- [fontString] = { r, g, b, a } it had
         alphas = {},    -- [region] = the alpha it had
@@ -88,7 +94,9 @@ function ns.NewStyle(id, skin, later)
 end
 
 -- The theme's face for a role ("body", "bodyBold", "head"), at the size
--- and outline the game gave this font string.
+-- and outline the game gave this font string or Font object. A font
+-- string stops following its font object once it has a font of its own,
+-- so the object is remembered and given back on restore.
 function Style:Font(fs, role)
     if not ns.Usable(fs) or type(fs.GetFont) ~= "function" then return end
     local file, size, flags = fs:GetFont()
@@ -100,8 +108,15 @@ function Style:Font(fs, role)
     -- right after we set it, not with what we asked for.
     local done = self.done[fs]
     if done and done[1] == want and done[2] == file then return end
-    if self.fonts[fs] == nil then self.fonts[fs] = file end
-    if not fs:SetFont(want, size, flags or "") then
+    if self.fonts[fs] == nil then
+        self.fonts[fs] = file
+        if fs:GetObjectType() == "FontString" and type(fs.GetFontObject) == "function" then
+            self.objects[fs] = fs:GetFontObject() or nil
+        end
+    end
+    -- A font string that can't use the file answers false; a Font object
+    -- answers nothing.
+    if fs:SetFont(want, size, flags or "") == false then
         -- Refused (not loaded, or a script it can't draw): the game's.
         fs:SetFont(self.fonts[fs], size, flags or "")
     end
@@ -159,7 +174,9 @@ end
 -- A themed background with a 1 px border behind a game frame: a frame of
 -- Fettle's, a child of the game frame's parent at the parent's level (so
 -- it draws under the game frame, one level up), anchored around it by
--- inset px. It shows and hides with the target (and so with the parent).
+-- inset px. It shows while the target shows, as checked at each restyle
+-- (the skins' update hooks), and hides with the parent; no script is
+-- hooked on the game's frame for it.
 -- bg and edge: theme tokens. In combat a backdrop is never made inside, or
 -- anchored to, a protected frame (an implicitly protected module or
 -- block): it waits for the end of combat (self.later).
@@ -178,10 +195,6 @@ function Style:Backdrop(target, parent, inset, bg, edge)
         f:SetPoint("TOPLEFT", target, "TOPLEFT", -inset, inset)
         f:SetPoint("BOTTOMRIGHT", target, "BOTTOMRIGHT", inset, -inset)
         self.backdrops[target] = f
-        if self.skin then
-            ns.Skins.HookScript(self.skin, target, "OnShow", function() f:Show() end)
-            ns.Skins.HookScript(self.skin, target, "OnHide", function() f:Hide() end)
-        end
     end
     f:SetFrameLevel(parent:GetFrameLevel())
     f.fill:SetColorTexture(host:Color(bg))
@@ -193,9 +206,16 @@ end
 -- and Fettle's backdrops hidden.
 function Style:RestoreAll()
     for fs, file in pairs(self.fonts) do
-        local _, size, flags = fs:GetFont()
-        if ns.readable(size) then fs:SetFont(file, size, flags or "") end
+        local object = self.objects[fs]
+        if object then
+            -- Following its font object again (and so the game's text size).
+            fs:SetFontObject(object)
+        else
+            local _, size, flags = fs:GetFont()
+            if ns.readable(size) then fs:SetFont(file, size, flags or "") end
+        end
         self.fonts[fs] = nil
+        self.objects[fs] = nil
     end
     wipe(self.done)
     for fs, c in pairs(self.colours) do

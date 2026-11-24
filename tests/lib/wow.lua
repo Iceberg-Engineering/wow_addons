@@ -377,7 +377,30 @@ function Frame:SetFont(font, size, flags)
     self.font = { font, size, flags }
     return true
 end
-function Frame:GetFont() local f = self.font if not f then return nil end return f[1], f[2], f[3] end
+function Frame:GetFont()
+    local f = self.font
+    if not f then
+        -- A font string following a font object (until given its own).
+        local o = rawget(self, "fontObject")
+        if o then return o:GetFont() end
+        return nil
+    end
+    return f[1], f[2], f[3]
+end
+-- Like the client: a font string follows the font object it is given
+-- (its own font is dropped); a Font object takes a copy of the other's
+-- font. An unknown object (nil) changes nothing.
+function Frame:SetFontObject(obj)
+    if type(obj) == "string" then obj = _G[obj] end
+    if type(obj) ~= "table" then return end
+    if rawget(self, "kind") == "Font" then
+        local file, size, flags = obj:GetFont()
+        self.font = file and { file, size, flags } or nil
+        return
+    end
+    self.fontObject, self.font = obj, nil
+end
+function Frame:GetFontObject() return rawget(self, "fontObject") end
 function Frame:SetTextColor(r, g, b, a) self.textColor = { r, g, b, a } end
 function Frame:SetColorTexture(r, g, b, a) self.color = { r, g, b, a } end
 function Frame:SetVertexColor(r, g, b, a) self.color = { r, g, b, a } end
@@ -2203,27 +2226,48 @@ function T.installDataBars(opts)
 end
 
 -- The game's quest tracker (Fettle_Skins), built as the game's templates
--- build it. Modern (the default): ObjectiveTrackerFrame (level 5) with a
--- Header and two modules in .modules, QuestObjectiveTracker and
--- BonusObjectiveTracker; each module has a Header (Background, Text,
--- MinimizeButton, AddAnim) and a ContentsFrame. tracker:Update() lays out
--- T.world.quests[moduleKey] ("quest", "bonus") as the game's own code does
--- (inside T.secure): per quest { id, title, objectives = { text, ... },
--- progress = percent?, timer = true?, item = true? } a block with
--- HeaderText and a line (Text, Dash) per objective, a progress bar
+-- build it on 12.x (live). Modern (the default): ObjectiveTrackerFrame
+-- (level 5) with a Header (Background, Text, MinimizeButton, AddAnim,
+-- HeaderOpenAnim) and two modules in .modules, QuestObjectiveTracker and
+-- BonusObjectiveTracker; each module has a Header and a ContentsFrame.
+--
+-- Fonts: headers' text follows the font object ObjectiveTrackerHeaderFont,
+-- quest titles and lines ObjectiveTrackerLineFont, bar labels the shared
+-- GameFontHighlightMedium (SetFontObject; the strings follow their object
+-- until given a font of their own). ObjectiveTrackerManager:SetTextSize(n)
+-- gives the two tracker objects ObjectiveTrackerFont<n> (and n + 2 for
+-- headers), as the game's text size setting does, then UpdateAll().
+--
+-- Updates, as the game runs them: tracker:Update(dirty) calls each
+-- module's own Update through the module (module:Update(height, dirty));
+-- a module lays out T.world.quests[key] inside T.secure (the game's own
+-- code). T.tracker.dirty() is the container's dirty update: a closure of
+-- the tracker's Update made at install (as the container's OnLoad makes
+-- with GenerateClosure), so a hook put on ObjectiveTrackerFrame:Update
+-- later never sees it. ObjectiveTrackerManager:UpdateAll() goes through
+-- tracker:Update. T.tracker.addModule(key, globalName, title) makes a
+-- module and adds it with tracker:AddModule.
+--
+-- Per quest { id, title, objectives = { text, ... }, progress = percent?,
+-- timer = true?, item = true? }: a block with HeaderText and a line (Text,
+-- Dash) per objective, the lines parented to the block; a progress bar
 -- (Bar: BorderLeft, BorderRight, BorderMid, an unnamed dark BACKGROUND
--- backing, Label), a timer bar (Label, Bar) and a quest item button (a
--- protected frame, placed and shown by the game in combat too). Frames
--- are pooled per quest. T.tracker.frames lists every frame and region the
--- game made, and T.tracker.keys[f] the fields it gave each one.
--- opts.classic: QuestWatchFrame, QuestWatchLine1 to 30 and the global
--- QuestWatch_Update instead. opts.noList: the tracker has no .modules
--- (the skin finds the modules by name). Progress and timer bars are
--- children of their block, as on 10.x and later clients (opts.barsInContents:
--- children of the module's ContentsFrame, as before). A timer bar's fill is
--- an atlas. The quest item button is anchored to its block, so with
--- T.implicitProtection the block, ContentsFrame, module and tracker are
--- implicitly protected. The tracker's header also has a HeaderOpenAnim.
+-- backing, Label; in the bonus module the bonus bar's art instead: BarBG,
+-- BarFrame, IconBG, an Icon in BACKGROUND, and BarGlow, Sheen and
+-- Starburst at alpha 0); a timer bar (Label on the holder, an atlas fill);
+-- and a quest item button (a protected frame, placed and shown by the game
+-- in combat too). As on live, bars and item buttons come from the module
+-- (parented to its ContentsFrame) and are anchored to their block
+-- (opts.barsInBlock: bars parented to the block instead). With
+-- T.implicitProtection the item button anchored to its block makes the
+-- block implicitly protected, and the ContentsFrame holding it, the module
+-- and the tracker too. Frames are pooled per quest.
+--
+-- T.tracker.frames lists every frame and region the game made, and
+-- T.tracker.keys[f] the fields it gave each one. opts.classic:
+-- QuestWatchFrame, QuestWatchLine1 to 30 (following GameFontNormalSmall)
+-- and the global QuestWatch_Update instead. opts.noList: the tracker has
+-- no .modules (the skin finds the modules by name).
 function T.installObjectiveTracker(opts)
     opts = opts or {}
     local W = T.world
@@ -2242,21 +2286,35 @@ function T.installObjectiveTracker(opts)
         made.keys[f] = keys
         return f
     end
-    local function text(parent, size, name)
+    local function fontObject(name, size)
+        local f = _G[name]
+        if type(f) == "table" then return f end
+        f = game(newObject("Font", name))
+        f.font = { GAME_FONT, size, "" }
+        return sealed(f)
+    end
+    for _, size in ipairs({ 12, 14, 16, 18 }) do fontObject("ObjectiveTrackerFont" .. size, size) end
+    fontObject("GameFontHighlightMedium", 14)
+    fontObject("GameFontNormalSmall", 12)
+    -- A font string following a font object (or, with size, a font of
+    -- its own).
+    local function text(parent, object, name, size)
         local fs = game(newObject("FontString", name, parent))
-        fs.font, fs.textColor, fs.layer = { GAME_FONT, size, "" }, { 1, 0.82, 0, 1 }, "ARTWORK"
+        fs.textColor, fs.layer = { 1, 0.82, 0, 1 }, "ARTWORK"
+        if size then fs.font = { GAME_FONT, size, "" } else fs:SetFontObject(object) end
         return sealed(fs)
     end
-    local function texture(parent, layer)
+    local function texture(parent, layer, alpha)
         local t = game(newObject("Texture", nil, parent))
         t.layer = layer
+        if alpha then t.alpha = alpha end
         return sealed(t)
     end
     if opts.classic then
         local f = game(newObject("Frame", "QuestWatchFrame", UIParent))
         sealed(f)
         _G.MAX_QUESTWATCH_LINES = 30
-        for i = 1, 30 do text(f, 12, "QuestWatchLine" .. i) end
+        for i = 1, 30 do text(f, _G.GameFontNormalSmall, "QuestWatchLine" .. i) end
         _G.QuestWatch_Update = function()
             T.secure(function()
                 local i = 0
@@ -2274,33 +2332,54 @@ function T.installObjectiveTracker(opts)
         return f
     end
 
+    local lineFont = fontObject("ObjectiveTrackerLineFont")
+    local headerFont = fontObject("ObjectiveTrackerHeaderFont")
+    lineFont:SetFontObject("ObjectiveTrackerFont12")
+    headerFont:SetFontObject("ObjectiveTrackerFont14")
+
     local function header(parent, level)
         local h = game(newObject("Frame", nil, parent))
         h.level = level
         h.Background = texture(h, "BACKGROUND")
         h.Background.atlas = "ui-questtracker-primary-objective-header"
-        h.Text = text(h, 14)
+        h.Text = text(h, headerFont)
         h.MinimizeButton = sealed(game(newObject("Button", nil, h)))
         h.AddAnim = sealed(game(newObject("AnimationGroup", nil, h)))
         return sealed(h)
     end
-    local function newBar(holder, level, labelOnHolder)
+    -- kind: "plain" (the shared template), "bonus" (bonus and scenario
+    -- bars' art) or "timer" (label on the holder, an atlas fill).
+    local function newBar(holder, level, kind)
         local b = game(newObject("StatusBar", nil, holder))
         b.level = level
         b:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
-        if labelOnHolder then b:GetStatusBarTexture():SetAtlas("UI-Frame-Bar-Fill-Blue") end
+        if kind == "timer" then b:GetStatusBarTexture():SetAtlas("UI-Frame-Bar-Fill-Blue") end
         b:SetStatusBarColor(0.26, 0.42, 1)
         game(b:GetStatusBarTexture()).layer = "BACKGROUND"
         sealed(b:GetStatusBarTexture())
-        local backing = texture(b, "BACKGROUND")
-        backing:SetColorTexture(0.04, 0.07, 0.18)
         made.backings = made.backings or {}
-        made.backings[b] = backing
-        for _, k in ipairs({ "BorderLeft", "BorderRight", "BorderMid" }) do b[k] = texture(b, "ARTWORK") end
-        if labelOnHolder then
-            holder.Label = text(holder, 12)
+        if kind == "bonus" then
+            b.BarBG = texture(b, "BACKGROUND")
+            b.BarBG:SetColorTexture(0.04, 0.07, 0.18)
+            made.backings[b] = b.BarBG
+            b.Icon = texture(b, "BACKGROUND")
+            b.BarFrame = texture(b, "ARTWORK")
+            b.IconBG = texture(b, "ARTWORK")
+            b.BarFrame2 = texture(b, "ARTWORK", 0)
+            b.BarFrame3 = texture(b, "ARTWORK", 0)
+            b.BarGlow = texture(b, "OVERLAY", 0)
+            b.Sheen = texture(b, "OVERLAY", 0)
+            b.Starburst = texture(b, "OVERLAY", 0)
         else
-            b.Label = text(b, 12)
+            local backing = texture(b, "BACKGROUND")
+            backing:SetColorTexture(0.04, 0.07, 0.18)
+            made.backings[b] = backing
+            for _, k in ipairs({ "BorderLeft", "BorderRight", "BorderMid" }) do b[k] = texture(b, "ARTWORK") end
+        end
+        if kind == "timer" then
+            holder.Label = text(holder, _G.GameFontHighlightMedium)
+        else
+            b.Label = text(b, _G.GameFontHighlightMedium)
         end
         holder.Bar = sealed(b)
         return b
@@ -2313,27 +2392,36 @@ function T.installObjectiveTracker(opts)
     made.keys[tracker.Header].HeaderOpenAnim = true
     tracker.NineSlice = sealed(game(newObject("Frame", nil, tracker)))
     local modules = {}
-    for _, spec in ipairs({ { "quest", "QuestObjectiveTracker", "Quests" }, { "bonus", "BonusObjectiveTracker", "Bonus Objectives" } }) do
-        local m = game(newObject("Frame", spec[2], tracker))
+    local function newModule(key, globalName, title)
+        local m = game(newObject("Frame", globalName, tracker))
         m.level = 6
         m.Header = header(m, 7)
-        m.Header.Text:SetText(spec[3])
+        m.Header.Text:SetText(title)
         m.ContentsFrame = game(newObject("Frame", nil, m))
         m.ContentsFrame.level = 7
         sealed(m.ContentsFrame)
         local pool = {} -- [quest id] = { block, lines = {}, bar, timer, item }
-        m.Update = function(self)
+        -- What a module acquires (bars, item buttons) is parented to its
+        -- ContentsFrame and anchored to the block.
+        local function acquire(kind, p)
+            local parent = (opts.barsInBlock and kind ~= "Button") and p.block or m.ContentsFrame
+            local f = game(newObject(kind, nil, parent))
+            f.level = 8
+            return f
+        end
+        local function layout(self)
             for _, p in pairs(pool) do
                 p.block:Hide()
                 if p.bar then p.bar:Hide() end
                 if p.timer then p.timer:Hide() end
+                if p.item then p.item:Hide() end
             end
-            for _, q in ipairs(W.quests[spec[1]] or {}) do
+            for _, q in ipairs(W.quests[key] or {}) do
                 local p = pool[q.id]
                 if not p then
                     local block = game(newObject("Frame", nil, self.ContentsFrame))
                     block.level = 8
-                    block.HeaderText = text(block, 12)
+                    block.HeaderText = text(block, lineFont)
                     sealed(block)
                     p = { block = block, lines = {} }
                     pool[q.id] = p
@@ -2344,41 +2432,42 @@ function T.installObjectiveTracker(opts)
                     local line = p.lines[i]
                     if not line then
                         line = game(newObject("Frame", nil, p.block))
-                        line.Dash = text(line, 12)
-                        line.Text = text(line, 12)
+                        line.Dash = text(line, lineFont)
+                        line.Text = text(line, lineFont)
                         sealed(line)
                         p.lines[i] = line
                     end
                     line.Dash:SetText("-")
                     line.Text:SetText(o)
                 end
-                local barParent = opts.barsInContents and self.ContentsFrame or p.block
                 if q.progress then
                     if not p.bar then
-                        p.bar = game(newObject("Frame", nil, barParent))
-                        p.bar.level = 8
-                        newBar(p.bar, 9, false)
+                        p.bar = acquire("Frame", p)
+                        newBar(p.bar, 9, key == "bonus" and "bonus" or "plain")
                         sealed(p.bar)
                     end
+                    p.bar:ClearAllPoints()
+                    p.bar:SetPoint("TOPLEFT", p.block, "BOTTOMLEFT")
                     p.bar:Show()
                     p.bar.Bar:SetValue(q.progress)
                     p.bar.Bar.Label:SetText(q.progress .. "%")
                 end
                 if q.timer then
                     if not p.timer then
-                        p.timer = game(newObject("Frame", nil, barParent))
-                        p.timer.level = 8
-                        newBar(p.timer, 9, true)
+                        p.timer = acquire("Frame", p)
+                        newBar(p.timer, 9, "timer")
                         sealed(p.timer)
                     end
+                    p.timer:ClearAllPoints()
+                    p.timer:SetPoint("TOPLEFT", p.block, "BOTTOMLEFT")
                     p.timer:Show()
                 end
                 if q.item then
                     if not p.item then
-                        p.item = game(newObject("Button", nil, p.block))
+                        p.item = acquire("Button", p)
                         p.item.protected = true
                         p.item.template = "QuestObjectiveItemButtonTemplate"
-                        p.item.Text = text(p.item, 10) -- a count, on a protected frame
+                        p.item.Text = text(p.item, nil, nil, 10) -- a count, on a protected frame
                         sealed(p.item)
                     end
                     p.item:ClearAllPoints()
@@ -2387,19 +2476,43 @@ function T.installObjectiveTracker(opts)
                 end
             end
         end
+        m.Update = function(self) T.secure(layout, self) end
         sealed(m)
-        modules[#modules + 1] = m
+        return m
+    end
+    for _, spec in ipairs({ { "quest", "QuestObjectiveTracker", "Quests" }, { "bonus", "BonusObjectiveTracker", "Bonus Objectives" } }) do
+        modules[#modules + 1] = newModule(spec[1], spec[2], spec[3])
     end
     if not opts.noList then tracker.modules = modules end
-    tracker.Update = function(self)
-        T.secure(function()
-            for _, m in ipairs(modules) do m:Update() end
-        end)
+    -- The container calls each module's Update through the module.
+    tracker.Update = function(self, dirtyUpdate)
+        for _, m in ipairs(modules) do m:Update(600, dirtyUpdate) end
         return self
     end
+    tracker.AddModule = function(_, m)
+        for _, have in ipairs(modules) do if have == m then return end end
+        modules[#modules + 1] = m
+    end
     sealed(tracker)
+    -- The container's dirty method, made at load from its own Update.
+    local original = tracker.Update
+    made.dirty = function() original(tracker, true) end
+    made.addModule = function(key, globalName, title)
+        local m = newModule(key, globalName, title)
+        tracker:AddModule(m)
+        return m
+    end
+    _G.ObjectiveTrackerManager = {
+        UpdateAll = function() tracker:Update() end,
+        SetTextSize = function(self, size)
+            lineFont:SetFontObject("ObjectiveTrackerFont" .. size)
+            headerFont:SetFontObject("ObjectiveTrackerFont" .. (size + 2))
+            self:UpdateAll()
+        end,
+    }
     made.tracker = tracker
     made.modules = modules
+    made.lineFont, made.headerFont = lineFont, headerFont
     return tracker
 end
 
