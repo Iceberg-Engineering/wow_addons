@@ -137,6 +137,14 @@ out, code = run(IN .. "tools/check_name.lua")
 check(code ~= 0 and out:find(NEW .. "/Spelled.lua:1:", 1, true), "the name spelled in a string fails the check: " .. out)
 check(not out:find("Field is fine", 1, true), "but the namespace in a message doesn't: " .. out)
 os.remove(root .. "/" .. NEW .. "/Spelled.lua")
+-- The name at the end of a string, and as the whole string.
+write(root .. "/" .. NEW .. "/Spelled.lua", table.concat({
+    'print("Welcome to ' .. NEW .. '")', 'print("' .. NEW .. '")', 'print("' .. NEW .. '.Field: fine")', "" }, "\n"))
+out, code = run(IN .. "tools/check_name.lua")
+check(code ~= 0 and out:find(NEW .. "/Spelled.lua:1:", 1, true), "the name ending a string fails the check: " .. out)
+check(out:find(NEW .. "/Spelled.lua:2:", 1, true), "the name as the whole string fails the check: " .. out)
+check(not out:find(NEW .. "/Spelled.lua:3:", 1, true), "the namespace before a colon doesn't: " .. out)
+os.remove(root .. "/" .. NEW .. "/Spelled.lua")
 
 -- A second rename, with --migrate: the old saved variables move on login.
 out, code = run(IN .. "tools/rename.lua " .. NEW .. " " .. NEXT .. " --migrate")
