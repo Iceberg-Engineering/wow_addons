@@ -291,11 +291,18 @@ end
 local paused = false
 -- Units for which the calculator and the getters both failed (say tokens
 -- the game refuses in an arena), keyed by token: their overlays stay
--- hidden, with no call at all, until the next loading screen or roster
--- change, so a refused unit costs two failed calls once, not on every
--- update.
+-- hidden, with no call at all, on unit events until the next loading
+-- screen or roster change, so a refused unit costs two failed calls once,
+-- not on every update. A full redraw (a new target, focus or vehicle: the
+-- token may now be someone else) still tries it, and clears the skip when
+-- it works.
 local skipped = {}
 UnitBars.skippedUnits = skipped
+-- The overlays hidden by a skip, so that clearing the skips redraws them
+-- at the next frame (UnitBars.Queue): the frames have handled the roster
+-- change before this file hears of it, and no unit event may follow.
+local waiting = {}
+UnitBars.waitingPredictions = waiting
 -- One frame for both. Its events are registered only while something is
 -- paused or skipped: nothing runs otherwise.
 local recover = CreateFrame("Frame") -- no parent: runs with the UI hidden too
@@ -319,6 +326,10 @@ recover:SetScript("OnEvent", function(_, event)
         UnitBars.calculatorDropped = nil
     end
     for unit in pairs(skipped) do skipped[unit] = nil end
+    for p in pairs(waiting) do
+        waiting[p] = nil
+        UnitBars.Queue(p)
+    end
     listen()
 end)
 local function failed(err)
@@ -477,6 +488,12 @@ local function fromGetters(unit)
     return all, mine, others, absorb, clamped, healAbsorb
 end
 
+-- For the shared flush (UnitBars.Queue), after skips are cleared: a full
+-- redraw of what it was last asked to show.
+function Prediction:Flush()
+    self:Update(self.lastUnit, self.lastOpts, true)
+end
+
 -- Every overlay's range: 0 to the unit's maximum health, as the health
 -- bar's. Only on a full redraw and UNIT_MAXHEALTH, not per health event.
 function Prediction:SetMax(unit)
@@ -492,15 +509,24 @@ end
 -- (a new unit, UNIT_MAXHEALTH, a full redraw).
 -- No tables made: this runs on frequent unit events.
 function Prediction:Update(unit, opts, full)
-    if not unit or not UnitBars.PredictionWanted(opts) then return self:Clear() end
+    -- What it was last asked to show, for Flush (plain fields, no table).
+    self.lastUnit, self.lastOpts = unit, opts
+    if not unit or not UnitBars.PredictionWanted(opts) then
+        waiting[self] = nil
+        return self:Clear()
+    end
     local split = opts.splitHeals and true or false
     if split ~= self.split then
         self.split = split
         self:Style()
     end
     if full then self:SetMax(unit) end
-    -- Refused before by both: hidden, with no call, until it may work again.
-    if skipped[unit] then return self:Clear() end
+    -- Refused before by both: hidden, with no call, until it may work
+    -- again. A full redraw tries anyway (the token may be someone else now).
+    if skipped[unit] and not full then
+        waiting[self] = true
+        return self:Clear()
+    end
     local ok, all, mine, others, absorb, clamped, healAbsorb = false
     local c = getCalculator()
     if c then
@@ -521,9 +547,17 @@ function Prediction:Update(unit, opts, full)
         if not ok then
             UnitBars.gettersError = all
             skipped[unit] = true
+            waiting[self] = true
             listen()
             return self:Clear()
         end
+    end
+    -- Drawn: no longer waiting, and a skipped token works again (a full
+    -- redraw of a new target, say).
+    waiting[self] = nil
+    if skipped[unit] then
+        skipped[unit] = nil
+        listen()
     end
     -- Incoming heals: split, yours then others'; otherwise all of them in
     -- one, on the others' bar (yours stays empty). Switched off, both stay
