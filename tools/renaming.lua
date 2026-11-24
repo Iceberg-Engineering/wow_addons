@@ -46,27 +46,71 @@ end
 -- Folders never looked in: git's own, build output, local tool state.
 local SKIP_DIRS = { [".git"] = true, dist = true, [".claude"] = true }
 
+-- The whole output of a command, failing when it fails.
+local function output(cmd)
+    local p = io.popen(cmd .. "; printf '\\0exit=%d' $?")
+    local out = p:read("*a")
+    p:close()
+    local body, status = out:match("^(.*)%z(exit=%d+)$")
+    if status ~= "exit=0" then error("command failed: " .. cmd, 2) end
+    return body
+end
+
+-- NUL-separated entries, without the empty one after the last NUL.
+local function splitNul(text)
+    local out = {}
+    for entry in text:gmatch("([^%z]+)") do out[#out + 1] = entry end
+    return out
+end
+
+function R.isGit(root)
+    return succeeded(os.execute("git -C " .. quote(root) .. " rev-parse --is-inside-work-tree > /dev/null 2>&1"))
+end
+
+local function git(root, args)
+    return "git -C " .. quote(root) .. " -c core.quotePath=false " .. args
+end
+
+-- Files and links under root outside SKIP_DIRS ("f" or "l"), never
+-- following a link.
+local function find(root, kind)
+    local prune = {}
+    for dir in pairs(SKIP_DIRS) do prune[#prune + 1] = "-name " .. quote(dir) end
+    table.sort(prune)
+    local list = splitNul(output("cd " .. quote(root) .. " && find . \\( " .. table.concat(prune, " -o ")
+        .. " \\) -prune -o -type " .. kind .. " -print0"))
+    for i, path in ipairs(list) do list[i] = path:gsub("^%./", "") end
+    return list
+end
+
 -- Every file of the project, as paths relative to root: what git tracks
--- plus new files it doesn't ignore, or (outside a git checkout, such as a
--- copied tree) every file outside SKIP_DIRS.
+-- (less files deleted from the work tree) plus new files it doesn't
+-- ignore, or (outside a git checkout, such as a copied tree) every file
+-- outside SKIP_DIRS. Symbolic links are never listed, so nothing is read
+-- or written through one. Fails on a listed file that can't be opened.
 function R.files(root)
-    local list
-    if succeeded(os.execute("git -C " .. quote(root) .. " rev-parse --is-inside-work-tree > /dev/null 2>&1")) then
-        list = lines("git -C " .. quote(root) .. " ls-files --cached --others --exclude-standard")
+    local list = {}
+    if R.isGit(root) then
+        local deleted = {}
+        for _, path in ipairs(splitNul(output(git(root, "ls-files -z --deleted")))) do deleted[path] = true end
+        for _, entry in ipairs(splitNul(output(git(root, "ls-files -z -s --cached")))) do
+            local mode, path = entry:match("^(%d+) %x+ %d+\t(.*)$")
+            if mode ~= "120000" and mode ~= "160000" and not deleted[path] then list[#list + 1] = path end
+        end
+        local links = {}
+        for _, path in ipairs(find(root, "l")) do links[path] = true end
+        for _, path in ipairs(splitNul(output(git(root, "ls-files -z --others --exclude-standard")))) do
+            if not links[path] then list[#list + 1] = path end
+        end
     else
-        local prune = {}
-        for dir in pairs(SKIP_DIRS) do prune[#prune + 1] = "-name " .. quote(dir) end
-        table.sort(prune)
-        list = lines("cd " .. quote(root) .. " && find . \\( " .. table.concat(prune, " -o ")
-            .. " \\) -prune -o -type f -print")
-        for i, path in ipairs(list) do list[i] = path:gsub("^%./", "") end
+        list = find(root, "f")
     end
     local out, seen = {}, {}
     for _, path in ipairs(list) do
         local top = path:match("^([^/]+)/")
-        -- git lists a deleted but unstaged file; skip what isn't there.
-        local f = not (top and SKIP_DIRS[top]) and not seen[path] and io.open(root .. "/" .. path, "rb")
-        if f then
+        if not (top and SKIP_DIRS[top]) and not seen[path] then
+            local f = io.open(root .. "/" .. path, "rb")
+            if not f then error("can't open " .. path, 2) end
             f:close()
             seen[path] = true
             out[#out + 1] = path
@@ -74,6 +118,23 @@ function R.files(root)
     end
     table.sort(out)
     return out
+end
+
+-- Any symbolic link under root (outside SKIP_DIRS).
+function R.links(root)
+    return find(root, "l")
+end
+
+-- Uncommitted changes in a git checkout (git status --porcelain), or "".
+function R.dirty(root)
+    if not R.isGit(root) then return "" end
+    return output(git(root, "status --porcelain"))
+end
+
+-- A name the tools accept: a capital and small letters, optionally one more
+-- capital part ("Fettle", "RaidKit"); no digits, no all-caps.
+function R.validName(name)
+    return type(name) == "string" and (name:match("^%u%l+$") or name:match("^%u%l+%u%l+$")) ~= nil
 end
 
 function R.read(path)
