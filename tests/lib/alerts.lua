@@ -55,7 +55,13 @@
 -- bossEmote(text), clearRaid() (every line faded out and released),
 -- achievement(name), loot(name, roll), entitlement(name, long),
 -- hideToast(toast) (the toast hides and goes back to its pool), toasts
--- (every toast made). Game code runs inside T.secure.
+-- (every toast made). Each toast has the XML's animIn and waitAndAnimOut
+-- (Alpha animations on the toast itself) and plays them as the game does;
+-- drawnAlpha(region) is what shows while they play, leave(toast) the
+-- cursor leaving it, addAlpha(group, how) another Alpha (how.target: a
+-- part), animState(alpha) an animation's from, to and target. A toast
+-- hides itself when waitAndAnimOut finishes, and its OnHide gives it back
+-- to its pool. A font of a string's own detaches it from its font object. Game code runs inside T.secure.
 --
 -- barber(open): the barbershop opened or closed (it moves the error text
 -- itself); barberShop, deadly (DeadlyDebuffFrame), active (the raid lines
@@ -96,6 +102,14 @@ return function(T)
                         end
                         return nil
                     end
+                end
+                -- Like the client: a font of its own stops it following its
+                -- font object (GetFontObject then gives nil).
+                local setFont = f.SetFont
+                f.SetFont = function(self, ...)
+                    local ok = setFont(self, ...)
+                    if ok then self.fontObject = nil end
+                    return ok
                 end
             end
             return f
@@ -382,6 +396,123 @@ return function(T)
         -- The fields the game gives a toast at set up.
         local TOAST_KEYS = { "queue", "id", "hyperlink", "type", "payloadID" }
 
+        -- Animations (AlertFrameSystems.xml, every toast template): animIn,
+        -- Alpha 1 to 0 at once (order 1), then 0 to 1 over 0.2 s (order 2);
+        -- waitAndAnimOut, its animOut Alpha 1 to 0 over 1.5 s after a start
+        -- delay (4.05 in the XML, set again by AlertFrame_PlayOutAnimation),
+        -- whose OnFinished hides the toast (and so gives it back to its pool:
+        -- the alert frame's OnHide). Neither has a childKey, so both animate
+        -- the toast itself. While a group plays, the alpha of the animation
+        -- in progress (or the last one finished) is drawn instead of the
+        -- region's own; during a start delay the region's own shows. The
+        -- animations' state is the client's (kept here, not on them).
+        local anim = {}
+        local function groupLength(st)
+            local orders, len = {}, 0
+            for _, a in ipairs(st.list) do
+                local o = anim[a]
+                orders[o.order] = math.max(orders[o.order] or 0, o.delay + o.duration)
+            end
+            for _, l in pairs(orders) do len = len + l end
+            return len
+        end
+        -- The alpha a playing group draws on region r now, or nil.
+        local function drawn(st, r)
+            local t = T.world.now - st.at
+            local value
+            local seen, keys = {}, {}
+            for _, a in ipairs(st.list) do
+                local o = anim[a].order
+                if not seen[o] then seen[o] = true keys[#keys + 1] = o end
+            end
+            table.sort(keys)
+            local start = 0
+            for _, o in ipairs(keys) do
+                local len = 0
+                for _, a in ipairs(st.list) do
+                    local x = anim[a]
+                    if x.order == o then
+                        len = math.max(len, x.delay + x.duration)
+                        if x.target == r and t >= start + x.delay then
+                            local p = x.duration > 0 and math.min(1, (t - start - x.delay) / x.duration) or 1
+                            value = x.from + (x.to - x.from) * p
+                        end
+                    end
+                end
+                start = start + len
+            end
+            return value
+        end
+        local function alpha(group, how)
+            local a = game(newObject("Alpha", nil, group))
+            local st = {
+                from = how.from, to = how.to, delay = how.delay or 0, duration = how.duration or 0,
+                order = how.order or 1, target = how.target or anim[group].owner, finished = how.finished,
+            }
+            anim[a] = st
+            a.GetFromAlpha = function(self) return anim[self].from end
+            a.SetFromAlpha = function(self, v) anim[self].from = v end
+            a.GetToAlpha = function(self) return anim[self].to end
+            a.SetToAlpha = function(self, v) anim[self].to = v end
+            a.GetStartDelay = function(self) return anim[self].delay end
+            a.SetStartDelay = function(self, v) anim[self].delay = v end
+            a.GetTarget = function(self) return anim[self].target end
+            a.GetRegionParent = function(self) return anim[group].owner end
+            local list = anim[group].list
+            list[#list + 1] = a
+            return sealed(a)
+        end
+        local function group(owner)
+            local g = game(newObject("AnimationGroup", nil, owner))
+            anim[g] = { owner = owner, list = {}, playing = false, at = 0, token = 0 }
+            g.Play = function(self)
+                local st = anim[self]
+                st.token = st.token + 1
+                st.playing, st.at = true, T.world.now
+                local token = st.token
+                C_Timer.After(groupLength(st), function()
+                    if not st.playing or st.token ~= token then return end
+                    st.playing = false
+                    for _, a in ipairs(st.list) do
+                        if anim[a].finished then T.secure(anim[a].finished, a) end
+                    end
+                end)
+            end
+            g.Stop = function(self) anim[self].playing = false end
+            g.IsPlaying = function(self) return anim[self].playing end
+            g.GetAnimations = function(self) return unpack(anim[self].list) end
+            return g
+        end
+        -- The toast's animIn and waitAndAnimOut, as in the XML.
+        local function toastAnimations(f)
+            f.animIn = group(f)
+            alpha(f.animIn, { from = 1, to = 0, duration = 0, order = 1 })
+            alpha(f.animIn, { from = 0, to = 1, duration = 0.2, order = 2 })
+            f.waitAndAnimOut = group(f)
+            f.waitAndAnimOut.animOut = alpha(f.waitAndAnimOut, {
+                from = 1, to = 0, delay = 4.05, duration = 1.5,
+                finished = function(a) a:GetRegionParent():Hide() end,
+            })
+            sealed(f.animIn)
+            sealed(f.waitAndAnimOut)
+        end
+        -- What shows of a region now: a playing animation's alpha, or its own.
+        made.drawnAlpha = function(r)
+            local value
+            for _, st in pairs(anim) do
+                if st.list and st.playing then
+                    local v = drawn(st, r)
+                    if v ~= nil then value = v end
+                end
+            end
+            if value == nil then value = r.alpha end
+            return value
+        end
+        -- Another Alpha in a toast's group, for templates that animate a
+        -- part by childKey (LootUpgradeFrameTemplate, LegendaryItemAlert...).
+        made.addAlpha = function(g, how) return alpha(g, how) end
+        made.animState = function(a) return anim[a] end
+
         local templates = {}
         function templates.AchievementAlertFrameTemplate(f)
             f.Background = texture(f, "BACKGROUND", { atlas = "ui-achievement-alert-background" })
@@ -453,11 +584,32 @@ return function(T)
             if long then f.Title:SetFontObject(_G.GameFontNormal) end
         end
 
+        -- AlertFrame_ShowNewAlert: show, then AlertFrame_PlayAnimations: animIn,
+        -- glow and shine (their own animations, on the regions, are not
+        -- modelled: they draw under the toast's alpha), then the outro:
+        -- waitAndAnimOut stopped, and played after frame.duration or 4 s
+        -- unless the cursor is over the toast (then OnLeave plays it).
         _G.AlertFrame_ShowNewAlert = function(f)
             f:Show()
-            -- AlertFrame_PlayAnimations: animIn, glow and shine.
+            f.animIn:Play()
             if f.glow then f.glow:Show() end
             if f.shine then f.shine:Show() end
+            f.waitAndAnimOut:Stop()
+            if not f:IsMouseOver() then
+                f.waitAndAnimOut.animOut:SetStartDelay(4)
+                f.waitAndAnimOut:Play()
+            end
+        end
+        -- The cursor leaves a toast: AlertFrameTemplate's OnLeave
+        -- (AlertFrame_ResumeOutAnimation) plays the outro after 1 s; a toast
+        -- with its mouse off gets no OnLeave.
+        made.leave = function(f)
+            f.mouseOver = false
+            if not f:IsMouseEnabled() then return end
+            T.secure(function()
+                f.waitAndAnimOut.animOut:SetStartDelay(1)
+                f.waitAndAnimOut:Play()
+            end)
         end
 
         local function system(template)
@@ -471,9 +623,13 @@ return function(T)
                     f.shown = false
                     f.template = template
                     templates[template](f)
+                    toastAnimations(f)
+                    f.mouse = true -- AlertFrameTemplate: registerForClicks
                     sealed(f)
                     for _, k in ipairs(TOAST_KEYS) do made.keys[f][k] = true end
                     f.queue = self
+                    -- AlertFrame_OnHide: back to its queue's pool.
+                    f.scripts.OnHide = function(me) T.secure(function() me.queue:Release(me) end) end
                     made.toasts[#made.toasts + 1] = f
                 end
                 pool.active[#pool.active + 1] = f
@@ -488,10 +644,13 @@ return function(T)
                 return f
             end
             s.Release = function(_, f)
+                local i
+                for n, a in ipairs(pool.active) do if a == f then i = n break end end
+                if not i then return end
+                table.remove(pool.active, i)
                 -- Pool_HideAndClearAnchors
                 f:Hide()
                 f:ClearAllPoints()
-                for i, a in ipairs(pool.active) do if a == f then table.remove(pool.active, i) break end end
                 pool.free[#pool.free + 1] = f
             end
             return s

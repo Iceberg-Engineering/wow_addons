@@ -5,7 +5,9 @@
 --       tab = L["Quest tracker"],          -- its tab on the Skins page
 --       label = L["..."], tip = L["..."],  -- its on/off switch
 --       switch = false,                    -- optional: no switch on the page (the
---                                          -- skin's own choices keep enabled)
+--                                          -- skin's own choices keep enabled:
+--                                          -- its Sync writes settings.enabled
+--                                          -- and refreshes, as Alerts.lua does)
 --       notes = { L["..."] },              -- whole sentences under the switch (optional)
 --       options = { ... },                 -- more settings entries on its tab (optional)
 --       addon = "Blizzard_ObjectiveTracker", -- the ADDON_LOADED name (or a list of

@@ -42,10 +42,18 @@
 -- and quality colours mean something), and so does the toasts' art (each
 -- of some forty templates draws its own shaped art). Hidden: SetAlpha(0)
 -- on UIErrorsFrame, on RaidWarningFrame (and RaidBossEmoteFrame), and on
--- each toast as it shows (with its mouse off, so a hidden toast can't be
--- clicked); each given back as the template's alpha 1 (and the toast's
--- mouse on) only where Fettle faded it, so another addon's alpha is left
--- alone. Hiding works whether or not anything is Fettle's: it is done in
+-- each toast as it shows; each given back as the template's alpha 1 only
+-- where Fettle faded it, so another addon's alpha is left alone. A toast
+-- plays Alpha animations on itself (animIn, waitAndAnimOut, from the
+-- template, with no childKey) that would draw it over its own alpha, so a
+-- hidden toast's own Alpha animations are held at 0 (SetFromAlpha and
+-- SetToAlpha, the template's values recorded once and given back when
+-- the toast shows again not hidden); it still plays them and hides itself
+-- at the end, so its queue moves on. Its mouse is turned off too (so it
+-- can't be clicked), and given back as it was, but not while the cursor
+-- is over it (the game then waits for OnLeave to fade it out). Private
+-- aura warnings (PrivateRaidBossEmoteFrameAnchor, a child of UIParent)
+-- still show with raid warnings hidden. Hiding works whether or not anything is Fettle's: it is done in
 -- Sync and in a toast hook of its own, never through the skin's Apply.
 -- No CVar hides these, and no event is unregistered: the game still plays
 -- its error and raid warning sounds, and other addons may still add lines.
@@ -71,9 +79,11 @@
 -- alert container's AddAlertFrame calls it by its global name) for each
 -- toast shown, new or reused. They run after the game's code has finished
 -- and may run in combat: they only ask frames for their regions and
--- children and call SetFont, SetAlpha and EnableMouse on frames that
--- aren't explicitly protected (EnableMouse only out of combat on a toast
--- that holds a protected frame), and C_Timer.After.
+-- children (and a toast for its animation groups) and call SetFont,
+-- SetAlpha, EnableMouse and the Alpha animations' SetFromAlpha and
+-- SetToAlpha on frames that aren't explicitly protected (EnableMouse only
+-- out of combat on a toast that holds a protected frame), and
+-- C_Timer.After.
 
 local _, ns = ...
 local L = ns.L
@@ -104,6 +114,14 @@ local skin
 -- game's frames, in tables of Fettle's.
 local toasts = setmetatable({}, { __mode = "k" })
 local faded = setmetatable({}, { __mode = "k" })
+-- A hidden toast's own Alpha animations, found once per toast; the from
+-- and to alphas each had in the game's template, recorded once; the
+-- toasts whose animations Fettle holds at 0; and whether a toast's mouse
+-- was on before Fettle took it.
+local anims = setmetatable({}, { __mode = "k" })
+local fromTo = setmetatable({}, { __mode = "k" })
+local held = setmetatable({}, { __mode = "k" })
+local mice = setmetatable({}, { __mode = "k" })
 local moved = false   -- the error frame anchored by Fettle
 local pending = false -- a move that waits for the game's top-level parent
 local hooked = false  -- the toast and top-level parent hooks
@@ -127,16 +145,14 @@ local function clamp(v, lo, hi)
 end
 
 -- Fade a game frame out, or give back the template's alpha where Fettle
--- faded it. mouse: also take its mouse away (a toast).
-local function fade(f, out, mouse)
+-- faded it.
+local function fade(f, out)
     if out then
         if not ns.Plain(f) then return end
         f:SetAlpha(0)
-        if mouse and not ns.Locked(f) then f:EnableMouse(false) end
         faded[f] = true
     elseif faded[f] then
         f:SetAlpha(1)
-        if mouse and not ns.Locked(f) then f:EnableMouse(true) end
         faded[f] = nil
     end
 end
@@ -251,6 +267,86 @@ local function toast(style, frame)
     toastParts(style, frame:GetChildren())
 end
 
+-- A toast's Alpha animations that animate the toast itself (animIn and
+-- waitAndAnimOut have no childKey). Those on a part (by childKey) are
+-- left alone: the part draws under the toast's alpha.
+local function ownAlphas(list, frame, ...)
+    for i = 1, select("#", ...) do
+        local a = select(i, ...)
+        if type(a) == "table" and type(a.GetObjectType) == "function" and a:GetObjectType() == "Alpha"
+            and type(a.SetFromAlpha) == "function" and type(a.SetToAlpha) == "function" then
+            local target = type(a.GetTarget) == "function" and a:GetTarget() or frame
+            if target == frame then list[#list + 1] = a end
+        end
+    end
+end
+
+local function ownGroups(list, frame, ...)
+    for i = 1, select("#", ...) do
+        local g = select(i, ...)
+        if type(g) == "table" and type(g.GetAnimations) == "function" then ownAlphas(list, frame, g:GetAnimations()) end
+    end
+end
+
+local function alphaAnims(frame)
+    local list = anims[frame]
+    if not list then
+        list = {}
+        if type(frame.GetAnimationGroups) == "function" then ownGroups(list, frame, frame:GetAnimationGroups()) end
+        anims[frame] = list
+    end
+    return list
+end
+
+-- Hold a toast's own Alpha animations at 0 (they would draw it again over
+-- its alpha), or give each back the from and to it had.
+local function hold(frame, on)
+    if on then
+        for _, a in ipairs(alphaAnims(frame)) do
+            if not fromTo[a] then fromTo[a] = { a:GetFromAlpha(), a:GetToAlpha() } end
+            a:SetFromAlpha(0)
+            a:SetToAlpha(0)
+        end
+        held[frame] = true
+    elseif held[frame] then
+        for _, a in ipairs(anims[frame]) do
+            local v = fromTo[a]
+            if v then
+                a:SetFromAlpha(v[1])
+                a:SetToAlpha(v[2])
+            end
+        end
+        held[frame] = nil
+    end
+end
+
+-- Take a hidden toast's mouse away, or give back what it had. Not in
+-- combat on a toast holding a protected frame; and not while the cursor
+-- is over it: the game then holds its fade out until OnLeave, which a
+-- toast with its mouse off never gets.
+local function mouse(frame, off)
+    if ns.Locked(frame) then return end
+    if off and not frame:IsMouseOver() then
+        if mice[frame] == nil then
+            mice[frame] = frame:IsMouseEnabled() and true or false
+            frame:EnableMouse(false)
+        end
+    elseif mice[frame] ~= nil then
+        frame:EnableMouse(mice[frame])
+        mice[frame] = nil
+    end
+end
+
+-- Hide a toast (alpha 0, its own alpha animations held at 0, its mouse
+-- off), or give back what Fettle changed. It still plays its animations,
+-- and hides itself when waitAndAnimOut finishes, so its queue moves on.
+local function fadeToast(frame, out)
+    if out and not ns.Plain(frame) then return end
+    fade(frame, out)
+    hold(frame, out)
+    mouse(frame, out)
+end
+
 -- After the game has set a toast up (new or from its pool) and shown it.
 -- Hidden works with the skin on or off, so this hook is Fettle's own
 -- (set once, protected), not one that only runs while the skin is on.
@@ -258,7 +354,7 @@ local function toastShown(frame)
     if not ns.Usable(frame) then return end
     toasts[frame] = true
     local c = choice("toasts")
-    fade(frame, c == "none", true)
+    fadeToast(frame, c == "none")
     if c == "fettle" and skin.active then toast(skin.style, frame) end
 end
 
@@ -282,7 +378,7 @@ skin = Skins.Register({
     options = {
         entry("errors", L["Error text"], L["The red and yellow messages in the middle of the screen. Fettle's gives them your theme's font and the height below. Hidden still lets the game play its error sounds."]),
         { type = "slider", label = L["Error text height"], key = "alerts.errorsY", min = MOVE_MIN, max = MOVE_MAX, step = 10, format = "%d" },
-        entry("raid", L["Raid warnings and boss emotes"], L["Fettle's gives them your theme's heading font. Hidden also hides boss emotes and whispers, which often tell you what to do next in a fight."]),
+        entry("raid", L["Raid warnings and boss emotes"], L["Fettle's gives them your theme's heading font. Hidden also hides boss emotes and whispers, which often tell you what to do next in a fight. Private aura warnings still show."]),
         entry("toasts", L["Toasts"], L["Achievements, loot won, new mounts and the like. Fettle's gives their text your theme's font; their pictures stay the game's."]),
     },
     -- The three frames come with the game's interface on every client.
@@ -327,6 +423,6 @@ skin = Skins.Register({
             if f then fade(f, choice("raid") == "none") end
         end
         local hide = choice("toasts") == "none"
-        for t in pairs(toasts) do fade(t, hide, true) end
+        for t in pairs(toasts) do fadeToast(t, hide) end
     end,
 })
