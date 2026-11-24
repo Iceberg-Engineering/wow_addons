@@ -115,4 +115,70 @@ T.check(_G.TargetFrameSpellBar.parent == _G.TargetFrame, "target spell bar keeps
 T.check(not _G.TargetFrameSpellBar:IsShown(), "target spell bar hidden")
 T.check(next(_G.TargetFrameSpellBar.events) == nil, "target spell bar stopped listening")
 T.check(F.EditMode.Position("Units.cast.player") ~= nil, "cast bar movable in Edit Mode")
+-- 2.16: an interrupted cast stays up in red with the word, then fades.
+T.world.castsSecret = false
+T.world.units.player.channel = nil
+T.world.now = 900
+T.world.units.player.cast = { name = "Mind Blast", startMs = 900000, endMs = 901500 }
+T.fire("UNIT_SPELLCAST_START", "player")
+T.world.units.player.cast = nil
+T.fire("UNIT_SPELLCAST_INTERRUPTED", "player")
+T.check(cb.frame:IsShown(), "an interrupted cast stays up")
+T.eq(cb.name.text, "Interrupted", "and says so")
+T.eq(cb.bar.value, 1, "full bar")
+T.eq(cb.bar.barColor[1], F.theme.bad[1], "in the bad colour")
+T.eq(cb.bar.barColor[2], F.theme.bad[2], "(all of it)")
+T.fire("UNIT_SPELLCAST_STOP", "player")
+T.check(cb.frame:IsShown(), "the stop that follows doesn't cut it short")
+cb.frame.scripts.OnUpdate(cb.frame, 0.4)
+T.check(cb.frame:IsShown(), "held for a moment")
+cb.frame.scripts.OnUpdate(cb.frame, 0.2)
+T.check(cb.frame.alpha < 1 and cb.frame.alpha > 0, "then fades")
+cb.frame.scripts.OnUpdate(cb.frame, 0.3)
+T.check(not cb.frame:IsShown(), "and hides")
+T.eq(cb.frame.alpha, 1, "ready to show the next cast at full")
+-- Failed the same way.
+T.world.units.player.cast = { name = "Smite", startMs = 900000, endMs = 901500 }
+T.fire("UNIT_SPELLCAST_START", "player")
+T.world.units.player.cast = nil
+T.fire("UNIT_SPELLCAST_FAILED", "player")
+T.eq(cb.name.text, "Failed", "a failed cast says Failed")
+-- A new cast during the fade shows at once.
+T.world.units.player.cast = { name = "Flash Heal", startMs = 900100, endMs = 901600 }
+T.fire("UNIT_SPELLCAST_START", "player")
+T.eq(cb.name.text, "Flash Heal", "a new cast replaces the fading one")
+T.eq(cb.frame.alpha, 1, "at full")
+T.world.units.player.cast = nil
+T.fire("UNIT_SPELLCAST_STOP", "player")
+T.check(not cb.frame:IsShown(), "a cast that finishes normally hides at once")
+-- A failed attempt with no cast showing says nothing; one during another
+-- cast leaves that cast up.
+T.fire("UNIT_SPELLCAST_FAILED", "player")
+T.check(not cb.frame:IsShown(), "a failed key press with nothing casting shows nothing")
+T.world.units.player.cast = { name = "Mind Blast", startMs = 900000, endMs = 901500 }
+T.fire("UNIT_SPELLCAST_START", "player")
+T.fire("UNIT_SPELLCAST_FAILED", "player")
+T.eq(cb.name.text, "Mind Blast", "a failed attempt during a cast leaves the cast up")
+T.world.units.player.cast = nil
+T.fire("UNIT_SPELLCAST_STOP", "player")
+
+-- Empower stage marks (readable stage lengths).
+_G.GetUnitEmpowerStageDuration = function(_, i) return ({ 500, 500, 500 })[i + 1] end
+cb.bar.width = 200
+T.world.units.player.channel = { name = "Fire Breath", startMs = 500000, endMs = 501500, empowered = true, stages = 3 }
+T.fire("UNIT_SPELLCAST_EMPOWER_START", "player")
+local shown = 0
+for _, t in ipairs(cb.ticks) do if t:IsShown() then shown = shown + 1 end end
+T.eq(shown, 2, "a mark where stages 2 and 3 begin")
+T.eq(cb.ticks[1].points[1][4], 200 * 500 / 2000, "at the right place (hold included in the bar)")
+T.world.castsSecret = true
+T.fire("UNIT_SPELLCAST_EMPOWER_UPDATE", "player")
+shown = 0
+for _, t in ipairs(cb.ticks) do if t:IsShown() then shown = shown + 1 end end
+T.eq(shown, 0, "no marks with secret times")
+T.world.castsSecret = false
+T.world.units.player.channel = nil
+T.fire("UNIT_SPELLCAST_EMPOWER_STOP", "player")
+T.check(not cb.frame:IsShown(), "empowered cast done")
+
 T.done("castbar")
