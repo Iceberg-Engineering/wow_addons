@@ -3800,6 +3800,42 @@ function T.installMicroBags(opts)
             end
         end
         W.bagsLayouts = W.bagsLayouts + 1
+        if self.useDividers then self:UpdateDividers() end
+    end
+    -- WoW Forever's BagsBar (Camelot MainMenuBarBagButtons.xml, Shared
+    -- BagsBar.lua): its border art, and dividers (frames from pools, the
+    -- bar's children) anchored to the bag buttons wherever they are, made
+    -- again on every layout.
+    bagHome.BorderArt = bagHome:CreateTexture()
+    bagHome.useDividers = true
+    function bagHome.UpdateDividers(self)
+        if not rawget(self, "HorizontalDividersPool") then
+            local function pool()
+                local p = { active = {}, free = {} }
+                function p.Acquire(pl)
+                    local d = table.remove(pl.free) or newObject("Frame", nil, self)
+                    pl.active[d] = true
+                    d:Show()
+                    return d
+                end
+                function p.ReleaseAll(pl)
+                    for d in pairs(pl.active) do d:Hide(); d:ClearAllPoints(); pl.free[#pl.free + 1] = d end
+                    pl.active = {}
+                end
+                function p.EnumerateActive(pl) return pairs(pl.active) end
+                return p
+            end
+            self.HorizontalDividersPool, self.VerticalDividersPool = pool(), pool()
+        end
+        self.HorizontalDividersPool:ReleaseAll()
+        self.VerticalDividersPool:ReleaseAll()
+        for _, name in ipairs({ "CharacterBag0Slot", "CharacterBag1Slot", "CharacterBag2Slot", "CharacterBag3Slot" }) do
+            local b = _G[name]
+            if b:IsShown() then
+                local d = self.HorizontalDividersPool:Acquire()
+                d:SetPoint("TOP", b, "TOP", 0, 0)
+            end
+        end
     end
     T.secure(function()
         if W.gameRules[rule.BagsUIDisabled] then bagHome:Hide() else bagHome:Layout() end
