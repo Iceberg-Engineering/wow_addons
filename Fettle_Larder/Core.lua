@@ -83,10 +83,18 @@ end
 -- Tooltip fallback for items not in Data.lua (English clients only).
 ---------------------------------------------------------------------------
 
--- itemID -> categories table (possibly empty). Only definitive answers are
--- cached; items whose data has not loaded yet are retried on the next scan.
+-- itemID -> categories table, for consumables (and EMPTY for items given
+-- up on). Only definitive answers are cached; items whose data has not
+-- loaded yet are retried on the next scan. Gear and other non-consumables
+-- are never cached: GetItemInfoInstant answers them at once, so the cache
+-- can't grow with everything that passes through the bags.
 local fallbackCache = {}
 Core.fallbackCache = fallbackCache
+
+-- The shared "nothing usable here" answer. Read-only: never write to a
+-- table Classify returns.
+local EMPTY = setmetatable({}, { __newindex = function() error("Larder: EMPTY is read-only", 2) end })
+Core.EMPTY = EMPTY
 
 -- itemID -> GetTime() when its data was first found missing. Login fires
 -- hundreds of data-load events, so the give-up rule is time based, not a scan count.
@@ -127,10 +135,18 @@ end
 
 local function notLoaded(itemID)
     if givenUp(itemID) then
-        fallbackCache[itemID] = {}
-        return fallbackCache[itemID]
+        fallbackCache[itemID] = EMPTY
+        firstMissing[itemID] = nil
+        return EMPTY
     end
     return nil
+end
+
+-- A definitive answer for a consumable: cache it, stop the give-up clock.
+local function answer(itemID, result)
+    fallbackCache[itemID] = result
+    firstMissing[itemID] = nil
+    return result
 end
 
 -- Returns a categories table, or nil when the client has not loaded the data yet.
@@ -140,8 +156,7 @@ function Core.Classify(itemID)
         return cached
     end
     if Data.exclude[itemID] then
-        fallbackCache[itemID] = {}
-        return fallbackCache[itemID]
+        return EMPTY
     end
 
     local _, _, _, _, _, classID, subclassID = C_Item.GetItemInfoInstant(itemID)
@@ -149,8 +164,8 @@ function Core.Classify(itemID)
         return notLoaded(itemID)
     end
     if classID ~= CONSUMABLE then
-        fallbackCache[itemID] = {}
-        return fallbackCache[itemID]
+        firstMissing[itemID] = nil
+        return EMPTY
     end
 
     local name = C_Item.GetItemNameByID and C_Item.GetItemNameByID(itemID)
@@ -162,8 +177,7 @@ function Core.Classify(itemID)
         end
         if name then
             -- Item data is loaded and still no spell: it has no use effect.
-            fallbackCache[itemID] = {}
-            return fallbackCache[itemID]
+            return answer(itemID, EMPTY)
         end
         return notLoaded(itemID)
     end
@@ -184,8 +198,7 @@ function Core.Classify(itemID)
     if subclassID ~= SUB_FOOD_DRINK then
         for _, word in ipairs(UNSAFE_WORDS) do
             if lower:find(word, 1, true) then
-                fallbackCache[itemID] = result
-                return result
+                return answer(itemID, result)
             end
         end
     end
@@ -213,8 +226,7 @@ function Core.Classify(itemID)
         result.healthstone = health
     end
 
-    fallbackCache[itemID] = result
-    return result
+    return answer(itemID, result)
 end
 
 ---------------------------------------------------------------------------
@@ -337,6 +349,20 @@ end
 
 -- The player's buffs as a list of { name =, spellId = } (up to 40), or nil
 -- when they can't be read right now (combat, secret auras).
+-- Does a UNIT_AURA change the set of buffs (not just a duration or stack
+-- refresh)? Anything unreadable counts as a change.
+function Core.AurasChanged(info)
+    if type(info) ~= "table" then return true end
+    local full = info.isFullUpdate
+    if issecretvalue and issecretvalue(full) then return true end -- secret-ok
+    if full then return true end -- secret-ok
+    for _, key in ipairs({ "addedAuras", "removedAuraInstanceIDs" }) do
+        local list = info[key]
+        if type(list) == "table" and next(list) ~= nil then return true end
+    end
+    return false
+end
+
 function Core.PlayerBuffs()
     if not Core.AurasReadable() then return nil end
     local ok, list = pcall(readBuffs)
@@ -451,7 +477,9 @@ function Core.Rank(counts, settings)
             local cats, retry = Core.Categories(itemID, settings)
             needsRetry = needsRetry or retry
             local usable = false
-            if cats then
+            -- Gear and other items with no categories never reach the
+            -- usable check, so they cost nothing and never cause a rescan.
+            if cats and next(cats) then
                 local notLoadedYet
                 usable, notLoadedYet = isUsable(itemID, playerLevel)
                 needsRetry = needsRetry or notLoadedYet or false

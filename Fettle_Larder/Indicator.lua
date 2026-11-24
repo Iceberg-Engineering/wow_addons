@@ -14,6 +14,26 @@ local WELL_RESTED_ID = 429959
 -- counts; so does any other food buff whose text mentions experience.
 -- Returns the aura and a short reason for /larder status.
 -- Returns nil, "unknown" when the buffs can't be read right now.
+-- [spellId] = true/false: does this buff raise experience? A spell's text
+-- never changes, so each is read once per session. pending holds spells
+-- whose text hadn't loaded yet; only their SPELL_DATA_LOAD_RESULT matters.
+local givesXp, pending = {}, {}
+ns.xpSpells, ns.xpPending = givesXp, pending -- (tests)
+
+local function raisesXp(spellId)
+    local known = givesXp[spellId]
+    if known ~= nil then return known end
+    local ok, desc = pcall(C_Spell.GetSpellDescription, spellId)
+    if not ok or type(desc) ~= "string" or desc == "" then
+        pending[spellId] = true
+        if C_Spell.RequestLoadSpellData then pcall(C_Spell.RequestLoadSpellData, spellId) end
+        return false
+    end
+    pending[spellId] = nil
+    givesXp[spellId] = desc:lower():find("experience gained", 1, true) ~= nil
+    return givesXp[spellId]
+end
+
 function ns.FindXpBuff()
     local buffs = ns.Core.PlayerBuffs()
     if not buffs then return nil, "unknown" end
@@ -23,14 +43,8 @@ function ns.FindXpBuff()
         if name:find(wellFed, 1, true) then
             return aura, "Well Fed"
         end
-        if aura.spellId ~= WELL_RESTED_ID and name ~= wellRestedName and aura.spellId then
-            local ok, found = pcall(function()
-                local desc = C_Spell.GetSpellDescription(aura.spellId)
-                return type(desc) == "string" and desc:lower():find("experience gained", 1, true) ~= nil
-            end)
-            if ok and found then
-                return aura, name
-            end
+        if aura.spellId ~= WELL_RESTED_ID and name ~= wellRestedName and aura.spellId and raisesXp(aura.spellId) then
+            return aura, name
         end
     end
     return nil
@@ -237,7 +251,15 @@ end
 -- Coalesced: UNIT_AURA can fire many times a second. The short delay also
 -- lets Larder record the new level after PLAYER_LEVEL_UP.
 local queued = false
-events:SetScript("OnEvent", function()
+events:SetScript("OnEvent", function(_, event, arg1, arg2)
+    -- Fires for every spell the client loads: only spells whose text the
+    -- reminder is waiting for matter.
+    if event == "SPELL_DATA_LOAD_RESULT" then
+        if not pending[arg1] then return end
+        pending[arg1] = nil
+    elseif event == "UNIT_AURA" and not ns.Core.AurasChanged(arg2) then
+        return
+    end
     if queued then return end
     queued = true
     C_Timer.After(0.2, function()
