@@ -62,8 +62,8 @@ ns.DEFAULTS = {
 ns.LIMITS = {}
 for _, def in ipairs(ns.BARS) do
     local most = def.count or 12
-    ns.LIMITS[def.key .. ".buttons"] = { 1, most }
-    ns.LIMITS[def.key .. ".perRow"] = { 1, most }
+    ns.LIMITS[def.key .. ".buttons"] = { 1, most, true } -- true: a count, whole numbers
+    ns.LIMITS[def.key .. ".perRow"] = { 1, most, true }
     ns.LIMITS[def.key .. ".size"] = { 20, 64 }
     ns.LIMITS[def.key .. ".spacing"] = { 0, 12 }
 end

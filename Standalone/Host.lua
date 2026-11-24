@@ -5,8 +5,7 @@
 -- ns.NewStandaloneHost once.
 --
 -- Differences from Fettle's host, by design:
---   - one settings table per scope, no profiles: PROFILE_CHANGED fires only
---     as the redraw after SetLimits clamped a setting
+--   - one settings table per scope, no profiles: PROFILE_CHANGED never fires
 --   - one fixed theme (RaidSage) using the addon's bundled fonts:
 --     THEME_CHANGED never fires
 --   - AddMovable places the frame at its default position (no Edit Mode)
@@ -79,21 +78,33 @@ end
 -- Remove stored values whose type differs from their default's (and
 -- numbers that aren't finite), so fill puts the default back. Free-form
 -- maps (a default of {} or a list) are only checked for being tables; keys
--- the defaults don't know are kept. limits: [dotted path] = { min, max }
--- clamps numbers. Adds what it changed to fixed.
+-- the defaults don't know are kept. limits: [dotted path] = { min, max,
+-- whole } clamps numbers (whole: a count, held to whole numbers). Adds
+-- what it changed to fixed.
+-- A number held to one limit, as Fettle's DB.ClampTo.
+local function clampTo(v, lim)
+    local c = math.min(math.max(v, lim[1]), lim[2])
+    if lim[3] then c = math.max(math.floor(c), lim[1]) end
+    return c
+end
+
+local function finite(v)
+    return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
+end
+
 local function conform(t, defaults, path, fixed, limits)
     if type(defaults) ~= "table" then return end
     for k, v in pairs(t) do
         local d = rawget(defaults, k)
         if d ~= nil then
             local here = path and (path .. "." .. tostring(k)) or tostring(k)
-            if type(v) ~= type(d) or (type(v) == "number" and (v ~= v or v == math.huge or v == -math.huge)) then
+            if type(v) ~= type(d) or (type(v) == "number" and not finite(v)) then
                 t[k] = nil
                 fixed[#fixed + 1] = here
             elseif type(d) == "table" and not isList(d) and next(d) ~= nil then
                 conform(v, d, here, fixed, limits)
             elseif type(v) == "number" and limits and limits[here] then
-                local c = math.min(math.max(v, limits[here][1]), limits[here][2])
+                local c = clampTo(v, limits[here])
                 if c ~= v then
                     t[k] = c
                     fixed[#fixed + 1] = here
@@ -103,13 +114,14 @@ local function conform(t, defaults, path, fixed, limits)
     end
 end
 
--- Number limits: the valid entries copied.
+-- Number limits: the valid entries copied (finite, min not above max),
+-- as Fettle's DB.CopyLimits.
 local function copyLimits(limits)
     local out = {}
     for path, lim in pairs(type(limits) == "table" and limits or {}) do
-        if type(path) == "string" and type(lim) == "table" and type(lim[1]) == "number"
-            and type(lim[2]) == "number" and lim[1] <= lim[2] then
-            out[path] = { lim[1], lim[2] }
+        if type(path) == "string" and type(lim) == "table" and finite(lim[1]) and finite(lim[2])
+            and lim[1] <= lim[2] then
+            out[path] = { lim[1], lim[2], lim[3] and true or nil }
         end
     end
     return out
@@ -126,8 +138,8 @@ end
 
 -- opts: key, title, scope ("character" or "global"), savedVar (account
 -- table), charVar (character table), charRoot (GetCharDB is charVar
--- itself), defaults, dataDefaults, limits ({ [dotted path] = { min, max } }
--- for the settings).
+-- itself), defaults, dataDefaults, limits ({ [dotted path] = { min, max,
+-- whole } } for the settings).
 function ns.NewStandaloneHost(opts)
     assert(opts.scope ~= "character" or opts.charVar, "character scope needs charVar")
     assert(opts.scope == "character" or opts.savedVar, "global scope needs savedVar")
@@ -179,6 +191,13 @@ function Host:Checked(t, defaults, limits)
     self.checked[t] = true
     local fixed = {}
     conform(t, defaults, nil, fixed, limits)
+    self:Report(fixed)
+    return t
+end
+
+-- Say what was reset, in one line, at most once a session; later repairs
+-- are made silently (as Fettle's DB.NoteRepair and DB.ReportRepairs).
+function Host:Report(fixed)
     if #fixed > 0 and not self.reported then
         self.reported = true
         -- As Fettle's: at most eight names, whole sentences for translators.
@@ -191,7 +210,6 @@ function Host:Checked(t, defaults, limits)
             self:Print(L["Some saved settings were damaged and have been reset: %s."]:format(text))
         end
     end
-    return t
 end
 
 -- Settings: read the saved table each time (it only exists from the
@@ -202,9 +220,10 @@ function Host:GetDB()
     return fill(self:Checked(t, o.defaults, self.limits), o.defaults)
 end
 
--- As Fettle's: add or change limits later. Stored values are clamped now;
--- when one changed, the addon's PROFILE_CHANGED handlers (its redraw) run
--- once combat ends. That is the only time a standalone fires it.
+-- As Fettle's: add or change limits later. Stored values are clamped now
+-- (and said, as a repair); when one changed, the addon's LIMITS_CHANGED
+-- handlers (its redraw) run after READY and out of combat, once however
+-- many clamps come before.
 function Host:SetLimits(limits)
     for path, lim in pairs(copyLimits(limits)) do self.limits[path] = lim end
     local o = self.opts
@@ -212,8 +231,15 @@ function Host:SetLimits(limits)
     if type(t) ~= "table" then return end
     local fixed = {}
     conform(t, o.defaults, nil, fixed, self.limits)
-    if #fixed > 0 then
-        self:RunOutOfCombat(function() self:Fire("PROFILE_CHANGED") end, "limits")
+    self:Report(fixed)
+    if #fixed > 0 and not self.redrawQueued then
+        self.redrawQueued = true
+        self:OnReady(function()
+            self:RunOutOfCombat(function()
+                self.redrawQueued = nil
+                self:Fire("LIMITS_CHANGED")
+            end, "limits")
+        end)
     end
 end
 
@@ -260,11 +286,28 @@ function Host:Color(name) -- luacheck: ignore 212
     return c[1], c[2], c[3], c[4] or 1
 end
 
+-- As Fettle's: a keyed slider takes its range from the limits (written
+-- into the caller's option table); one with no limit makes its own range
+-- that setting's limit.
 function Host:AddSettingsPage(spec)
     local page = {}
     for k, v in pairs(spec) do page[k] = v end
     page.key, page.title = self.key, page.title or self.title
     self.pages[self.key] = page
+    local late
+    for _, o in ipairs(type(spec.options) == "table" and spec.options or {}) do
+        if type(o) == "table" and o.type == "slider" and type(o.key) == "string" then
+            local lim = self.limits[o.key]
+            if lim then
+                o.min, o.max = lim[1], lim[2]
+            elseif type(o.min) == "number" and type(o.max) == "number" then
+                late = late or {}
+                late[o.key] = { o.min, o.max }
+            end
+        end
+    end
+    self.lateLimits = late
+    if late then self:SetLimits(late) end
 end
 
 function Host:AddMovable(frame, key, opts) -- luacheck: ignore 212

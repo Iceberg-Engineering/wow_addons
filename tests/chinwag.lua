@@ -36,6 +36,7 @@ local function mockObject(extra)
         GetHeight = function(self) return rawget(self, "height") or 20 end,
         SetHeight = function(self, h) self.height = h end,
         SetSize = function(self, w, h) self.width, self.height = w, h end,
+        SetResizeBounds = function(self, ...) self.resizeBounds = { ... } end,
         GetFrameLevel = function() return 1 end,
         GetFont = function() return "font" end,
         SetScript = function(self, name, fn) self.scripts[name] = fn end,
@@ -456,6 +457,28 @@ Windows.RefreshTab(1, 2)
 local found = false
 for _, l in ipairs(loot.lines) do if l.text == "[Bob]: hi" then found = true end end
 check(found, "older say line appears in Loot after adding Say")
+
+-- A window is drawn no bigger than the screen (UIParent), its saved size
+-- kept; a new UI scale or screen size fits it again.
+UIParent.width, UIParent.height = 1365, 768
+local savedW, savedH = profile.windows[1].width, profile.windows[1].height
+profile.windows[1].width, profile.windows[1].height = 4000, 3000
+Windows.Build(profile)
+eq(Windows.Frame(1).width, 1365, "a window wider than the screen is drawn at the screen's width")
+eq(Windows.Frame(1).height, 768, "and height")
+eq(profile.windows[1].width, 4000, "its saved size is kept")
+local screenEvents
+for _, f in ipairs(created) do if f.events.UI_SCALE_CHANGED and f.events.DISPLAY_SIZE_CHANGED then screenEvents = f end end
+check(screenEvents ~= nil, "chat windows follow the UI scale and screen size")
+UIParent.width, UIParent.height = 4267, 1200
+screenEvents.scripts.OnEvent(screenEvents, "UI_SCALE_CHANGED")
+eq(Windows.Frame(1).width, 4000, "on a bigger screen the saved width comes back")
+eq(Windows.Frame(1).height, 1200, "the height still held to the screen")
+local rb = Windows.Frame(1).resizeBounds or {}
+check(rb[1] == 220 and rb[2] == 90 and rb[3] == 4267 and rb[4] == 1200, "the resize grip stops at the screen's edges")
+profile.windows[1].width, profile.windows[1].height = savedW, savedH
+Windows.Build(profile)
+eq(Windows.Frame(1).width, savedW, "an ordinary size is drawn as saved")
 
 -- Moving a tab to its own window.
 Core.MoveTab(profile, 1, 2, nil)

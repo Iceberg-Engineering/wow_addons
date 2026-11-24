@@ -30,6 +30,7 @@ end
 
 apply()
 host:On("PROFILE_CHANGED", apply)
+host:On("LIMITS_CHANGED", apply) -- a limit clamped a setting (Host:SetLimits)
 host:On("THEME_CHANGED", function()
     for _, bar in pairs(bars) do bar:Style() end
 end)

@@ -87,7 +87,8 @@ ns.DEFAULTS = {
 
 -- Number limits: the ranges of the settings page's sliders (they take them
 -- from here), known before the map is first drawn (roadmap R3.1).
-ns.LIMITS = { size = { 120, 300 }, ["coords.decimals"] = { 0, 2 }, ["drawer.perRow"] = { 1, 8 } }
+-- A third value true: a count, held to whole numbers.
+ns.LIMITS = { size = { 120, 300 }, ["coords.decimals"] = { 0, 2, true }, ["drawer.perRow"] = { 1, 8, true } }
 
 ns.host = Fettle.NewHost("Minimap", { defaults = ns.DEFAULTS, limits = ns.LIMITS })
 ns.L = ns.host.L

@@ -343,7 +343,7 @@ local function againstDefaults(v, defaults, budget, depth, limits, path)
             elseif type(d) == type(x) then
                 local clean = plain(x, budget, depth + 1)
                 local lim = limits and limits[here]
-                if lim and type(clean) == "number" then clean = math.min(math.max(clean, lim[1]), lim[2]) end
+                if lim and type(clean) == "number" then clean = ns.DB.ClampTo(clean, lim) end
                 out[k] = clean
             end
         end

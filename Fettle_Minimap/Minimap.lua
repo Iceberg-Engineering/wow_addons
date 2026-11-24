@@ -37,6 +37,7 @@ host:AddMovable(Map.holder, "map", { label = L["Minimap"], point = "TOPRIGHT", x
 
 apply()
 host:On("PROFILE_CHANGED", apply)
+host:On("LIMITS_CHANGED", apply) -- a limit clamped a setting (Host:SetLimits)
 host:On("THEME_CHANGED", function()
     Info.Style()
     Info.UpdateAll()

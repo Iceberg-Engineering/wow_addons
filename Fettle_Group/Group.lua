@@ -130,6 +130,7 @@ host:AddMovable(anchor, "party", { label = L["Party frames"], point = "TOPLEFT",
 
 apply()
 host:On("PROFILE_CHANGED", apply)
+host:On("LIMITS_CHANGED", apply) -- a limit clamped a setting (Host:SetLimits)
 host:On("THEME_CHANGED", function()
     for _, b in ipairs(ns.buttons) do b:Style() end
 end)

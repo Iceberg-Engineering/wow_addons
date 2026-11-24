@@ -55,13 +55,14 @@ ns.DEFAULTS = {
 }
 
 -- Number limits: the ranges of the settings page's sliders (they take them
--- from here), known before the first frame is drawn (roadmap R3.1).
+-- from here), known before the first frame is drawn (roadmap R3.1). A
+-- third value true: a count, held to whole numbers.
 ns.LIMITS = {
     ["party.spacing"] = { 0, 20 }, ["party.width"] = { 60, 300 }, ["party.height"] = { 20, 100 },
     ["party.powerHeight"] = { 2, 20 },
-    ["raid.groupsPerLine"] = { 1, 8 }, ["raid.spacing"] = { 0, 20 }, ["raid.groupSpacing"] = { 0, 40 },
+    ["raid.groupsPerLine"] = { 1, 8, true }, ["raid.spacing"] = { 0, 20 }, ["raid.groupSpacing"] = { 0, 40 },
     ["raid.width"] = { 30, 200 }, ["raid.height"] = { 16, 80 }, ["raid.powerHeight"] = { 2, 12 },
-    ["raid.nameLength"] = { 0, 12 },
+    ["raid.nameLength"] = { 0, 12, true },
 }
 
 ns.host = Fettle.NewHost("Group", { defaults = ns.DEFAULTS, limits = ns.LIMITS })

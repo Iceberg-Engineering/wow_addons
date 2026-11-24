@@ -16,23 +16,13 @@ Host.__index = Host
 ns.hosts = {}
 ns.settingsPages = {} -- [moduleKey] = page spec, rendered by Fettle_Options
 
--- Number limits (roadmap R3.1): { [dotted path] = { min, max } }, the
--- valid entries copied.
-local function copyLimits(limits)
-    local out = {}
-    for path, lim in pairs(type(limits) == "table" and limits or {}) do
-        if type(path) == "string" and type(lim) == "table" and type(lim[1]) == "number"
-            and type(lim[2]) == "number" and lim[1] <= lim[2] then
-            out[path] = { lim[1], lim[2] }
-        end
-    end
-    return out
-end
+local copyLimits = ns.DB.CopyLimits
 
--- opts.limits: the module's number limits, the ranges of its sliders.
--- They are known before the module reads its settings for the first time,
--- so a huge number in a profile (an import, a hand-edited file) is
--- clamped before anything is drawn with it.
+-- opts.limits: the module's number limits, the ranges of its sliders,
+-- { [dotted path] = { min, max, whole } } (whole: a count, held to whole
+-- numbers). They are known before the module reads its settings for the
+-- first time, so a huge number in a profile (an import, a hand-edited
+-- file) is clamped before anything is drawn with it.
 function ns.NewHost(key, opts)
     opts = opts or {}
     local m = ns.Modules.byKey[key]
@@ -73,18 +63,23 @@ function Host:Kit() -- luacheck: ignore 212
     return ns.Kit
 end
 
--- Add or change number limits after NewHost, { [dotted path] = { min, max } }.
+-- Add or change number limits after NewHost, { [dotted path] = { min, max, whole } }.
 -- Stored values are clamped now; when one changed, the module's
--- PROFILE_CHANGED handlers run again (once combat ends), so nothing stays
--- drawn at the old size. Limits belong in NewHost (opts.limits); this is
--- the backstop for any found later.
+-- LIMITS_CHANGED handlers (its redraw) run, after READY and out of
+-- combat, once however many clamps come before, so nothing stays drawn at
+-- the old size. Limits belong in NewHost (opts.limits); this is the
+-- backstop for any found later.
 function Host:SetLimits(limits)
     local merged = copyLimits(ns.DB.limits[self.key])
     for path, lim in pairs(copyLimits(limits)) do merged[path] = lim end
-    if ns.DB.SetLimits(self.key, merged) then
-        self:RunOutOfCombat(function()
-            ns.bus.FireOwner(self, "PROFILE_CHANGED", ns.DB.activeName)
-        end, "limits")
+    if ns.DB.SetLimits(self.key, merged) and not self.redrawQueued then
+        self.redrawQueued = true
+        self:OnReady(function()
+            self:RunOutOfCombat(function()
+                self.redrawQueued = nil
+                ns.bus.FireOwner(self, "LIMITS_CHANGED")
+            end, "limits")
+        end)
     end
 end
 
@@ -93,8 +88,9 @@ end
 --            onChange = function(host, key, value) end }
 -- or code: spec = { title, build = function(parent, kit, host) return height end }
 -- A slider with a key takes its range from the module's limits (NewHost's
--- opts.limits), so the two never differ. One whose key has no limit uses
--- its own min and max, which become that setting's limit (Host:SetLimits).
+-- opts.limits), so the two never differ: its min and max are written into
+-- the caller's option table. One whose key has no limit uses its own min
+-- and max, which become that setting's limit (Host:SetLimits).
 function Host:AddSettingsPage(spec)
     local page = {}
     for k, v in pairs(spec) do page[k] = v end
@@ -119,7 +115,9 @@ function Host:AddSettingsPage(spec)
     ns.bus.Fire("SETTINGS_PAGE_ADDED", self.key)
 end
 
--- Subscribe to READY, PROFILE_CHANGED or THEME_CHANGED: fn(host, ...).
+-- Subscribe to READY, PROFILE_CHANGED, THEME_CHANGED or LIMITS_CHANGED
+-- (this module only: a limit clamped a stored setting, so redraw):
+-- fn(host, ...).
 function Host:On(event, fn)
     ns.bus.On(event, fn, self)
 end

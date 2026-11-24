@@ -51,7 +51,7 @@ for _, key in ipairs({ "xp", "rep" }) do
     ns.LIMITS[key .. ".height"] = { 4, 30 }
 end
 for key, most in pairs({ micro = 14, bags = 8 }) do
-    ns.LIMITS[key .. ".perRow"] = { 1, most }
+    ns.LIMITS[key .. ".perRow"] = { 1, most, true } -- true: a count, whole numbers
     ns.LIMITS[key .. ".scale"] = { 50, 200 }
     ns.LIMITS[key .. ".spacing"] = { 0, 12 }
 end

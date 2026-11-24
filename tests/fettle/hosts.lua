@@ -7,19 +7,23 @@
 -- (roadmap R1.7).
 local T = dofile("tests/lib/wow.lua")
 
-local DEFAULTS = { tabs = 3, list = { 1, 2 }, nested = { on = true } }
+local DEFAULTS = { tabs = 3, list = { 1, 2 }, nested = { on = true }, size = 10 }
 local DATA = { history = {} }
 
--- Each kind: make() starts a fresh world and returns the host and its
--- addon's ns; fire(ns, host, event) sends a host event; pages(ns, host)
+-- Each kind: make(limits, stored) starts a fresh world (stored: the
+-- module's saved settings) and returns the host and its addon's ns; fire(ns, host, event) sends a host event; pages(ns, host)
 -- is where AddSettingsPage records pages.
 local function fettle(key)
     return {
         name = "Fettle (" .. key .. ")",
-        make = function()
+        make = function(limits, stored)
             T.reset()
+            if stored then
+                T.world.sv = key == "Larder" and { FettleCharDB = { char = { [key] = stored } } }
+                    or { FettleDB = { global = { [key] = stored } } }
+            end
             local ns = T.loadAddon("Fettle")
-            return ns.NewHost(key, { defaults = DEFAULTS, dataDefaults = DATA }), ns
+            return ns.NewHost(key, { defaults = DEFAULTS, dataDefaults = DATA, limits = limits }), ns
         end,
         fire = function(ns, _, event, ...) ns.bus.Fire(event, ...) end,
         pages = function(ns) return ns.settingsPages end,
@@ -28,13 +32,14 @@ end
 local function standalone(scope)
     return {
         name = "standalone (" .. scope .. ")",
-        make = function()
+        make = function(limits, stored)
             T.reset()
             local ns = {}
             assert(loadfile("Standalone/Host.lua"))("Chinwag", ns)
+            if stored then _G[scope == "character" and "ChinwagTestCharDB" or "ChinwagTestDB"] = stored end
             local host = ns.NewStandaloneHost({ key = "Chat", title = "Chinwag", scope = scope,
                 savedVar = "ChinwagTestDB", charVar = "ChinwagTestCharDB",
-                defaults = DEFAULTS, dataDefaults = DATA })
+                defaults = DEFAULTS, dataDefaults = DATA, limits = limits })
             return host, ns
         end,
         fire = function(_, host, event, ...) host:Fire(event, ...) end,
@@ -63,7 +68,7 @@ for _, kind in ipairs(HOSTS) do
     T.check(type(host.title) == "string", name("title"))
     T.eq(host.isFettle, kind.name:find("Fettle", 1, true) == 1, name("isFettle"))
     for _, method in ipairs({ "GetDB", "GetCharDB", "Theme", "SetFont", "Color", "AddSettingsPage", "AddMovable",
-        "FrameTextScale", "On", "Off", "OnReady", "OnLogout", "RunOutOfCombat", "Print" }) do
+        "FrameTextScale", "On", "Off", "OnReady", "OnLogout", "RunOutOfCombat", "Print", "SetLimits" }) do
         T.check(type(host[method]) == "function", name("has " .. method))
     end
     T.eq(host.L["Some text"], "Some text", name("L gives the English until a translation exists"))
@@ -234,6 +239,49 @@ for _, kind in ipairs(HOSTS) do
     host:SetFont(fs, "body", 12.5)
     file, size = fs:GetFont()
     T.eq(size, 12.5, name("SetFont keeps a fractional size at 100%"))
+
+    -- Number limits (roadmap R3.1): declared at creation, they hold before
+    -- the first read; a limit whose min is above its max is ignored; a
+    -- count is held to whole numbers.
+    host = kind.make({ tabs = { 1, 5, true }, size = { 50, 5 } }, { tabs = 99.5, size = 99 })
+    T.eq(host:GetDB().tabs, 5, name("a declared limit clamps before the first read"))
+    T.eq(host:GetDB().size, 99, name("a limit with min above max is ignored"))
+    host = kind.make({ tabs = { 1, 5, true } }, { tabs = 2.7 })
+    T.eq(host:GetDB().tabs, 2, name("a count is held to whole numbers"))
+    -- A keyed slider takes its range from the limits; an undeclared one's
+    -- range becomes a late limit, which clamps, is said, and redraws the
+    -- module once, after READY and out of combat (LIMITS_CHANGED).
+    host, ns = kind.make({ tabs = { 1, 5, true } }, { size = 99 })
+    host:GetDB()
+    local redraws = 0
+    host:On("LIMITS_CHANGED", function() redraws = redraws + 1 end)
+    local slider = { type = "slider", key = "tabs", min = 0, max = 100, step = 1 }
+    local late = { type = "slider", key = "size", min = 1, max = 20, step = 1 }
+    host:AddSettingsPage({ options = { slider, late } })
+    T.eq(slider.min, 1, name("a declared limit gives the slider its min"))
+    T.eq(slider.max, 5, name("and its max"))
+    T.eq(host:GetDB().size, 20, name("an undeclared slider's range clamps the stored value"))
+    host:SetLimits({ size = { 1, 15 } })
+    T.eq(redraws, 0, name("the redraw waits for READY"))
+    T.login()
+    T.eq(redraws, 1, name("then runs once"))
+    T.enterCombat()
+    host:SetLimits({ size = { 1, 12 } })
+    T.eq(host:GetDB().size, 12, name("in combat the stored value is clamped"))
+    T.eq(redraws, 1, name("but the redraw waits"))
+    T.leaveCombat()
+    T.eq(redraws, 2, name("for combat to end"))
+    host:SetLimits({ size = { 1, 12 } })
+    T.eq(redraws, 2, name("a limit that changes nothing redraws nothing"))
+    if kind.tables then
+        local said = 0
+        for _, l in ipairs(T.world.printed) do
+            if l:find("damaged", 1, true) and l:find("size", 1, true) then said = said + 1 end
+        end
+        T.eq(said, 1, name("a standalone says the clamps in its one line"))
+    else
+        T.check(ns.DB.repairCount > 0, name("Fettle notes the clamps as repairs"))
+    end
 
     -- Pages and movables can be registered at file load.
     host, ns = kind.make()
