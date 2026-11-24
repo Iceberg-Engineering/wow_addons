@@ -58,4 +58,35 @@ T.check(not frame.enabled and frame.hideGame == false, "only Fettle's frame chan
 T.eq(applied, 1, "and it's applied")
 T.eq(e.get(), "none", "read back")
 
+-- No "both" (Fettle's version moves the game's frame): three choices, and
+-- Fettle's whatever the game setting says.
+o.fettleOnly = nil
+o.noBoth = true
+frame = { enabled = false, hideGame = false }
+e = W.Entry(o)
+T.eq(e.choices, W.NO_BOTH, "three choices")
+local words = {}
+for i, ch in ipairs(e.choices) do words[i] = ch.value end
+T.eq(table.concat(words, ","), "fettle,game,none", "Fettle's, the game's, neither")
+T.eq(e.get(), "game", "the game's")
+e.set("fettle")
+T.eq(e.get(), "fettle", "Fettle's")
+frame.hideGame = false
+T.eq(e.get(), "fettle", "still Fettle's: there is no both")
+e.set("none")
+T.check(not frame.enabled and frame.hideGame, "neither: hidden")
+T.eq(e.get(), "none", "read back")
+
+-- The game's or hidden (Fettle has no version).
+o.noBoth, o.gameOnly = nil, true
+frame = { enabled = false, hideGame = false }
+e = W.Entry(o)
+T.eq(e.choices, W.GAME_ONLY, "two choices")
+T.eq(e.choices[1].value .. "," .. e.choices[2].value, "game,none", "the game's or neither")
+e.set("none")
+T.check(not frame.enabled and frame.hideGame, "hidden")
+T.eq(e.get(), "none", "read back")
+e.set("game")
+T.check(not frame.enabled and not frame.hideGame, "shown again")
+
 T.done("which")

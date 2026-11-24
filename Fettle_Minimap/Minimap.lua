@@ -1,0 +1,140 @@
+-- Fettle_Minimap: puts it together. Applies the settings (now, and on
+-- profile and theme changes), registers the map with Edit Mode, follows the
+-- game's load-on-demand minimap parts and other addons' buttons, and
+-- registers the settings page.
+
+local _, ns = ...
+local host = ns.host
+local L = ns.L
+
+local Map, Info, Drawer, Hide = ns.Map, ns.Info, ns.Drawer, ns.Hide
+
+-- Hide a game piece? Its own choice, except where Fettle's version is the
+-- game's frame moved (the map, the addon menu): Fettle's never hides it.
+local function hideGame(db, p)
+    local s = db[p.key]
+    if p.move then return s.hideGame and not s.enabled end
+    return s.hideGame and true or false
+end
+
+local function hidePieces(db)
+    local hide = {}
+    for _, p in ipairs(ns.PIECES) do hide[p.key] = hideGame(db, p) end
+    Hide.Apply(hide)
+end
+
+local function apply()
+    local db = host:GetDB()
+    Map.Apply(db)
+    Map.SetWheel(db.zoom.enabled)
+    Info.Apply(db)
+    Drawer.Apply(db)
+    hidePieces(db)
+end
+ns.Apply = apply
+
+host:AddMovable(Map.holder, "map", { label = L["Minimap"], point = "TOPRIGHT", x = -24, y = -24 })
+
+apply()
+host:On("PROFILE_CHANGED", apply)
+host:On("THEME_CHANGED", function()
+    Info.Style()
+    Info.UpdateAll()
+    Drawer.Style()
+end)
+
+-- Parts of the game's minimap that load later (its clock, the map some
+-- zones use) and addons that make buttons as they load.
+local events = CreateFrame("Frame")
+events:RegisterEvent("ADDON_LOADED")
+events:RegisterEvent("PLAYER_ENTERING_WORLD")
+events:SetScript("OnEvent", function(_, event, name)
+    if event == "ADDON_LOADED" then
+        if name == "Blizzard_TimeManager" then
+            hidePieces(host:GetDB())
+        elseif name == "Blizzard_HybridMinimap" then
+            Map.HybridLoaded()
+        end
+    end
+    Drawer.ScanSoon()
+end)
+
+---------------------------------------------------------------------------
+-- Settings
+---------------------------------------------------------------------------
+
+local Which = Fettle.Which
+
+local function which(key)
+    local p = ns.PIECE[key]
+    return Which.Entry({
+        label = L[p.label], tip = L[p.tip], noun = L[p.noun], host = host, apply = apply,
+        settings = function() return host:GetDB()[key] end,
+        -- Fettle puts the game's pieces back without a reload.
+        wasHidden = function() return false end,
+        noBoth = p.move, gameOnly = not p.fettle,
+    })
+end
+function ns.Which(key) return Which.Get(host:GetDB()[key]) end
+function ns.SetWhich(key, v)
+    local p = ns.PIECE[key]
+    Which.Change({ settings = function() return host:GetDB()[key] end, apply = apply, host = host, noun = p.noun,
+        wasHidden = function() return false end }, v)
+end
+
+local PICK = { value = "", text = L["Pick a button"] }
+
+local options = {
+    { type = "text", text = L["Move the minimap in Edit Mode (Esc, then Edit Mode). Each piece of the game's minimap can be Fettle's, the game's, both or hidden. Settings follow your profile."] },
+    { type = "tab", text = L["Map"] },
+    which("map"),
+    { type = "dropdown", label = L["Shape"], key = "shape",
+        choices = { { value = "square", text = L["Square"] }, { value = "round", text = L["Round"] } },
+        tip = L["The shape of Fettle's minimap. Other addons' minimap buttons follow it."] },
+    { type = "slider", label = L["Size"], key = "size", min = 120, max = 300, step = 5 },
+    which("border"),
+    which("zoom"),
+    { type = "tab", text = L["Text"] },
+    which("zone"),
+    which("difficulty"),
+    which("clock"),
+    { type = "toggle", label = L["24-hour clock"], key = "clock24" },
+    { type = "toggle", label = L["Realm time instead of your computer's"], key = "realmTime" },
+    { type = "toggle", label = L["Coordinates"], key = "coords.enabled",
+        tip = L["Where you are on the zone map. Many instances don't give a position, and then none shows."] },
+    { type = "slider", label = L["Coordinate decimals"], key = "coords.decimals", min = 0, max = 2, step = 1 },
+    { type = "tab", text = L["Icons"] },
+    which("calendar"),
+    which("tracking"),
+    which("mail"),
+    which("landing"),
+    which("worldmap"),
+    { type = "tab", text = L["Addon buttons"] },
+    { type = "toggle", label = L["Gather addon buttons into a drawer"], key = "drawer.enabled",
+        tip = L["Buttons other addons put on the minimap move into a drawer that opens from a small button on the map. They move after combat if you are fighting."] },
+    { type = "slider", label = L["Buttons per row"], key = "drawer.perRow", min = 1, max = 8, step = 1 },
+    which("compartment"),
+    { type = "dropdown", label = L["Keep a button on the minimap"],
+        tip = L["The button leaves the drawer and goes back on the minimap."],
+        choices = function()
+            local out = { PICK }
+            for _, name in ipairs(Drawer.InDrawer()) do out[#out + 1] = { value = name, text = Drawer.Pretty(name) } end
+            return out
+        end,
+        get = function() return "" end,
+        set = function(v) Drawer.Keep(v, true) end },
+    { type = "dropdown", label = L["Put a kept button back in the drawer"],
+        choices = function()
+            local out = { PICK }
+            for _, name in ipairs(Drawer.Kept()) do out[#out + 1] = { value = name, text = Drawer.Pretty(name) } end
+            return out
+        end,
+        get = function() return "" end,
+        set = function(v) Drawer.Keep(v, false) end },
+}
+
+host:AddSettingsPage({
+    title = L["Minimap"],
+    options = options,
+    onChange = function() apply() end,
+})

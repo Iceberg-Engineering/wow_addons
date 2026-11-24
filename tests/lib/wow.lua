@@ -381,6 +381,7 @@ function Frame:CreateFontString(name, layer) local t = newObject("FontString", n
 function Frame:CreateMaskTexture(name) return newObject("MaskTexture", name, self) end
 function Frame:CreateAnimationGroup() return newObject("AnimationGroup", nil, self) end
 function Frame:EnableMouse(on) self.mouse = on end
+function Frame:EnableMouseWheel(on) self.mouseWheel = on end
 function Frame:SetMovable(on) self.movable = on end
 function Frame:IsMovable() return self.movable end
 function Frame:StartMoving() self.moving = true end
@@ -1161,7 +1162,21 @@ function T.reset()
     -- Where the player is: W.resting, W.mapID, W.zone; W.player.taxi and
     -- W.player.dead; W.xpDisabled (XP turned off at a vendor).
     _G.IsResting = function() return W.resting == true end
-    _G.C_Map = { GetBestMapForUnit = function() return W.mapID end }
+    -- W.mapID: the best map for the player (nil in many instances);
+    -- W.mapPos: { x, y } on it (0..1), nil for no position. W.mapRestricted
+    -- makes the position call error; W.mapSecret returns secret numbers.
+    _G.C_Map = {
+        GetBestMapForUnit = function() return W.mapID end,
+        GetPlayerMapPosition = function(mapID, unit)
+            if W.mapRestricted then error("position is restricted", 2) end
+            if mapID == nil or mapID ~= W.mapID or unit ~= "player" or not W.mapPos then return nil end
+            local x, y = W.mapPos[1], W.mapPos[2]
+            return { GetXY = function()
+                if W.mapSecret then return Secret.new(x), Secret.new(y) end
+                return x, y
+            end }
+        end,
+    }
     _G.GetRealZoneText = function() return W.zone or "Elwynn Forest" end
     _G.IsXPUserDisabled = function() return W.xpDisabled == true end
     _G.GetMaxLevelForPlayerExpansion = function() return 80 end -- retail's value; Forever's cap is 60
@@ -1662,11 +1677,17 @@ function T.installTooltip()
 end
 
 -- The minimap: 140 px wide, centred at (1000, 600); the cursor is at
--- W.cursorPos ({ x, y }).
+-- W.cursorPos ({ x, y }). It records its mask (m.mask) and zoom (m.zoom,
+-- of m.zoomLevels).
 function T.installMinimap()
     local m = newObject("Frame", "Minimap", UIParent)
     m:SetSize(140, 140)
     m.left, m.bottom = 930, 530
+    m.zoom, m.zoomLevels = 0, 6
+    m.SetMaskTexture = function(self, file) self.mask = file end
+    m.SetZoom = function(self, z) self.zoom = z end
+    m.GetZoom = function(self) return self.zoom end
+    m.GetZoomLevels = function(self) return self.zoomLevels end
     T.world.cursorPos = { 0, 0 }
     _G.GetCursorPosition = function() return T.world.cursorPos[1], T.world.cursorPos[2] end
     return m
