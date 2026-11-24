@@ -28,4 +28,5 @@ Minimap.lua
 Perf.lua
 Takeover.lua
 Welcome.lua
+Wizard.lua
 AddOnsList.lua

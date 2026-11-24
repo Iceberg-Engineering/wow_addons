@@ -585,6 +585,7 @@ function T.reset()
     _G.EditModeManagerFrame.shown = false
     _G.EditModeManagerFrame.RevertAllChangesButton = newObject("Button")
     _G.EditModeManagerFrame.GetActiveLayoutInfo = function()
+        if W.layoutName == false then return nil end -- layouts not loaded yet
         return { layoutName = W.layoutName or "Modern", layoutType = W.layoutPreset and 0 or (W.layoutCharacter and 2 or 1) }
     end
     _G.C_EditMode = {

@@ -8,17 +8,27 @@ local frames, casts = {}, {}
 ns.frames, ns.casts = frames, casts
 
 local LIST = {
-    { key = "player", unit = "player", label = "Player", x = -260, y = -180 },
-    { key = "target", unit = "target", label = "Target", x = 260, y = -180 },
-    { key = "targettarget", unit = "targettarget", label = "Target of target", x = 440, y = -180 },
-    { key = "focus", unit = "focus", label = "Focus", x = 260, y = -60 },
-    { key = "pet", unit = "pet", label = "Pet", x = -340, y = -230 },
+    { key = "player", unit = "player", label = "Player", x = -260, y = -180, healer = { -340, -120 }, tank = { -200, -160 } },
+    { key = "target", unit = "target", label = "Target", x = 260, y = -180, healer = { 340, -120 }, tank = { 200, -160 } },
+    { key = "targettarget", unit = "targettarget", label = "Target of target", x = 440, y = -180, healer = { 520, -120 }, tank = { 380, -160 } },
+    { key = "focus", unit = "focus", label = "Focus", x = 260, y = -60, healer = { 340, -10 }, tank = { 200, -40 } },
+    { key = "pet", unit = "pet", label = "Pet", x = -340, y = -230, healer = { -420, -170 }, tank = { -280, -210 } },
 }
+
+-- Layout presets (the wizard): Healer moves the frames out and up, leaving
+-- the middle for group frames; Tank pulls them in. Offsets from the centre.
+local function presets(def)
+    if not def.healer then return nil end
+    return {
+        Healer = { "CENTER", def.healer[1], def.healer[2] },
+        Tank = { "CENTER", def.tank[1], def.tank[2] },
+    }
+end
 
 local CASTS = {
     { key = "player", unit = "player", label = "Player cast bar", x = 0, y = -260 },
-    { key = "target", unit = "target", label = "Target cast bar", x = 260, y = -230 },
-    { key = "focus", unit = "focus", label = "Focus cast bar", x = 260, y = -100 },
+    { key = "target", unit = "target", label = "Target cast bar", x = 260, y = -230, healer = { 340, -170 }, tank = { 200, -210 } },
+    { key = "focus", unit = "focus", label = "Focus cast bar", x = 260, y = -100, healer = { 340, -50 }, tank = { 200, -80 } },
 }
 
 local function apply()
@@ -49,17 +59,18 @@ ns.Apply = apply
 for _, def in ipairs(LIST) do
     local uf = ns.NewUnitFrame(def.key, def.unit, def.label)
     frames[def.key] = uf
-    host:AddMovable(uf.frame, def.key, { label = def.label, point = "CENTER", x = def.x, y = def.y })
+    host:AddMovable(uf.frame, def.key, { label = def.label, point = "CENTER", x = def.x, y = def.y, presets = presets(def) })
 end
 
 for _, def in ipairs(CASTS) do
     local cb = ns.NewCastBar(def.key, def.unit, def.label)
     casts[def.key] = cb
-    host:AddMovable(cb.frame, "cast." .. def.key, { label = def.label, point = "CENTER", x = def.x, y = def.y })
+    host:AddMovable(cb.frame, "cast." .. def.key, { label = def.label, point = "CENTER", x = def.x, y = def.y, presets = presets(def) })
 end
 
 ns.classPower = ns.NewClassPower()
-host:AddMovable(ns.classPower.frame, "classPower", { label = "Class power", point = "CENTER", x = -260, y = -212 })
+host:AddMovable(ns.classPower.frame, "classPower", { label = "Class power", point = "CENTER", x = -260, y = -212,
+    presets = presets({ healer = { -340, -152 }, tank = { -200, -192 } }) })
 
 apply()
 host:On("PROFILE_CHANGED", apply)

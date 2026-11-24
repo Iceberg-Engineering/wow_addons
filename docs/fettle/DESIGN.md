@@ -86,7 +86,7 @@ The core stays small (target under 250 KB of memory). It owns:
 - **Callback bus**: a tiny publish/subscribe table (`ns.bus:Fire("PROFILE_CHANGED")`) so modules don't need each other.
 - **Minimap button** (`Fettle/Minimap.lua`): left-click opens settings, right-click opens the game's Edit Mode (out of combat); dragged around the minimap's edge, the angle saved account-wide (`FettleDB.minimap`), hidden from General in `/fettle` or `/fettle minimap off`. Fettle is also in the game's addon compartment (`## AddonCompartmentFunc` in the TOC), which stays when the button is hidden. Until Fettle has its own logo (R1.15) both use a game icon. The default angle (165°, left of centre) keeps clear of the game's expansion button at the bottom left; on a square minimap (`GetMinimapShape() == "SQUARE"`) the button follows the square's edge. Left-click toggles the settings window; right-click checks `EditModeManagerFrame:CanEnterEditMode()` as the game menu does. Inside Fettle, Larder's own minimap button starts hidden (Fettle_Larder/FettleSetup.lua); it can be turned on in Larder's settings.
 - **Combat queue**: actions that touch secure frames are queued while `InCombatLockdown()` and run on `PLAYER_REGEN_ENABLED`.
-- **Slash command** `/fettle` (loads `Fettle_Options` and opens settings), `/fettle modules`, `/fettle profile <name>`, `/fettle theme <name>`, `/fettle scale <percent>`, `/fettle minimap on|off`, `/fettle perf`, `/fettle takeover`, `/fettle welcome` and `/fettle help`, registered with `ns.AddCommand(name, usage, help, fn)` so `/fettle help` and the About page list one line per command. One pattern for every slash command in every part: an unknown one prints "Unknown command 'xyz'. Type /<cmd> help.", a known one with a bad value prints only its usage line, and every message is a whole sentence starting with a capital (`Print` capitalises the first letter; Larder, Huddle and Chinwag keep their own name and a colon in front of their lines and capitalise the same way). Help and usage text never contains `|`, which the game reads as a code. Text a player reads goes through `L` (`ns.L`, `host.L`): the strings 2.17 added do, and older text moves over as each file is next touched. Plus a stub page in Blizzard's AddOns settings list that opens settings. `/fettle wizard` comes with the wizard (roadmap 2.12).
+- **Slash command** `/fettle` (loads `Fettle_Options` and opens settings), `/fettle modules`, `/fettle profile <name>`, `/fettle theme <name>`, `/fettle scale <percent>`, `/fettle minimap on|off`, `/fettle perf`, `/fettle takeover`, `/fettle wizard` (and `/fettle welcome`, the same) and `/fettle help`, registered with `ns.AddCommand(name, usage, help, fn)` so `/fettle help` and the About page list one line per command. One pattern for every slash command in every part: an unknown one prints "Unknown command 'xyz'. Type /<cmd> help.", a known one with a bad value prints only its usage line, and every message is a whole sentence starting with a capital (`Print` capitalises the first letter; Larder, Huddle and Chinwag keep their own name and a colon in front of their lines and capitalise the same way). Help and usage text never contains `|`, which the game reads as a code. Text a player reads goes through `L` (`ns.L`, `host.L`): the strings 2.17 added do, and older text moves over as each file is next touched. Plus a stub page in Blizzard's AddOns settings list that opens settings.
 
 ### Host interface (one source, two builds)
 
@@ -369,15 +369,15 @@ How the code stays inside it:
 
 ## First-run wizard
 
-Part of `Fettle_Options`. Opens on first login (or `/fettle wizard`). Five short pages, each skippable:
+Pages in `Fettle_Options/Wizard.lua`, logic in `Fettle/Wizard.lua`. Opens on the first login on an account (after the takeover prompt had its turn, as the round 1 welcome did) and with `/fettle wizard` (`/fettle welcome` does the same). Up to five short pages; every page after the first has Skip, which leaves that part as it is, and nothing but the theme changes before Finish:
 
 1. Welcome and what Fettle is.
-2. Theme: RaidSage or Neutral, with a preview.
-3. Modules: which areas to replace, with overlapping addons it found (Bagnon, standalone Chinwag/Huddle/Larder) and a recommendation for each.
-4. Layout preset: DPS, Healer (raid frames central, bigger), or Tank, and whether to set up spec or role profiles.
-5. Take over from Chinwag/Huddle/Larder if found (the migration above), then reload.
+2. Theme: every built-in and custom theme. The pick is used at once, so the wizard itself is the preview; Skip puts the old one back.
+3. Parts: every module that is installed and can load, ticked as it is now (opt-in modules start off and say what they change). A module a running standalone covers is left for page 5. When another addon that does the same job is running (`Wizard.OVERLAPS`: ElvUI, Bartender4, Dominos, ShadowedUnitFrames, Bagnon and others), the part says so and suggests leaving it off. Switching off a part that is loaded takes effect after a reload, and Finish says so.
+4. Layout preset and profiles. Keep the frames where they are (the starting choice), or Damage (where Fettle's frames start), Healer (unit frames out to the sides and up, leaving the middle for group frames) or Tank (unit frames closer in). A preset belongs to the Edit Mode layout in use (`FettleDB.presets[<layout>]`, like positions): each frame's preset place comes from `host:AddMovable(..., { presets })`, moves saved in that layout are reset, a frame with no saved position sits at its preset place, and Reset in Edit Mode goes back there. A new layout starts with the previous one's preset as it does with its positions. A tick makes a profile per role (Tank, Healer, Damage, copies of the active profile) and uses each for its role (`Profiles.SetRole`).
+5. Take over from Chinwag, Huddle or Larder, shown only when one is running (all of them ticked, including ones declined before). Finish then reads "Finish and reload".
 
-Round 1 ships a minimal version of page 5 (the takeover prompt) on its own, plus a first-login welcome (`Fettle/Welcome.lua`, `Fettle_Options/Welcome.lua`): one line in chat pointing at `/fettle`, and a prompt with the **opt-in modules** unticked. A module marked `optIn` in `Modules.list` (LFG, Larder, Units: they change how the game behaves) starts off on a fresh install; a takeover switches its module on. The welcome waits for a login without a takeover offer and shows once per account (`FettleDB.welcomed`, set once the prompt opened; without `Fettle_Options` it says so and asks again next login). A part no welcome offered yet (it was covered by a standalone on the first character) is offered on its own on a later login (`welcomeOffered`). A part switched off in the game's AddOns list is not offered. `/fettle welcome` shows it again. The full wizard comes in round 2 and replaces it.
+The wizard counts as seen once it opened (`FettleDB.welcomed`); closing it early doesn't bring it back. Without `Fettle_Options` it says so once and tries again quietly at later logins. A part no welcome offered yet (it was covered by a standalone on the first character) is offered on its own in a small prompt on a later login (`welcomeOffered`, `Fettle_Options/Welcome.lua`). A part switched off in the game's AddOns list is not offered.
 
 ## Testing
 
@@ -428,7 +428,7 @@ One row per part of Fettle, kept as each part's items merge. Item-by-item status
 | Aura and secrets probe tool | Merged |
 | Probe in-game runs (Linus) | Not started |
 | Core | Merged |
-| Options (settings window, welcome) | Merged |
+| Options (settings window, welcome) | Merged; first-run wizard In review (2.12) |
 | Profiles: manage, per spec and role (2.10) | Merged |
 | First-run wizard | Not started (2.12) |
 | Edit Mode bridge | Merged |

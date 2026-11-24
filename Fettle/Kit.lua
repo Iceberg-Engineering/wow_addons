@@ -329,6 +329,7 @@ function Kit.Toggle(parent, label, get, set, width)
         knob:SetPoint("LEFT", track, "LEFT", on and 16 or 2, 0)
         knob:SetVertexColor(c(on and "onAccent" or "text"))
     end
+    function b:IsOn() return get() and true or false end
     b:SetScript("OnClick", function(self)
         set(not get())
         self:Refresh()
