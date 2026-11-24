@@ -35,6 +35,11 @@ local function unitFrame(name)
     -- The game's code asks the cast bar's parent where to put it.
     f.ShouldAnchorSpellBarToAuraContainer = function() return false end
     protected("Button", name .. "ToT", f)
+    -- No target or focus yet, and nothing being cast: the game keeps the
+    -- frame and its cast bar hidden (it shows the frame only on
+    -- PLAYER_TARGET_CHANGED or PLAYER_FOCUS_CHANGED).
+    f.spellbar:Hide()
+    f:Hide()
     return f
 end
 local TargetFrame, FocusFrame = unitFrame("TargetFrame"), unitFrame("FocusFrame")
@@ -54,14 +59,19 @@ local F = T.loadAddon("Fettle", { modulesOn = true })
 T.login()
 local ns = T.world.addons.Fettle_Units.ns
 
-T.check(PlayerFrame:IsVisible() and TargetFrame:IsVisible(), "the game's player and target frames shown by default")
-T.check(PetFrame:IsVisible() and combo:IsVisible() and spellbar:IsVisible(), "the kept game frames shown")
+T.check(PlayerFrame:IsVisible() and TargetFrame.parent == UIParent, "the game's player and target frames kept by default")
+T.check(not TargetFrame:IsShown(), "the game's target frame hidden while there is no target")
+T.check(PetFrame:IsVisible() and combo:IsVisible(), "the kept game frames shown")
 T.check(not ns.Hide.Lifted(), "nothing lifted while the player frame shows")
 T.eq(ns.Which("pet"), "both", "pet: both")
 T.eq(ns.Which("classPower"), "game", "class power: the game's")
 
 -- Hiding the game's player frame with its pet frame and class power kept
 -- (the game's or both): they stay shown and usable.
+-- An Edit Mode frame size of 150%, and a container with a scale of its own.
+container:SetScale(0.8)
+PlayerFrame:SetScale(1.5)
+local function near(a, b) return math.abs(a - b) < 1e-9 end
 T.enterCombat()
 ns.SetWhich("player", "fettle")
 T.check(PlayerFrame:IsVisible(), "nothing changes in combat")
@@ -83,9 +93,9 @@ PetFrame:SetParent(container)
 PetFrame:Show()
 T.check(PetFrame:IsVisible(), "the pet frame shows again inside the lifted container")
 -- The player frame's scale (Edit Mode frame size) is followed.
-T.eq(container:GetScale(), 1, "container at the player frame's scale")
+T.check(near(container:GetScale(), 1.2), "container at its own scale times the player frame's")
 PlayerFrame:SetScale(1.2)
-T.eq(container:GetScale(), 1.2, "and follows a new one")
+T.check(near(container:GetScale(), 0.96), "and follows a new frame size")
 
 -- Class power hidden, pet kept: only class power goes.
 ns.SetWhich("classPower", "fettle")
@@ -95,6 +105,7 @@ T.check(not combo:IsEventRegistered("UNIT_POWER_FREQUENT"), "the hidden bar stop
 -- hidden player frame (the totem bar with it).
 ns.SetWhich("pet", "fettle")
 T.check(not ns.Hide.Lifted() and container.parent == PlayerFrame, "container back in the hidden player frame")
+T.check(near(container:GetScale(), 0.8), "with its own scale back")
 T.check(not PetFrame:IsVisible() and not TotemFrame:IsVisible(), "pet frame and totem bar hidden with it")
 -- The game moving a hidden pet frame back into its container (Edit Mode
 -- applying a layout) doesn't show it: it goes back under the hidden frame.
@@ -121,7 +132,11 @@ ns.host.Print = realPrint
 ns.SetWhich("cast.target", "both")
 ns.SetWhich("target", "fettle")
 T.check(spellbar.parent == TargetFrame, "the cast bar keeps its parent")
-T.check(spellbar:IsVisible(), "the game's target cast bar stays shown")
+-- The frame was hidden (no target) and its events are gone, so it is shown
+-- and kept shown; the cast bar's own events show the bar.
+T.check(TargetFrame:IsVisible(), "the emptied target frame is shown, though there was no target")
+spellbar:Show() -- UNIT_SPELLCAST_START on the cast bar itself
+T.check(spellbar:IsVisible(), "the game's target cast bar shows")
 T.check(spellbar:IsEventRegistered("UNIT_SPELLCAST_START"), "and keeps its events")
 T.check(spellbar:GetParent().ShouldAnchorSpellBarToAuraContainer() == false, "its parent still answers the game's code")
 T.check(not TargetFrame.TargetFrameContainer:IsVisible() and not TargetFrame.TargetFrameContent:IsVisible(),
@@ -131,13 +146,29 @@ T.check(not TargetFrame:IsEventRegistered("PLAYER_TARGET_CHANGED") and not Targe
 T.eq(TargetFrame.mouse, false, "and takes no clicks")
 T.check(not _G.TargetFrameToT:IsVisible(), "its target of target goes with it")
 T.check(ns.Hide.Emptied("TargetFrame"), "emptied, not moved")
+-- The game's code hiding it again (its Update with no target, from Edit
+-- Mode) is undone, after combat when in combat.
+TargetFrame:Hide()
+T.check(TargetFrame:IsShown(), "shown again when the game hides it")
+T.enterCombat()
+T.secure(function() TargetFrame:Hide() end) -- the game's own code
+T.check(not TargetFrame:IsShown(), "not in combat")
+T.leaveCombat()
+T.check(TargetFrame:IsShown(), "after combat")
+T.eq(#T.world.secureCalls, 0, "with no protected calls in combat")
 -- Then the cast bar hidden too: the whole frame goes.
 ns.SetWhich("cast.target", "fettle")
 T.check(not spellbar:IsVisible() and not spellbar:IsEventRegistered("UNIT_SPELLCAST_START"), "cast bar hidden")
 T.check(TargetFrame.parent ~= UIParent and not ns.Hide.Emptied("TargetFrame"), "the target frame now hidden whole")
+local hiddenParent = TargetFrame.parent
+TargetFrame:SetParent(UIParent)
+T.check(TargetFrame.parent == hiddenParent, "and put back under the hidden frame if the game moves it")
+TargetFrame:Hide()
+T.check(not TargetFrame:IsShown(), "no longer shown again once hidden whole")
 -- Focus: its game frame is hidden by default, so with its cast bar kept it
--- was emptied at login.
-T.check(FocusFrame.spellbar:IsVisible() and not FocusFrame.TargetFrameContent:IsVisible(),
+-- was emptied at login, and shown though there was no focus.
+FocusFrame.spellbar:Show()
+T.check(FocusFrame:IsShown() and FocusFrame.spellbar:IsVisible() and not FocusFrame.TargetFrameContent:IsVisible(),
     "at login: the game's focus cast bar kept, the focus frame emptied")
 T.check(ns.Hide.Emptied("FocusFrame") and FocusFrame.parent == UIParent, "the focus frame stays in place")
 -- Its cast bar hidden in combat: waits, then no protected calls.
