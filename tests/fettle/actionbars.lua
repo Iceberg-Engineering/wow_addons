@@ -196,6 +196,15 @@ T.eq(_G.ActionButton1:GetAttribute("statehidden"), true, "and are marked hidden"
 T.check(not _G.ActionButton1:IsShown(), "game buttons hidden")
 T.check(_G.MultiBarBottomLeft.parent ~= UIParent, "game bar 2 hidden")
 T.check(_G.MultiBar5.parent == UIParent, "game bar 6 kept by default")
+-- Every hidden game bar has the core's SetParent guard (R2.10), not only
+-- the pet and stance bars: a bar the game moves (Edit Mode putting a
+-- managed bar back in its container) is hidden again after combat.
+local hiddenBars = _G.MultiBarBottomLeft.parent
+T.enterCombat()
+T.secure(function() _G.MultiBarBottomLeft:SetParent(UIParent) end)
+T.check(_G.MultiBarBottomLeft.parent == UIParent, "the game's move stands in combat")
+T.leaveCombat()
+T.check(_G.MultiBarBottomLeft.parent == hiddenBars, "game bar 2 hidden again after combat")
 T.check(not bar6.on, "Fettle's bar 6 off by default")
 T.eq(T.world.overrideBindings["MULTIBAR5"], nil, "no bindings taken for a bar that's off")
 
