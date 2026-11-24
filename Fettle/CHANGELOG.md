@@ -89,7 +89,7 @@ Fettle's first release: a complete, lightweight replacement for the game's inter
 ### Data bars, micro menu and bag bar
 
 - XP bar with rested XP, and a reputation bar for the faction you watch, in its standing's colour (with renown and paragon progress). Pick the text, each bar's size, and whether the XP bar goes away at level 60. Point at a bar for the details.
-- The game's own XP and reputation bars stay on by default, beside Fettle's, because they also show honor and other bars that Fettle doesn't have. Pick "Fettle's" to hide them. If you had hidden them before, they stay hidden. Fettle's bars now start at the top middle of the screen, so they don't cover the game's; move them in Edit Mode.
+- The game's own XP and reputation bars stay on by default, beside Fettle's, because they also show honor and other bars that Fettle doesn't have. Pick "Fettle's" to hide them. If you had hidden them before, they stay hidden. Fettle's bars now start side by side at the very top of the screen, clear of the game's bars and of the objectives the game shows at the top in delves, battlegrounds and scenarios; move them in Edit Mode.
 - The game's own micro menu and bag buttons in two bars of Fettle's, so they work exactly as before. Set buttons per row, size and spacing, and whether a bar stays faint until you point at it. In a vehicle or pet battle the game's bar shows the menu as usual.
 
 ### Chat, group finder and Larder
