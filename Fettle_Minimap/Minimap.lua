@@ -131,7 +131,9 @@ local options = {
     Which.Needs(piece("clock"), { type = "toggle", label = L["Realm time instead of your computer's"], key = "realmTime" }),
     { type = "toggle", label = L["Coordinates"], key = "coords.enabled",
         tip = L["Where you are on the zone map. Many instances don't give a position, and then none shows."] },
-    { type = "slider", label = L["Coordinate decimals"], key = "coords.decimals", step = 1 },
+    -- Greyed out while coordinates are off.
+    Which.Needs({ label = L["Coordinates"], toggle = true, settings = function() return host:GetDB().coords end },
+        { type = "slider", label = L["Coordinate decimals"], key = "coords.decimals", step = 1 }),
     { type = "tab", text = L["Icons"] },
     which("calendar"),
     which("tracking"),

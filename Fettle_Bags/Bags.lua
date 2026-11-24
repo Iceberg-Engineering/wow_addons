@@ -206,6 +206,7 @@ local bankWhich = {
     wasHidden = function() return false end,
 }
 function ns.BankWhich() return Which.Get(db().bank) end
+local eitherWindow = { any = { which, bankWhich } }
 function ns.SetBankWhich(v) Which.Change(bankWhich, v) end
 
 -- The page is made at login, once it is known whether another bag addon
@@ -222,11 +223,12 @@ local function addPage()
         Which.Entry(which),
         { type = "tab", text = L["Window"] },
         -- The window's settings change only Fettle's bags: greyed out,
-        -- saying so, with the game's or hidden (Which.Needs). The Items
-        -- settings are for the bank window too, so they stay.
+        -- saying so, with the game's or hidden (Which.Needs). Slot size
+        -- and spacing are for Fettle's bank window too, so they grey only
+        -- while neither window is Fettle's; the Items settings always stay.
         Which.Needs(which, { type = "slider", label = L["Slots per row"], key = "columns", step = 1 }),
-        Which.Needs(which, { type = "slider", label = L["Slot size"], key = "size", step = 1 }),
-        Which.Needs(which, { type = "slider", label = L["Spacing"], key = "spacing", step = 1 }),
+        Which.Needs(eitherWindow, { type = "slider", label = L["Slot size"], key = "size", step = 1 }),
+        Which.Needs(eitherWindow, { type = "slider", label = L["Spacing"], key = "spacing", step = 1 }),
         Which.Needs(which, { type = "button", label = L["Put the window back"], onClick = function() Window.ResetPosition() end }),
         { type = "tab", text = L["Categories"] },
         { type = "text", text = L["Group the items in the bag window under headings: new items, junk, quest items, equipment, consumables, trade goods and the rest, with the empty slots last. Items that change group in combat move when combat ends."] },

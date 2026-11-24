@@ -54,7 +54,7 @@ local WHICH = {
     -- Fettle puts the game's look back without a reload.
     wasHidden = function() return false end,
 }
-local function which() return Which.Entry(WHICH) end
+local CHOICE = Which.Entry(WHICH)
 function ns.Which() return Which.Get(host:GetDB()) end
 function ns.SetWhich(v)
     Which.Change({ settings = function() return host:GetDB() end, apply = apply, host = host, noun = L["tooltip"],
@@ -64,7 +64,7 @@ end
 local options = {
     { type = "text", text = L["Tooltips are the game's own, so Fettle restyles them rather than replacing them: Fettle's, the game's or hidden, but not both. Move Fettle's tooltip spot in Edit Mode (Esc, then Edit Mode). Settings follow your profile."] },
     { type = "tab", text = L["Look"] },
-    which(),
+    CHOICE,
     { type = "dropdown", label = L["Where it shows"], key = "anchor",
         choices = { { value = "mover", text = L["Fettle's spot"] }, { value = "cursor", text = L["The mouse pointer"] } },
         tip = L["Tooltips for people and creatures, in the world and on unit frames, show at Fettle's spot, which you move in Edit Mode, or at the mouse pointer. Every other tooltip stays where the game puts it."] },
@@ -97,9 +97,7 @@ local options = {
 }
 -- Every setting after the choice changes only Fettle's tooltip: greyed
 -- out, saying so, with the game's or hidden.
-for i = 4, #options do
-    if options[i].type ~= "tab" then Which.Needs(WHICH, options[i]) end
-end
+Which.NeedsAfter(WHICH, options, CHOICE)
 ns.OPTIONS = options
 
 host:AddSettingsPage({

@@ -83,29 +83,57 @@ function Which.Change(o, v)
     if back and o.wasHidden() then
         o.host:Print(o.reloadNote or L["The game's %s comes back after a /reload."]:format(o.noun))
     end
+    -- Settings windows grey or bring back what depends on it, wherever
+    -- the change was made (a slash command, the wizard).
+    if ns.bus then ns.bus.Fire("WHICH_CHANGED") end
 end
 
 -- A settings entry (or a list of them) that changes only Fettle's frame:
 -- Kit.Render greys it out, and says why in its tooltip, while the frame's
 -- choice is the game's or hidden. o: the frame, as for Which.Entry (its
--- settings() and label, and noBoth or fettleOnly), or { label, settings,
--- toggle = true } for an on/off switch (a skin): greyed while it is off.
--- Returns what it was given.
+-- settings() and label, and noBoth or fettleOnly); { any = { o1, o2 } }
+-- for a setting two frames share (greyed only while neither is Fettle's);
+-- or { label, settings, toggle = true } for an on/off switch (a skin):
+-- greyed while it is off. Returns what it was given.
+local function reason(o)
+    if o.toggle then return L["Only while \"%s\" is on."]:format(o.label) end
+    local list, both = o.any or { o }, false
+    local names = {}
+    for i, one in ipairs(list) do
+        names[i] = "\"" .. one.label .. "\""
+        if not (one.noBoth or one.fettleOnly) then both = true end
+    end
+    local name = table.concat(names, " " .. L["or"] .. " ")
+    if both then return L["Set %s to Fettle's or Both to use this."]:format(name) end
+    return L["Set %s to Fettle's to use this."]:format(name)
+end
+
+-- Which.Needs for every entry of list after choice (the frame's own
+-- Which.Entry, found by identity, so entries can move): tabs and text
+-- are left alone. Returns list.
+function Which.NeedsAfter(o, list, choice)
+    local after = false
+    for _, e in ipairs(list) do
+        if after and e.type ~= "tab" and e.type ~= "text" then Which.Needs(o, e) end
+        if e == choice then after = true end
+    end
+    assert(after, "Which.NeedsAfter: the choice is not in the list")
+    return list
+end
+
 function Which.Needs(o, e)
     if not e.type then
         for _, one in ipairs(e) do Which.Needs(o, one) end
         return e
     end
+    local list = o.any or { o }
     e.enabledWhen = function()
-        local s = o.settings()
-        return type(s) == "table" and s.enabled == true
+        for i = 1, #list do
+            local s = list[i].settings()
+            if type(s) == "table" and s.enabled == true then return true end
+        end
+        return false
     end
-    if o.toggle then
-        e.whyNot = L["Only while \"%s\" is on."]:format(o.label)
-    elseif o.noBoth or o.fettleOnly then
-        e.whyNot = L["Only with Fettle's: set \"%s\" to Fettle's to use this."]:format(o.label)
-    else
-        e.whyNot = L["Only with Fettle's: set \"%s\" to Fettle's or Both to use this."]:format(o.label)
-    end
+    e.whyNot = reason(o)
     return e
 end
