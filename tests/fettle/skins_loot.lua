@@ -110,15 +110,24 @@ local function theme(token)
     local r, g, b = host:Color(token)
     return table.concat({ r, g, b }, ",")
 end
-local function card(f) return style.backdrops[f] end
-local function edge(f) return rgb(card(f).edge[1].color) end
+-- A card: the style kit's Fill on the game frame (and its Edges).
+local function card(f) return style.fills[f] and style.fills[f].BACKGROUND end
+local function edge(f) return rgb(style.edges[f][1].color) end
+local function backdropOf(f) return style.backdrops[f] end
+-- How far up from the frame's bottom edge a card stops.
+local function bottomInset(c)
+    for _, pt in ipairs(c.points) do
+        if pt[1] == "BOTTOMRIGHT" then return pt[5] end
+    end
+end
 local function setSkin(on)
     host:GetDB().loot.enabled = on
     F.settingsPages.Skins.onChange(host, "loot.enabled", on)
 end
-local function countBackdrops()
+local function countCards()
     local n = 0
-    for _ in pairs(style.backdrops) do n = n + 1 end
+    for _ in pairs(style.fills) do n = n + 1 end
+    for _ in pairs(style.edges) do n = n + 1 end
     return n
 end
 
@@ -158,7 +167,7 @@ local function subtree(o, out)
 end
 local function gameButtons()
     local out = {}
-    for _, e in ipairs(T.loot.elements) do subtree(e.Item, out) end
+    for _, e in ipairs(T.loot.elements) do if e.Item then subtree(e.Item, out) end end
     for _, f in ipairs(T.loot.rollFrames) do
         subtree(f.IconFrame, out)
         for _, b in ipairs(f.LootButtons) do subtree(b, out) end
@@ -172,8 +181,11 @@ local function buttonsUntouched(label)
     local bad = {}
     local mine = {}
     for _, bd in pairs(style.backdrops) do mine[bd] = true end
+    for _, m in pairs(style.fills) do for _, t in pairs(m) do mine[t] = true end end
+    for _, e in pairs(style.edges) do for i = 1, 4 do mine[e[i]] = true end end
     for _, o in ipairs(gameButtons()) do
-        if style.alphas[o] or style.fonts[o] or style.colours[o] or style.bars[o] or style.backdrops[o] then
+        if style.alphas[o] or style.fonts[o] or style.colours[o] or style.bars[o] or style.backdrops[o]
+            or style.fills[o] or style.edges[o] then
             bad[#bad + 1] = "styled " .. tostring(o.name or o.kind)
         end
         if mine[o] then bad[#bad + 1] = "a card of Fettle's under " .. tostring(o.parent and o.parent.kind) end
@@ -242,10 +254,10 @@ T.strictFrames = true
 T.fire("ADDON_LOADED", "Blizzard_UIPanels_Game")
 T.check(not skin.active, "frames that load in combat wait")
 T.eq(lf.NineSlice.alpha, 1, "nothing faded in combat")
-T.eq(card(lf), nil, "no backdrop made inside the (implicitly protected) window in combat")
+T.eq(backdropOf(lf), nil, "no backdrop made inside the (implicitly protected) window in combat")
 T.eq(#W.secureCalls, 0, "no protected calls")
 T.leaveCombat()
-T.check(skin.active and card(lf) ~= nil, "styled after combat")
+T.check(skin.active and backdropOf(lf) ~= nil, "styled after combat")
 
 -- Fettle_Skins loading after the frames (the usual case: they come with
 -- the game's interface).
@@ -260,7 +272,7 @@ T.loot.open(SLOTS)
 local head, body = Themes.Font("head"), Themes.Font("body")
 T.check(head ~= GAME_FONT and body ~= GAME_FONT, "the theme has its own fonts (RaidSage)")
 T.eq(lf.NineSlice.alpha .. lf.Bg.alpha, "00", "the window's NineSlice and Bg fade out")
-local bd = card(lf)
+local bd = backdropOf(lf)
 T.check(bd and bd:IsShown() and bd:IsVisible(), "a themed backdrop shows with the window")
 T.eq(bd:GetParent(), lf, "inside the window (it shows, hides and fades with it)")
 T.eq(bd:GetFrameLevel(), lf:GetFrameLevel(), "at the window's own level, under its scroll box and title")
@@ -280,9 +292,10 @@ for i, e in ipairs(shown) do
     T.eq(e.NameFrame.alpha .. e.BorderFrame.alpha, "00", "element " .. i .. ": the card art fades out")
     local c = card(e)
     T.check(c and c:IsShown() and c:IsVisible(), "element " .. i .. ": a card of Fettle's")
-    T.eq(c:GetParent(), e, "a child of the element (so it hides, fades and slides with it)")
-    T.eq(c:GetFrameLevel(), e:GetFrameLevel() - 1, "one level under the element: under its art, text and item button")
-    T.eq(rgb(c.fill.color), theme("surface"), "in surface")
+    T.eq(c:GetParent(), e, "a region of the element (so it hides, fades and slides with it)")
+    T.eq(c.layer, "BACKGROUND", "under the element's art, text and item button")
+    T.eq(rgb(c.color), theme("surface"), "in surface")
+    T.eq(style.edges[e][1].points[1][2], c, "its edges round the card")
     T.eq(font(e.Text), body, "element " .. i .. ": the name in the body face")
     T.eq(select(2, e.Text:GetFont()), 12, "at the game's size")
     T.eq(rgb(e.Text.color), slot == 1 and PURPLE or "1,1,1", "the game's quality tint on the name is kept")
@@ -298,7 +311,6 @@ T.eq(edge(epic), PURPLE, "an epic item's edge in its quality colour")
 T.eq(edge(cloth), theme("line2"), "a common item's edge in line2")
 T.eq(edge(coins), theme("line2"), "money in line2")
 T.eq(coins.template, "LootFrameMoneyElementTemplate", "(money comes from its own template and pool)")
-T.check(card(epic).edge.token == "line2", "the edge keeps line2 as its token (a theme change resets it, the skin recolours)")
 buttonsUntouched("opened")
 
 -- Hover, loot one, auto loot another, a slot changed.
@@ -306,7 +318,7 @@ T.hover(epic.Item)
 T.eq(epic.HighlightNameFrame.shown, true, "the game's hover highlight works")
 T.loot.lootSlot(2)
 T.eq(T.loot.looted[1], 2, "the game's click looted the slot")
-T.check(not cloth:IsShown() and not card(cloth):IsVisible(), "a looted element hides, and its card with it (a child)")
+T.check(not cloth:IsShown() and not card(cloth):IsVisible(), "a looted element hides, and its card with it (a region)")
 T.loot.lootSlot(3, true)
 T.eq(coins.alpha, 0, "auto loot slides the element out (alpha 0)")
 T.eq(card(coins):GetParent(), coins, "its card fades with it")
@@ -336,7 +348,7 @@ for offset = 1, 7 do
     T.loot.scroll(offset)
     checkShown("scrolled to " .. offset)
 end
-local backdrops = countBackdrops()
+local cards = countCards()
 for _ = 1, 20 do
     T.loot.close()
     T.loot.open(many(12))
@@ -348,7 +360,7 @@ T.loot.close()
 T.loot.open(many(12))
 checkShown("after 20 reopenings")
 T.check(#T.loot.elements <= made + 1, "the pools reuse their elements (" .. #T.loot.elements .. ")")
-T.eq(countBackdrops(), backdrops + (#T.loot.elements - made), "one card per element ever made, no more")
+T.eq(countCards(), cards + 2 * (#T.loot.elements - made), "one card (a fill and its edges) per element ever made, no more")
 local recorded = 0
 for _ in pairs(style.alphas) do recorded = recorded + 1 end
 T.check(recorded <= 2 + 2 * #T.loot.elements + 2 * 4 + 1, "what the style remembers is bounded by the frames (" .. recorded .. ")")
@@ -363,6 +375,38 @@ T.eq(T.loot.shownElements()[1], reused, "the pool gives the same frame back")
 T.eq(edge(reused), theme("line2"), "reused for a common item: its edge back to line2")
 T.loot.close()
 
+-- An empty slot (LootFrameBaseElementTemplate: no art, no text) is left
+-- alone.
+T.loot.open({ { name = "Epic", quality = 4 }, { none = true }, { name = "Cloth", quality = 1 } })
+local empty = T.loot.elementFor(2)
+T.eq(empty.template, "LootFrameBaseElementTemplate", "(an empty slot's element)")
+T.eq(card(empty), nil, "an empty slot gets no card")
+T.eq(style.edges[empty], nil, "and no edges")
+T.check(card(T.loot.elementFor(3)) ~= nil, "the elements round it do")
+T.loot.close()
+
+-- The scroll box's Update runs on every smooth-scroll step: an element
+-- whose data hasn't changed isn't restyled again.
+T.loot.open(many(12))
+local realFill, fills = style.Fill, 0
+style.Fill = function(...) fills = fills + 1 return realFill(...) end
+for _ = 1, 10 do T.loot.scroll(0) end
+T.eq(fills, 0, "Update with nothing changed restyles nothing")
+T.loot.scroll(1)
+T.eq(fills, 1, "a step that brings one new item in restyles that one")
+style.Fill = nil -- the kit's own again
+-- A theme change while elements wait in the pool: they are restyled in
+-- the new theme when the game hands them out again, data unchanged.
+T.loot.scroll(7)
+Themes.Set("neutral")
+T.loot.scroll(0)
+for _, e in ipairs(T.loot.shownElements()) do
+    T.eq(rgb(card(e).color), theme("surface"), "a pooled element shown again after a theme change: the new theme's surface")
+    T.eq(edge(e), e:GetElementData().quality == 4 and PURPLE or theme("line2"), "and its edge")
+end
+Themes.Set("raidsage")
+T.loot.close()
+
 ---------------------------------------------------------------------------
 -- The roll frames and the bonus roll prompt
 ---------------------------------------------------------------------------
@@ -373,9 +417,11 @@ for _, r in ipairs({ r1, r2 }) do
     T.eq(r.Background.alpha .. r.Border.alpha, "00", r.name .. ": the toast art fades out")
     local c = card(r)
     T.check(c and c:IsVisible(), r.name .. ": a card of Fettle's")
-    T.eq(c:GetParent(), r, "inside the roll frame")
-    T.eq(c:GetFrameLevel(), r:GetFrameLevel() - 2, "two levels under it")
-    T.check(c:GetFrameLevel() < r.Timer:GetFrameLevel(), "under the timer, which the game puts one level under the frame")
+    T.eq(c:GetParent(), r, "a region of the roll frame")
+    T.eq(r:GetFrameLevel() .. "/" .. r.Timer:GetFrameLevel(), "1/0",
+        "(the real levels: the template sets none, and OnShow puts the timer one under the frame)")
+    T.check(bottomInset(c) >= 2 + 8, "the card stops above the timer strip (2 px up, 8 px high), which draws under the frame's regions")
+    T.eq(style.edges[r][1].points[1][2], c, "its edges round the card")
     T.eq(font(r.Name), body, r.name .. ": the item name in the body face")
     T.eq(r.Timer.statusBarTexture, "Interface\\Buttons\\WHITE8x8", "a flat timer")
     T.eq(rgb(r.Timer.barColor), theme("accent"), "in accent")
@@ -405,8 +451,9 @@ T.loot.cancelAll()
 T.loot.bonusRoll()
 local bf = T.loot.bonus
 T.eq(bf.Background.alpha, 0, "the bonus roll's toast art fades out")
-T.eq(card(bf):GetFrameLevel(), bf:GetFrameLevel() - 3, "its card three levels under it")
-T.check(card(bf):GetFrameLevel() < bf.BlackBackgroundHoist:GetFrameLevel(), "under the timer's black backing")
+T.eq(card(bf):GetParent(), bf, "its card a region of the prompt")
+T.check(bf.PromptFrame.Timer:GetFrameLevel() < bf:GetFrameLevel(), "(the game puts its timer under the prompt)")
+T.check(bottomInset(card(bf)) >= 6 + 9, "the card stops above the timer strip and its black backing (6 px up, 9 px high)")
 T.eq(edge(bf), theme("line2"), "with a line2 edge (no item quality)")
 T.eq(font(bf.PromptFrame.InfoFrame.Label) .. "|" .. font(bf.PromptFrame.InfoFrame.Cost), head .. "|" .. body, "its label and cost themed")
 T.eq(font(bf.RollingFrame.Label) .. "|" .. font(bf.CurrentCountFrame.Text), head .. "|" .. body, "its rolling label and count themed")
@@ -459,7 +506,7 @@ local r = T.loot.startRoll(20, { name = "Glaive", quality = 4 })
 Themes.Set("neutral")
 T.eq(font(title), Themes.Font("head"), "a theme change restyles the title")
 T.eq(rgb(bd.fill.color), theme("bg"), "and the window's backdrop")
-T.eq(rgb(card(T.loot.elementFor(1)).fill.color), theme("surface"), "and the cards")
+T.eq(rgb(card(T.loot.elementFor(1)).color), theme("surface"), "and the cards")
 T.eq(edge(T.loot.elementFor(1)), PURPLE, "the quality edges are given again after the theme's restyle")
 T.eq(edge(r), PURPLE, "on the roll frames too")
 T.eq(edge(T.loot.elementFor(2)), theme("line2"), "a common item's edge in the new theme's line2")
@@ -477,12 +524,12 @@ T.eq(lf.NineSlice.alpha .. lf.Bg.alpha, "11", "the window's art is back")
 T.check(not bd:IsShown(), "its backdrop hidden")
 T.eq(title:GetFontObject(), _G.GameFontNormal, "the title follows the game's font object again")
 T.eq(font(title) .. "/" .. rgb(title.textColor), GAME_FONT .. "/1,0.82,0", "the game's font and colour")
-for _, e in ipairs(T.loot.elements) do
+for _, e in ipairs(T.loot.elements) do if e.NameFrame then
     T.eq(e.NameFrame.alpha .. e.BorderFrame.alpha, "11", "every element's card art back, shown or pooled")
-    if style.backdrops[e] then T.check(not card(e):IsShown(), "and no card") end
+    if card(e) then T.check(not card(e):IsShown() and not style.edges[e][1]:IsShown(), "and no card") end
     T.eq(e.Text:GetFontObject(), _G.GameFontNormal, "its name follows GameFontNormal again")
     if e.QualityText then T.eq(e.QualityText:GetFontObject(), _G.GameFontWhiteTiny2, "its quality label too") end
-end
+end end
 T.eq(rgb(T.loot.elementFor(1).Text.color), PURPLE, "the game's quality tint is untouched throughout")
 for _, f in ipairs(T.loot.rollFrames) do
     T.eq(f.Background.alpha .. f.Border.alpha, "11", "the roll frames' toast art back")
@@ -498,7 +545,7 @@ T.loot.open(many(14))
 T.loot.scroll(9)
 for _, e in ipairs(T.loot.shownElements()) do
     T.eq(e.NameFrame.alpha, 1, "off: an element shown keeps the game's art")
-    T.check(style.backdrops[e] == nil or not card(e):IsShown(), "and no card")
+    T.check(card(e) == nil or not card(e):IsShown(), "and no card")
 end
 local r9 = T.loot.startRoll(30, { name = "Off roll", quality = 4 })
 T.eq(r9.Background.alpha, 1, "off: a roll keeps the game's art")
@@ -543,11 +590,10 @@ T.check(skin.active and lf.NineSlice.alpha == 0, "and back")
 local errors = {}
 local realHandler = _G.geterrorhandler
 _G.geterrorhandler = function() return function(e) errors[#errors + 1] = tostring(e) end end
-local realSetBorder = ns.host:Kit().SetBorder
-ns.host:Kit().SetBorder = function() error("skin trouble") end
+style.Edges = function() error("skin trouble") end
 local ok, err = pcall(T.loot.startRoll, 40, { name = "Trouble", quality = 2 })
 local ok2, err2 = pcall(T.loot.scroll, 1)
-ns.host:Kit().SetBorder = realSetBorder
+style.Edges = nil -- the kit's own again
 T.check(ok and ok2, "an error in the skin never reaches the game's roll or scroll: " .. tostring(err) .. tostring(err2))
 T.check(#errors >= 2 and errors[1]:find("skin trouble"), "it goes to the error handler")
 T.check(T.loot.frameForRoll(40) ~= nil, "the game's roll was shown")
@@ -593,6 +639,18 @@ T.loot.close()
 T.loot.open(SLOTS)
 T.eq(edge(T.loot.elementFor(1)), PURPLE, "readable again: the quality edge")
 
+-- No C_Item.GetItemQualityColor (or one that answers nothing): the
+-- skin's own quality colours.
+world()
+C_Item.GetItemQualityColor = nil
+T.loot.open(SLOTS)
+T.eq(edge(T.loot.elementFor(1)), PURPLE, "no C_Item.GetItemQualityColor: the fallback epic colour")
+T.loot.close()
+C_Item.GetItemQualityColor = function() return nil end
+T.loot.open({ { name = "Hat", quality = 3 } })
+T.eq(edge(T.loot.shownElements()[1]), BLUE, "an answer of nil: the fallback rare colour")
+T.loot.close()
+
 ---------------------------------------------------------------------------
 -- A window implicitly protected by another addon's secure frame: looting
 -- and rolling in combat make nothing inside it
@@ -600,7 +658,7 @@ T.eq(edge(T.loot.elementFor(1)), PURPLE, "readable again: the quality edge")
 world({ secureChild = true })
 T.check((lf:IsProtected()), "the window holds a secure frame: implicitly protected")
 T.check(not select(2, lf:IsProtected()), "not explicitly")
-T.check(card(lf) ~= nil, "it was styled out of combat")
+T.check(backdropOf(lf) ~= nil, "it was styled out of combat")
 T.enterCombat()
 T.loot.open(many(7))
 T.loot.scroll(2)

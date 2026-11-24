@@ -30,6 +30,8 @@
 --   GetElementData closure; Show), then runs the initialisers (the
 --   element's Init, and the Item's OnClick script set again), all inside
 --   Update. Five elements fit in view.
+-- An empty slot ({ none = true }, Enum.LootSlotType.None) gets a
+--   LootFrameBaseElementTemplate element: a size, no art, no initialiser.
 -- A loot element (LootFrameItemElementTemplate, or
 --   LootFrameMoneyElementTemplate for money): NameFrame (BACKGROUND, atlas
 --   looting_itemcard_bg), BorderFrame (BORDER, looting_itemcard_stroke_
@@ -44,7 +46,9 @@
 --   auto loot plays SlideOutRightAnim (alpha to 0; on WoW Forever the
 --   element is then hidden by the animation's OnFinished).
 --
--- GroupLootFrame1 to GroupLootFrame4 (GroupLootFrameTemplate, DIALOG):
+-- GroupLootFrame1 to GroupLootFrame4 (GroupLootFrameTemplate, DIALOG, at
+--   frame level 1: the template sets none, so they take UIParent's child
+--   level, and OnShow puts the Timer at 0):
 --   Background and Border (LootToast textures), Name (GameFontNormal),
 --   IconFrame (Icon, Count, Border atlas), NeedButton, PassButton,
 --   GreedButton and TransmogButton (LootRollButtonTemplate: OnClick calls
@@ -225,10 +229,18 @@ return function(T)
         end
 
         -- A loot element, from its template (pooled by the scroll box).
-        local pools = { item = {}, money = {} }
+        local pools = { item = {}, money = {}, none = {} }
         local function newElement(kind)
             local e = frame("Frame", box.ScrollTarget, 13)
             e.width, e.height = 157, 46
+            if kind == "none" then
+                -- LootFrameBaseElementTemplate: a size, no art, no Init.
+                e.template = "LootFrameBaseElementTemplate"
+                e.GetSlotIndex = function(self) return self:GetElementData().slotIndex end
+                sealed(e)
+                made.elements[#made.elements + 1] = e
+                return e
+            end
             e.template = kind == "money" and "LootFrameMoneyElementTemplate" or "LootFrameItemElementTemplate"
             local item = frame("Button", e, 13) -- useParentLevel
             item.icon = texture(item, "BORDER")
@@ -294,11 +306,13 @@ return function(T)
                 if x == fr then table.remove(box.frames, i) break end
             end
             set(fr, "GetElementData", nil) -- UnassignAccessors
-            local pool = pools[fr.template == "LootFrameMoneyElementTemplate" and "money" or "item"]
+            local pool = pools[fr.template == "LootFrameMoneyElementTemplate" and "money"
+                or fr.template == "LootFrameBaseElementTemplate" and "none" or "item"]
             pool[#pool + 1] = fr
         end
         local function acquire(data, index)
-            local kind = made.slots[data.slotIndex].money and "money" or "item"
+            local s = made.slots[data.slotIndex]
+            local kind = s.money and "money" or s.none and "none" or "item"
             local fr = table.remove(pools[kind]) or newElement(kind)
             box.frames[#box.frames + 1] = fr
             set(fr, "GetElementData", function() return data end) -- AssignAccessors
@@ -326,10 +340,10 @@ return function(T)
                 end
                 -- InvokeInitializers: the LootFrame's initializer.
                 for _, fr in ipairs(inits) do
-                    fr:Init()
-                    fr.Item.scripts.OnClick = function()
+                    if fr.Init then fr:Init() end
+                    if fr.Item then fr.Item.scripts.OnClick = function()
                         if not IsModifiedClick or not IsModifiedClick() then LootSlot(fr:GetSlotIndex()) end
-                    end
+                    end end
                 end
             end)
         end
@@ -465,7 +479,7 @@ return function(T)
         local BUTTONS = { { "NeedButton", 1, "need" }, { "PassButton", 0, "pass" }, { "GreedButton", 2, "greed" }, { "TransmogButton", 4, "transmog" } }
         made.rollFrames = {}
         for i = 1, 4 do
-            local f = frame("Frame", UIParent, 20, "GroupLootFrame" .. i)
+            local f = frame("Frame", UIParent, 1, "GroupLootFrame" .. i) -- no frameLevel in the template: UIParent's child level
             f.shown = false
             f.strata = "DIALOG"
             f.width, f.height = 277, 67
@@ -474,7 +488,7 @@ return function(T)
             f.Border = texture(f, "BORDER", { file = TOAST })
             f.Name = text(f, _G.GameFontNormal)
             f.Name:SetText("Item Name")
-            f.IconFrame = frame("Button", f, 21)
+            f.IconFrame = frame("Button", f, 2)
             f.IconFrame.Icon = texture(f.IconFrame, "ARTWORK")
             f.IconFrame.Count = text(f.IconFrame, _G.NumberFontNormal)
             f.IconFrame.Border = texture(f.IconFrame, "OVERLAY", { atlas = "loottoast-itemborder-green" })
@@ -482,12 +496,12 @@ return function(T)
             sealed(f.IconFrame)
             local holder = f
             if opts.forever then
-                f.LootButtonContainer = frame("Frame", f, 20)
+                f.LootButtonContainer = frame("Frame", f, 1) -- useParentLevel
                 holder = f.LootButtonContainer
             end
             f.LootButtons = {}
             for _, spec in ipairs(BUTTONS) do
-                local b = frame("Button", holder, 21)
+                local b = frame("Button", holder, 2)
                 b:SetID(spec[2])
                 b.tooltipText = spec[3]
                 b.normal = texture(b, "ARTWORK", { atlas = "lootroll-toast-icon-" .. spec[3] .. "-up" })
@@ -498,8 +512,8 @@ return function(T)
                 f.LootButtons[#f.LootButtons + 1] = b
             end
             if opts.forever then sealed(f.LootButtonContainer) end
-            f.Timer = bar(f, 20)
-            f.NeedRollAnim = frame("Frame", f, 21)
+            f.Timer = bar(f, 2) -- OnShow puts it at the frame's level - 1: 0
+            f.NeedRollAnim = frame("Frame", f, 2)
             f.NeedRollAnim.shown = false
             f.NeedRollAnim.RollNumber = text(f.NeedRollAnim, _G.Game32Font)
             f.NeedRollAnim.DiceGlow = texture(f.NeedRollAnim, "ARTWORK", { atlas = "lootroll-animdiceglow" })
