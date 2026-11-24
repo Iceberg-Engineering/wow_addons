@@ -34,6 +34,8 @@ local SECRET_APIS = {
     ["C_UnitAuras.GetAuraDispelTypeColor"] = true, ["C_UnitAuras.GetAuraApplicationDisplayCount"] = true,
     ["C_Spell.GetSpellCooldown"] = "struct", ["C_Spell.GetSpellCharges"] = "struct",
     ["C_ActionBar.GetActionCooldown"] = "struct", GetActionCooldown = true,
+    -- Item cooldowns: not known to be secret, treated like action cooldowns.
+    ["C_Container.GetContainerItemCooldown"] = true,
     -- Group finder results come back secret during chat lockdown.
     ["C_LFGList.GetSearchResultInfo"] = "struct", ["C_LFGList.GetSearchResultPlayerInfo"] = "struct",
     ["C_LFGList.GetSearchResultLeaderInfo"] = "struct", ["C_LFGList.GetSearchResultMemberCounts"] = "struct",

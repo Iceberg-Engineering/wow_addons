@@ -64,6 +64,9 @@ files["Fettle_ActionBars/**"] = { read_globals = BARS_API }
 local GROUP_API = { "GetRaidTargetIndex", "UnitIsGhost" }
 for _, name in ipairs(FETTLE_API) do GROUP_API[#GROUP_API + 1] = name end
 files["Fettle_Group/**"] = { read_globals = GROUP_API }
+local BAGS_API = { "NUM_BAG_SLOTS", "NUM_CONTAINER_FRAMES", "C_NewItems", "GetMoney", "GetCoinTextureString" }
+for _, name in ipairs(FETTLE_API) do BAGS_API[#BAGS_API + 1] = name end
+files["Fettle_Bags/**"] = { read_globals = BAGS_API }
 files["Fettle_Probe/**"] = { globals = { "FettleProbeDB", "SLASH_FETTLEPROBE1", "SlashCmdList" }, read_globals = FETTLE_API }
 files["tools/**"] = { globals = { "arg" } }
 files["Standalone/**"] = { read_globals = { "GetLocale", "geterrorhandler", "IsLoggedIn" } }
