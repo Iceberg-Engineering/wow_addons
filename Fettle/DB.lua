@@ -335,7 +335,7 @@ function DB.Init()
     char, DB.heldChar = load(FettleCharDB, "char")
     local fixed = DB.Repair(account, char)
     if #fixed > 0 then
-        ns.Print("some saved settings were damaged and have been reset: " .. table.concat(fixed, ", "))
+        ns.Print("some saved settings were damaged and have been reset: " .. table.concat(fixed, ", ") .. ".")
     end
     attach(account, DB.ACCOUNT)
     attach(char, DB.CHARACTER)

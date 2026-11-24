@@ -9,8 +9,9 @@ ns.VERSION = (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetada
 local Core = ns.Core
 local CHAT_PREFIX = "|cffff8000Huddle|r: "
 
+-- Whole sentences, starting with a capital (roadmap 2.17).
 function ns.Print(msg)
-    print(CHAT_PREFIX .. msg)
+    print(CHAT_PREFIX .. msg:gsub("^%l", string.upper))
 end
 
 ---------------------------------------------------------------------------
@@ -237,7 +238,7 @@ end
 
 local HELP = {
     "/huddle - open or close the window",
-    "/huddle mode replace | beside | off - how Huddle meets the game's Looking For Group panel",
+    "/huddle mode replace, beside or off - how Huddle meets the game's Looking For Group panel",
     "/huddle list - list yourself (or your group)",
     "/huddle blizzard - open the game's own panel",
     "/huddle clear - clear all filters",
@@ -255,7 +256,12 @@ SlashCmdList[PREFIX:upper()] = function(msg)
         if MODE_TEXT[arg] then
             ns.SetMode(arg)
         else
-            ns.Print(MODE_TEXT[ns.GetDB().mode] .. " Change it with /huddle mode replace, beside or off.")
+            -- No value: say the mode; a wrong one: only the usage.
+            if arg == "" then
+                ns.Print(MODE_TEXT[ns.GetDB().mode] .. " Change it with /huddle mode replace, beside or off.")
+            else
+                ns.Print(ns.host.L["Usage: %s."]:format("/huddle mode replace, beside or off"))
+            end
         end
     elseif cmd == "list" then
         ns.Browser.Show()
@@ -270,7 +276,7 @@ SlashCmdList[PREFIX:upper()] = function(msg)
         ns.Browser.ResetPosition()
         ns.Print("Window moved back to the middle of the screen.")
     else
-        ns.Print(("Unknown command '%s'. Type /huddle help."):format(cmd))
+        ns.Print(ns.host.L["Unknown command '%s'. Type /huddle help."]:format(cmd))
     end
 end
 

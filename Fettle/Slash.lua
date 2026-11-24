@@ -30,7 +30,7 @@ ns.AddCommand("modules", "/fettle modules", "list the parts and whether each is 
     local later = {}
     for _, m in ipairs(ns.Modules.list) do
         if ns.Modules.IsInstalled(m) then
-            ns.Print(("%s: %s"):format(m.title, ns.Modules.StatusText(m.key)))
+            ns.Print(("%s: %s."):format(m.title, ns.Modules.StatusText(m.key)))
         else
             later[#later + 1] = m.title
         end
@@ -73,9 +73,9 @@ local function activeLine()
     local now, next = ns.DB.activeName or ns.DB.ActiveProfileName(), ns.DB.ActiveProfileName()
     local _, why = ns.DB.ActiveProfileName()
     if now ~= next then
-        return ("active profile: %s (%s after combat)"):format(now, next)
+        return ("Active profile: %s (%s after combat)."):format(now, next)
     end
-    return ("active profile: %s (%s)"):format(now, ns.Profiles.WHY[why] or why)
+    return ("Active profile: %s (%s)."):format(now, ns.Profiles.WHY[why] or why)
 end
 
 local PROFILE_HELP = {
@@ -86,8 +86,8 @@ local PROFILE_HELP = {
     "/fettle profile rename <old> <new>, /fettle profile delete <name>",
     "/fettle profile account <name> - the account default",
     "/fettle profile spec <name> - your current spec uses it (- to clear)",
-    "/fettle profile role tank|healer|damager <name> (- to clear)",
-    "/fettle profile grouprole on|off - in a group, use the role you were given",
+    "/fettle profile role <tank, healer or damager> <name> (- to clear)",
+    "/fettle profile grouprole on or off - in a group, use the role you were given",
     'Names with spaces go in quotes: /fettle profile new "My raid".',
 }
 
@@ -105,38 +105,38 @@ ns.AddCommand("profile", "/fettle profile [help]", "say which profile is active,
     elseif sub == "help" then
         for _, line in ipairs(PROFILE_HELP) do ns.Print(line) end
     elseif sub == "list" then
-        ns.Print("profiles: " .. table.concat(P.List(), ", "))
+        ns.Print("Profiles: " .. table.concat(P.List(), ", ") .. ".")
     elseif sub == "new" then
         local from
         if #w == 4 and w[3]:lower() == "from" then
             from = w[4]
         elseif #w ~= 2 then
-            return ns.Print('/fettle profile new <name> [from <profile>]; put a name with spaces in quotes.')
+            return ns.Print(ns.L['Usage: /fettle profile new <name> [from <profile>] (a name with spaces in quotes).'])
         end
         local ok, name = P.Create(w[2], from)
         said(ok, name, ok and ("profile " .. name .. " created" .. (from and (" from " .. from) or "") .. "."))
     elseif sub == "rename" then
-        if #w ~= 3 then return ns.Print('/fettle profile rename <old> <new>; put a name with spaces in quotes.') end
+        if #w ~= 3 then return ns.Print(ns.L['Usage: /fettle profile rename <old> <new> (a name with spaces in quotes).']) end
         local ok, why = P.Rename(w[2], w[3])
         said(ok, why, ok and ("profile " .. w[2] .. " is now " .. why .. "."))
     elseif sub == "delete" then
-        if #w ~= 2 then return ns.Print('/fettle profile delete <name>; put a name with spaces in quotes.') end
+        if #w ~= 2 then return ns.Print(ns.L['Usage: /fettle profile delete <name> (a name with spaces in quotes).']) end
         local ok, why = P.Delete(w[2])
         said(ok, why, ok and ("profile " .. w[2] .. " deleted.") or nil)
         if ok then ns.Print(activeLine()) end
     elseif sub == "account" then
-        if #w ~= 2 then return ns.Print("/fettle profile account <name>") end
+        if #w ~= 2 then return ns.Print(ns.L["Usage: /fettle profile account <name>."]) end
         if said(P.SetAccount(clearing(w[2]))) then ns.Print(activeLine()) end
     elseif sub == "spec" then
-        if #w ~= 2 then return ns.Print("/fettle profile spec <name> (- to clear)") end
+        if #w ~= 2 then return ns.Print(ns.L["Usage: /fettle profile spec <name> (- to clear)."]) end
         if said(P.SetSpec(clearing(w[2]))) then ns.Print(activeLine()) end
     elseif sub == "role" then
-        if #w ~= 3 then return ns.Print("/fettle profile role tank|healer|damager <name> (- to clear)") end
+        if #w ~= 3 then return ns.Print(ns.L["Usage: /fettle profile role <tank, healer or damager> <name> (- to clear)."]) end
         if said(P.SetRole(w[2]:upper(), clearing(w[3]))) then ns.Print(activeLine()) end
     elseif sub == "grouprole" then
         local on = (w[2] or ""):lower()
         if on ~= "on" and on ~= "off" then
-            ns.Print("/fettle profile grouprole on or off.")
+            ns.Print(ns.L["Usage: /fettle profile grouprole on or off."])
         else
             P.SetUseGroupRole(on == "on")
             ns.Print(activeLine())
@@ -158,8 +158,10 @@ SlashCmdList.FETTLE = function(msg)
     elseif cmd == "help" then
         for _, line in ipairs(ns.HelpLines()) do ns.Print(line) end
     elseif ns.commands[cmd] then
+        -- A command that takes nothing, given something: its usage.
+        if ns.TakesNothing(cmd) and (rest or "") ~= "" then return ns.Usage(cmd) end
         ns.commands[cmd](rest or "")
     else
-        ns.Print(("Unknown command '%s'. Type /fettle help."):format(cmd))
+        ns.Print(ns.L["Unknown command '%s'. Type /fettle help."]:format(cmd))
     end
 end

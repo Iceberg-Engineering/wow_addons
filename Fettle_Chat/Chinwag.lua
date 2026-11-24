@@ -156,7 +156,9 @@ SlashCmdList[PREFIX] = function(msg)
     elseif cmd == "help" then
         for _, line in ipairs(HELP) do say(line) end
     else
-        ns.host:Print(("Unknown command '%s'. Type /chinwag help."):format(cmd))
+        -- Chinwag's own name, as every other Chinwag line.
+        DEFAULT_CHAT_FRAME:AddMessage("|cff" .. UI.hex(UI.ACCENT) .. "Chinwag|r: "
+            .. ns.host.L["Unknown command '%s'. Type /chinwag help."]:format(cmd))
     end
 end
 

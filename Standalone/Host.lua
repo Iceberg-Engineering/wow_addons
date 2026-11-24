@@ -271,7 +271,9 @@ function Host:FrameTextScale() -- luacheck: ignore 212
 end
 
 -- Whole sentences, as Fettle's: the first letter is a capital (2.17).
-function Host:Print(first, ...)
+function Host:Print(...)
+    if select("#", ...) == 0 then return print("|cffff8000" .. self.title .. "|r:") end
+    local first = ...
     if type(first) == "string" then first = first:gsub("^%l", string.upper) end
-    print("|cffff8000" .. self.title .. "|r:", first, ...)
+    print("|cffff8000" .. self.title .. "|r:", first, select(2, ...))
 end
