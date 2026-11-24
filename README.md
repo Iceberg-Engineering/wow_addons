@@ -22,7 +22,7 @@ luacheck .
 lua5.1 tests/run.lua        # Larder
 lua5.1 tests/huddle.lua     # Huddle
 lua5.1 tests/build.lua      # the build script
-for f in tests/fettle/*.lua; do lua5.1 "$f" || break; done   # Fettle: core, modules, both hosts
+(for f in tests/fettle/*.lua; do lua5.1 "$f" || exit 1; done)   # Fettle: core, modules, both hosts
 lua5.1 tools/check_secrets.lua   # no comparisons or maths on values the game may hide
 lua5.1 tools/release_check.lua   # TOC versions and changelogs agree
 ```
@@ -35,7 +35,7 @@ Build the release zips into `dist/` (and optionally copy them into your AddOns f
 lua5.1 tools/build.lua [--install <path to Interface/AddOns>]
 ```
 
-CI attaches the zips to every pull request and tag build as the `addon-zips` artifact.
+CI attaches the zips to every pull request as the `addon-zips` artifact; a release tag attaches its zip to the GitHub Release.
 
 ## License
 

@@ -4,6 +4,8 @@
 --   /fettle modules         list modules and their state
 --   /fettle profile <name>  use a profile on this character ("-" to clear)
 --   /fettle help
+-- Other files add theme, perf, takeover and welcome (ns.commands); the
+-- full list is in docs/fettle/DESIGN.md, "Core responsibilities".
 
 local _, ns = ...
 
