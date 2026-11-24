@@ -419,6 +419,7 @@ One row per part of Fettle, kept as each part's items merge. Item-by-item status
 | Probe in-game runs (Linus) | Not started |
 | Core | Merged |
 | Options (settings window, welcome) | Merged |
+| Profiles: manage, per spec and role (2.10) | In review |
 | First-run wizard | Not started (2.12) |
 | Edit Mode bridge | Merged |
 | Chat (from Chinwag) | Not started (waits for Chinwag PR #12) |
