@@ -68,6 +68,10 @@ function ns.NewUnitFrame(key, unit, label)
 
     self.events = CreateFrame("Frame", nil, f)
     self.events:SetScript("OnEvent", function(_, event, eventUnit) self:OnEvent(event, eventUnit) end)
+    -- A frame that can't be seen draws nothing at the flush (hidden by its
+    -- unit watch, or the whole UI hidden); it catches up in full when it
+    -- shows.
+    f:HookScript("OnShow", function() self:Update() end)
     return self
 end
 
@@ -174,6 +178,7 @@ function UnitFrame:Enable(on)
     local e = self.events
     e:UnregisterAllEvents()
     e:SetScript("OnUpdate", nil)
+    self:ClearMarks() -- nothing left for the flush
     if on then
         if not POLLED[self.unit] then
             -- Both units a frame can show (unit and its vehicle partner);
@@ -291,7 +296,7 @@ end
 function UnitFrame:Flush()
     local health, max, predict, power, powerColour = self.dHealth, self.dMax, self.dPredict, self.dPower, self.dPowerColour
     self:ClearMarks()
-    if not UnitExists(self.display) then return end
+    if not self.frame:IsVisible() or not UnitExists(self.display) then return end -- OnShow redraws it
     if health then self:UpdateHealth() end
     if power then self:UpdatePower(powerColour) end
     if predict then self:UpdatePrediction(max) end

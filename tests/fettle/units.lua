@@ -133,6 +133,29 @@ do
     T.eq(UnitBars.flusher.scripts.OnUpdate, nil, "and the OnUpdate gone once idle")
     T.nextFrame()
     T.eq(health, 1, "an idle frame draws nothing")
+    -- A frame switched off with marks waiting: the marks go, nothing drawn.
+    health = 0
+    T.fire("UNIT_HEALTH", "player")
+    player:Enable(false)
+    T.check(not player.dHealth, "switched off: its marks cleared")
+    T.nextFrame()
+    T.eq(health, 0, "and nothing drawn at the flush")
+    player:Enable(true)
+    -- Hidden by its unit watch (or the whole UI) before the flush: nothing
+    -- drawn; shown again, a full redraw with what it missed.
+    local full = 0
+    target.Update = function(self) full = full + 1 return ns.UnitFrame.Update(self) end
+    T.world.units.target.dead = nil
+    T.world.units.target.health = 4
+    T.fire("UNIT_HEALTH", "target")
+    T.secure(function() target.frame:Hide() end)
+    local drawnBefore = target.health.value
+    T.nextFrame()
+    T.eq(target.health.value, drawnBefore, "hidden before the flush: not drawn")
+    T.secure(function() target.frame:Show() end)
+    T.eq(full, 1, "shown again: one full redraw")
+    T.eq(target.health.value, 4, "with the health it missed")
+    target.Update = nil
     player.UpdateHealth, player.UpdatePower = nil, nil
     T.world.units.player.health = 300
     T.fire("UNIT_HEALTH", "player")

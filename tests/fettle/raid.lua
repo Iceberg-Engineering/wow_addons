@@ -420,6 +420,7 @@ T.fire("UNIT_HEALTH", "raid2")
 T.nextFrame()
 T.check(tank.health.secretAspects.BarValue, "secret health fed to the bar")
 T.fire("GROUP_ROSTER_UPDATE")
+T.nextFrame() -- secret GUIDs: the roster check at the next frame redraws
 T.check(tank.name.secretAspects.Text, "a secret name shows (whole: it can't be cut)")
 T.check(tank.health.barColor[1] == hr and tank.health.barColor[2] == hg and tank.health.barColor[3] == hb,
     "secret class: the theme's health colour")
@@ -431,6 +432,7 @@ T.check(not tank.leader:IsShown(), "still none after the leader event")
 T.world.identitySecret = false
 T.leaveCombat()
 T.fire("GROUP_ROSTER_UPDATE")
+T.nextFrame()
 T.check(tank.leader:IsShown() and tank.role:IsShown(), "back once readable")
 
 ---------------------------------------------------------------------------
@@ -619,6 +621,52 @@ T.eq(counts.health, 0, "hidden before the flush: nothing drawn")
 T.secure(function() b3.frame:Show() end)
 T.eq(counts.full, 1, "shown: one full redraw")
 
+-- The flush itself, with plain objects: an object that errors goes to
+-- the error handler and the rest of the pass still draws; an object
+-- queued during a flush goes to the next frame.
+do
+    local log = {}
+    local function obj(name, fn)
+        return { Flush = function(self) log[#log + 1] = name; if fn then fn(self) end end }
+    end
+    local errors = {}
+    local realHandler = _G.geterrorhandler
+    _G.geterrorhandler = function() return function(err) errors[#errors + 1] = err end end
+    local a = obj("a")
+    local bad = obj("bad", function() error("boom") end)
+    local c = obj("c")
+    UnitBars.Queue(a)
+    UnitBars.Queue(bad)
+    UnitBars.Queue(c)
+    T.nextFrame()
+    _G.geterrorhandler = realHandler
+    T.eq(table.concat(log, ","), "a,bad,c", "every queued object flushed, in order")
+    T.eq(#errors, 1, "the error went to the error handler")
+    T.check(tostring(errors[1]):find("boom", 1, true) ~= nil, "with its message")
+    T.check(not UnitBars.FlushPending() and UnitBars.flusher.scripts.OnUpdate == nil, "and the flush is idle after it")
+    UnitBars.Queue(bad) -- not stranded: it queues again
+    T.check(UnitBars.FlushPending(), "the failed object can be queued again")
+    bad.Flush = function() log[#log + 1] = "bad again" end
+    T.nextFrame()
+    T.eq(log[#log], "bad again", "and is flushed")
+    -- Queued during a flush: itself and another, both for the next frame.
+    for k in pairs(log) do log[k] = nil end
+    local later = obj("later")
+    local again = 0
+    local first = obj("first", function(self)
+        again = again + 1
+        if again == 1 then UnitBars.Queue(self) UnitBars.Queue(later) end
+    end)
+    UnitBars.Queue(first)
+    T.nextFrame()
+    T.eq(table.concat(log, ","), "first", "queued during the flush: not drawn in the same pass")
+    T.check(UnitBars.FlushPending(), "they wait")
+    T.check(UnitBars.flusher.scripts.OnUpdate ~= nil, "with the OnUpdate set again")
+    T.nextFrame()
+    T.eq(table.concat(log, ","), "first,first,later", "drawn at the next frame, once each")
+    T.eq(UnitBars.flusher.scripts.OnUpdate, nil, "then idle")
+end
+
 -- Garbage: a burst of unit events, and roster updates where nobody
 -- changed, make next to none. The mock's own allocations are taken out:
 -- readable health (a mock secret is a table), a prediction fill that
@@ -656,9 +704,10 @@ end) - garbage(function() frames(50) end)
 T.check(burst < 8, ("4,000 health and prediction events in 50 frames: %.1f KB of garbage"):format(burst))
 local function rosterBurst() for _ = 1, 20 do T.fire("GROUP_ROSTER_UPDATE") T.nextFrame() end end
 local roster = garbage(rosterBurst)
+local countingSetUnit = Button.SetUnit
 Button.SetUnit = function() end
 local headerOnly = garbage(rosterBurst)
-Button.SetUnit = realSetUnit
+Button.SetUnit = countingSetUnit
 T.check(roster - headerOnly < 8, ("20 unchanged roster updates: %.1f KB of garbage from Fettle"):format(roster - headerOnly))
 _G.UnitGetDetailedHealPrediction = realDetailed
 T.world.healthReadable = false
@@ -674,6 +723,36 @@ T.fire("GROUP_ROSTER_UPDATE")
 T.nextFrame()
 T.eq(counts.full, 40, "secret GUIDs: each button redrawn once (not twice with the roster check)")
 T.check(b3.name.secretAspects.Text, "a secret name drawn")
+-- A nameplate's name arriving in combat: the headers set every unit again,
+-- the GUIDs can't be read, and nothing is redrawn (a real change of person
+-- comes with GROUP_ROSTER_UPDATE, whose roster check redraws).
+zero()
+T.fire("UNIT_NAME_UPDATE", "nameplate1")
+T.nextFrame()
+T.eq(counts.setUnit, 40, "secret GUIDs, a nameplate's name: the headers set every unit again")
+T.eq(counts.full, 0, "and no button redraws")
+zero()
+T.fire("GROUP_ROSTER_UPDATE")
+T.nextFrame()
+T.eq(counts.full, 40, "a roster update with secret GUIDs still redraws, once per button")
+-- Someone else behind a token, GUID secret: the roster check draws them.
+T.world.units.raid4.name = "Swapped"
+zero()
+T.fire("GROUP_ROSTER_UPDATE")
+T.eq(counts.full, 0, "secret GUID: SetUnit leaves it to the roster check")
+T.nextFrame()
+T.eq(drawn.raid4, true, "which redraws it at the next frame")
+T.world.units.raid4.name = "Member4"
+-- A button that drew nobody (its unit not there yet) isn't left alone on
+-- a secret GUID: the next unit set draws it.
+local b5 = buttonFor("raid5")
+T.world.units.raid5.exists = false
+b5:Update()
+T.check(not b5.drawn, "no unit: nothing drawn")
+T.world.units.raid5.exists = nil
+zero()
+T.fire("UNIT_NAME_UPDATE", "nameplate1")
+T.eq(drawn.raid5, true, "the unit there now, GUID secret: drawn at the next unit set")
 T.world.units.raid3.health = 42
 zero()
 T.fire("UNIT_HEALTH", "raid3")

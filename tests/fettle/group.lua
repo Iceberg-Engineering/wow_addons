@@ -266,6 +266,7 @@ T.nextFrame()
 T.check(tank.health.secretAspects.BarValue, "health bar fed the secret value")
 T.eq(tank.health.value, 250, "secret health shown")
 T.fire("GROUP_ROSTER_UPDATE")
+T.nextFrame() -- secret GUIDs: the roster check at the next frame redraws
 T.check(tank.name.secretAspects.Text, "secret name still shown")
 local hr, hg, hb = host:Color("health")
 T.check(tank.health.barColor[1] == hr and tank.health.barColor[2] == hg and tank.health.barColor[3] == hb,
