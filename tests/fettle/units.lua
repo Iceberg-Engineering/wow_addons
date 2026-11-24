@@ -32,12 +32,25 @@ T.eq(player.healthText.text, "80%", "percent text from UnitHealthPercent")
 T.eq(player.name.text, "Tester", "name")
 T.eq(player.level.text, 60, "level")
 -- The level sits inside the health bar, the name after it.
-T.eq(player.level.points[1][2], player.health, "level inside the health bar")
-T.eq(player.level.points[1][1], "LEFT", "at its left")
-T.eq(player.name.points[1][2], player.level, "name follows the level")
+local function point(fs, which)
+    for _, p in ipairs(fs.points) do if p[1] == which then return p end end
+end
+T.eq(#player.level.points, 1, "level has one anchor (not also the old one above the frame)")
+T.eq(table.concat({ player.level.points[1][1], tostring(player.level.points[1][2] == player.health), player.level.points[1][3], player.level.points[1][4], player.level.points[1][5] }, ","),
+    "LEFT,true,LEFT,6,0", "level inside the health bar, at its left")
+T.eq(#player.name.points, 2, "name: a left and a right anchor")
+local nl = point(player.name, "LEFT")
+T.check(nl[2] == player.level and nl[3] == "RIGHT" and nl[4] == 4, "name follows the level")
+local nr = point(player.name, "RIGHT")
+T.check(nr[2] == player.healthText and nr[3] == "LEFT" and nr[4] == -4, "name ends where the health text starts")
+T.eq(player.level.textColor[1], F.Themes.builtin.raidsage.text[1], "level in the text colour, readable on the bar")
 ns.host:GetDB().player.showLevel = false
+ns.host:GetDB().player.healthText = "none"
 ns.Apply()
-T.eq(player.name.points[1][2], player.health, "no level: the name starts the bar")
+nl, nr = point(player.name, "LEFT"), point(player.name, "RIGHT")
+T.check(nl[2] == player.health and nl[3] == "LEFT" and nl[4] == 6, "no level: the name starts the bar")
+T.check(nr[2] == player.health and nr[3] == "RIGHT" and nr[4] == -6, "no health text: the name runs to the bar's end")
+ns.host:GetDB().player.healthText = "percent"
 ns.host:GetDB().player.showLevel = true
 ns.Apply()
 
