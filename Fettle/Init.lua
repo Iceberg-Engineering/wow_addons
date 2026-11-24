@@ -61,14 +61,15 @@ function ns.Sentence(text)
     return (text:gsub("^%l", string.upper))
 end
 
--- Chat output with the addon's colour, as whole sentences.
 -- The character the game's AddOns list calls this one: its GUID on 12.x
 -- and Forever clients (Blizzard_AddOnList/AddonList.lua); the game does
--- not take a name there, and acts on every character instead.
+-- not take a name there, and acts on every character instead. (The
+-- client's own AddOns list reads it before any addon loads.)
 function ns.AddonCharacter()
     return UnitGUID("player")
 end
 
+-- Chat output with the addon's colour, as whole sentences.
 function ns.Print(...)
     if select("#", ...) == 0 then return print("|cffff8000" .. ns.NAME .. "|r:") end
     local first = ...

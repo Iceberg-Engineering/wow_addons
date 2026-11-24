@@ -41,6 +41,7 @@ end
 function Takeover.ReadyModule(m)
     if not Takeover.ModuleLoadable(m) then return false end
     local player = playerName()
+    if not player then return false end
     if (C_AddOns.GetAddOnEnableState(m.addon, player) or 0) ~= 0 then return true end
     C_AddOns.EnableAddOn(m.addon, player)
     local ok, why = true, nil
@@ -117,7 +118,9 @@ function Takeover.Run(list)
     local done = 0
     for _, m in ipairs(list) do
         if Takeover.ReadyModule(m) and Takeover.Copy(m) then
-            C_AddOns.DisableAddOn(m.standalone, playerName())
+            -- Never without a character: that would switch it off for all.
+            local who = playerName()
+            if who then C_AddOns.DisableAddOn(m.standalone, who) end
             -- A standalone the player had switched off in itself (/chinwag
             -- off) stays off: its settings come along, the module isn't on.
             local source = _G[m.savedVar]
