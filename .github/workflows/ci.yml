@@ -1,11 +1,13 @@
 name: CI
 
 # Kept small on purpose (Linus, 2026-11-24: minimize CI minutes):
-# - Pull requests only. Branches are rebased on main before a "Rebase and
-#   merge", so main gets the exact commits a PR already tested; no second
-#   run on main. Run it by hand from the Actions tab if ever needed.
-# - Changes that only touch docs, READMEs, store texts or images don't run
-#   (changelogs still do: the release checks read them).
+# - Pull requests only. A branch is rebased onto the current main and tested
+#   right before its "Rebase and merge", so main gets the same trees a PR
+#   already tested (new SHAs, same content); no second run on main. Run it
+#   by hand from the Actions tab if ever needed.
+# - Changes that only touch docs, READMEs or store texts don't run
+#   (changelogs and media still do: the release checks read changelogs and
+#   the zips ship media).
 # - A title edit runs again only when the title really changed (release PRs).
 # - Everything here is the same command as by hand (lua5.1 tools/check.lua),
 #   which is run before every push.
@@ -18,7 +20,6 @@ on:
       - '**/README.md'
       - '**/CURSEFORGE.md'
       - '**/DESCRIPTION.md'
-      - '**/media/**'
   workflow_dispatch:
 
 # Read-only token: CI never writes to the repository (releases are made by
@@ -27,8 +28,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  # A newer push cancels the run it supersedes.
+  # An edit that leaves the title alone gets its own group, so it can't
+  # cancel a real run; a newer push cancels the run it supersedes.
+  group: ci-${{ github.ref }}-${{ github.event.action == 'edited' && github.event.changes.title == null && 'noop' || 'run' }}
   cancel-in-progress: true
 
 jobs:
