@@ -157,7 +157,15 @@ function Host:Checked(t, defaults)
     conform(t, defaults, nil, fixed)
     if #fixed > 0 and not self.reported then
         self.reported = true
-        self:Print(L["Some saved settings were damaged and have been reset: %s."]:format(table.concat(fixed, ", ")))
+        -- As Fettle's: at most eight names, whole sentences for translators.
+        local named = {}
+        for i = 1, math.min(#fixed, 8) do named[i] = fixed[i] end
+        local text = table.concat(named, ", ")
+        if #fixed > 8 then
+            self:Print(L["Some saved settings were damaged and have been reset: %s and %d more."]:format(text, #fixed - 8))
+        else
+            self:Print(L["Some saved settings were damaged and have been reset: %s."]:format(text))
+        end
     end
     return t
 end
