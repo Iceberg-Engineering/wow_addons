@@ -739,6 +739,17 @@ do -- levelling: XP food in the macro, tip once, Well Fed aura flips it
     eq(tips, 1, "tip only once per session")
     eq(frame.events.UNIT_AURA, "player", "UNIT_AURA registered for the player only")
 
+    -- A German client: Well Fed is "Satt" and still flips the food choice.
+    W.spellNames[19705], W.wellFedName = "Satt", "Satt"
+    W.wellFed = true
+    fire("UNIT_AURA", "player"); advance(1)
+    eq(W.macros[GetMacroIndexByName("Larder HP")].body, "#showtooltip\n/use [nocombat] item:8953", "German Well Fed: plain food")
+    W.wellFed = false
+    fire("UNIT_AURA", "player"); advance(1)
+    eq(W.macros[GetMacroIndexByName("Larder HP")].body, "#showtooltip\n/use [nocombat] item:4594", "German, no buff: XP food")
+    W.spellNames[19705], W.wellFedName = nil, "Well Fed"
+    for k in pairs(ns.Core.auraNames) do ns.Core.auraNames[k] = nil end
+
     -- Aura change in combat waits for combat to end.
     W.combat = true; W.wellFed = true
     fire("UNIT_AURA", "player"); advance(1)
@@ -1178,6 +1189,16 @@ do -- missing-XP-buff reminder
     W.wellFed = true
     W.spellNames[19705], W.wellFedName = nil, "Well Fed"
     for k in pairs(ns.Core.auraNames) do ns.Core.auraNames[k] = nil end
+    -- No spell name yet: English, not cached, so a name arriving later wins.
+    eq(ns.Core.AuraName("wellFed"), "Well Fed", "English fallback while the spell name is unknown")
+    W.spellNames[19705] = "Rassasié"
+    eq(ns.Core.AuraName("wellFed"), "Rassasié", "a name arriving later is used")
+    W.spellNames[19705] = nil
+    for k in pairs(ns.Core.auraNames) do ns.Core.auraNames[k] = nil end
+    local getName = C_Spell.GetSpellName
+    C_Spell.GetSpellName = nil
+    eq(ns.Core.AuraName("wellFed"), "Well Fed", "English when the API is missing")
+    C_Spell.GetSpellName = getName
     W.wellFed = false; ns.RefreshReminder()
     W.combat = true; W.wellFed = true; ns.RefreshReminder()
     eq(r:IsShown(), true, "kept as it is in combat")
