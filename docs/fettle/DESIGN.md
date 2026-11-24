@@ -1,6 +1,6 @@
 # Fettle: design
 
-> **Fettle is a working name.** The final name is still open. Everything that carries the name (folder names, TOC titles, SavedVariables, slash command, CurseForge listing) is listed in [Renaming](#renaming) so the switch is one PR.
+> **Fettle is a working name.** The final name is still open. Everything that carries the name (folder names, TOC titles, SavedVariables, slash command, tools, tests, CurseForge listing) is listed in [Renaming](#renaming); `tools/rename.lua` switches it in one step, and a check fails on any old name left over.
 
 Fettle is a complete, lightweight UI replacement for WoW Forever (modern client, `## Interface: 16001`). It ships as **one download** made of a small core plus **load-on-demand modules**, one per UI area. A module that is switched off is never loaded, so it costs no memory and no CPU.
 
@@ -772,6 +772,7 @@ The wizard counts as seen once it opened (`FettleDB.welcomed`); closing it early
 - **Secure and addon code in the mock.** The game's own code runs inside `T.secure(fn)`; addon code it calls (script handlers, `CallMethod`) runs inside `T.insecure(fn)`. A protected call on a protected frame in combat is recorded in `T.world.secureCalls` only from addon code, as the client blocks it only there. A secure hook is addon code even when the game's secure code called the hooked function, and the mock's `hooksecurefunc` runs every hook inside `T.insecure`, in every suite (R4.6, review finding R4-Q1). A suite that checks hooks also calls **`T.trackHooks()`** after `T.reset`: it returns `hooked[tbl][name]` (the only keys addon code may add to the game's tables, for the "no fields written" checks) and `hookCount[tbl][name]` (for "hooked once" checks). It is the one copy: the seven skin suites, data bars, the micro menu and the minimap module use it, in place of ten copies of their own. Five of those copies (quest tracker, spellbook, world map, data bars, minimap) ran hooks as secure code, so a protected call in a hook could not fail them (a `PlayerSpellsFrame:Show()` in combat in the spellbook's tab hook passed; it now fails three checks). `tests/fettle/harness.lua` checks that a hook's protected call in combat is recorded and the game's own call is not.
 - **Modifier keys** (`T.world.mods = { shift=, ctrl=, alt=, meta= }`, each `true` or `"left"` for the left key, `"right"` for the right): `IsShiftKeyDown`, `IsControlKeyDown`, `IsAltKeyDown`, `IsMetaKeyDown`, their `IsLeft...` and `IsRight...` forms, and `IsModifierKeyDown` (Shift, Ctrl or Alt), as the client has them. Whether the client's `IsModifierKeyDown` counts Meta is not documented; the mock assumes it doesn't, and no test relies on it. `tests/fettle/bankdeposit.lua` runs with strict frames and checks the deposit catchers through `IsModifierKeyDown` (and that it is asked) and through the per-key fallback (R4.6, review finding R4-Q7).
 - **Bag events** (R3.10): `T.bagUpdate(bag, ...)` fires `BAG_UPDATE` once for each bag named and then `BAG_UPDATE_DELAYED` once, as the client does; what runs at the next frame (the bags' redraw) runs on `T.nextFrame()`.
+- Renaming: `tests/rename.lua` renames a copy of the tree and checks it (see [Renaming](#renaming)); `tools/check_name.lua` checks the tree's name.
 - `luacheck` on everything.
 - In-game test checklist per module PR (login, `/reload`, combat, Edit Mode open/save/revert, profile switch, spec change, group and raid, vehicle).
 - Performance numbers recorded per PR (see above).
@@ -796,13 +797,57 @@ The wizard counts as seen once it opened (`FettleDB.welcomed`); closing it early
 
 ## Renaming
 
-Everything that carries the working name, to change in one PR when the final name is picked:
+"Fettle" is a working name. The rename to the final name (roadmap 1.15) is one command and one PR (R4.7, review finding R4-Q2):
 
-- Folder names `Fettle/`, `Fettle_Options/` and `Fettle_*/`, and the `## Title`, `## Dependencies` lines in every TOC.
-- SavedVariables `FettleDB`, `FettleCharDB`. The rename is roadmap item 1.15, before the first public release, so no player settings need migrating.
-- Slash command `/fettle`, import string prefix `!FTL1!`.
-- `docs/fettle/`, tag prefix, CurseForge files, icon.
-- Code uses the addon namespace (`local _, ns = ...`) and a single `ns.NAME` constant for display text, never the name as a literal.
+```sh
+lua5.1 tools/rename.lua Fettle <New> --dry-run   # the summary, nothing written
+lua5.1 tools/rename.lua Fettle <New>             # rename
+lua5.1 tools/check.lua                           # must pass before the PR
+```
+
+`<New>` is a capitalised word of letters and digits; it can't contain the old name or be part of it, be a former name, or move a folder onto one that exists (the tool refuses and writes nothing). Everything is planned first and written only when the plan is whole.
+
+**What carries the name, and what the tool changes.** In every live file it rewrites the three spellings, `Fettle`, `fettle` and `FETTLE` (to `New`, `new`, `NEW`), in text and in paths, so all of these change together:
+
+- Folders `Fettle/` and `Fettle_*/`, `Fettle.toc` and every module TOC, their `## Title` and `## Dependencies` lines, and files named after it (`FettleSetup.lua`).
+- SavedVariables `FettleDB` and `FettleCharDB`, see below, and the probe's `FettleProbeDB` (renamed without a move: it only holds probe runs).
+- The global namespace `Fettle`, slash commands (`/fettle`, `SLASH_FETTLE1`), key binding names (`BINDING_HEADER_FETTLE`, `FETTLE_LFG_TOGGLE`), frame names (`FettleOptionsWindow`, `FettleUnits_player`) and addon compartment functions.
+- Tools: `tools/build.lua` (the `Fettle_*` folders, `NOT_SHIPPED`, the zip name), `tools/release_check.lua` (the tag prefix `fettle-v`), `tools/standalones.lua`, `tools/check_secrets.lua`, `.luacheckrc` and both workflows.
+- Tests: `tests/fettle/` (to `tests/<new>/`), the mock and every suite. Tests don't need to avoid the name: they are renamed with the code.
+- Docs: `docs/fettle/` (to `docs/<new>/`), the README, this file and the ROADMAP, CurseForge and description files, and the unreleased sections of every changelog.
+- Text a player reads, which never spells the name: code uses `ns.NAME` (`Fettle.NAME`, `F.NAME` in Options), or writes `{name}` inside `L["..."]` text, which `ns.L` fills with `ns.NAME` (the standalone host's `L` fills it with that addon's name). The rename only changes `ns.NAME = "Fettle"` for these. The `L` keys keep `{name}`, so a translation never needs redoing for a rename. `/fettle` in text is a command, not the name, and is rewritten like any other text.
+
+The standalone addons (Chinwag, Huddle, Larder, SealBark) change only where they name Fettle (Chinwag's unreleased changelog line, the shared `Standalone/Host.lua`'s comments).
+
+**History, left as it is.** A rename leaves alone what records what happened under the old name, and rewrites everything that will ship or still steers work:
+
+- `.git`, `dist/` and `.claude/` (never read).
+- Review reports: any file under a `reviews/` folder (moved with its folder, not rewritten). The round reviews themselves live outside the repo.
+- Changelogs: every `CHANGELOG.md` from its first dated release heading (`## X.Y.Z (YYYY-MM-DD)`) down. Those versions shipped under the old name. The `(unreleased)` section above them is live: it will ship under the new name. Fettle has no dated section yet, so all of its changelog is rewritten.
+- A line marked `rename: keep` (the core's `DB.FORMER_NAMES`).
+- Files that aren't text (images, fonts, sounds): renamed if their path holds the name, never rewritten.
+- Live, so rewritten: the ROADMAP (statuses and plans, including Merged rows), this file, comments and the review IDs it cites.
+
+**Saved settings stay.** By default the rename keeps settings (no player has the 0.1.0 release yet, but testers do). The tool adds the old variables to the core TOC (`## SavedVariables: NewDB, FettleDB`, and `NewCharDB, FettleCharDB` per character) and puts `"Fettle"` in the core's `DB.FORMER_NAMES`. At the first login, `DB.Adopt` moves `FettleDB` into `NewDB` (and the character table likewise) only while the new one is empty, and clears the old variable so it isn't saved twice. Both live in the same saved file, so the move is all or nothing at logout. An existing new table is never overwritten, and a damaged old value (not a table) is left alone. This is safest because nothing is copied or deleted outside the game's own save: a failed first session leaves the old variable where it was. The game names a saved file after the addon folder (`WTF/Account/<account>/SavedVariables/Fettle.lua`, and per character under `<realm>/<character>/SavedVariables/`), so a tester copies those files to `<New>.lua` before the first login; the tool's summary says so. `--no-migrate` skips all of this, for a rename with nothing to keep.
+
+**Not changed by the tool** (its summary lists them): the "working name" notes (the top of this file, Open questions, the README); the profile string prefix `!FTL1!`, an abbreviation, kept so shared strings still import; the AddOns list and key bindings, which the game keeps per folder and command name, so players set them again; the CurseForge project, the icon and old release tags.
+
+**The check.** `tools/name.lua` holds the current name and the former ones (newest first); the rename updates it. `tools/check_name.lua`, a step of `tools/check.lua`, fails on:
+
+1. a former name, in any spelling, in any file or path, outside the history above, the core TOC's saved variable lines and `tools/name.lua`;
+2. a core that doesn't carry the current name: `<Name>/<Name>.toc` with that title, `ns.NAME` set to it, `docs/<name>/DESIGN.md`;
+3. the current name as a word inside a string in the shipped Lua code (`Fettle/`, `Fettle_*/`, except the probe): text uses `ns.NAME` or `{name}`. Names like `Fettle_Options` and `FettleDB` are identifiers, not text, and are allowed.
+
+Before a rename there are no former names, so step 1 checks nothing and today's tree passes. Shared code is in `tools/renaming.lua`.
+
+**Testing.** `tests/rename.lua` (about 3 s, in every run of `tools/check.lua`) copies the tree to a temporary folder, renames it to `Zzname` (`Qqname` if that is the name), and checks the refusals, the dry run, the moved folders and files, the saved variable lines and `DB.FORMER_NAMES`, history left alone, the name check passing and failing on a leftover, the renamed core adopting `FettleDB` on login, and one renamed suite. `tests/fettle/migrations.lua` checks `DB.Adopt`. Before the rename PR, run the whole proof by hand on a copy:
+
+```sh
+tmp=$(mktemp -d) && git ls-files -co --exclude-standard | tar -cf - -T - | tar -xf - -C "$tmp"
+cd "$tmp" && lua5.1 tools/rename.lua Fettle Zzname && lua5.1 tools/check.lua && lua5.1 tools/build.lua
+```
+
+On 2026-11-24 this rewrote 213 of 305 files (4,068 replacements) and moved 215 (14 addon folders, `docs/fettle/`, `tests/fettle/`), and all 75 checks and the build (`Zzname-0.1.0.zip`, 13 folders) passed in the copy.
 
 ## Build status
 

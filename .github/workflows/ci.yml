@@ -49,7 +49,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y lua5.1 luarocks zip unzip
           sudo luarocks install luacheck 1.2.0
-      # luacheck, every test suite, the secrets lint and the release checks
+      # luacheck, every test suite, the secrets lint, the name check and the release checks
       # (the same command as by hand; new suites are found on their own).
       - name: Checks
         run: lua5.1 tools/check.lua
