@@ -122,6 +122,38 @@ From the round 2 project review (2026-11-24, at `b28d4a1`; reports in the projec
 | R2.15 | Unit frames show a tooltip on mouseover; sliders get bigger hit areas and arrow keys; "can't be interrupted" also shown by a shape, not only a grey wash [UX Medium] | | Not started |
 | R2.16 | Smaller things: one shared aura walk for Larder and its reminder, LFG keeps its row cache on roster changes, Edit Mode layouts pruned and other players' spec changes ignored, chat history capped, `OnDBReady` errors kept apart from module loading, Chat's `whisperMode` restored when it unloads, dead code and duplicate copy helpers removed [P2-07, P2-08 to P2-16, R2-9, R2-10, quality Low, UX Low] | | Not started |
 
+## Round 3 review follow-ups
+
+From the round 3 project review (2026-11-24, at `c0434f5`; reports in the project files under `fettle/reviews/round3-*.md`: security and reliability, performance and cost, code quality and ops, accessibility and UX). Ordered by priority. Items that overlap a round 2 follow-up say so; that item's scope grows instead of being done twice.
+
+**Before the first release**
+
+| # | Item | Depends on | Status |
+| --- | --- | --- | --- |
+| R3.1 | Imported numbers can't cover the screen, even for one session: slider limits are registered before a module's first draw, and anything clamped is drawn again [R3-1] | R2.5 | Not started |
+| R3.2 | The bank alone in Fettle's window stores items on right-click instead of using or equipping them (the game sets the bank type only in `BankFrame`'s `OnShow`, which never runs once it is hidden). Fix it, or stop offering "Fettle's alone" for the bank until it is confirmed in game [R3-2] | 3.8 | Not started |
+| R3.3 | Raid frames do nothing when nothing changed: `SetUnit` returns early for the same unit and GUID, and health and heal prediction redraw once per frame from one shared flush frame, as the game's own raid frames do [P3-01, P3-03] | 3.2 | Not started |
+| R3.4 | Heal prediction safe with secret values: no comparison of a value that may be secret, one failed call no longer drops the calculator for the session, the fallback guarded too; the probe gains a "secret == nil" line for 1.4b [R3-3, R3-4] | 3.3 | Not started |
+| R3.5 | One settings layout that fits at any text size: a page's tabs become entries in the left list, which scrolls; a page may scroll; the window's height comes from the screen; one `page_budget` suite checks every page at 90%, 100% and 130% text and replaces the copied "fits" checks. Today 7 of 10 module pages overflow at 130%, and the Group page has no room for 3.4 and 3.5 [UX R3UX-03, R3UX-04; quality] | | Not started |
+| R3.6 | Party and raid frames are honest about what they don't do yet: the Group page says that range fading, debuffs, dispel and status icons come with 3.4 and 3.5; unit and group frames show a tooltip on mouseover (the tooltip half of R2.15); raid frames can be previewed outside a raid [UX R3UX-01, R3UX-08, R3UX-11] | 3.2 | Not started |
+| R3.7 | Heal prediction you can see, for every eye: incoming heals stand apart from health by texture or edge, not only by colour; no green-on-green or red-green pairs; contrast tests for the theme colours; the colour-blind setting of the game read where colours mean something (dispel types in 3.4) [UX R3UX-02, R3UX-12] | 3.3 | Not started |
+| R3.8 | First run does something: the wizard ticks the parts it recommends (the code already works the flag out) and gets a text size step. Joins R2.9 [UX R3UX-05, R3UX-06] | R2.9 | Not started |
+| R3.9 | The four choices look the same everywhere: the same labels, the same word for hidden, the same place on every page; Edit Mode shows boxes only for Fettle frames that are on, named so they can't be mistaken for the game's. Built on R2.10's helper, which now has six copies to replace, the Bags one without the `SetParent` guard [UX R3UX-07, R3UX-09; quality H; R3-5] | R2.10 | Not started |
+| R3.10 | Bags redraw only the bags an update names; with categories on, one layout per update; bank buttons shared across bank tabs instead of one set per tab [P3-04, P3-05] | 3.8 | Not started |
+| R3.11 | Memory back inside budget: heal prediction (`UnitBars`) and click-casting (`ClickCast`) move out of the core into the modules that use them; Minimap back under its budget. Joins R2.7 and its CI budget test [P3-02] | R2.7 | Not started |
+| R3.12 | **(Linus)** The R2.8 in-game pass also covers: the micro menu with its hook (R3-6), the minimap's secure buttons on the game's `Minimap` (R3-7), `ClickCast.OpenGame` (R3-8), whether the `HasAction`, `GetActionTexture` and `GetActionCooldown` globals still exist next to `C_ActionBar`, and the game's party member frames after Group hides them (P3-06) | R2.8 | Not started |
+| R3.13 | Release copy that matches the addon: README features and Larder's three macros, a Fettle CurseForge description with screenshots planned, Chinwag's placeholders filled. Joins R2.1 [UX R3UX-13; quality] | R2.1 | Not started |
+
+**After the first release**
+
+| # | Item | Depends on | Status |
+| --- | --- | --- | --- |
+| R3.14 | ActionBars read `C_ActionBar` first, with range and out-of-mana colours [quality; UX R3UX-10] | R3.12 | Not started |
+| R3.15 | Group settings change only what moved: a slider step redoes one header, not all 45 buttons; role sorting with one header instead of eight sorts [P3-08, P3-09] | 3.2 | Not started |
+| R3.16 | The game's party member frames quiet once Group hides them [P3-06] | R3.12 | Not started |
+| R3.17 | The mock split by area, strict frames by default, and a drift check against the live UI source; Chat moves onto it with R2.6 [quality] | R2.6 | Not started |
+| R3.18 | Smaller things: the schema 2 migration for Group switched on per character (R3-9); unused layout keys pruned on import (R3-10); `CompactPartyFrame`'s parent in the mock (R3-11); settings looked up once per event and party power off `UNIT_POWER_FREQUENT` (P3-10); minimap coordinates' poll (P3-11); bank timer, drawer layout and tracker walks (P3-12); CI toolchain cache and the `sleep` in `tests/build.lua` (P3-13); kit names that differ only in case; DESIGN split into files; dead functions [Low findings] | | Not started |
+
 ## Round 3: group frames and bags (Fettle 0.3.0)
 
 | # | Item | Depends on | Status |
