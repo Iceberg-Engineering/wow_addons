@@ -61,7 +61,26 @@ binder.scripts.OnKeyDown(binder, "1")
 T.eq(#T.world.bindings.ACTIONBUTTON1, 0, "key 1 left button 1")
 T.eq(T.world.bindings.ACTIONBUTTON2[4], "1", "and went to button 2")
 T.check(T.world.printed[#T.world.printed]:find("It was used for ACTIONBUTTON1.", 1, true), "and says what it was used for")
-T.check(T.world.printed[#T.world.printed - 0]:find("1 now works Action bar 1 button 2.", 1, true), "in words")
+T.check(T.world.printed[#T.world.printed - 0]:find("1 now presses Action bar 1 button 2.", 1, true), "in words")
+-- A screenshot key with a modifier is spared too.
+T.world.bindings.SCREENSHOT = { "CTRL-P" }
+T.world.mods.ctrl = true
+binder.scripts.OnKeyDown(binder, "P")
+T.world.mods.ctrl = false
+T.eq(T.world.bindings.SCREENSHOT[1], "CTRL-P", "Ctrl+P screenshot key isn't taken")
+T.eq(T.world.screenshots, 2, "it takes a screenshot")
+-- A key the button already has doesn't say it was used for the button itself.
+binder.scripts.OnKeyUp(binder, "1")
+binder.scripts.OnKeyDown(binder, "1")
+T.check(not T.world.printed[#T.world.printed]:find("It was used for", 1, true), "no 'used for' about itself")
+binder.scripts.OnKeyUp(binder, "1")
+-- A key the game refuses: nothing saved, and it says so.
+T.world.bindFails = true
+local before = T.world.savedBindings
+binder.scripts.OnKeyDown(binder, "K")
+T.world.bindFails = nil
+T.eq(T.world.savedBindings, before, "a refused key saves nothing")
+T.check(T.world.printed[#T.world.printed]:find("Couldn't bind", 1, true), "and says it couldn't bind")
 saves = T.world.savedBindings
 -- Escape clears the button's keys.
 binder.scripts.OnKeyDown(binder, "ESCAPE")
