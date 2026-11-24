@@ -310,7 +310,19 @@ for _, file in ipairs(FILES) do
 end
 local Core = ns.Core
 local frame = ns.frame
-local function fire(event, ...)
+local fire
+-- Like the client: the first PLAYER_ENTERING_WORLD after a load comes
+-- after PLAYER_LOGIN, which every registered frame gets (the shared host's
+-- OnReady queue, the minimap button).
+local function login()
+    loggedIn = true
+    for _, f in ipairs(W.frames) do
+        if f ~= frame and f.events.PLAYER_LOGIN and f.onEvent then f.onEvent(f, "PLAYER_LOGIN") end
+    end
+    if frame.events.PLAYER_LOGIN then frame.onEvent(frame, "PLAYER_LOGIN") end
+end
+function fire(event, ...)
+    if event == "PLAYER_ENTERING_WORLD" and not loggedIn then login() end
     if event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_LOGIN" then loggedIn = true end
     -- Every load in these tests is a login or /reload, which load addons
     -- before the login events.
@@ -318,8 +330,10 @@ local function fire(event, ...)
     frame.onEvent(frame, event, ...)
     -- The shared host's frame too (OnReady callbacks, the combat queue), as
     -- the client delivers an event to every frame registered for it.
-    local hf = ns.hostFrame
-    if hf and hf ~= frame and hf.events[event] and hf.onEvent then hf.onEvent(hf, event, ...) end
+    if event ~= "PLAYER_LOGIN" then
+        local hf = ns.hostFrame
+        if hf and hf ~= frame and hf.events[event] and hf.onEvent then hf.onEvent(hf, event, ...) end
+    end
 end
 
 local hp = Core.MACROS[1]
@@ -1243,6 +1257,16 @@ do -- missing-XP-buff reminder
     SlashCmdList.LARDER("config")
     W.level = 60; ns.RefreshReminder()
     eq(r:IsShown(), false, "hidden at the level cap")
+end
+
+do -- the shared host's OnReady queue runs at login (font warm-up)
+    resetWorld()
+    reload()
+    local ran = false
+    ns.host:OnReady(function() ran = true end)
+    check(not ran, "OnReady waits for login")
+    fire("PLAYER_ENTERING_WORLD")
+    check(ran, "the shared host runs queued OnReady callbacks at login")
 end
 
 do -- minimap button

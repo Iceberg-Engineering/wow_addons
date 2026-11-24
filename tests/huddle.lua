@@ -115,7 +115,8 @@ UISpecialFrames = {}
 GameTooltip = mockObject()
 STANDARD_TEXT_FONT = "Fonts\\FRIZQT__.TTF"
 GetLocale = GetLocale or function() return "enUS" end
-IsLoggedIn = IsLoggedIn or function() return false end
+local loggedIn = false -- set by a delivered PLAYER_LOGIN
+IsLoggedIn = function() return loggedIn end
 geterrorhandler = geterrorhandler or function() return function(e) error(e, 0) end end
 SlashCmdList = {}
 RAID_CLASS_COLORS = { PRIEST = { r = 1, g = 1, b = 1 }, WARRIOR = { r = 0.78, g = 0.61, b = 0.43 }, MAGE = { r = 0.25, g = 0.78, b = 0.92 } }
@@ -252,6 +253,7 @@ events.scripts.OnEvent(events, "ADDON_LOADED", "Huddle")
 -- Like the client: an event goes to every frame registered for it,
 -- including the shared host's (OnReady callbacks, the combat queue).
 local function deliver(event, ...)
+    if event == "PLAYER_LOGIN" then loggedIn = true end
     for _, f in ipairs(frames) do
         if f.events[event] and f.scripts.OnEvent then f.scripts.OnEvent(f, event, ...) end
     end

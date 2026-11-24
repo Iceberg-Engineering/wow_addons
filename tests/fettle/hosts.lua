@@ -1,36 +1,47 @@
 -- The host contract (docs/fettle/DESIGN.md, "Host interface"), run against
 -- both hosts: Fettle's (Fettle/Host.lua) and the standalone builds'
--- (Standalone/Host.lua). One module source runs on either, so anything a
--- module may rely on is checked here for both. Also checks that the
--- standalone RaidSage theme matches Fettle's (roadmap R1.7).
+-- (Standalone/Host.lua), each for an account-wide and a per-character
+-- module. One module source runs on either, so anything a module may rely
+-- on is checked here for both. Also checks that the standalone RaidSage
+-- theme (colours, fonts, the non-Latin font switch) matches Fettle's
+-- (roadmap R1.7).
 local T = dofile("tests/lib/wow.lua")
 
 local DEFAULTS = { tabs = 3, list = { 1, 2 }, nested = { on = true } }
 local DATA = { history = {} }
 
--- Each factory starts a fresh world and returns a host for a global-scope
--- module plus a way to make a second host of the same kind.
-local HOSTS = {
-    {
-        name = "Fettle",
+-- Each kind: make() starts a fresh world and returns the host and its
+-- addon's ns; fire(ns, host, event) sends a host event; pages(ns, host)
+-- is where AddSettingsPage records pages.
+local function fettle(key)
+    return {
+        name = "Fettle (" .. key .. ")",
         make = function()
             T.reset()
             local ns = T.loadAddon("Fettle")
-            return ns.NewHost("Chat", { defaults = DEFAULTS, dataDefaults = DATA }), ns
+            return ns.NewHost(key, { defaults = DEFAULTS, dataDefaults = DATA }), ns
         end,
-    },
-    {
-        name = "standalone",
+        fire = function(ns, _, event, ...) ns.bus.Fire(event, ...) end,
+        pages = function(ns) return ns.settingsPages end,
+    }
+end
+local function standalone(scope)
+    return {
+        name = "standalone (" .. scope .. ")",
         make = function()
             T.reset()
             local ns = {}
             assert(loadfile("Standalone/Host.lua"))("Chinwag", ns)
-            local host = ns.NewStandaloneHost({ key = "Chat", title = "Chinwag", scope = "global",
-                savedVar = "ChinwagTestDB", defaults = DEFAULTS, dataDefaults = DATA })
+            local host = ns.NewStandaloneHost({ key = "Chat", title = "Chinwag", scope = scope,
+                savedVar = "ChinwagTestDB", charVar = scope == "character" and "ChinwagTestCharDB" or nil,
+                defaults = DEFAULTS, dataDefaults = DATA })
             return host, ns
         end,
-    },
-}
+        fire = function(_, host, event, ...) host:Fire(event, ...) end,
+        pages = function(_, host) return host.pages end,
+    }
+end
+local HOSTS = { fettle("Chat"), fettle("Larder"), standalone("global"), standalone("character") }
 
 local errors
 local function catchErrors()
@@ -43,10 +54,10 @@ for _, kind in ipairs(HOSTS) do
 
     -- Fields a module reads.
     local host = kind.make()
-    T.eq(host.key, "Chat", name("key"))
+    T.check(type(host.key) == "string", name("key"))
     T.check(type(host.prefix) == "string" and host.prefix ~= "", name("prefix for global names"))
     T.check(type(host.title) == "string", name("title"))
-    T.eq(host.isFettle, kind.name == "Fettle", name("isFettle"))
+    T.eq(host.isFettle, kind.name:find("Fettle", 1, true) == 1, name("isFettle"))
     for _, method in ipairs({ "GetDB", "GetCharDB", "Theme", "SetFont", "Color", "AddSettingsPage", "AddMovable",
         "On", "Off", "OnReady", "RunOutOfCombat", "Print" }) do
         T.check(type(host[method]) == "function", name("has " .. method))
@@ -54,7 +65,6 @@ for _, kind in ipairs(HOSTS) do
 
     -- READY and OnReady: callbacks queued before login run at login, in
     -- order, before READY; an error in one doesn't stop the rest.
-    catchErrors()
     host = kind.make()
     catchErrors()
     local ran = {}
@@ -66,13 +76,18 @@ for _, kind in ipairs(HOSTS) do
     T.login()
     T.eq(table.concat(ran, ","), "a,b,READY", name("queued callbacks run at login, then READY"))
     T.eq(#errors, 1, name("a failing callback is reported, not thrown"))
+    T.login() -- a second PLAYER_LOGIN (never happens, but mustn't rerun the queue)
+    local queuedRuns = 0
+    for _, v in ipairs(ran) do if v == "a" or v == "b" then queuedRuns = queuedRuns + 1 end end
+    T.eq(queuedRuns, 2, name("queued callbacks run once"))
+    ran = {}
     host:OnReady(function() ran[#ran + 1] = "late" end)
-    T.eq(ran[#ran], "late", name("OnReady after login runs at once"))
-    T.login() -- a second PLAYER_LOGIN (never happens, but must not rerun)
-    T.eq(#ran, 5, name("queued callbacks run once"))
+    T.eq(ran[1], "late", name("OnReady after login runs at once"))
+    T.check(pcall(host.OnReady, host, function() error("late boom") end), name("an erroring OnReady after login doesn't throw"))
+    T.eq(#errors, 2, name("and is reported"))
 
     -- Handlers: an error in one doesn't stop the next; Off during the event
-    -- stops this host's remaining handlers for it.
+    -- stops this host's remaining handlers for that event only.
     host = kind.make()
     catchErrors()
     ran = {}
@@ -81,8 +96,10 @@ for _, kind in ipairs(HOSTS) do
     T.login()
     T.eq(table.concat(ran, ","), "second", name("an erroring handler doesn't stop the next"))
     T.eq(#errors, 1, name("handler error reported"))
-    host = kind.make()
+    local ns
+    host, ns = kind.make()
     ran = {}
+    host:On("THEME_CHANGED", function() ran[#ran + 1] = "theme" end)
     host:On("READY", function(self)
         ran[#ran + 1] = "one"
         self:Off("READY")
@@ -90,6 +107,10 @@ for _, kind in ipairs(HOSTS) do
     host:On("READY", function() ran[#ran + 1] = "two" end)
     T.login()
     T.eq(table.concat(ran, ","), "one", name("Off during the event skips the remaining handlers"))
+    kind.fire(ns, host, "READY")
+    T.eq(table.concat(ran, ","), "one", name("Off removed the event's handlers"))
+    kind.fire(ns, host, "THEME_CHANGED", host:Theme())
+    T.eq(table.concat(ran, ","), "one,theme", name("Off leaves other events' handlers"))
 
     -- The combat queue.
     host = kind.make()
@@ -97,16 +118,18 @@ for _, kind in ipairs(HOSTS) do
     T.login()
     ran = {}
     T.eq(host:RunOutOfCombat(function() ran[#ran + 1] = "now" end), true, name("runs at once out of combat"))
+    T.check(pcall(host.RunOutOfCombat, host, function() error("now boom") end), name("an erroring call out of combat doesn't throw"))
+    T.eq(#errors, 1, name("and is reported"))
     T.enterCombat()
     T.eq(host:RunOutOfCombat(function() ran[#ran + 1] = "a" end), false, name("queued in combat"))
-    host:RunOutOfCombat(function() ran[#ran + 1] = "k-old" end, "k")
+    T.eq(host:RunOutOfCombat(function() ran[#ran + 1] = "k-old" end, "k"), false, name("keyed call queued"))
     host:RunOutOfCombat(function() error("queued error") end)
     host:RunOutOfCombat(function() ran[#ran + 1] = "b" end)
-    host:RunOutOfCombat(function() ran[#ran + 1] = "k-new" end, "k")
+    T.eq(host:RunOutOfCombat(function() ran[#ran + 1] = "k-new" end, "k"), false, name("a repeated key is still queued"))
     T.eq(table.concat(ran, ","), "now", name("nothing runs in combat"))
     T.leaveCombat()
     T.eq(table.concat(ran, ","), "now,a,k-new,b", name("flush in order; a repeated key replaces the call and keeps its place"))
-    T.eq(#errors, 1, name("an erroring queued call doesn't stop the flush"))
+    T.eq(#errors, 2, name("an erroring queued call doesn't stop the flush"))
     T.leaveCombat()
     T.eq(#ran, 4, name("each queued call runs once"))
     -- Running a key out of combat drops the stale queued call.
@@ -126,6 +149,22 @@ for _, kind in ipairs(HOSTS) do
     end)
     T.leaveCombat()
     T.eq(table.concat(ran, ","), "outer,inner", name("a call made while flushing runs straight away"))
+    -- Combat starting again mid-flush stops the flush; the rest wait, in
+    -- order, for the next end of combat.
+    ran = {}
+    T.enterCombat()
+    host:RunOutOfCombat(function() ran[#ran + 1] = "1" end)
+    host:RunOutOfCombat(function()
+        ran[#ran + 1] = "2"
+        T.world.combat = true -- pulled again
+    end)
+    host:RunOutOfCombat(function() ran[#ran + 1] = "3" end)
+    host:RunOutOfCombat(function() ran[#ran + 1] = "4" end, "late")
+    T.leaveCombat()
+    -- leaveCombat cleared the flag before the flush; the second call set it.
+    T.eq(table.concat(ran, ","), "1,2", name("a flush stops when combat starts again"))
+    T.leaveCombat()
+    T.eq(table.concat(ran, ","), "1,2,3,4", name("the rest run, in order, when combat ends again"))
 
     -- Settings: defaults filled in as copies, never shared with the
     -- defaults table or between reads.
@@ -139,76 +178,135 @@ for _, kind in ipairs(HOSTS) do
     T.eq(host:GetDB().list[1], 9, name("a change is kept"))
     db.tabs = 5
     T.eq(host:GetDB().tabs, 5, name("GetDB returns the same settings each time"))
-    -- Per-character data.
+    -- Per-character data, separate from the settings.
     local data = host:GetCharDB()
     T.check(type(data.history) == "table", name("data defaults filled in"))
     data.history[1] = "hi"
     T.eq(host:GetCharDB().history[1], "hi", name("data kept"))
     T.eq(#DATA.history, 0, name("data defaults not shared"))
+    T.check(host:GetDB().history == nil, name("data is not in the settings"))
 
-    -- Theme: every token, colours as r, g, b, a, white for unknown names.
+    -- Theme: every token; colours as r, g, b, a (alpha too); white for
+    -- unknown names.
     local theme = host:Theme()
-    for _, token in ipairs({ "bg", "surface", "surface2", "line", "line2", "tint", "text", "muted", "dim",
+    for _, token in ipairs({ "bg", "surface", "surface2", "line", "line2", "control", "tint", "text", "muted", "dim",
         "accent", "accentHi", "onAccent", "warn", "bad", "good", "health", "mana" }) do
-        T.check(type(theme[token]) == "table" and #theme[token] == 4, name("theme has " .. token))
+        local col = theme[token]
+        T.check(type(col) == "table" and #col == 4, name("theme has " .. token))
+        local r, g, b, a = host:Color(token)
+        T.check(col and r == col[1] and g == col[2] and b == col[3] and a == col[4], name("Color(" .. token .. ") with alpha"))
     end
-    T.check(theme.fonts and theme.fonts.body and theme.fonts.head and theme.fonts.mono, name("theme fonts"))
+    T.check(theme.fonts and theme.fonts.body and theme.fonts.bodyBold and theme.fonts.head and theme.fonts.mono, name("theme fonts"))
     local r, g, b, a = host:Color("nope")
     T.check(r == 1 and g == 1 and b == 1 and a == 1, name("unknown colour is white"))
-    r, g, b, a = host:Color("accent")
-    T.check(r == theme.accent[1] and g == theme.accent[2] and b == theme.accent[3] and a == theme.accent[4], name("Color reads the theme"))
+    -- SetFont: the theme's file for the kind, the size asked for or the
+    -- theme's.
     local fs = CreateFrame("Frame"):CreateFontString()
-    T.check(pcall(host.SetFont, host, fs, "head", 14), name("SetFont"))
+    host:SetFont(fs, "head", 14)
+    local file, size = fs:GetFont()
+    T.eq(file, theme.fonts.head, name("SetFont uses the theme's font for the kind"))
+    T.eq(size, 14, name("SetFont uses the size asked for"))
+    host:SetFont(fs)
+    file, size = fs:GetFont()
+    T.eq(file, theme.fonts.body, name("SetFont defaults to body"))
+    T.eq(size, theme.fontSize, name("SetFont defaults to the theme size"))
 
     -- Pages and movables can be registered at file load.
-    T.check(pcall(host.AddSettingsPage, host, { options = {} }), name("AddSettingsPage"))
+    host, ns = kind.make()
+    host:AddSettingsPage({ options = {} })
+    local page = kind.pages(ns, host)[host.key]
+    T.check(page and page.key == host.key and page.title == host.title, name("AddSettingsPage records the page, title filled in"))
+    host:AddSettingsPage({ title = "Mine", options = {} })
+    T.eq(kind.pages(ns, host)[host.key].title, "Mine", name("a page's own title kept"))
     local f = CreateFrame("Frame", nil, UIParent)
-    T.check(pcall(host.AddMovable, host, f, "main", { point = "CENTER", x = 10, y = 0 }), name("AddMovable"))
+    host:AddMovable(f, "main", { point = "CENTER", x = 10, y = -5 })
+    local p1, _, p3, px, py = f:GetPoint(1)
+    T.check(p1 == "CENTER" and p3 == "CENTER" and px == 10 and py == -5, name("AddMovable places the frame at its default"))
+    -- Print says something in chat.
+    local before = #T.world.printed
+    host:Print("hello")
+    T.check(#T.world.printed > before and T.world.printed[#T.world.printed]:find("hello", 1, true), name("Print"))
 end
 
--- Theme parity: the standalone builds' RaidSage is Fettle's RaidSage.
-T.reset()
-local F = T.loadAddon("Fettle")
-local sns = {}
-assert(loadfile("Standalone/Host.lua"))("Huddle", sns)
-local standalone = sns.NewStandaloneHost({ key = "LFG", scope = "global", savedVar = "HuddleTestDB" }):Theme()
-local fettle = F.Themes.builtin.raidsage
+-- Fettle namespaces combat-queue keys by module: two modules using the same
+-- key don't replace each other's calls.
+do
+    T.reset()
+    local ns = T.loadAddon("Fettle")
+    T.login()
+    local one, two = ns.NewHost("Chat", {}), ns.NewHost("Units", {})
+    local ran = {}
+    T.enterCombat()
+    one:RunOutOfCombat(function() ran[#ran + 1] = "chat" end, "layout")
+    two:RunOutOfCombat(function() ran[#ran + 1] = "units" end, "layout")
+    T.leaveCombat()
+    T.eq(table.concat(ran, ","), "chat,units", "Fettle: the same key in two modules are separate calls")
+end
+
+-- Theme parity: the standalone builds' RaidSage is Fettle's RaidSage, on
+-- every client language (the bundled fonts switch to the game's font on
+-- non-Latin clients in both).
+local function hexOf(col)
+    return ("%02X%02X%02X"):format(math.floor(col[1] * 255 + 0.5), math.floor(col[2] * 255 + 0.5), math.floor(col[3] * 255 + 0.5))
+end
 local function same(x, y)
     for i = 1, 4 do
         if math.abs((x[i] or 1) - (y[i] or 1)) > 1e-9 then return false end
     end
     return true
 end
-for _, token in ipairs(F.Themes.TOKENS) do
-    T.check(type(standalone[token]) == "table" and same(standalone[token], fettle[token]),
-        "standalone RaidSage " .. token .. " matches Fettle's")
+local function basename(path) return tostring(path):match("([^\\/]+)$") end
+
+local fettleTheme
+for _, locale in ipairs({ "enUS", "deDE", "frFR", "ruRU", "koKR", "zhCN", "zhTW" }) do
+    T.reset()
+    _G.GetLocale = function() return locale end
+    local F = T.loadAddon("Fettle")
+    local sns = {}
+    assert(loadfile("Standalone/Host.lua"))("Huddle", sns)
+    local standalone = sns.NewStandaloneHost({ key = "LFG", scope = "global", savedVar = "HuddleTestDB" }):Theme()
+    local theme = F.Themes.builtin.raidsage
+    fettleTheme = fettleTheme or theme
+    for which, file in pairs(theme.fonts) do
+        local mine = standalone.fonts[which]
+        T.check(mine ~= nil, locale .. ": standalone has the " .. which .. " font")
+        T.eq(mine == STANDARD_TEXT_FONT, file == STANDARD_TEXT_FONT, locale .. ": both use the game font for " .. which .. ", or neither")
+        if mine ~= STANDARD_TEXT_FONT then
+            T.eq(basename(mine), basename(file), locale .. ": same " .. which .. " font file")
+        end
+    end
+    for which in pairs(standalone.fonts) do
+        T.check(theme.fonts[which] ~= nil, locale .. ": Fettle has the standalone's " .. which .. " font")
+    end
+    if locale == "enUS" then
+        for _, token in ipairs(F.Themes.TOKENS) do
+            T.check(type(standalone[token]) == "table" and same(standalone[token], theme[token]),
+                "standalone RaidSage " .. token .. " matches Fettle's")
+        end
+        for _, key in ipairs({ "fontSize", "edge", "useClassColours", "name" }) do
+            T.eq(standalone[key], theme[key], "standalone RaidSage " .. key .. " matches Fettle's")
+        end
+    end
 end
-for _, key in ipairs({ "fontSize", "edge", "useClassColours" }) do
-    T.eq(standalone[key], fettle[key], "standalone RaidSage " .. key .. " matches Fettle's")
-end
-T.eq(standalone.name, fettle.name, "same theme name")
 
 -- The module UI kits' hex copies (until the restyle retires them) match too.
-local function hexOf(col)
-    return ("%02X%02X%02X"):format(math.floor(col[1] * 255 + 0.5), math.floor(col[2] * 255 + 0.5), math.floor(col[3] * 255 + 0.5))
-end
 for _, file in ipairs({ "Fettle_LFG/UI.lua", "Fettle_Larder/UI.lua" }) do
     local src = assert(io.open(file)):read("*a")
-    local pairsToCheck = {
+    local groups = {
         { "UI.BG, UI.SURFACE, UI.SURFACE2", { "bg", "surface", "surface2" } },
         { "UI.LINE, UI.LINE2, UI.TINT", { "line", "line2", "tint" } },
         { "UI.INK, UI.MUTED, UI.DIM", { "text", "muted", "dim" } },
         { "UI.ACCENT, UI.ACCENT_HI, UI.ON_ACCENT", { "accent", "accentHi", "onAccent" } },
         { "UI.WARN, UI.BAD", { "warn", "bad" } },
     }
-    for _, entry in ipairs(pairsToCheck) do
+    for _, entry in ipairs(groups) do
         local names, tokens = entry[1], entry[2]
         local line = src:match(names:gsub("%.", "%%.") .. " = ([^\n]+)")
         T.check(line ~= nil, file .. " defines " .. names)
         local i = 0
         for hex in (line or ""):gmatch('"(%x%x%x%x%x%x)"') do
             i = i + 1
-            T.eq(hex:upper(), hexOf(fettle[tokens[i]]), file .. " " .. tokens[i] .. " matches Fettle's RaidSage")
+            T.eq(hex:upper(), hexOf(fettleTheme[tokens[i]]), file .. " " .. tokens[i] .. " matches Fettle's RaidSage")
         end
         T.eq(i, #tokens, file .. " " .. names .. " all checked")
     end
