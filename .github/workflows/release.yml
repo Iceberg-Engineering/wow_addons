@@ -16,10 +16,11 @@ name: Release
 # CurseForge: when the addon's TOC has "## X-Curse-Project-ID: <number>",
 # the same zip is also uploaded to that CurseForge project, with the same
 # notes, release type Beta for 0.x (Release from 1.0.0), using the
-# repository secret CF_API_KEY. The game versions are the TOC's Interface
-# numbers read as CurseForge names (16001 is 1.60.1, 120105 is 12.1.5),
-# unless the repository variable CURSEFORGE_GAME_VERSIONS lists the names
-# to use instead (comma-separated, as CurseForge shows them). A tag push
+# repository secret CF_API_KEY. The game version is the TOC's first
+# Interface number (WoW Forever's) read as a CurseForge name (16001 is
+# 1.60.1; the later numbers only let the addon load elsewhere), unless
+# the repository variable CURSEFORGE_GAME_VERSIONS lists the names to use
+# instead (comma-separated, as CurseForge shows them). A tag push
 # uploads; a run by hand uploads only when "Also upload to CurseForge" is
 # ticked, so releasing an old tag doesn't upload a file that is already
 # there. After a partial failure use "Re-run failed jobs", not "Re-run all
@@ -54,7 +55,7 @@ jobs:
       addon: ${{ steps.check.outputs.addon }}
       tag: ${{ steps.check.outputs.tag }}
       curse_id: ${{ steps.check.outputs.curse_id }}
-      interfaces: ${{ steps.check.outputs.interfaces }}
+      interface: ${{ steps.check.outputs.interface }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
@@ -87,16 +88,16 @@ jobs:
           echo "addon=$addon" >> "$GITHUB_OUTPUT"
           echo "skip=false" >> "$GITHUB_OUTPUT"
           # The CurseForge project (none: no upload) and the game versions,
-          # from the addon's TOC. Only digits and commas get through.
+          # from the addon's TOC. Only digits get through.
           toc="$addon/$addon.toc"
           curse_id=$(sed -nE 's/^## X-Curse-Project-ID:[[:space:]]*([0-9]+)[[:space:]]*\r?$/\1/p' "$toc" | head -n 1)
-          interfaces=$(sed -nE 's/^## Interface:[[:space:]]*([1-9][0-9, ]*)\r?$/\1/p' "$toc" | head -n 1 | tr -d ' ')
+          interface=$(sed -nE 's/^## Interface:[[:space:]]*([1-9][0-9]*).*$/\1/p' "$toc" | head -n 1)
           if grep -q '^## X-Curse-Project-ID:' "$toc" && [ -z "$curse_id" ]; then
             echo "$toc: ## X-Curse-Project-ID: must be the project's number"
             exit 1
           fi
           echo "curse_id=$curse_id" >> "$GITHUB_OUTPUT"
-          echo "interfaces=$interfaces" >> "$GITHUB_OUTPUT"
+          echo "interface=$interface" >> "$GITHUB_OUTPUT"
       - name: Build the zip
         if: steps.check.outputs.skip == 'false'
         run: |
@@ -167,7 +168,7 @@ jobs:
         env:
           CF_API_KEY: ${{ secrets.CF_API_KEY }}
           PROJECT_ID: ${{ needs.build.outputs.curse_id }}
-          INTERFACES: ${{ needs.build.outputs.interfaces }}
+          INTERFACE: ${{ needs.build.outputs.interface }}
           GAME_VERSIONS: ${{ vars.CURSEFORGE_GAME_VERSIONS }}
           TAG: ${{ needs.build.outputs.tag }}
           ADDON: ${{ needs.build.outputs.addon }}
@@ -182,15 +183,16 @@ jobs:
           test -f "$zip" || { echo "missing $zip"; ls out; exit 1; }
           api="https://wow.curseforge.com/api"
 
-          # Game version names: the variable, or each Interface number read
-          # as major.minor.patch (the BigWigs packager's rule).
+          # Game version names: the variable, or the first Interface number
+          # read as major.minor.patch (the BigWigs packager's rule).
           if [ -n "$GAME_VERSIONS" ]; then
             names=$(printf '%s' "$GAME_VERSIONS" | tr -d ' ')
           else
             names=""
-            for n in ${INTERFACES//,/ }; do
-              names="${names:+$names,}$((n / 10000)).$((n / 100 % 100)).$((n % 100))"
-            done
+            if [ -n "$INTERFACE" ]; then
+              n=$INTERFACE
+              names="$((n / 10000)).$((n / 100 % 100)).$((n % 100))"
+            fi
           fi
           [ -n "$names" ] || { echo "::error::No game versions: the TOC has no Interface line."; exit 1; }
 
