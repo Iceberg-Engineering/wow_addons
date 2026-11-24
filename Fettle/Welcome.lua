@@ -41,7 +41,7 @@ function Welcome.Apply(keys)
     local loaded, later, failed = {}, {}, {}
     for _, key in ipairs(keys) do
         local result = ns.Modules.SetEnabled(key, true)
-        if result == "loaded" or result == "unchanged" then
+        if result == "loaded" or result == "ready" or result == "unchanged" then
             loaded[#loaded + 1] = key
         elseif result == "after combat" then
             later[#later + 1] = key

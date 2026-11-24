@@ -20,7 +20,10 @@ ns.Modules = Modules
 -- Fettle/Takeover.lua).
 Modules.list = {
     { key = "Chat", addon = "Fettle_Chat", title = "Chat", scope = "global", standalone = "Chinwag" },
+    -- onOpen: loads the first time you open it, not at login (see Modules.Arm).
     { key = "LFG", addon = "Fettle_LFG", title = "Huddle (Looking For Group)", scope = "global", standalone = "Huddle", savedVar = "HuddleDB",
+        onOpen = { slash = "/huddle", slashKey = "FETTLE_LFG", toggle = "Fettle_LFG_Toggle",
+            panel = "LFGParentFrame", panelAddon = "Blizzard_GroupFinder_VanillaStyle" },
         optIn = "replaces the game's Looking For Group panel with a sortable list" },
     { key = "Larder", addon = "Fettle_Larder", title = "Larder (food and potion macros)", scope = "character", standalone = "Larder", savedVar = "LarderCharDB",
         optIn = "makes three character macros (food, drink, buff food) and a No XP buff reminder" },
@@ -87,7 +90,7 @@ end
 -- A module's state in words for the settings window and /fettle modules:
 -- the status, then the reason when it says more.
 local WORDS = {
-    loaded = "on", off = "off", pending = "on after combat", standalone = "kept off",
+    loaded = "on", ready = "on", off = "off", pending = "on after combat", standalone = "kept off",
     missing = "not installed", failed = "can't load",
 }
 -- Also returns the status word and the reason on their own (the settings
@@ -141,6 +144,93 @@ function Modules.Load(key)
     return ok and true or false
 end
 
+-- Modules that load when first opened (m.onOpen) wait at login with stand-ins
+-- for their ways in: the slash command, the key binding's global and the
+-- game panel they replace. The first use loads the module, which replaces
+-- the stand-ins, and passes the use on. Such a module makes no secure
+-- frames, so it may load in combat.
+local function openModule(m, how)
+    if not Modules.IsEnabled(m.key) then
+        if how ~= "panel" then
+            ns.Print(("%s is off. Switch it on in /fettle."):format(m.title))
+        end
+        return false
+    end
+    if not Modules.Load(m.key) then
+        local s = Modules.state[m.key]
+        if how == "panel" then return false end
+        ns.Print(("%s can't load: %s."):format(m.title, s and s.reason or "unknown"))
+        return false
+    end
+    return true
+end
+
+local function armStandIns(m)
+    if m.armed then return end
+    m.armed = true
+    local o = m.onOpen
+    local slashStub
+    slashStub = function(msg)
+        local wasLoaded = Modules.IsLoaded(m.key)
+        if not openModule(m, "slash") then return end
+        -- The game caches the function a slash command first ran, so this
+        -- stand-in keeps passing commands on after the module replaced it.
+        local real = SlashCmdList[o.slashKey]
+        if real and real ~= slashStub then real(msg)
+        elseif wasLoaded then ns.Print(("%s didn't set up %s."):format(m.title, o.slash)) end
+    end
+    _G["SLASH_" .. o.slashKey .. "1"] = o.slash
+    SlashCmdList[o.slashKey] = slashStub
+    local toggleStub
+    toggleStub = function(...)
+        if not openModule(m, "key") then return end
+        local real = _G[o.toggle]
+        if real and real ~= toggleStub then real(...) end
+    end
+    _G[o.toggle] = toggleStub
+    -- The game's own panel: open it and the module loads and takes over
+    -- (it checks whether the panel is showing as it loads).
+    local function hookPanel()
+        local panel = _G[o.panel]
+        if not panel or m.panelHooked then return end
+        m.panelHooked = true
+        panel:HookScript("OnShow", function()
+            if not Modules.IsLoaded(m.key) then openModule(m, "panel") end
+        end)
+    end
+    hookPanel()
+    if not m.panelHooked then
+        ns.On("ADDON_LOADED", function(_, name) if name == o.panelAddon then hookPanel() end end)
+    end
+end
+
+-- Get an onOpen module ready: it loads when first opened.
+function Modules.Arm(key)
+    local m = Modules.byKey[key]
+    if not m or not m.onOpen then return Modules.Load(key) end
+    if Modules.IsLoaded(key) then return true end
+    if Modules.IsStandaloneEnabled(m) then
+        Modules.state[key] = { status = "standalone", reason = m.standalone .. " is installed and enabled" }
+        return false
+    end
+    if not Modules.IsInstalled(m) then
+        Modules.state[key] = { status = "missing", reason = REASONS.MISSING }
+        return false
+    end
+    Modules.state[key] = { status = "ready", reason = "loads when you open it" }
+    armStandIns(m)
+    return true
+end
+
+-- Load every module that is waiting to be opened (the settings window shows
+-- their pages).
+function Modules.LoadReady()
+    for _, m in ipairs(Modules.list) do
+        local s = Modules.state[m.key]
+        if s and s.status == "ready" and Modules.IsEnabled(m.key) then Modules.Load(m.key) end
+    end
+end
+
 function Modules.LoadEnabled()
     -- Once per character: a takeover from before modules could be opt-in
     -- wrote no switch, so keep that module on (its standalone is off now).
@@ -155,7 +245,7 @@ function Modules.LoadEnabled()
     end
     for _, m in ipairs(Modules.list) do
         if Modules.IsEnabled(m.key) then
-            Modules.Load(m.key)
+            if m.onOpen then Modules.Arm(m.key) else Modules.Load(m.key) end
         elseif Modules.IsStandaloneEnabled(m) and not Modules.IsSwitched(m.key) then
             Modules.state[m.key] = { status = "standalone", reason = m.standalone .. " is installed and enabled" }
         else
@@ -180,6 +270,10 @@ function Modules.SetEnabled(key, on, forCharacter)
     end
     if on then
         if Modules.IsLoaded(key) then return "unchanged" end
+        if m.onOpen then
+            if Modules.Arm(key) then return "ready" end
+            return Modules.state[key] and Modules.state[key].status or "unchanged"
+        end
         if InCombatLockdown() then
             -- Loading can create secure frames: wait for combat to end.
             Modules.state[key] = { status = "pending", reason = "loads when combat ends" }
