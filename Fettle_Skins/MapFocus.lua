@@ -39,7 +39,17 @@
 --     map's OnCanvasScaleChanged when you zoom, sets the alpha of pins
 --     that fade with the zoom. OnCanvasScaleChanged is post-hooked too: a
 --     faded pin the game gave an alpha again is faded again, and the
---     game's new alpha is the one given back.
+--     game's new alpha is the one given back. A smooth zoom calls it on
+--     every frame of the animation, so while a quest is highlighted
+--     each of those frames looks at every pin (only then).
+--   - Moving down the quest log crosses headers, gaps and the POI
+--     buttons, which fire the line's OnLeave before the next line's
+--     OnEnter. So a highlight ends only 0.1 s after
+--     ClearHighlightedQuestID with no new SetHighlightedQuestID; the
+--     icons don't flicker back in between.
+--   - A pin given back whose alpha is no longer 0 had it set by the
+--     game since (a pooled pin acquired again, a zoom): that alpha
+--     stands, and Fettle's record is dropped.
 --
 -- What shows while a quest is highlighted: the quest's own pins (any pin
 -- whose questID is the quest: its POI button, its waypoint, a world
@@ -66,7 +76,7 @@
 -- secret values before any comparison. No OnUpdate: work happens only
 -- when the highlight changes and when pins are made or zoomed while a
 -- quest is highlighted. The hooks cost one test while nothing is
--- highlighted.
+-- highlighted, and queue no timer.
 
 local _, ns = ...
 local host = ns.host
@@ -94,7 +104,15 @@ local hover, focused -- quest IDs: the highlighted line, the focused quest
 local enabled = false -- the setting
 local hooked = false
 local waiting = false -- a look on the next frame is queued
+local clearing = false -- a highlight end is waiting out the delay
+local timers = 0 -- delay timers still to fire
+-- Moving down the quest log crosses headers, gaps and the POI buttons,
+-- each firing the line's OnLeave before the next line's OnEnter: the
+-- highlight ends only after this long with no new one.
+local CLEAR_DELAY = 0.1
 Focus.hidden = hidden -- (tests)
+Focus.passes = 0 -- looks at the pins so far (tests: the idle cost)
+Focus.CLEAR_DELAY = CLEAR_DELAY
 
 local function theMap()
     local map = _G.WorldMapFrame
@@ -130,9 +148,7 @@ local function questieQuest(pin)
     if icon.isManualIcon then return nil end
     local data = icon.data
     if type(data) ~= "table" then return nil end
-    local id = questID(data.Id)
-    if not id and type(data.QuestData) == "table" then id = questID(data.QuestData.Id) end
-    return id
+    return questID(data.Id)
 end
 
 -- The quest a pin belongs to, or nil.
@@ -148,11 +164,23 @@ local function wanted(template, pin, quest)
     return pinQuest(template, pin) == quest
 end
 
+local changed -- (below)
+local KEY = "skin.worldmap.focus"
+
+-- Give one faded pin its alpha back. A pin whose alpha is no longer 0
+-- had it set by the game since (a pooled pin acquired again, a zoom):
+-- that alpha stands, and the record is dropped. A pin protected in
+-- combat waits for the combat queue, which looks again (changed).
 local function giveBack(pin)
     local alpha = hidden[pin]
     if alpha == nil then return end
-    if protected(pin) and InCombatLockdown() then return end -- given back out of combat (restore)
+    if protected(pin) and InCombatLockdown() then
+        host:RunOutOfCombat(changed, KEY)
+        return
+    end
     hidden[pin] = nil
+    local now = number(pin:GetAlpha())
+    if now ~= nil and now ~= 0 then return end
     pin:SetAlpha(alpha)
 end
 
@@ -174,21 +202,14 @@ end
 
 -- Every faded pin back, active or back in its pool.
 local function restore()
-    for pin in pairs(hidden) do
-        if protected(pin) and InCombatLockdown() then
-            host:RunOutOfCombat(restore, "skin.worldmap.focus")
-        else
-            local alpha = hidden[pin]
-            hidden[pin] = nil
-            pin:SetAlpha(alpha)
-        end
-    end
+    for pin in pairs(hidden) do giveBack(pin) end
 end
 Focus.Restore = restore
 
 -- Look at every active pin.
 local function apply()
     waiting = false
+    Focus.passes = Focus.passes + 1
     local quest = current()
     if not quest then
         restore()
@@ -209,20 +230,36 @@ local function apply()
 end
 Focus.Apply = apply
 
+local function applySafe() ns.safe(apply) end
+
+-- A pin acquired: one look on the next frame, however many came.
 local function later()
     if waiting or not current() then return end
     waiting = true
-    C_Timer.After(0, function() ns.safe(apply) end)
+    C_Timer.After(0, applySafe)
 end
 
+-- A refresh or zoom: look now.
 local function now()
     if current() then apply() end
 end
 
 -- The highlight changed.
-local function changed()
+changed = function()
     if current() then apply() else restore() end
 end
+
+-- The delayed end of a highlight (one function for every hover: no
+-- closure each time). Timers of the same delay fire in order, so only the
+-- last one queued ends it; a new highlight in between cancelled it.
+local function clearDue()
+    timers = timers - 1
+    if timers > 0 or not clearing then return end
+    clearing = false
+    hover = nil
+    changed()
+end
+local function clearDueSafe() ns.safe(clearDue) end
 
 local function hook(map)
     if hooked then return end
@@ -233,12 +270,19 @@ local function hook(map)
         end
     end
     on("SetHighlightedQuestID", function(_, id)
+        clearing = false
         hover = questID(id)
         changed()
     end)
     on("ClearHighlightedQuestID", function()
-        hover = nil
-        changed()
+        if hover == nil then return end
+        if not enabled then
+            hover = nil
+            return
+        end
+        clearing = true
+        timers = timers + 1
+        C_Timer.After(CLEAR_DELAY, clearDueSafe)
     end)
     on("SetFocusedQuestID", function(_, id)
         focused = questID(id)
@@ -257,7 +301,7 @@ local function hook(map)
     if EventRegistry and EventRegistry.RegisterCallback then
         EventRegistry:RegisterCallback("WorldMapOnHide", function()
             ns.safe(function()
-                hover, focused = nil, nil
+                hover, focused, clearing = nil, nil, false
                 restore()
             end)
         end, Focus)
