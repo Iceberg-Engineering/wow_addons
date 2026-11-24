@@ -61,6 +61,10 @@ T.check(s1.checked, "active form checked")
 T.check(s2.icon.desaturated, "a form that can't be cast is grey")
 T.check(s1:IsShown() and s2:IsShown() and not stance.buttons[3].frame:IsShown(), "as many buttons as forms")
 T.eq(T.world.overrideBindings.F2.click, s2:GetName(), "stance binding")
+-- Changing form checks the new one.
+T.world.forms[1].active, T.world.forms[2].active = false, true
+T.fire("UPDATE_SHAPESHIFT_FORM")
+T.check(not s1.checked and s2.checked, "the active form follows a form change")
 -- A new form, learned in combat, lands after it.
 T.enterCombat()
 T.world.forms[3] = { texture = 2003, spellID = 783 }
