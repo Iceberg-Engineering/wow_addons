@@ -893,7 +893,9 @@ local function place(how)
     end
     local p = db().point
     if p then
-        local k = (tonumber(p[5]) or 1) / (frame:GetScale() or 1)
+        local saved = tonumber(p[5])
+        if not saved or saved < 0.5 or saved > 2 then saved = 1 end -- (hand-edited)
+        local k = saved / (frame:GetScale() or 1)
         frame:SetPoint(p[1], UIParent, p[2], (tonumber(p[3]) or 0) * k, (tonumber(p[4]) or 0) * k)
     else
         frame:SetPoint("CENTER")
