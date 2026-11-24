@@ -33,8 +33,11 @@
 --     fill: the hidden frame covers UIParent (for a frame that sizes itself
 --     from its parent: the quest tracker).
 --   hider:Parent()              the hidden frame (made the first time)
---   hider:Hold(f)               hide f (reparent); again does nothing
+--   hider:Hold(f)               hide f (reparent); again does nothing; a
+--                               frame another hider holds is refused
+--                               (an error through geterrorhandler)
 --   hider:Release(f)            back under its parent; nothing if not held
+--                               or killed
 --   hider:Forget(f)             stop holding f but leave it where it is
 --                               (the guard stops re-hiding it)
 --   hider:Kill(f, children, keepParent)
@@ -58,6 +61,11 @@ ns.HideGame = HideGame
 
 local Hider = {}
 Hider.__index = Hider
+
+-- [frame] = the hider holding it, core-wide. Two hiders holding one frame
+-- would each put it back under their own hidden frame from their guard,
+-- with no end, so a second hider is refused.
+local owner = setmetatable({}, { __mode = "k" })
 
 function HideGame.New(host, opts)
     assert(host and host.RunOutOfCombat, "Fettle.HideGame.New needs the module's host")
@@ -123,6 +131,12 @@ end
 
 function Hider:hold(f)
     if self.holding[f] then return end
+    if owner[f] and owner[f] ~= self then
+        geterrorhandler()("Fettle.HideGame: " .. tostring(f:GetName() or f)
+            .. " is already held by another module's hider")
+        return
+    end
+    owner[f] = self
     -- The parent it has now, unless it is still under the hidden frame
     -- (held again after Forget): then the one noted before.
     local parent = f:GetParent()
@@ -144,16 +158,22 @@ end
 function Hider:Release(f)
     if type(f) ~= "table" then return end
     return self:run(f, function()
-        if not self.holding[f] then return end
+        -- A killed frame has lost its events: it only comes back after a
+        -- /reload, so it is never put back.
+        if not self.holding[f] or self.killed[f] then return end
         local parent = self.home[f] or UIParent
         self.holding[f], self.home[f] = nil, nil
+        owner[f] = nil
         f:SetParent(parent)
     end)
 end
 
 -- Not run through the queue: nothing on the frame changes.
 function Hider:Forget(f)
-    if type(f) == "table" then self.holding[f] = nil end
+    if type(f) == "table" and self.holding[f] then
+        self.holding[f] = nil
+        owner[f] = nil
+    end
 end
 
 function HideGame.Quiet(f, children, skip)
