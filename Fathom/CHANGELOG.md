@@ -8,6 +8,7 @@ Fathom's first release: a complete, lightweight replacement for the game's inter
 
 ### Getting started
 
+- Fathom has its own icon, a porthole looking at an iceberg, in the addon list, on the minimap button and in the addon menu.
 - One download, many parts. Switch each part on or off in `/fathom`; a part you switch off is never loaded and costs nothing.
 - On your first login a short setup guide opens. Pick a look, the parts you want (it says when another addon you run already does the same job), where the frames sit (a Damage, Healer or Tank layout), whether each role gets its own profile, and whether to move your separate Chinwag, Huddle or Larder over. Skip any step to leave it as it is; `/fathom wizard` opens the guide again.
 - Parts that change how the game works start off until you tick them: the chat, the group finder, Larder's macros, the unit frames, the action bars, the party and raid frames, the bags, the minimap, the tooltips, the data bars and the skins.

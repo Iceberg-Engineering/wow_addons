@@ -7,7 +7,7 @@
 ## SavedVariables: FathomDB
 ## SavedVariablesPerCharacter: FathomCharDB
 ## Category: User Interface
-## IconTexture: Interface\Icons\Trade_Engineering
+## IconTexture: Interface\AddOns\Fathom\media\logo
 ## AddonCompartmentFunc: Fathom_OnAddonCompartmentClick
 ## AddonCompartmentFuncOnEnter: Fathom_OnAddonCompartmentEnter
 ## AddonCompartmentFuncOnLeave: Fathom_OnAddonCompartmentLeave
