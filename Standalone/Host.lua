@@ -5,7 +5,8 @@
 -- ns.NewStandaloneHost once.
 --
 -- Differences from Fettle's host, by design:
---   - one settings table per scope, no profiles: PROFILE_CHANGED never fires
+--   - one settings table per scope, no profiles: PROFILE_CHANGED fires only
+--     as the redraw after SetLimits clamped a setting
 --   - one fixed theme (RaidSage) using the addon's bundled fonts:
 --     THEME_CHANGED never fires
 --   - AddMovable places the frame at its default position (no Edit Mode)
@@ -16,7 +17,9 @@
 -- files load unchanged. Once a session each table is first checked against
 -- its defaults' shape, as Fettle's core does (DB.Conform): a value of the
 -- wrong type, or a number that isn't finite, goes back to its default, and
--- one line says what was reset.
+-- one line says what was reset. Numbers are also clamped to the limits
+-- the addon declares (opts.limits, as Fettle's NewHost), before its first
+-- read.
 
 local addonName, ns = ...
 
@@ -76,8 +79,9 @@ end
 -- Remove stored values whose type differs from their default's (and
 -- numbers that aren't finite), so fill puts the default back. Free-form
 -- maps (a default of {} or a list) are only checked for being tables; keys
--- the defaults don't know are kept. Adds what it removed to fixed.
-local function conform(t, defaults, path, fixed)
+-- the defaults don't know are kept. limits: [dotted path] = { min, max }
+-- clamps numbers. Adds what it changed to fixed.
+local function conform(t, defaults, path, fixed, limits)
     if type(defaults) ~= "table" then return end
     for k, v in pairs(t) do
         local d = rawget(defaults, k)
@@ -87,10 +91,28 @@ local function conform(t, defaults, path, fixed)
                 t[k] = nil
                 fixed[#fixed + 1] = here
             elseif type(d) == "table" and not isList(d) and next(d) ~= nil then
-                conform(v, d, here, fixed)
+                conform(v, d, here, fixed, limits)
+            elseif type(v) == "number" and limits and limits[here] then
+                local c = math.min(math.max(v, limits[here][1]), limits[here][2])
+                if c ~= v then
+                    t[k] = c
+                    fixed[#fixed + 1] = here
+                end
             end
         end
     end
+end
+
+-- Number limits: the valid entries copied.
+local function copyLimits(limits)
+    local out = {}
+    for path, lim in pairs(type(limits) == "table" and limits or {}) do
+        if type(path) == "string" and type(lim) == "table" and type(lim[1]) == "number"
+            and type(lim[2]) == "number" and lim[1] <= lim[2] then
+            out[path] = { lim[1], lim[2] }
+        end
+    end
+    return out
 end
 
 local function savedTable(var)
@@ -104,13 +126,14 @@ end
 
 -- opts: key, title, scope ("character" or "global"), savedVar (account
 -- table), charVar (character table), charRoot (GetCharDB is charVar
--- itself), defaults, dataDefaults.
+-- itself), defaults, dataDefaults, limits ({ [dotted path] = { min, max } }
+-- for the settings).
 function ns.NewStandaloneHost(opts)
     assert(opts.scope ~= "character" or opts.charVar, "character scope needs charVar")
     assert(opts.scope == "character" or opts.savedVar, "global scope needs savedVar")
     local host = setmetatable({
         key = opts.key, title = opts.title or addonName, scope = opts.scope or "global",
-        prefix = addonName, isFettle = false, opts = opts, L = L,
+        prefix = addonName, isFettle = false, opts = opts, L = L, limits = copyLimits(opts.limits),
         subscribers = {}, ready = {}, queue = {}, byKey = {}, pages = {}, logout = {},
     }, Host)
     ns.hostFrame = ns.hostFrame or CreateFrame("Frame")
@@ -150,12 +173,12 @@ end
 
 -- Check a saved table once a session, and say what was reset (one line a
 -- session).
-function Host:Checked(t, defaults)
+function Host:Checked(t, defaults, limits)
     self.checked = self.checked or setmetatable({}, { __mode = "k" })
     if self.checked[t] then return t end
     self.checked[t] = true
     local fixed = {}
-    conform(t, defaults, nil, fixed)
+    conform(t, defaults, nil, fixed, limits)
     if #fixed > 0 and not self.reported then
         self.reported = true
         -- As Fettle's: at most eight names, whole sentences for translators.
@@ -176,7 +199,22 @@ end
 function Host:GetDB()
     local o = self.opts
     local t = savedTable(self.scope == "character" and o.charVar or o.savedVar)
-    return fill(self:Checked(t, o.defaults), o.defaults)
+    return fill(self:Checked(t, o.defaults, self.limits), o.defaults)
+end
+
+-- As Fettle's: add or change limits later. Stored values are clamped now;
+-- when one changed, the addon's PROFILE_CHANGED handlers (its redraw) run
+-- once combat ends. That is the only time a standalone fires it.
+function Host:SetLimits(limits)
+    for path, lim in pairs(copyLimits(limits)) do self.limits[path] = lim end
+    local o = self.opts
+    local t = _G[self.scope == "character" and o.charVar or o.savedVar]
+    if type(t) ~= "table" then return end
+    local fixed = {}
+    conform(t, o.defaults, nil, fixed, self.limits)
+    if #fixed > 0 then
+        self:RunOutOfCombat(function() self:Fire("PROFILE_CHANGED") end, "limits")
+    end
 end
 
 -- Per-character data (history, caches): the sub-table "data" of the

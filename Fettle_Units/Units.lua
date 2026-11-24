@@ -129,17 +129,18 @@ local function whichEntry(path, label, tip, canHide)
     return Which.Entry(which(path, label, tip, canHide))
 end
 
--- One tab per frame (roadmap 2.22: tabs instead of one long page).
+-- One tab per frame (roadmap 2.22: tabs instead of one long page). The
+-- sliders' ranges are ns.LIMITS (Setup.lua).
 local function frameEntries(key, title)
     local list = {
         { type = "tab", text = title },
         whichEntry(key, "Frame shown", (CARRIES[key] or "") .. RELOAD, ns.Hide.CanHide(key)),
     }
     for _, e in ipairs({
-        { type = "slider", label = "Width", key = key .. ".width", min = 100, max = 400, step = 2 },
-        { type = "slider", label = "Height", key = key .. ".height", min = 20, max = 100, step = 1 },
+        { type = "slider", label = "Width", key = key .. ".width", step = 2 },
+        { type = "slider", label = "Height", key = key .. ".height", step = 1 },
         { type = "toggle", label = "Power bar", key = key .. ".showPower" },
-        { type = "slider", label = "Power bar height", key = key .. ".powerHeight", min = 2, max = 30, step = 1 },
+        { type = "slider", label = "Power bar height", key = key .. ".powerHeight", step = 1 },
         { type = "toggle", label = "Name", key = key .. ".showName" },
         { type = "toggle", label = "Level", key = key .. ".showLevel" },
         { type = "dropdown", label = "Health text", key = key .. ".healthText", choices = HEALTH_TEXT },
@@ -159,8 +160,8 @@ for _, def in ipairs(CASTS) do
     for _, e in ipairs({
         { type = "tab", text = def.label },
         whichEntry(key, "Cast bar shown", L["The game's cast bar stays when you hide the game's frame it belongs to. A game cast bar you hide comes back only after a reload."], true),
-        { type = "slider", label = "Width", key = key .. ".width", min = 80, max = 400, step = 2 },
-        { type = "slider", label = "Height", key = key .. ".height", min = 8, max = 40, step = 1 },
+        { type = "slider", label = "Width", key = key .. ".width", step = 2 },
+        { type = "slider", label = "Height", key = key .. ".height", step = 1 },
         { type = "toggle", label = "Spell icon", key = key .. ".showIcon" },
         { type = "toggle", label = "Time left (when the game shares it)", key = key .. ".showTime" },
     }) do options[#options + 1] = e end
@@ -170,8 +171,8 @@ for _, e in ipairs({
     { type = "tab", text = "Class power" },
     { type = "text", text = "Combo points, holy power, soul shards, chi, arcane charges and essence, for the classes and specs that have them." },
     whichEntry("classPower", "Bar shown", L["The game's class power bar stays when you hide the game's player frame. A game bar you hide comes back only after a reload."], true),
-    { type = "slider", label = "Width", key = "classPower.width", min = 60, max = 400, step = 2 },
-    { type = "slider", label = "Height", key = "classPower.height", min = 4, max = 30, step = 1 },
+    { type = "slider", label = "Width", key = "classPower.width", step = 2 },
+    { type = "slider", label = "Height", key = "classPower.height", step = 1 },
     -- Heal prediction and absorbs (roadmap 3.3), one set for the player,
     -- target and focus frames.
     { type = "tab", text = L["Heals and absorbs"] },

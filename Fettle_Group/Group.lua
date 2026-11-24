@@ -259,6 +259,7 @@ function ns.OpenClickBindings()
     return false
 end
 
+-- The sliders' ranges are ns.LIMITS (Setup.lua).
 local options = {
     { type = "text", text = L["Move the party and raid frames in Edit Mode (Esc > Edit Mode), or pick a Damage, Healer or Tank layout for all of Fettle's frames with /fettle wizard. Settings follow your profile."] },
     { type = "tab", text = L["Party"] },
@@ -268,12 +269,12 @@ local options = {
         tip = L["Useful for setting the frames up. While this is on, you also see yourself in your party frames."] },
     { type = "toggle", label = L["Tanks first, then healers, then damage"], key = "party.sortByRole" },
     { type = "dropdown", label = L["The frames line up"], key = "party.growth", choices = GROWTH_CHOICES },
-    { type = "slider", label = L["Space between frames"], key = "party.spacing", min = 0, max = 20, step = 1 },
+    { type = "slider", label = L["Space between frames"], key = "party.spacing", step = 1 },
     { type = "tab", text = L["Party size"] },
-    { type = "slider", label = L["Width"], key = "party.width", min = 60, max = 300, step = 2 },
-    { type = "slider", label = L["Height"], key = "party.height", min = 20, max = 100, step = 1 },
+    { type = "slider", label = L["Width"], key = "party.width", step = 2 },
+    { type = "slider", label = L["Height"], key = "party.height", step = 1 },
     { type = "toggle", label = L["Power bar"], key = "party.showPower" },
-    { type = "slider", label = L["Power bar height"], key = "party.powerHeight", min = 2, max = 20, step = 1 },
+    { type = "slider", label = L["Power bar height"], key = "party.powerHeight", step = 1 },
     { type = "toggle", label = L["Name"], key = "party.showName" },
     { type = "toggle", label = L["Role icon"], key = "party.showRole" },
     { type = "toggle", label = L["Raid target marker"], key = "party.showRaidIcon" },
@@ -288,17 +289,17 @@ local options = {
     { type = "toggle", label = L["Raid leader's crown"], key = "raid.showLeader" },
     { type = "tab", text = L["Raid layout"] },
     { type = "dropdown", label = L["The frames in a group line up"], key = "raid.growth", choices = GROWTH_CHOICES },
-    { type = "slider", label = L["Groups per line"], key = "raid.groupsPerLine", min = 1, max = 8, step = 1,
+    { type = "slider", label = L["Groups per line"], key = "raid.groupsPerLine", step = 1,
         tip = L["How many groups sit next to each other before the next line starts. Frames that line up downwards or upwards put the groups side by side; frames that line up sideways stack them."] },
-    { type = "slider", label = L["Space between frames"], key = "raid.spacing", min = 0, max = 20, step = 1 },
-    { type = "slider", label = L["Space between groups"], key = "raid.groupSpacing", min = 0, max = 40, step = 1 },
+    { type = "slider", label = L["Space between frames"], key = "raid.spacing", step = 1 },
+    { type = "slider", label = L["Space between groups"], key = "raid.groupSpacing", step = 1 },
     { type = "tab", text = L["Raid size"] },
-    { type = "slider", label = L["Width"], key = "raid.width", min = 30, max = 200, step = 2 },
-    { type = "slider", label = L["Height"], key = "raid.height", min = 16, max = 80, step = 1 },
+    { type = "slider", label = L["Width"], key = "raid.width", step = 2 },
+    { type = "slider", label = L["Height"], key = "raid.height", step = 1 },
     { type = "toggle", label = L["Power bar"], key = "raid.showPower" },
-    { type = "slider", label = L["Power bar height"], key = "raid.powerHeight", min = 2, max = 12, step = 1 },
+    { type = "slider", label = L["Power bar height"], key = "raid.powerHeight", step = 1 },
     { type = "toggle", label = L["Name"], key = "raid.showName" },
-    { type = "slider", label = L["Letters of the name"], key = "raid.nameLength", min = 0, max = 12, step = 1,
+    { type = "slider", label = L["Letters of the name"], key = "raid.nameLength", step = 1,
         tip = L["At 0 the name shows as far as it fits. In combat the game may keep names secret, and then they show whole."] },
 }
 options[#options + 1] = { type = "tab", text = L["Healing"] }

@@ -169,7 +169,9 @@ DB.prune = prune
 
 -- Repairs found this session, said once in one line (DB.ReportRepairs).
 local repairs, reported = {}, false
+DB.repairCount = 0 -- every repair this session, said or not (DB.SetLimits)
 function DB.NoteRepair(what)
+    DB.repairCount = DB.repairCount + 1
     if not reported then repairs[#repairs + 1] = what end
 end
 
@@ -286,11 +288,15 @@ function DB.CheckModule(moduleKey)
 end
 
 -- A module's number limits, { [dotted path] = { min, max } } (Fettle's
--- host derives them from the sliders on the module's settings page).
--- Stored values are clamped now; imports are clamped from now on.
+-- host passes the ones the module declares in NewHost, before its first
+-- read, roadmap R3.1). Stored values are clamped now; imports are clamped
+-- from now on. Returns true when a stored value changed, so the host can
+-- redraw the module.
 function DB.SetLimits(moduleKey, limits)
     DB.limits[moduleKey] = limits
+    local before = DB.repairCount
     DB.CheckModule(moduleKey)
+    return DB.repairCount ~= before
 end
 
 -- Saved frame positions: { point, x, y, scale }, offsets from the same

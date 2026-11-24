@@ -85,7 +85,11 @@ ns.DEFAULTS = {
     },
 }
 
-ns.host = Fettle.NewHost("Minimap", { defaults = ns.DEFAULTS })
+-- Number limits: the ranges of the settings page's sliders (they take them
+-- from here), known before the map is first drawn (roadmap R3.1).
+ns.LIMITS = { size = { 120, 300 }, ["coords.decimals"] = { 0, 2 }, ["drawer.perRow"] = { 1, 8 } }
+
+ns.host = Fettle.NewHost("Minimap", { defaults = ns.DEFAULTS, limits = ns.LIMITS })
 ns.L = ns.host.L
 
 -- Not secret, and not nil. Some minimap calls (position in an instance)

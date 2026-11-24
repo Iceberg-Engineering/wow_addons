@@ -84,6 +84,7 @@ end
 
 local PICK = { value = "", text = L["Pick a button"] }
 
+-- The sliders' ranges are ns.LIMITS (Setup.lua).
 local options = {
     { type = "text", text = L["Move the minimap in Edit Mode (Esc, then Edit Mode). The minimap itself and the addon menu can be Fettle's, the game's or hidden: there is only one of each, so not both. Every other piece can be Fettle's, the game's, both or hidden. Settings follow your profile."] },
     { type = "tab", text = L["Map"] },
@@ -91,7 +92,7 @@ local options = {
     { type = "dropdown", label = L["Shape"], key = "shape",
         choices = { { value = "square", text = L["Square"] }, { value = "round", text = L["Round"] } },
         tip = L["The shape of Fettle's minimap. Other addons' minimap buttons follow it."] },
-    { type = "slider", label = L["Size"], key = "size", min = 120, max = 300, step = 5 },
+    { type = "slider", label = L["Size"], key = "size", step = 5 },
     which("border"),
     which("zoom"),
     { type = "tab", text = L["Text"] },
@@ -102,7 +103,7 @@ local options = {
     { type = "toggle", label = L["Realm time instead of your computer's"], key = "realmTime" },
     { type = "toggle", label = L["Coordinates"], key = "coords.enabled",
         tip = L["Where you are on the zone map. Many instances don't give a position, and then none shows."] },
-    { type = "slider", label = L["Coordinate decimals"], key = "coords.decimals", min = 0, max = 2, step = 1 },
+    { type = "slider", label = L["Coordinate decimals"], key = "coords.decimals", step = 1 },
     { type = "tab", text = L["Icons"] },
     which("calendar"),
     which("tracking"),
@@ -111,7 +112,7 @@ local options = {
     { type = "tab", text = L["Addon buttons"] },
     { type = "toggle", label = L["Gather addon buttons into a drawer"], key = "drawer.enabled",
         tip = L["Buttons other addons put on the minimap move into a drawer that opens from a small button on the map. They move after combat if you are fighting."] },
-    { type = "slider", label = L["Buttons per row"], key = "drawer.perRow", min = 1, max = 8, step = 1 },
+    { type = "slider", label = L["Buttons per row"], key = "drawer.perRow", step = 1 },
     which("compartment"),
     { type = "dropdown", label = L["Keep a button on the minimap"],
         tip = L["The button leaves the drawer and goes back on the minimap."],

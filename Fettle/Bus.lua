@@ -3,6 +3,7 @@
 --   ns.bus.On(event, fn, owner)   fn(owner, ...) with an owner, else fn(event, ...)
 --   ns.bus.Off(event, ownerOrFn)  remove that owner's subscriptions (or that fn)
 --   ns.bus.Fire(event, ...)
+--   ns.bus.FireOwner(owner, event, ...)  only that owner's subscriptions
 --
 -- Every subscriber runs protected: an error goes to the error handler and the
 -- others still run. Subscribers added during a Fire wait for the next one;
@@ -44,13 +45,13 @@ function bus.Off(event, ownerOrFn)
     subscribers[event] = kept
 end
 
-function bus.Fire(event, ...)
+local function fire(only, event, ...)
     local list = subscribers[event]
     if not list then return end
     local handler = geterrorhandler()
     for i = 1, #list do
         local sub = list[i]
-        if not sub.removed then
+        if not sub.removed and (only == nil or sub.owner == only) then
             local ok, err
             if sub.owner ~= nil then
                 ok, err = pcall(sub.fn, sub.owner, ...)
@@ -60,6 +61,17 @@ function bus.Fire(event, ...)
             if not ok then handler(err) end
         end
     end
+end
+
+function bus.Fire(event, ...)
+    fire(nil, event, ...)
+end
+
+-- One owner's subscriptions only (a module's host: its redraw after a
+-- limit clamped its settings, Host:SetLimits).
+function bus.FireOwner(owner, event, ...)
+    assert(owner ~= nil, "bus.FireOwner needs an owner")
+    fire(owner, event, ...)
 end
 
 -- Run fn protected, like a subscriber.

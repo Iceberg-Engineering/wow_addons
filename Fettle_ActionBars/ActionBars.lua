@@ -144,11 +144,12 @@ for _, def in ipairs(ns.BARS) do
         { type = "tab", text = tab },
         Which.Entry(which(key, "Bar shown",
             "A game bar you hide comes back only after a reload. With Neither, the bar's keys still work the game's hidden bar. The game's vehicle and override bars always stay the game's.")),
+        -- Ranges: ns.LIMITS (Setup.lua).
         { type = "slider", label = def.kind == "stance" and "Buttons (at most your number of forms)" or "Buttons", key = key .. ".buttons",
-            min = 1, max = def.count or 12, step = 1 },
-        { type = "slider", label = "Buttons per row", key = key .. ".perRow", min = 1, max = def.count or 12, step = 1 },
-        { type = "slider", label = "Button size", key = key .. ".size", min = 20, max = 64, step = 1 },
-        { type = "slider", label = "Spacing", key = key .. ".spacing", min = 0, max = 12, step = 1 },
+            step = 1 },
+        { type = "slider", label = "Buttons per row", key = key .. ".perRow", step = 1 },
+        { type = "slider", label = "Button size", key = key .. ".size", step = 1 },
+        { type = "slider", label = "Spacing", key = key .. ".spacing", step = 1 },
         { type = "toggle", label = "Key bindings", key = key .. ".showHotkeys" },
         not def.kind and { type = "toggle", label = "Macro names", key = key .. ".showMacroText" } or nil,
     }) do options[#options + 1] = e end
