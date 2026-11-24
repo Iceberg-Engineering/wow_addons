@@ -47,6 +47,7 @@ local THEME = {
     accent = hex("FF8000"), accentHi = hex("FF9A33"), onAccent = hex("1A0D00"),
     warn = hex("E8C33D"), bad = hex("F26B63"), good = hex("7BC96F"),
     health = hex("5FAF5A"), mana = hex("3D7DD8"),
+    heal = hex("8EE07F", 0.75), healOther = hex("4FA357", 0.75), absorb = hex("D9ECFF", 0.6), healAbsorb = hex("8C2B2B", 0.8),
     fonts = {
         body = font("Figtree-Regular.ttf"), bodyBold = font("Figtree-SemiBold.ttf"),
         head = font("FamiljenGrotesk-SemiBold.ttf"), mono = font("JetBrainsMono-Regular.ttf"),

@@ -96,3 +96,310 @@ function UnitBars.PowerColor(unit)
     if c then return c[1], c[2], c[3] end
     return theme("mana")
 end
+
+---------------------------------------------------------------------------
+-- Heal prediction and absorbs (roadmap 3.3)
+---------------------------------------------------------------------------
+--
+-- Overlays on a health bar, drawn the way the game's own 12.x raid frames
+-- draw them: each overlay is a StatusBar as wide as the health bar, given
+-- the same 0 to maximum health range and its amount as the value, and
+-- anchored to the end of the fill before it (the health bar's fill
+-- texture, from GetStatusBarTexture). So the game places every piece, and
+-- Lua never does maths on, compares or reads back a value that may be
+-- secret:
+--
+--   health fill > your heals > others' heals > absorb shield
+--   heal absorb: back from the end of the health fill, over it
+--
+-- What runs past either end of the health bar is cut off there (the
+-- health bar clips its children), so nothing draws outside the frame. An
+-- absorb that doesn't fit shows as a glow at the bar's end, its alpha set
+-- from the game's "clamped" answer (SetAlphaFromBoolean takes secrets).
+--
+-- The amounts come from the game's heal prediction calculator
+-- (CreateUnitHealPredictionCalculator, filled by
+-- UnitGetDetailedHealPrediction(unit, healer, calculator) with you as the
+-- healer; UnitHealPredictionCalculatorAPI in the 12.1.5 API docs). The
+-- game's own 12.1.5 unit frames don't use it: their code runs untainted
+-- and works the amounts out from UnitGetIncomingHeals and friends with
+-- maths, which addon code can't do on secrets. The calculator does the same
+-- sums inside the game, and its clamp modes are set to match those frames
+-- (see configure). It is used only once it proves itself: every method
+-- this file calls must exist, and any error from it (making, filling or
+-- reading) drops it for good, and the plain getters take over.
+--
+-- The plain getters (a client without the calculator, or one that failed):
+-- UnitGetIncomingHeals, UnitGetTotalAbsorbs and UnitGetTotalHealAbsorbs
+-- also go straight to the bars; only the parts that need maths (your heals
+-- apart from others', and the glow) are worked out, and only when every
+-- value involved is readable (issecretvalue). Otherwise all heals show as
+-- one and the glow stays off.
+
+-- The unit events that change what the overlays show. Frames also redraw
+-- them on UNIT_MAXHEALTH and, while absorbs show (the glow depends on
+-- health), on UNIT_HEALTH, which every health bar listens for anyway.
+UnitBars.PREDICTION_EVENTS = { "UNIT_HEAL_PREDICTION", "UNIT_ABSORB_AMOUNT_CHANGED", "UNIT_HEAL_ABSORB_AMOUNT_CHANGED" }
+local IS_PREDICTION_EVENT = {}
+for _, e in ipairs(UnitBars.PREDICTION_EVENTS) do IS_PREDICTION_EVENT[e] = true end
+UnitBars.IS_PREDICTION_EVENT = IS_PREDICTION_EVENT
+
+-- The glow's width in pixels, at the health bar's right end.
+UnitBars.GLOW_WIDTH = 3
+
+local Prediction = {}
+Prediction.__index = Prediction
+UnitBars.Prediction = Prediction
+
+-- The calculator methods this file calls; a calculator missing any of
+-- them is not used.
+UnitBars.CALCULATOR_METHODS = { "GetIncomingHeals", "GetDamageAbsorbs", "GetHealAbsorbs" }
+
+-- The game's own unit frames (UnitFrameHealPredictionBars_Update in
+-- Blizzard_UnitFrame, 12.1.5) draw an absorb only in the health still
+-- missing after incoming heals, with the over-absorb glow for the rest; a
+-- heal absorb only over the health there is; and heal absorbs and heals
+-- each in full. The calculator's modes for the same, each set only when
+-- the client has the setter and the enum value (the API docs give no
+-- defaults, so they are set rather than assumed; the probe records them).
+local MODES = {
+    { "SetDamageAbsorbClampMode", "UnitDamageAbsorbClampMode", "MissingHealth" },
+    { "SetHealAbsorbClampMode", "UnitHealAbsorbClampMode", "CurrentHealth" },
+    { "SetHealAbsorbMode", "UnitHealAbsorbMode", "Total" },
+    { "SetIncomingHealClampMode", "UnitIncomingHealClampMode", "MissingHealth" },
+}
+UnitBars.CALCULATOR_MODES = MODES
+
+-- c[name] as a function, or nil (indexing a userdata may raise).
+local function method(c, name)
+    local ok, fn = pcall(function() return c[name] end)
+    if ok and type(fn) == "function" then return fn end
+end
+
+local function configure(c)
+    for _, m in ipairs(MODES) do
+        local set = method(c, m[1])
+        local enum = Enum and Enum[m[2]]
+        local value = type(enum) == "table" and enum[m[3]]
+        if set and type(value) == "number" then set(c, value) end
+    end
+end
+
+-- One calculator for every bar: each update fills it and reads it back at
+-- once, so it holds nothing between calls. Made when first needed; false
+-- once it is missing or has failed (then the plain getters are used).
+local calculator
+local function makeCalculator()
+    if type(CreateUnitHealPredictionCalculator) ~= "function" or type(UnitGetDetailedHealPrediction) ~= "function" then
+        return false
+    end
+    local ok, c = pcall(CreateUnitHealPredictionCalculator)
+    if not ok or c == nil then return false end
+    for _, name in ipairs(UnitBars.CALCULATOR_METHODS) do
+        if not method(c, name) then return false end
+    end
+    if not pcall(configure, c) then return false end
+    return c
+end
+local function getCalculator()
+    if calculator == nil then calculator = makeCalculator() end
+    return calculator or nil
+end
+UnitBars.PredictionCalculator = getCalculator
+
+local function overlay(health, reverse)
+    local b = CreateFrame("StatusBar", nil, health)
+    b:SetStatusBarTexture(UnitBars.WHITE)
+    if reverse then b:SetReverseFill(true) end
+    b:SetMinMaxValues(0, 1)
+    b:SetValue(0)
+    b:Hide()
+    return b
+end
+
+local function after(bar, prev)
+    bar:SetPoint("TOPLEFT", prev, "TOPRIGHT", 0, 0)
+    bar:SetPoint("BOTTOMLEFT", prev, "BOTTOMRIGHT", 0, 0)
+end
+
+-- Overlays for a health bar made with UnitBars.NewBar. The frame calls
+-- SetWidth from its layout (the health bar's width, from its own stored
+-- settings), Style on theme changes and Update on its unit's events.
+function UnitBars.NewPrediction(health)
+    local fill = health:GetStatusBarTexture()
+    local self = setmetatable({ health = health, fill = fill }, Prediction)
+    health:SetClipsChildren(true)
+    self.healAbsorb = overlay(health, true)
+    self.mine = overlay(health)
+    self.others = overlay(health)
+    self.absorb = overlay(health)
+    -- Heal absorb: ends where the health fill ends and fills back over it.
+    self.healAbsorb:SetPoint("TOPRIGHT", fill, "TOPRIGHT", 0, 0)
+    self.healAbsorb:SetPoint("BOTTOMRIGHT", fill, "BOTTOMRIGHT", 0, 0)
+    -- The rest, each from the end of the fill before it.
+    after(self.mine, fill)
+    after(self.others, self.mine:GetStatusBarTexture())
+    after(self.absorb, self.others:GetStatusBarTexture())
+    -- Over-absorb glow: a thin line at the health bar's right end, on the
+    -- absorb bar (so it hides with it), additive like the game's.
+    local glow = self.absorb:CreateTexture(nil, "OVERLAY")
+    glow:SetTexture(UnitBars.WHITE)
+    glow:SetBlendMode("ADD")
+    glow:SetPoint("TOPRIGHT", health, "TOPRIGHT", 0, 0)
+    glow:SetPoint("BOTTOMRIGHT", health, "BOTTOMRIGHT", 0, 0)
+    glow:SetWidth(UnitBars.GLOW_WIDTH)
+    glow:SetAlpha(0)
+    self.glow = glow
+    self:Style()
+    return self
+end
+
+-- Each overlay as wide as the health bar, so its 0 to maximum health range
+-- matches the health bar's pixel for pixel. A plain number from the
+-- frame's settings, never read back from the health bar.
+function Prediction:SetWidth(w)
+    if type(w) ~= "number" or w < 1 then w = 1 end
+    self.width = w
+    self.healAbsorb:SetWidth(w)
+    self.mine:SetWidth(w)
+    self.others:SetWidth(w)
+    self.absorb:SetWidth(w)
+end
+
+-- Colours from the theme: heal (your heals, or all heals when they are
+-- not split), healOther (others' heals), absorb (shield and glow) and
+-- healAbsorb.
+function Prediction:Style()
+    self.mine:SetStatusBarColor(theme("heal"))
+    self.others:SetStatusBarColor(theme(self.split and "healOther" or "heal"))
+    self.absorb:SetStatusBarColor(theme("absorb"))
+    self.healAbsorb:SetStatusBarColor(theme("healAbsorb"))
+    local r, g, b = theme("absorb")
+    self.glow:SetVertexColor(r, g, b, 1)
+end
+
+-- Everything hidden (no unit, or all switched off).
+function Prediction:Clear()
+    self.mine:Hide()
+    self.others:Hide()
+    self.absorb:Hide()
+    self.healAbsorb:Hide()
+end
+
+-- True when opts switches any part on.
+function UnitBars.PredictionWanted(opts)
+    return opts ~= nil and (opts.heals or opts.absorbs or opts.healAbsorbs) and true or false
+end
+
+local function orZero(v)
+    if v == nil then return 0 end -- secret-ok (a nil check: a secret is never nil)
+    return v
+end
+
+-- fn(...) or 0, and 0 when the client has no fn.
+local function amount(fn, ...)
+    if not fn then return 0 end
+    return orZero(fn(...))
+end
+
+-- The amounts from the game's calculator, as they come (maybe secret):
+-- all heals, yours, others', absorb, absorb clamped (the glow), heal absorb.
+-- Run under pcall (no closure: Update calls pcall(fromCalculator, c, unit)).
+local function fromCalculator(c, unit)
+    UnitGetDetailedHealPrediction(unit, "player", c)
+    local all, mine, others = c:GetIncomingHeals()
+    local absorb, clamped = c:GetDamageAbsorbs()
+    local healAbsorb = c:GetHealAbsorbs()
+    return orZero(all), orZero(mine), orZero(others), orZero(absorb), clamped, orZero(healAbsorb)
+end
+
+-- Older clients: the plain getters, with maths only on readable values.
+-- mine and others are nil when the split can't be worked out, clamped is
+-- nil when it isn't known.
+local function fromGetters(unit)
+    local all = amount(UnitGetIncomingHeals, unit)
+    local mine = amount(UnitGetIncomingHeals, unit, "player")
+    local absorb = amount(UnitGetTotalAbsorbs, unit)
+    local healAbsorb = amount(UnitGetTotalHealAbsorbs, unit)
+    local others
+    if readable(all) and readable(mine) then
+        if mine > all then mine = all end -- secret-ok (checked)
+        others = all - mine -- secret-ok (checked)
+    else
+        mine = nil
+    end
+    local clamped
+    local health, max = UnitHealth(unit), UnitHealthMax(unit)
+    if readable(health) and readable(max) and readable(all) and readable(absorb) then
+        clamped = absorb > 0 and health + all + absorb > max -- secret-ok (checked)
+    end
+    return all, mine, others, absorb, clamped, healAbsorb
+end
+
+-- Every overlay's range: 0 to the unit's maximum health, as the health
+-- bar's. Only on a full redraw and UNIT_MAXHEALTH, not per health event.
+function Prediction:SetMax(unit)
+    local max = UnitHealthMax(unit)
+    self.mine:SetMinMaxValues(0, max)
+    self.others:SetMinMaxValues(0, max)
+    self.absorb:SetMinMaxValues(0, max)
+    self.healAbsorb:SetMinMaxValues(0, max)
+end
+
+-- Redraw for unit. opts (the settings table): heals, splitHeals, absorbs,
+-- healAbsorbs (booleans). full: the maximum health may have changed too
+-- (a new unit, UNIT_MAXHEALTH, a full redraw).
+-- No tables made: this runs on frequent unit events.
+function Prediction:Update(unit, opts, full)
+    if not unit or not UnitBars.PredictionWanted(opts) then return self:Clear() end
+    local split = opts.splitHeals and true or false
+    if split ~= self.split then
+        self.split = split
+        self:Style()
+    end
+    if full then self:SetMax(unit) end
+    local ok, all, mine, others, absorb, clamped, healAbsorb = false
+    local c = getCalculator()
+    if c then
+        ok, all, mine, others, absorb, clamped, healAbsorb = pcall(fromCalculator, c, unit)
+        -- A calculator that fails once is dropped for good.
+        if not ok then calculator = false end
+    end
+    if not ok then
+        all, mine, others, absorb, clamped, healAbsorb = fromGetters(unit)
+    end
+    -- Incoming heals: split, yours then others'; otherwise all of them in
+    -- one, on the others' bar (yours stays empty). Switched off, both stay
+    -- in the chain empty, so absorbs start at the health fill's end.
+    if not opts.heals then
+        self.mine:SetValue(0)
+        self.others:SetValue(0)
+    elseif split and mine ~= nil then -- secret-ok (a nil check)
+        self.mine:SetValue(mine)
+        self.others:SetValue(others)
+    else
+        self.mine:SetValue(0)
+        self.others:SetValue(all)
+    end
+    self.mine:Show()
+    self.others:Show()
+    if opts.absorbs then
+        self.absorb:SetValue(absorb)
+        if clamped == nil then -- secret-ok (a nil check)
+            self.glow:SetAlpha(0)
+        elseif readable(clamped) then
+            self.glow:SetAlpha(clamped and 1 or 0) -- secret-ok (checked)
+        else
+            self.glow:SetAlphaFromBoolean(clamped, 1, 0)
+        end
+        self.absorb:Show()
+    else
+        self.absorb:Hide()
+    end
+    if opts.healAbsorbs then
+        self.healAbsorb:SetValue(healAbsorb)
+        self.healAbsorb:Show()
+    else
+        self.healAbsorb:Hide()
+    end
+end

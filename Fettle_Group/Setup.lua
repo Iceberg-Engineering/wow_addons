@@ -1,7 +1,8 @@
 -- Fettle_Group: party frames (roadmap 3.1) and raid frames (3.2) on the
--- game's secure group headers, with click-casting (3.6, the core's
--- ClickCast). Healer tools (3.3 to 3.5) come later. Settings follow the
--- active profile; the frames' places follow the Edit Mode layout (core bridge).
+-- game's secure group headers, with heal prediction and absorbs (3.3)
+-- and click-casting (3.6, the core's ClickCast). More healer tools (3.4,
+-- 3.5) come later. Settings follow the active profile; the frames' places
+-- follow the Edit Mode layout (core bridge).
 
 local _, ns = ...
 
@@ -24,6 +25,13 @@ local _, ns = ...
 --   groupsPerLine      groups in one row (or column, for frames that line
 --                      up sideways) before the next line of groups starts
 --   nameLength         letters of the name shown (0: as many as fit)
+-- Heal prediction and absorbs (3.3), one set for party and raid
+-- (DESIGN.md, "Heal prediction and absorbs"):
+--   heals              incoming heals after the health
+--   splitHeals         yours and others' in two colours (off: one colour)
+--   absorbs            absorb shields after the heals, and a glow at the
+--                      bar's end when they don't fit
+--   healAbsorbs        heal absorbs over the end of the health
 -- raidTools: the game's raid tools panel (CompactRaidFrameManager: raid
 -- markers, ready check, role check). Fettle has no panel of its own, so it
 -- stays the game's unless the player hides it.
@@ -43,6 +51,7 @@ ns.DEFAULTS = {
     },
     raidTools = { enabled = false, hideGame = false },
     classColours = true, -- health in class colour
+    heals = true, splitHeals = false, absorbs = true, healAbsorbs = true, -- 3.3, party and raid
 }
 
 ns.host = Fettle.NewHost("Group", { defaults = ns.DEFAULTS })

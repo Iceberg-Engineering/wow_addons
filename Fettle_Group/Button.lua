@@ -12,6 +12,10 @@
 -- back from a bar that was given a secret. Nothing here makes a protected
 -- call: the header sizes and shows the buttons, and Group.lua and Raid.lua
 -- size them out of combat.
+--
+-- Heal prediction and absorbs (3.3) are the core's overlays
+-- (Fettle.UnitBars.NewPrediction): StatusBars anchored to the health bar's
+-- fill and given the game's amounts as they come, secret or not.
 
 local _, ns = ...
 
@@ -53,11 +57,15 @@ ns.INIT = [[
 ]] .. Fettle.ClickCast.HEADER_SNIPPET
 
 -- Events for the button's unit only; the power ones only while the power
--- bar shows (raid buttons have none by default).
+-- bar shows (raid buttons have none by default), the heal prediction ones
+-- only while any of its overlays is switched on.
 local UNIT_EVENTS = {
     "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_NAME_UPDATE", "UNIT_CONNECTION", "UNIT_FLAGS",
 }
 local POWER_EVENTS = { "UNIT_POWER_FREQUENT", "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER" }
+local PREDICTION_EVENTS = UnitBars.PREDICTION_EVENTS
+local IS_PREDICTION_EVENT = UnitBars.IS_PREDICTION_EVENT
+local predictionWanted = UnitBars.PredictionWanted
 
 -- Set up a button a header just made (now, in combat too: nothing
 -- protected happens here; clicks are registered once combat ends).
@@ -75,6 +83,7 @@ function ns.NewButton(f, kind)
     self.bg:SetTexture(UnitBars.WHITE)
     self.bg:SetAllPoints()
     self.health = UnitBars.NewBar(f)
+    self.predict = UnitBars.NewPrediction(self.health)
     self.power = UnitBars.NewBar(f)
     local over = CreateFrame("Frame", nil, f)
     over:SetAllPoints()
@@ -145,6 +154,7 @@ function Button:Layout()
     self.health:SetPoint("TOPLEFT", PAD, -PAD)
     self.health:SetPoint("TOPRIGHT", -PAD, -PAD)
     self.health:SetHeight(self:HealthHeight())
+    self.predict:SetWidth(s.width - 2 * PAD) -- the health bar's width
     self.power:ClearAllPoints()
     self.power:SetPoint("BOTTOMLEFT", PAD, PAD)
     self.power:SetPoint("BOTTOMRIGHT", -PAD, PAD)
@@ -183,22 +193,28 @@ function Button:Style()
     host:SetFont(self.status, "body", self.look.status, "OUTLINE", max)
     self.name:SetTextColor(host:Color("text"))
     self.status:SetTextColor(host:Color("muted"))
+    self.predict:Style()
     self:Update()
 end
 
--- Listen for this unit's events only (and its power only while the power
--- bar shows). Again when the unit or the power bar changes.
+-- Listen for this unit's events only (its power only while the power bar
+-- shows, heal prediction only while an overlay is on). Again when the
+-- unit, the power bar or the overlays change.
 function Button:RegisterUnitEvents()
     local unit = self.unit
     local power = self.power:IsShown()
-    if unit == self.registered and power == self.registeredPower then return end
-    self.registered, self.registeredPower = unit, power
+    local predict = predictionWanted(host:GetDB())
+    if unit == self.registered and power == self.registeredPower and predict == self.registeredPredict then return end
+    self.registered, self.registeredPower, self.registeredPredict = unit, power, predict
     local e = self.events
     e:UnregisterAllEvents()
     if not unit then return end
     for _, event in ipairs(UNIT_EVENTS) do e:RegisterUnitEvent(event, unit) end
     if power then
         for _, event in ipairs(POWER_EVENTS) do e:RegisterUnitEvent(event, unit) end
+    end
+    if predict then
+        for _, event in ipairs(PREDICTION_EVENTS) do e:RegisterUnitEvent(event, unit) end
     end
 end
 
@@ -209,13 +225,21 @@ function Button:SetUnit(unit)
     if type(unit) ~= "string" then unit = nil end
     self.unit = unit
     self:RegisterUnitEvents()
+    if not unit then self.predict:Clear() end
     self:Update()
 end
 
 function Button:OnEvent(event)
     if not self.frame:IsVisible() then return end -- redrawn in full on OnShow
-    if event == "UNIT_HEALTH" or event == "UNIT_MAXHEALTH" then
+    if IS_PREDICTION_EVENT[event] then
+        self:UpdatePrediction()
+    elseif event == "UNIT_MAXHEALTH" then
         self:UpdateHealth()
+        self:UpdatePrediction(true)
+    elseif event == "UNIT_HEALTH" then
+        self:UpdateHealth()
+        -- The over-absorb glow depends on health too.
+        if host:GetDB().absorbs then self:UpdatePrediction() end
     elseif event == "UNIT_POWER_FREQUENT" or event == "UNIT_MAXPOWER" then
         self:UpdatePower()
     elseif event == "UNIT_DISPLAYPOWER" then
@@ -242,6 +266,8 @@ function Button:Update()
     self:UpdateRole()
     self:UpdateMarker()
     self:UpdateLeader()
+    -- Last, so nothing above ever waits on it.
+    self:UpdatePrediction(true)
 end
 
 -- The first n letters (UTF-8 characters) of a readable name; a secret
@@ -288,6 +314,12 @@ function Button:UpdateHealth(recolour)
         recolour = true
     end
     if recolour then self:UpdateColour() end
+end
+
+-- Incoming heals, absorbs and heal absorbs, as the settings ask. full:
+-- the maximum health may have changed too.
+function Button:UpdatePrediction(full)
+    self.predict:Update(self.unit, host:GetDB(), full)
 end
 
 -- Class colour (or the theme's health colour); offline and dead in the

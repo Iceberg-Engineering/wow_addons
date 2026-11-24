@@ -212,6 +212,65 @@ local function predictionChecks(unit)
         bar:SetMinMaxValues(0, UnitHealthMax(unit))
         bar:SetValue(UnitGetTotalAbsorbs(unit))
     end)
+    -- What each read returns (how many values, and which are secret), on
+    -- a fresh calculator with its default modes, filled for this unit.
+    local ok, calc = pcall(CreateUnitHealPredictionCalculator)
+    if not ok or calc == nil then return end
+    if not pcall(UnitGetDetailedHealPrediction, unit, "player", calc) then return end
+    for _, name in ipairs({ "GetIncomingHeals", "GetDamageAbsorbs", "GetHealAbsorbs" }) do
+        try("calculator:" .. name .. "() after (" .. unit .. ",player)", function() return calc[name](calc) end)
+    end
+end
+
+-- The heal prediction calculator (3.3): which methods a fresh one has,
+-- its clamp modes before anything sets them (the API docs give no
+-- defaults; Fettle sets its own, see Fettle/UnitBars.lua), and the enums.
+local CALCULATOR_METHODS = {
+    "GetIncomingHeals", "GetDamageAbsorbs", "GetHealAbsorbs",
+    "SetDamageAbsorbClampMode", "SetHealAbsorbClampMode", "SetHealAbsorbMode", "SetIncomingHealClampMode",
+    "SetIncomingHealOverflowPercent", "SetMaximumHealthMode", "HasSecretValues", "Reset", "SetToDefaults",
+}
+local CALCULATOR_MODES = {
+    "GetDamageAbsorbClampMode", "GetHealAbsorbClampMode", "GetHealAbsorbMode", "GetIncomingHealClampMode",
+    "GetIncomingHealOverflowPercent", "GetMaximumHealthMode",
+}
+local CALCULATOR_ENUMS = {
+    "UnitDamageAbsorbClampMode", "UnitHealAbsorbClampMode", "UnitHealAbsorbMode", "UnitIncomingHealClampMode",
+    "UnitMaximumHealthMode",
+}
+-- A plain value as text: numbers and booleans as they are, else its kind.
+local function shown(v)
+    if issecretvalue and issecretvalue(v) then return "SECRET" end
+    if type(v) == "number" or type(v) == "boolean" then return tostring(v) end
+    return describeOne(v)
+end
+local function calculatorChecks()
+    record("CreateUnitHealPredictionCalculator exists", tostring(type(CreateUnitHealPredictionCalculator) == "function"))
+    record("UnitGetDetailedHealPrediction exists", tostring(type(UnitGetDetailedHealPrediction) == "function"))
+    local ok, calc = try("CreateUnitHealPredictionCalculator()", CreateUnitHealPredictionCalculator)
+    if not ok or calc == nil then return end
+    for _, name in ipairs(CALCULATOR_METHODS) do
+        local has, fn = pcall(function() return calc[name] end)
+        record("calculator:" .. name .. " exists", tostring(has and type(fn) == "function"))
+    end
+    for _, name in ipairs(CALCULATOR_MODES) do
+        local has, fn = pcall(function() return calc[name] end)
+        if has and type(fn) == "function" then
+            local got, v = pcall(fn, calc)
+            record("calculator:" .. name .. "() default", got and shown(v) or "ERROR")
+        else
+            record("calculator:" .. name .. "() default", "missing")
+        end
+    end
+    for _, enum in ipairs(CALCULATOR_ENUMS) do
+        local t = Enum and Enum[enum]
+        local parts = {}
+        if type(t) == "table" then
+            for k, v in pairs(t) do parts[#parts + 1] = tostring(k) .. "=" .. shown(v) end
+            table.sort(parts)
+        end
+        record("Enum." .. enum, type(t) == "table" and table.concat(parts, ",") or "missing")
+    end
 end
 
 local function castChecks(unit)
@@ -326,6 +385,8 @@ end
 
 local function runAll()
     pcall(generalChecks)
+    local calcOk, calcErr = pcall(calculatorChecks)
+    if not calcOk then record("calculatorChecks", "PROBE BUG: " .. tostring(calcErr):sub(1, 140)) end
     for _, unit in ipairs(units()) do
         local ok, err = pcall(unitChecks, unit)
         if not ok then record("unitChecks(" .. unit .. ")", "PROBE BUG: " .. tostring(err):sub(1, 140)) end

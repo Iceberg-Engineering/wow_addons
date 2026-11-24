@@ -3,7 +3,10 @@
 -- an optional power bar and texts. Health and power values are always
 -- passed straight to the widgets, never into Lua maths: UnitHealth is
 -- secret in combat. Sizes are our own stored numbers, never read back from
--- a bar that was given a secret.
+-- a bar that was given a secret. The player, target and focus frames also
+-- show incoming heals, absorbs and heal absorbs (roadmap 3.3), with the
+-- core's overlays (Fettle.UnitBars.NewPrediction), as the party and raid
+-- frames do.
 
 local _, ns = ...
 
@@ -12,8 +15,15 @@ UnitFrame.__index = UnitFrame
 ns.UnitFrame = UnitFrame
 
 local PAD = 1
-local healthPercent = Fettle.UnitBars.HealthPercent
-local bar = Fettle.UnitBars.NewBar
+local UnitBars = Fettle.UnitBars
+local healthPercent = UnitBars.HealthPercent
+local bar = UnitBars.NewBar
+
+-- Frames with heal prediction and absorbs. One set of settings for all
+-- of them, at the top of the module's settings (heals, splitHeals,
+-- absorbs, healAbsorbs).
+local PREDICTED = { player = true, target = true, focus = true }
+ns.PREDICTED = PREDICTED
 
 local function readable(v)
     return v ~= nil and not (issecretvalue and issecretvalue(v)) -- secret-ok
@@ -43,6 +53,7 @@ function ns.NewUnitFrame(key, unit, label)
     f.bg:SetTexture(Fettle.UnitBars.WHITE)
     f.bg:SetAllPoints()
     self.health = bar(f)
+    if PREDICTED[key] then self.predict = UnitBars.NewPrediction(self.health) end
     self.power = bar(f)
     local text = CreateFrame("Frame", nil, f)
     text:SetAllPoints()
@@ -89,6 +100,7 @@ function UnitFrame:Layout()
         self.health:SetPoint("TOPLEFT", PAD, -PAD)
         self.health:SetPoint("TOPRIGHT", -PAD, -PAD)
         self.health:SetHeight(self:HealthHeight())
+        if self.predict then self.predict:SetWidth(s.width - 2 * PAD) end -- the health bar's width
         self.power:ClearAllPoints()
         self.power:SetPoint("BOTTOMLEFT", PAD, PAD)
         self.power:SetPoint("BOTTOMRIGHT", -PAD, PAD)
@@ -136,6 +148,7 @@ function UnitFrame:Style()
     self.level:SetTextColor(host:Color("text")) -- on the coloured bar now: muted would be hard to read
     self.healthText:SetTextColor(host:Color("text"))
     self.status:SetTextColor(host:Color("muted"))
+    if self.predict then self.predict:Style() end
     self:Update()
 end
 
@@ -168,6 +181,12 @@ function UnitFrame:Enable(on)
             local partner = VEHICLE_PARTNER[self.unit]
             for _, event in ipairs(UNIT_EVENTS) do
                 if partner then e:RegisterUnitEvent(event, self.unit, partner) else e:RegisterUnitEvent(event, self.unit) end
+            end
+            -- Heal prediction only while one of its overlays is on.
+            if self.predict and UnitBars.PredictionWanted(ns.host:GetDB()) then
+                for _, event in ipairs(UnitBars.PREDICTION_EVENTS) do
+                    if partner then e:RegisterUnitEvent(event, self.unit, partner) else e:RegisterUnitEvent(event, self.unit) end
+                end
             end
         end
         e:RegisterEvent("PLAYER_ENTERING_WORLD")
@@ -228,13 +247,22 @@ end
 
 local IS_UNIT_EVENT = {}
 for _, event in ipairs(UNIT_EVENTS) do IS_UNIT_EVENT[event] = true end
+for _, event in ipairs(UnitBars.PREDICTION_EVENTS) do IS_UNIT_EVENT[event] = true end
+local IS_PREDICTION_EVENT = UnitBars.IS_PREDICTION_EVENT
 
 function UnitFrame:OnEvent(event, eventUnit)
     -- A unit event for the other of the pair (the player while the vehicle
     -- is shown, say) is not for this frame now.
     if IS_UNIT_EVENT[event] and eventUnit ~= nil and eventUnit ~= self.display then return end
-    if event == "UNIT_HEALTH" or event == "UNIT_MAXHEALTH" then
+    if IS_PREDICTION_EVENT[event] then
+        self:UpdatePrediction()
+    elseif event == "UNIT_MAXHEALTH" then
         self:UpdateHealth()
+        self:UpdatePrediction(true)
+    elseif event == "UNIT_HEALTH" then
+        self:UpdateHealth()
+        -- The over-absorb glow depends on health too.
+        if self.predict and ns.host:GetDB().absorbs then self:UpdatePrediction() end
     elseif event == "UNIT_POWER_FREQUENT" or event == "UNIT_MAXPOWER" then
         self:UpdatePower()
     elseif event == "UNIT_DISPLAYPOWER" then
@@ -266,6 +294,14 @@ function UnitFrame:Update()
     self:UpdateLevel()
     self:UpdateHealth(true)
     self:UpdatePower(true)
+    -- Last, so nothing above ever waits on it.
+    self:UpdatePrediction(true)
+end
+
+-- Incoming heals, absorbs and heal absorbs, as the settings ask. full:
+-- the maximum health may have changed too.
+function UnitFrame:UpdatePrediction(full)
+    if self.predict then self.predict:Update(self.display, ns.host:GetDB(), full) end
 end
 
 function UnitFrame:UpdateName()
