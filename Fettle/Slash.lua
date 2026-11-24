@@ -4,7 +4,7 @@
 --   /fettle modules         list modules and their state
 --   /fettle profile <name>  use a profile on this character ("-" to clear)
 --   /fettle help
--- Other files add theme, scale, perf, takeover and welcome (ns.commands); the
+-- Other files add theme, scale, minimap, perf, takeover and welcome (ns.commands); the
 -- full list is in docs/fettle/DESIGN.md, "Core responsibilities".
 
 local _, ns = ...
@@ -148,7 +148,7 @@ ns.commands.profile = function(rest)
 end
 
 ns.commands.help = function()
-    ns.Print("/fettle (settings), /fettle modules, /fettle profile (help for more), /fettle theme (help for more), /fettle scale <percent>, /fettle perf, /fettle takeover, /fettle welcome")
+    ns.Print("/fettle (settings), /fettle modules, /fettle profile (help for more), /fettle theme (help for more), /fettle scale <percent>, /fettle minimap on|off, /fettle perf, /fettle takeover, /fettle welcome")
 end
 
 SLASH_FETTLE1 = "/fettle"
