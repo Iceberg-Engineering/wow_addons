@@ -1,9 +1,12 @@
 -- Fettle_Units: hiding the game's unit frames (DESIGN.md, "Hiding the
 -- Blizzard frames Fettle replaces"). Out of combat only: each frame is
--- reparented to a hidden frame and it and its bars stop listening for
--- events, so Blizzard's handlers no longer run for it. No fields are written
--- on the frames and no functions replaced (secure hooks only). Showing them
--- again needs a /reload (their event registrations are gone).
+-- killed by the core's hider (Fettle.HideGame, Kill): reparented to a
+-- hidden frame, with the core's SetParent guard (the game moves some of
+-- them itself: Edit Mode puts the pet frame back in its container when a
+-- layout is applied), and it and its bars stop listening for events, so
+-- Blizzard's handlers no longer run for it. No fields are written on the
+-- frames and no functions replaced (secure hooks only). Showing them again
+-- needs a /reload (their event registrations are gone).
 --
 -- Some game frames hang inside another one and have their own choice
 -- (roadmap R2.4: every frame can be kept, replaced or hidden on its own):
@@ -28,7 +31,8 @@ local _, ns = ...
 local Hide = {}
 ns.Hide = Hide
 
-local hidden
+-- The core's hider (Fettle/Hide.lua): Kill, with the SetParent guard.
+local hider = Fettle.HideGame.New(ns.host)
 local done = {}    -- [name] = true once hidden (or emptied) this session
 local emptied = {} -- [name] = true while a frame is only emptied (its cast bar kept)
 
@@ -63,54 +67,17 @@ local PARTS = { "TargetFrameContainer", "TargetFrameContent" }
 -- Kept frames inside the game's player frame (its bottom container).
 local IN_PLAYER = { "pet", "classPower" }
 
-local function hiddenParent()
-    hidden = hidden or CreateFrame("Frame", nil, UIParent)
-    hidden:Hide()
-    return hidden
-end
-
-local function stopListening(f, keepSpellbar)
-    f:UnregisterAllEvents()
-    for _, child in ipairs(CHILDREN) do
-        local c = f[child]
-        if type(c) == "table" and c.UnregisterAllEvents and not (keepSpellbar and child == "spellbar") then
-            c:UnregisterAllEvents()
-        end
-    end
-end
-
--- The game moves some of these frames itself (Edit Mode puts the pet frame
--- back in its container when a layout is applied): put them back under the
--- hidden frame, after combat if need be.
-local guarded = {}
-local function guard(f, name)
-    if guarded[name] then return end
-    guarded[name] = true
-    hooksecurefunc(f, "SetParent", function(_, parent)
-        if parent ~= hidden and not emptied[name] then
-            ns.host:RunOutOfCombat(function() f:SetParent(hidden) end, "rehide." .. name)
-        end
-    end)
-end
-
 local function hideFrame(name)
     local f = _G[name]
     if not f then return end
     if emptied[name] then
         -- Its cast bar is no longer kept: the whole frame goes now.
         emptied[name] = nil
-        f:SetParent(hiddenParent())
-        guard(f, name)
+        hider:Hold(f)
         return
     end
     if done[name] then return end
-    hiddenParent()
-    stopListening(f)
-    f:Hide()
-    if not KEEP_PARENT[name] then
-        f:SetParent(hidden)
-        guard(f, name)
-    end
+    hider:Kill(f, CHILDREN, KEEP_PARENT[name])
     done[name] = true
 end
 
@@ -123,7 +90,7 @@ local showHooked = {}
 local function emptyFrame(name)
     local f = _G[name]
     if not f or done[name] then return end
-    stopListening(f, true)
+    Fettle.HideGame.Quiet(f, CHILDREN, "spellbar")
     for _, key in ipairs(PARTS) do
         local part = f[key]
         if type(part) == "table" and part.Hide then part:Hide() end

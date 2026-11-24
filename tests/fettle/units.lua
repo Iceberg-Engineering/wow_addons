@@ -202,6 +202,14 @@ T.fire("UNIT_PET", "player")
 T.nextFrame()
 T.eq(pet.name.text, "Shadowfiend", "pet updated on UNIT_PET")
 T.check(_G.FocusFrame.parent ~= UIParent and _G.PetFrame.parent ~= UIParent, "game focus and pet frames hidden")
+-- Edit Mode puts the game's pet frame back in its container when it
+-- applies a layout: the core's SetParent guard hides it again, after combat.
+local petHidden = _G.PetFrame.parent
+T.enterCombat()
+T.secure(function() _G.PetFrame:SetParent(UIParent) end)
+T.check(_G.PetFrame.parent == UIParent, "the game's move stands in combat")
+T.leaveCombat()
+T.check(_G.PetFrame.parent == petHidden, "the game's pet frame hidden again after combat")
 T.check(_G.TargetFrameToT.parent == UIParent, "game target of target stays with the game's target frame")
 T.check(ns.Hide.CanHide("target") and not ns.Hide.CanHide("targettarget"), "no separate hide switch for target of target")
 T.world.units.targettarget = { name = "Rogue", health = 1, maxHealth = 1, level = 60 }
