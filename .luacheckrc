@@ -57,7 +57,7 @@ local BARS_API = {
     "ClearOverrideBindings", "PickupAction", "PlaceAction", "IsModifiedClick",
     "GetPetActionInfo", "GetPetActionCooldown", "TogglePetAutocast", "PickupPetAction", "GetCursorInfo",
     "GetNumShapeshiftForms", "GetShapeshiftFormInfo", "GetShapeshiftFormCooldown",
-    "IsAltKeyDown", "IsControlKeyDown", "IsShiftKeyDown", "SaveBindings", "GetCurrentBindingSet", "SetBinding",
+    "IsAltKeyDown", "IsControlKeyDown", "IsShiftKeyDown", "SaveBindings", "GetBindingAction", "GetBindingName", "GetBindingText", "IsMetaKeyDown", "Screenshot", "GetCurrentBindingSet", "SetBinding",
 }
 for _, name in ipairs(FETTLE_API) do BARS_API[#BARS_API + 1] = name end
 files["Fettle_ActionBars/**"] = { read_globals = BARS_API }
