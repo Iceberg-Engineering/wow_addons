@@ -382,13 +382,13 @@ skin = Skins.Register({
     label = L["World map in your theme"],
     tip = L["The map's border, background and title take your theme's colours and fonts. Untick it for the game's look, with no reload."],
     notes = {
-        L["The map stays where the game puts it, at the size the game gives it. Fettle never moves or scales it."],
+        L["The map stays where the game puts it, at the size the game gives it. {name} never moves or scales it."],
     },
     options = {
         { type = "toggle", label = L["Coordinates on the map"], key = "worldmap.coords",
             tip = L["Your position and the cursor's, at the bottom of the map. They update only while the map is open, and hide in dungeons and raids, where the game keeps your position hidden."] },
         { type = "toggle", label = L["Open the map windowed"], key = "worldmap.windowed",
-            tip = L["The map key opens the map in a window instead of the full screen, even after you maximize it once. A map opened from a link, a quest or another addon keeps the size it had last. This uses the game's own setting, and Fettle gives it back when you untick the box; with Fettle's skins switched off, the setting stays as it was left."] },
+            tip = L["The map key opens the map in a window instead of the full screen, even after you maximize it once. A map opened from a link, a quest or another addon keeps the size it had last. This uses the game's own setting, and {name} gives it back when you untick the box; with {name}'s skins switched off, the setting stays as it was left."] },
         { type = "text", text = L["A change to the window setting applies the next time you open the map with the map key."] },
     },
     -- Loaded with the game's interface on live; load on demand on some

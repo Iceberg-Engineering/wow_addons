@@ -328,7 +328,7 @@ ns.RestyleTracker = restyle
 local function trackerEntry()
     local e = Which.Entry({
         label = L["Quest tracker"], noBoth = true, host = host, noun = L["quest tracker"],
-        tip = L["Fettle's gives headers, quest titles, objectives and progress bars your theme's colours and fonts. Hidden takes the whole tracker off the screen; once hidden, it comes back after a /reload when you pick another choice. Edit Mode can't show or move it while it is hidden."],
+        tip = L["{name}'s gives headers, quest titles, objectives and progress bars your theme's colours and fonts. Hidden takes the whole tracker off the screen; once hidden, it comes back after a /reload when you pick another choice. Edit Mode can't show or move it while it is hidden."],
         settings = function() return Skins.Settings(skin) end,
         apply = function() Skins.Refresh(skin) end,
         wasHidden = function() return false end,
@@ -353,7 +353,7 @@ skin = Skins.Register({
     options = {
         trackerEntry(),
         { type = "text", text = L["The quest tracker stays where Edit Mode puts it, at the size Edit Mode gives it."] },
-        { type = "text", text = L["Questie's own tracker is left as Questie draws it. When Questie hides the game's tracker, Fettle leaves it hidden."] },
+        { type = "text", text = L["Questie's own tracker is left as Questie draws it. When Questie hides the game's tracker, {name} leaves it hidden."] },
     },
     -- Loaded with the game's interface on most clients; load on demand on
     -- some.

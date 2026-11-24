@@ -27,7 +27,7 @@ ns.host:AddSettingsPage({
     title = "Huddle",
     options = {
         { type = "dropdown", label = L["Looking For Group shown"], choices = Which.CHOICES,
-            tip = L["When the game's Looking For Group panel opens. Fettle's opens Huddle in its place, both opens Huddle next to it, the game's leaves the panel alone, and neither closes it so it opens nothing. /huddle and its key binding always open Huddle."],
+            tip = L["When the game's Looking For Group panel opens. {name}'s opens Huddle in its place, both opens Huddle next to it, the game's leaves the panel alone, and neither closes it so it opens nothing. /huddle and its key binding always open Huddle."],
             get = function() return FROM_MODE[ns.GetDB().mode] or "fettle" end,
             set = function(v) if TO_MODE[v] then ns.SetMode(TO_MODE[v]) end end },
         { type = "text", text = L["Huddle's filters and options are in its own window: open it, then use Options in its title bar. /huddle opens it from chat, and you can bind a key to it under Key Bindings, %s."]:format(Fettle.NAME) },

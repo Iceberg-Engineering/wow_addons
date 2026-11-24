@@ -183,9 +183,9 @@ local function which(key, label, noun, tip)
     }
 end
 local MICRO = which("micro", L["Micro menu shown"], L["micro menu"],
-    L["Fettle's: the game's own micro menu buttons, moved into a bar you place in Edit Mode. The game's: left where the game puts them. Hidden: not shown. In a vehicle or a pet battle the game's own bar shows them, unless you got in during combat: then they stay in Fettle's bar."])
+    L["{name}'s: the game's own micro menu buttons, moved into a bar you place in Edit Mode. The game's: left where the game puts them. Hidden: not shown. In a vehicle or a pet battle the game's own bar shows them, unless you got in during combat: then they stay in {name}'s bar."])
 local BAGS = which("bags", L["Bag bar shown"], L["bag bar"],
-    L["Fettle's: the game's own backpack and bag buttons, moved into a bar you place in Edit Mode. The game's: left where the game puts them. Hidden: not shown."])
+    L["{name}'s: the game's own backpack and bag buttons, moved into a bar you place in Edit Mode. The game's: left where the game puts them. Hidden: not shown."])
 
 function ns.MicroWhich()
     local s = host:GetDB().micro

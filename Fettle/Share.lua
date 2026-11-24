@@ -440,10 +440,10 @@ end
 -- Read a pasted string. Returns { name, profile, modules, theme, themeName,
 -- layout } (all checked) or nil and a reason. Writes nothing.
 function Share.Decode(text)
-    if type(text) ~= "string" then return nil, "paste a Fettle string" end
+    if type(text) ~= "string" then return nil, ns.L["paste a {name} string"] end
     if #text > Share.MAX_INPUT then return nil, "that string is too long" end
     text = text:gsub("%s+", "")
-    if text:sub(1, #Share.PREFIX) ~= Share.PREFIX then return nil, "that isn't a Fettle profile string" end
+    if text:sub(1, #Share.PREFIX) ~= Share.PREFIX then return nil, ns.L["that isn't a {name} profile string"] end
     if not Share.Available() then return nil, "this game version can't read import strings" end
     local enc = E()
     local ok, data = pcall(function()
@@ -460,7 +460,7 @@ function Share.Decode(text)
         return enc.DeserializeCBOR(cbor)
     end)
     if not ok or type(data) ~= "table" then return nil, "that string is damaged or incomplete" end
-    if data.v ~= 1 or data.kind ~= "profile" then return nil, "that string is from a newer Fettle, or isn't a profile" end
+    if data.v ~= 1 or data.kind ~= "profile" then return nil, ns.L["that string is from a newer {name}, or isn't a profile"] end
     if type(data.profile) ~= "table" then return nil, "that string is damaged or incomplete" end
     -- A string from before the schema went in carries none: schema 1.
     ns.DB.MigrateProfile(data.profile, data.schema)

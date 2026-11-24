@@ -26,7 +26,7 @@ local copyLimits = ns.DB.CopyLimits
 function ns.NewHost(key, opts)
     opts = opts or {}
     local m = ns.Modules.byKey[key]
-    assert(m, "unknown Fettle module " .. tostring(key))
+    assert(m, "unknown " .. ns.NAME .. " module " .. tostring(key))
     local host = setmetatable({
         key = key,
         scope = m.scope,

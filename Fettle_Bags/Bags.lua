@@ -239,7 +239,7 @@ end)
 local Which = Fettle.Which
 local which = {
     label = L["Bags shown"],
-    tip = L["Which bags your bag keys and bag buttons open: Fettle's window, the game's bags, or both at once. With Neither, the bag keys open nothing. The game's bags come back without a reload."],
+    tip = L["Which bags your bag keys and bag buttons open: {name}'s window, the game's bags, or both at once. With Neither, the bag keys open nothing. The game's bags come back without a reload."],
     settings = db, apply = apply, host = host, noun = L["bags"], plural = true,
     -- The game's bags come back at once (Hide.lua), so no reload note.
     wasHidden = function() return false end,
@@ -249,7 +249,7 @@ function ns.SetWhich(v) Which.Change(which, v) end
 
 local bankWhich = {
     label = L["Bank shown"],
-    tip = L["Which bank opens when you talk to a banker: Fettle's window, the game's bank, or both at once (the default). Fettle's alone hides the game's bank while the game's bags are hidden too. With Neither, talking to a banker opens nothing. The game's bank comes back without a reload."],
+    tip = L["Which bank opens when you talk to a banker: {name}'s window, the game's bank, or both at once (the default). {name}'s alone hides the game's bank while the game's bags are hidden too. With Neither, talking to a banker opens nothing. The game's bank comes back without a reload."],
     settings = function() return db().bank end, apply = apply, host = host, noun = L["bank"],
     wasHidden = function() return false end,
 }
@@ -265,7 +265,7 @@ local function addPage()
         { type = "text", text = L["One window for your backpack and bags. Open it with your bag key or the bag buttons, and drag it by its title to move it. Settings are shared by all your characters."] },
     }
     if ns.overlap then
-        options[#options + 1] = { type = "text", text = L["%s is running, so Fettle leaves the bag keys and the game's bags to it. Switch one of the two off to use the other."]:format(ns.overlap) }
+        options[#options + 1] = { type = "text", text = L["%s is running, so {name} leaves the bag keys and the game's bags to it. Switch one of the two off to use the other."]:format(ns.overlap) }
     end
     for _, e in ipairs({
         Which.Entry(which),
@@ -292,8 +292,8 @@ local function addPage()
         { type = "text", text = L["At a merchant, the Sell junk button at the bottom of the window sells every grey item that has a price. It never sells in combat."] },
         { type = "toggle", label = L["Sell junk when a merchant opens"], key = "autoSellJunk" },
         { type = "tab", text = L["Bank"] },
-        { type = "text", text = L["When you talk to a banker, Fettle's bank window opens beside the game's bank. Right-click an item to move it between your bags and the bank. With both banks shown, right-click puts it into the bank that the game's bank window has picked, not the tab shown in Fettle's window. Buy bank tabs and change their settings in the game's bank."] },
-        { type = "text", text = L["Fettle's alone hides the game's bank. Right-click on an item in Fettle's bags then stores it in the bank of the tab shown in Fettle's bank window, never uses or equips it, and does nothing in combat. With Shift, Ctrl or Alt held, right-click does what it does in the game's bags. The game's bank hides only while the game's bags are hidden too (Bags shown: Fettle's or Neither), because right-click in the game's bags would use the item. Picked while you are at a banker, the game's bank hides when you leave."] },
+        { type = "text", text = L["When you talk to a banker, {name}'s bank window opens beside the game's bank. Right-click an item to move it between your bags and the bank. With both banks shown, right-click puts it into the bank that the game's bank window has picked, not the tab shown in {name}'s window. Buy bank tabs and change their settings in the game's bank."] },
+        { type = "text", text = L["{name}'s alone hides the game's bank. Right-click on an item in {name}'s bags then stores it in the bank of the tab shown in {name}'s bank window, never uses or equips it, and does nothing in combat. With Shift, Ctrl or Alt held, right-click does what it does in the game's bags. The game's bank hides only while the game's bags are hidden too (Bags shown: {name}'s or Neither), because right-click in the game's bags would use the item. Picked while you are at a banker, the game's bank hides when you leave."] },
         Which.Entry(bankWhich),
         Which.Needs(bankWhich, { type = "slider", label = L["Bank slots per row"], key = "bankColumns", step = 1 }),
         Which.Needs(bankWhich, { type = "button", label = L["Put the bank window back"], onClick = function() BankWindow.ResetPosition() end }),

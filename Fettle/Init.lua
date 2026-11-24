@@ -1,7 +1,8 @@
 -- Fettle core: namespace and a single event frame.
 --
 -- Fettle is a working name (docs/fettle/DESIGN.md, "Renaming"): display text
--- uses ns.NAME, never the literal.
+-- uses ns.NAME, or "{name}" inside ns.L text, never the literal
+-- (tools/check_name.lua fails on one).
 
 local addonName, ns = ...
 
@@ -38,8 +39,15 @@ end)
 
 -- Text a player reads (roadmap 2.17): ns.L[english] gives the text for the
 -- game's language, or the English itself until a translation exists.
--- Modules get it as host.L (the standalone host has the same).
-ns.L = setmetatable({}, { __index = function(_, k) return k end })
+-- "{name}" in the text becomes ns.NAME, so the addon's name is never a
+-- literal (DESIGN, "Renaming"). Modules get it as host.L (the standalone
+-- host has the same, with its own name).
+local function named(text)
+    if type(text) ~= "string" or not text:find("{name}", 1, true) then return text end
+    return (text:gsub("{name}", function() return ns.NAME end))
+end
+ns.Named = named
+ns.L = setmetatable({}, { __index = function(_, k) return named(k) end })
 
 -- A message starts with a capital, whatever the call site wrote, so every
 -- line reads "Fettle: Theme set to RaidSage." (one voice, 2.17).

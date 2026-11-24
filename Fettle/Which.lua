@@ -12,7 +12,7 @@ local Which = {}
 ns.Which = Which
 
 Which.CHOICES = {
-    { value = "fettle", text = L["Fettle's"] },
+    { value = "fettle", text = L["{name}'s"] },
     { value = "game", text = L["The game's"] },
     { value = "both", text = L["Both"] },
     { value = "none", text = L["Neither (hidden)"] },
@@ -137,8 +137,8 @@ local function reason(o)
         if not (one.noBoth or one.fettleOnly) then both = true end
     end
     local name = table.concat(names, " " .. L["or"] .. " ")
-    if both then return L["Set %s to Fettle's or Both to use this."]:format(name) end
-    return L["Set %s to Fettle's to use this."]:format(name)
+    if both then return L["Set %s to {name}'s or Both to use this."]:format(name) end
+    return L["Set %s to {name}'s to use this."]:format(name)
 end
 
 -- Which.Needs for every entry of list after choice (the frame's own

@@ -72,6 +72,9 @@ for _, kind in ipairs(HOSTS) do
         T.check(type(host[method]) == "function", name("has " .. method))
     end
     T.eq(host.L["Some text"], "Some text", name("L gives the English until a translation exists"))
+    local named = host.L["Open {name}, {name}'s"]
+    T.check(not named:find("{", 1, true) and named:match("^Open (%w+), %1's$") ~= nil,
+        name("L fills {name} with the addon's name"))
 
     -- READY and OnReady: callbacks queued before login run at login, in
     -- order, before READY; an error in one doesn't stop the rest.

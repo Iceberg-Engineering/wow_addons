@@ -247,4 +247,44 @@ T.check(ok, "a throwing step doesn't escape MigrateProfile")
 T.check(thrown.after == true and ranSteps[1] == 4, "and the steps after it still run")
 ns.DB.SCHEMA, ns.DB.MIGRATIONS[2], ns.DB.MIGRATIONS[3], ns.DB.MIGRATIONS[4] = 3, real2, real3, nil
 
+-- After a rename (tools/rename.lua; DESIGN, "Renaming") the core TOC still
+-- declares the old saved variables and DB.FORMER_NAMES names the old name:
+-- the first login moves the old tables into the new names, once.
+local function loadRenamed(former, sv)
+    T.reset()
+    for k, v in pairs(sv) do T.world.sv[k] = v end
+    local a = T.addon("Fettle")
+    a.meta.SavedVariables = a.meta.SavedVariables .. ", OldnameDB"
+    a.meta.SavedVariablesPerCharacter = a.meta.SavedVariablesPerCharacter .. ", OldnameCharDB"
+    local load = a.load
+    a.load = function()
+        load()
+        a.ns.DB.FORMER_NAMES = former
+    end
+    assert(T.doLoad("Fettle"))
+    return a.ns
+end
+local oldAccount = { version = 3, profiles = { Default = {} }, windowScale = 1.25 }
+local oldChar = { version = 3, override = false }
+local renamed = loadRenamed({ "Newer", "Oldname" }, { OldnameDB = oldAccount, OldnameCharDB = oldChar })
+T.check(FettleDB == oldAccount, "the old account table becomes the new one")
+T.check(FettleCharDB == oldChar, "and the old character table")
+T.eq(rawget(_G, "OldnameDB"), nil, "the old account variable is cleared (moved, not copied)")
+T.eq(rawget(_G, "OldnameCharDB"), nil, "and the old character variable")
+T.eq(renamed.DB.account.windowScale, 1.25, "the core reads the moved settings")
+T.fire("PLAYER_LOGOUT")
+T.saveVariables("FettleDB", "OldnameDB")
+T.eq(T.world.sv.OldnameDB, nil, "the old variable isn't saved again")
+T.eq(T.world.sv.FettleDB.windowScale, 1.25, "the settings are saved under the new name")
+
+-- Never overwritten: with a new table already there, the old one is left alone.
+local kept = { version = 3, windowScale = 1.5 }
+renamed = loadRenamed({ "Oldname" }, { FettleDB = { version = 3, windowScale = 0.9 }, OldnameDB = kept })
+T.eq(renamed.DB.account.windowScale, 0.9, "an existing new table wins")
+T.check(rawget(_G, "OldnameDB") == kept and kept.windowScale == 1.5, "and the old one is left as it is")
+-- Only tables move.
+renamed = loadRenamed({ "Missing", "Oldname" }, { OldnameDB = "damaged" })
+T.eq(type(FettleDB), "table", "a damaged old value isn't taken: a fresh table")
+T.eq(rawget(_G, "OldnameDB"), "damaged", "and the damaged value is left alone")
+
 T.done("migrations")

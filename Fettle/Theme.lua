@@ -593,7 +593,7 @@ end
 
 -- /fettle scale <percent>
 local function pct(x) return math.floor(x * 100 + 0.5) end
-ns.AddCommand("scale", "/fettle scale [percent]", "say or set the size of Fettle's windows", function(arg)
+ns.AddCommand("scale", "/fettle scale [percent]", "say or set the size of {name}'s windows", function(arg)
     local n = tonumber((arg or ""):match("^(%d+)%%?$"))
     if not n and strtrim(arg or "") ~= "" then return ns.Usage("scale") end
     if not n then

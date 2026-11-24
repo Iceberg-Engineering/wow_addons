@@ -74,7 +74,7 @@ end
 -- frames; Tank pulls them in closer. Modules give each frame's preset
 -- positions to host:AddMovable (opts.presets); see EditMode.lua.
 Wizard.PRESETS = {
-    { key = "DPS", text = L["Damage"], help = L["Fettle's frames where they start."] },
+    { key = "DPS", text = L["Damage"], help = L["{name}'s frames where they start."] },
     { key = "Healer", text = L["Healer"], help = L["Unit frames out to the sides and up, leaving the middle of the screen for group frames."] },
     { key = "Tank", text = L["Tank"], help = L["Unit frames closer to the middle, near your character."] },
 }

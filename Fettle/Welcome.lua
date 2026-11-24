@@ -62,7 +62,7 @@ local function options(fn)
     if ns[fn] then return true end
     -- Said once per account; later logins try again quietly.
     if not ns.DB.account.welcomeBlocked then
-        ns.Print(ns.L["Can't show the welcome: Fettle Options is switched off or missing in the AddOns list."])
+        ns.Print(ns.L["Can't show the welcome: {name} Options is switched off or missing in the AddOns list."])
         ns.DB.account.welcomeBlocked = true
     end
     return false

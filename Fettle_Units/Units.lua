@@ -97,8 +97,8 @@ local HEALTH_TEXT = {
 -- own choices and stay when that frame is hidden (roadmap R2.4).
 local L = host.L
 local CARRIES = {
-    player = L["The game's player frame also carries your totem bar, death knight runes and stagger, which Fettle doesn't have yet. Its pet frame and class power bar have their own choices on their tabs. If you keep either of those, the totem bar, runes and stagger stay too."],
-    target = L["The game's target frame also carries the target's buffs and debuffs, which Fettle doesn't have yet, and its target of target. Its cast bar has its own choice on the Target cast bar tab."],
+    player = L["The game's player frame also carries your totem bar, death knight runes and stagger, which {name} doesn't have yet. Its pet frame and class power bar have their own choices on their tabs. If you keep either of those, the totem bar, runes and stagger stay too."],
+    target = L["The game's target frame also carries the target's buffs and debuffs, which {name} doesn't have yet, and its target of target. Its cast bar has its own choice on the Target cast bar tab."],
     focus = L["The game's focus frame also carries its target of target. Its cast bar has its own choice on the Focus cast bar tab."],
     pet = L["The game's pet frame stays when you hide the game's player frame."],
 }
@@ -108,7 +108,7 @@ local RELOAD = " " .. L["A game frame you hide comes back only after a reload."]
 -- just hidden): the core's choice (Fettle/Which.lua) over enabled and
 -- hideGame.
 local Which = Fettle.Which
-local TOT_TIP = "The game's target of target shows and hides with the game's target frame, so here you only choose Fettle's."
+local TOT_TIP = L["The game's target of target shows and hides with the game's target frame, so here you only choose {name}'s."]
 ns.WHICH = Which.CHOICES
 -- A dotted path's parts, split once per path (the settings page asks at
 -- every change, to grey out what needs Fettle's frame).

@@ -70,7 +70,7 @@ local function profilesEntries()
     local entries = {
         { type = "text", text = "", refresh = activeText },
         { type = "text", text = "", refresh = function(w)
-            w:SetText(F.DB.Held() and "|cffe8c23dYour saved settings are from a newer Fettle (or couldn't be updated), so changes here last only until you log out.|r" or "")
+            w:SetText(F.DB.Held() and F.L["|cffe8c23dYour saved settings are from a newer {name} (or couldn't be updated), so changes here last only until you log out.|r"] or "")
         end },
         { type = "text", text = "The first that applies is used: this character's choice, then your spec's, then your role's, then the account default. Each profile keeps its own theme and settings for unit frames and other parts that follow the profile." },
         { type = "header", text = "Which profile is used" },
@@ -379,7 +379,7 @@ local function themesEntries()
     end
     entries[#entries + 1] = { type = "header", text = "Fonts" }
     entries[#entries + 1] = { type = "text", text = "", refresh = function(w)
-        w:SetText(F.Themes.AnyChosenFont() and "Fonts chosen on the Fonts and text page are used over these." or "Fonts and text sizes for all of Fettle: on the Fonts and text page.")
+        w:SetText(F.Themes.AnyChosenFont() and "Fonts chosen on the Fonts and text page are used over these." or F.L["Fonts and text sizes for all of {name}: on the Fonts and text page."])
     end }
     for _, role in ipairs(FONT_ROLES) do
         entries[#entries + 1] = { type = "dropdown", label = role.label, choices = T.FONT_CHOICES,
@@ -418,7 +418,7 @@ end
 local function textEntries()
     local T = F.Themes
     local entries = {
-        { type = "text", text = "For all of Fettle and all your characters. A font left on \"From the theme\" follows the theme each profile uses. Changes made in combat show when it ends." },
+        { type = "text", text = F.L["For all of {name} and all your characters. A font left on \"From the theme\" follows the theme each profile uses. Changes made in combat show when it ends."] },
         { type = "tab", text = "Fonts" },
         { type = "header", text = "Fonts" },
     }
@@ -433,8 +433,8 @@ local function textEntries()
     end }
     entries[#entries + 1] = { type = "tab", text = "Sizes" }
     entries[#entries + 1] = { type = "header", text = "Sizes" }
-    entries[#entries + 1] = { type = "dropdown", label = "Text on Fettle's frames (unit frames, bars, minimap)", choices = frameTextChoices,
-        tip = F.L["The text on Fettle's frames in the world: unit, party and raid frames, cast bars, action buttons, the XP and reputation bars, and the minimap's text and buttons. Bars and buttons grow with their text. Windows have their own sizes below."],
+    entries[#entries + 1] = { type = "dropdown", label = F.L["Text on {name}'s frames (unit frames, bars, minimap)"], choices = frameTextChoices,
+        tip = F.L["The text on {name}'s frames in the world: unit, party and raid frames, cast bars, action buttons, the XP and reputation bars, and the minimap's text and buttons. Bars and buttons grow with their text. Windows have their own sizes below."],
         get = function() return T.FrameTextSetting() end,
         set = function(v) T.SetFrameText(v) end }
     entries[#entries + 1] = { type = "dropdown", label = "Text in windows", choices = windowTextChoices,
@@ -981,7 +981,7 @@ end
 function Options.ShowImport()
     local p = textPanel()
     p.readOnly, p.fixed, p.decoded, p.why, p.withLayout = false, nil, nil, nil, false
-    p.label:SetText("Paste a Fettle profile string (Ctrl+V), then Check. Nothing changes until you import it as a new profile.")
+    p.label:SetText(F.L["Paste a {name} profile string (Ctrl+V), then Check. Nothing changes until you import it as a new profile."])
     p.box:SetText("")
     p:Status()
     p:Show()

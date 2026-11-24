@@ -115,13 +115,13 @@ local PICK = { value = "", text = L["Pick a button"] }
 
 -- The sliders' ranges are ns.LIMITS (Setup.lua).
 local options = {
-    { type = "text", text = L["Move the minimap in Edit Mode (Esc, then Edit Mode). The minimap itself and the addon menu can be Fettle's, the game's or hidden: there is only one of each, so not both. Every other piece can be Fettle's, the game's, both or hidden. Settings follow your profile."] },
+    { type = "text", text = L["Move the minimap in Edit Mode (Esc, then Edit Mode). The minimap itself and the addon menu can be {name}'s, the game's or hidden: there is only one of each, so not both. Every other piece can be {name}'s, the game's, both or hidden. Settings follow your profile."] },
     { type = "tab", text = L["Map"] },
     which("map"),
     -- Greyed out with the game's minimap or hidden (Which.Needs).
     Which.Needs(piece("map"), { type = "dropdown", label = L["Shape"], key = "shape",
         choices = { { value = "square", text = L["Square"] }, { value = "round", text = L["Round"] } },
-        tip = L["The shape of Fettle's minimap. Other addons' minimap buttons follow it."] }),
+        tip = L["The shape of {name}'s minimap. Other addons' minimap buttons follow it."] }),
     Which.Needs(piece("map"), { type = "slider", label = L["Size"], key = "size", step = 5 }),
     which("border"),
     which("zoom"),

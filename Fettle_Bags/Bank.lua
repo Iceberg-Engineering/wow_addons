@@ -308,7 +308,7 @@ BankWindow = ns.NewWindow({
         emptyNote:SetPoint("TOPLEFT", BankWindow.Grid(), "TOPLEFT", 0, -4)
         emptyNote:SetWidth(300)
         emptyNote:SetJustifyH("LEFT")
-        emptyNote:SetText(L["You have no bank tabs yet. Buy one in the game's bank, which shows next to this window unless you picked Fettle's bank alone under Bags in /fettle."])
+        emptyNote:SetText(L["You have no bank tabs yet. Buy one in the game's bank, which shows next to this window unless you picked {name}'s bank alone under Bags in /fettle."])
         emptyNote:Hide()
     end,
     -- The note in an empty bank, as wide as the window, sets a least

@@ -190,7 +190,7 @@ local WHICH = {
     },
     raidTools = {
         gameOnly = true,
-        tip = L["The game's raid tools sit at the left edge of the screen in a group: raid markers, ready check and role check. Fettle has none of its own yet, so hiding them leaves you without them. They come back only after a reload."],
+        tip = L["The game's raid tools sit at the left edge of the screen in a group: raid markers, ready check and role check. {name} has none of its own yet, so hiding them leaves you without them. They come back only after a reload."],
         reloadNote = L["The game's raid tools come back after a /reload."],
     },
 }
@@ -239,10 +239,10 @@ local SORT_CHOICES = {
 local ClickCast = Fettle.ClickCast
 local CLICK_ORDER = { "clique", "addon", "game", "none" }
 local CLICK_NOTES = {
-    clique = L["Clique is loaded, so it sets the clicks on Fettle's unit, party and raid frames. Change them in Clique's settings. A frame on Clique's blacklist keeps Fettle's own clicks."],
-    addon = L["A click-casting addon is loaded, so it sets the clicks on Fettle's unit, party and raid frames. Change them in that addon's settings."],
-    game = L["The game's Click Bindings work on Fettle's unit, party and raid frames, as on the game's own frames. The button below opens them."],
-    none = L["This game has no Click Bindings of its own. A click-casting addon such as Clique works on Fettle's unit, party and raid frames."],
+    clique = L["Clique is loaded, so it sets the clicks on {name}'s unit, party and raid frames. Change them in Clique's settings. A frame on Clique's blacklist keeps {name}'s own clicks."],
+    addon = L["A click-casting addon is loaded, so it sets the clicks on {name}'s unit, party and raid frames. Change them in that addon's settings."],
+    game = L["The game's Click Bindings work on {name}'s unit, party and raid frames, as on the game's own frames. The button below opens them."],
+    none = L["This game has no Click Bindings of its own. A click-casting addon such as Clique works on {name}'s unit, party and raid frames."],
 }
 function ns.ClickNote() return CLICK_NOTES[ClickCast.Active()] or CLICK_NOTES.none end
 local clickVariants = {}
@@ -272,7 +272,7 @@ local PREVIEW = { type = "toggle", label = L["Preview the raid frames"],
 
 -- The sliders' ranges are ns.LIMITS (Setup.lua).
 local options = {
-    { type = "text", text = L["Move the party and raid frames in Edit Mode (Esc > Edit Mode), or pick a Damage, Healer or Tank layout for all of Fettle's frames with /fettle wizard. Settings follow your profile."] },
+    { type = "text", text = L["Move the party and raid frames in Edit Mode (Esc > Edit Mode), or pick a Damage, Healer or Tank layout for all of {name}'s frames with /fettle wizard. Settings follow your profile."] },
     { type = "tab", text = L["Party"] },
     NOT_YET,
     Which.Entry(which("party", L["Party frames shown"])),
