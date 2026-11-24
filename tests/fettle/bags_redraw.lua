@@ -257,7 +257,8 @@ T.eq(#T.world.secureCalls, 0, "no protected calls in combat")
 T.banker(false)
 
 ---------------------------------------------------------------------------
--- Deposit catchers: none until "Fettle's alone" is in use at a banker
+-- Deposit catchers: none until "Fettle's alone" hides the game's bank,
+-- and then made out of combat only (SetPassThroughButtons is restricted)
 ---------------------------------------------------------------------------
 local function countCatchers()
     local n = 0
@@ -266,18 +267,28 @@ local function countCatchers()
 end
 T.eq(countCatchers(), 0, "no catchers with the bank on both (the default)")
 T.check(not Deposit.watcher:IsEventRegistered("MODIFIER_STATE_CHANGED"), "and no modifier key event")
-ns.SetBankWhich("fettle")
-T.eq(countCatchers(), 0, "picking Fettle's alone makes none yet")
--- The first banker, in combat: made then (plain frames, fine in combat).
-T.enterCombat()
-T.banker(true)
-T.check(Deposit.active, "catchers in use at the banker")
 local bagSlots = 0
 for _, p in pairs(P) do
     if p.deposit then bagSlots = bagSlots + 1 end
 end
-T.eq(countCatchers(), bagSlots, "one per bag window slot, made now")
-T.eq(#T.world.secureCalls, 0, "no protected calls in combat")
+-- Picked in combat: nothing is made until combat ends (the game's bank is
+-- hidden then too).
+T.enterCombat()
+ns.SetBankWhich("fettle")
+T.eq(countCatchers(), 0, "picked in combat: none made in combat")
+T.check(not Deposit.Made(), "(not marked made)")
+T.eq(#T.world.secureCalls, 0, "no restricted calls in combat")
+T.leaveCombat()
+T.eq(countCatchers(), bagSlots, "made when combat ends: one per bag window slot")
+local anyShown = false
+for _, p in pairs(P) do if p.catch and p.catch:IsShown() then anyShown = true end end
+T.check(not anyShown, "hidden away from a banker")
+-- The first banker, in combat: they exist already, and only show.
+T.enterCombat()
+T.banker(true)
+T.check(Deposit.active and Deposit.Shown(), "catchers shown at the banker in combat")
+T.check(P[W.Button(0, 1)].catch:IsShown(), "over the bag slots")
+T.eq(#T.world.secureCalls, 0, "no restricted calls in combat")
 T.leaveCombat()
 -- A bag that grows while they are in use: its new slots get one.
 T.world.bags[3] = bag(4)

@@ -44,11 +44,14 @@
 --
 -- The catcher is a child of the item button (as Fettle's drawing overlay
 -- is): no field of the button is written and no script hooked. Catchers
--- are made only once they are first wanted (R4-P3: the bank defaults to
--- "both", where they never show): then for every bag window button there
--- is, and from then on with each new one. They are plain frames on
--- Fettle's own unprotected buttons, so making, showing and hiding them
--- works in combat too (a banker first opened in combat still gets them).
+-- are made only once the game's 12.x bank is hidden (R4-P3: the bank
+-- defaults to "both", where they never show): then, hidden, for every bag
+-- window button there is, and from then on with each new one. Making one
+-- calls SetPassThroughButtons, which the API docs mark HasRestrictions
+-- (refused from addon code in combat), so they are made out of combat
+-- only; the game's bank is hidden out of combat only too (Hide.ApplyBank),
+-- so they exist before a banker can want them, even one first opened in
+-- combat. Showing and hiding them (plain frames) works in combat.
 -- MODIFIER_STATE_CHANGED is registered only while they are in use.
 --
 -- The bank window's own slots get no catcher: right-click on an item in
@@ -107,12 +110,13 @@ local function watch(on)
     events:SetScript("OnUpdate", on and Deposit.Resync or nil)
 end
 
--- Catchers made so far: none until they are first wanted.
+-- Catchers made so far: none until the game's bank is first hidden.
 local made = false
 function Deposit.Made() return made end
 
--- Give every bag window button its catcher (the first time they are
--- wanted).
+-- Give every bag window button its catcher, out of combat only: making
+-- one calls SetPassThroughButtons, which the API docs mark
+-- HasRestrictions (refused from addon code in combat).
 local function makeAll()
     made = true
     for b, p in pairs(ns.Item.parts) do
@@ -120,11 +124,20 @@ local function makeAll()
     end
 end
 
--- Show or hide every catcher. Plain frames: fine in combat.
+-- Will catchers be wanted at a banker? The game's 12.x bank is hidden.
+local function needed()
+    return ns.Hide.IsBankHidden() and ns.Bank.IsModern() and Deposit.Supported() and true or false
+end
+
+-- Show or hide every catcher. Plain frames: shown and hidden in combat
+-- too.
 local shown = false
 function Deposit.Update()
     local on = Deposit.Wanted()
-    if on and not made then makeAll() end
+    -- Made, hidden, as soon as the game's bank is hidden. That happens
+    -- only out of combat (Hide.ApplyBank), which calls this, so they exist
+    -- before any banker can want them; the queue is only a safety net.
+    if not made and needed() then host:RunOutOfCombat(makeAll, "depositCatchers") end
     local was = Deposit.active
     Deposit.active = on
     local show = on and not modifierDown()
@@ -206,13 +219,14 @@ function Deposit.Click(owner)
     return true
 end
 
--- A new bag window button (Item.New): its catcher, once catchers are in
--- use.
+-- A new bag window button (Item.New, out of combat): its catcher, once
+-- catchers are made.
 function Deposit.Attach(owner)
-    if made then ns.Item.parts[owner].catch = Deposit.NewCatcher(owner) end
+    if made and not InCombatLockdown() then ns.Item.parts[owner].catch = Deposit.NewCatcher(owner) end
 end
 
--- A catcher over a bag slot, or nil where the client can't make one.
+-- A catcher over a bag slot, or nil where the client can't make one. Out
+-- of combat only (SetPassThroughButtons).
 function Deposit.NewCatcher(owner)
     if not Deposit.Supported() then return nil end
     local c = CreateFrame("Button", nil, owner)
