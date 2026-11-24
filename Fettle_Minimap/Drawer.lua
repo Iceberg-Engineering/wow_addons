@@ -82,7 +82,7 @@ function Drawer.Layout()
     local cols = math.max(1, math.min(n, perRow))
     local rows = math.max(1, math.ceil(n / perRow))
     -- Empty: wide enough to say so.
-    panel:SetSize(n == 0 and 160 or (cols * SLOT + PAD * 2), rows * SLOT + PAD * 2)
+    panel:SetSize(n == 0 and math.ceil(160 * host:FrameTextScale()) or (cols * SLOT + PAD * 2), rows * SLOT + PAD * 2)
     panel.empty:SetShown(n == 0)
     Drawer.Place()
 end
@@ -268,10 +268,14 @@ function Drawer.ApplyCompartment(fettle)
     end
 end
 
+-- The text follows the account's frame text size all the way (R4.4), and
+-- the button and the empty drawer grow with it.
 function Drawer.Style()
-    host:SetFont(toggle.text, "bodyBold", 10, "", 11)
+    local scale = host:FrameTextScale()
+    toggle:SetSize(math.ceil(18 * scale), math.ceil(18 * scale))
+    host:SetFont(toggle.text, "bodyBold", 10, "")
     toggle.text:SetTextColor(host:Color("text"))
-    host:SetFont(panel.empty, "body", 10, "", 11)
+    host:SetFont(panel.empty, "body", 10, "")
     panel.empty:SetTextColor(host:Color("muted"))
     panel.empty:SetText(L["No addon buttons yet."])
 end

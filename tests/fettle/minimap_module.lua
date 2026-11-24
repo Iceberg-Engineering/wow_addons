@@ -493,6 +493,26 @@ T.fire("CALENDAR_UPDATE_PENDING_INVITES")
 T.check(Info.calendar.edge[1].color[1] == select(1, host:Color("line2")), "a secret invitation count isn't read")
 invites = 0
 
+-- The account's frame text size reaches every text on the map, all the
+-- way (R4.4), and what holds it grows with it.
+local function px(fs) return fs.font[2] end
+T.eq(px(Info.calendar.text) .. "," .. px(Info.zone) .. "," .. px(ns.Drawer.toggle.text), "9,11,10", "at 100%: as asked")
+T.eq(Info.calendar:GetWidth(), 18, "the calendar button at its size")
+F.Themes.SetFrameText(1.5)
+T.eq(px(Info.zone), 17, "zone name 11 -> 17")
+T.eq(px(Info.difficulty), 15, "difficulty 10 -> 15")
+T.eq(px(Info.clock.text), 17, "clock 11 -> 17")
+T.eq(px(Info.coords), 15, "coordinates 10 -> 15")
+T.eq(px(Info.calendar.text), 14, "calendar date 9 -> 14")
+T.eq(px(ns.Drawer.toggle.text), 15, "drawer button 10 -> 15")
+T.check(Info.calendar:GetWidth() >= Info.calendar.text:GetStringWidth() + 6, "the calendar button holds the bigger date")
+T.eq(Info.calendar:GetHeight(), 18, "and keeps its height: the tracking button sits under it")
+T.eq(Info.difficulty.points[1][5], -26, "the difficulty line moves under the taller zone name")
+T.eq(ns.Drawer.toggle:GetWidth() .. "x" .. ns.Drawer.toggle:GetHeight(), "27x27", "the drawer button grows")
+F.Themes.SetFrameText(1)
+T.eq(px(Info.calendar.text) .. "," .. px(Info.zone), "9,11", "back to 100%")
+T.eq(Info.difficulty.points[1][5], -20, "the difficulty line back in its place")
+
 T.check(Info.tracking:IsShown(), "tracking button")
 T.eq(Info.tracking.icon.texture, "herbs", "showing what is tracked")
 Info.tracking:Click()

@@ -75,17 +75,25 @@ end
 
 -- s: this bar's settings (width, height).
 function Bar:Layout(s)
-    self.frame:SetSize(s.width, s.height)
     self.settings = s
     self:Style()
 end
 
+-- The text's size at the account's frame text size (host:SetFont's).
+local TEXT_SIZE = 10
+function ns.BarTextSize()
+    return math.floor(TEXT_SIZE * host:FrameTextScale() + 0.5)
+end
+
 function Bar:Style()
     local s = self.settings
+    -- The text follows the frame text size all the way (R4.4), and the bar
+    -- grows by as much as the text grows past its normal size, downwards
+    -- from its top. Smaller text leaves the bar as set.
+    local size = ns.BarTextSize()
+    if s then self.frame:SetSize(s.width, s.height + math.max(0, size - TEXT_SIZE)) end
     self.body.bg:SetVertexColor(host:Color("surface"))
-    -- The text grows with the frame text size, but no taller than the bar
-    -- once that is past the size asked for.
-    host:SetFont(self.text, "body", 10, "OUTLINE", s and s.height or 10)
+    host:SetFont(self.text, "body", TEXT_SIZE, "OUTLINE")
     self.text:SetTextColor(host:Color("text"))
     if self.colour then self:SetColour(self.colour) end
     if self.restedColour then self.rested:SetStatusBarColor(host:Color(self.restedColour)) end
