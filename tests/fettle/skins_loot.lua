@@ -708,13 +708,13 @@ local function settingsChecks(label)
     Options.Show("Skins")
     local page2 = Options.pages.Skins
     T.check(page2 and page2.controls.tabs ~= nil, label .. ": page shown with tabs")
-    local view = Options.HEIGHT - 29 - 8 - 36
+    -- Each section opens from the side list (tests/fettle/page_budget.lua
+    -- checks that each fits).
     local found = false
-    for _, bt in ipairs(page2.controls.tabs.buttons) do
-        bt:Click()
-        if bt.label.text == "Loot" then found = true end
-        T.check(page2.content.height <= view - 30,
-            ("%s: %s fits (%d of %d px)"):format(label, bt.label.text, page2.content.height, view))
+    for n, words in ipairs(page2.controls.tabs.labels) do
+        Options.subButtons[n]:Click()
+        T.eq(page2.controls.tabs.selected, n, ("%s: %s opens"):format(label, words))
+        if words == "Loot" then found = true end
     end
     T.check(found, label .. ": the Loot tab is clickable")
 end

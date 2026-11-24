@@ -260,6 +260,17 @@ function Kit.Scroll(parent)
         quiet = false
     end
     bar:SetScript("OnValueChanged", function(_, v) if not quiet then setScroll(v) end end)
+    -- Scroll to v (clamped), or just enough that top..bottom (offsets
+    -- down the content) is in view.
+    function scroll:ScrollTo(v) setScroll(v) end
+    function scroll:ScrollIntoView(top, bottom)
+        local now, view = self:GetVerticalScroll() or 0, self:GetHeight() or 0
+        if top < now then
+            setScroll(top)
+        elseif bottom > now + view then
+            setScroll(math.min(top, bottom - view))
+        end
+    end
     function scroll:Update()
         local max = maxScroll()
         bar:SetMinMaxValues(0, max)
@@ -983,6 +994,7 @@ end
 --   { type = "button", label = "...", onClick = fn }
 --   { type = "colour", label = "...", get, set, reset, bind, locked, alpha, tip }
 --     (see Kit.Swatch)
+--   { type = "tab", text = "..." } (see below)
 -- `key` is a dotted path into db() (a function, so a profile change is
 -- picked up); get/set functions may be given instead. changed(key, value)
 -- runs after every write.
@@ -1083,6 +1095,10 @@ function Kit.Tabs(parent, labels, onSelect)
     return bar
 end
 
+-- opts.tab: the tab to open first. opts.onTab(n, height): a tab was
+-- picked; height is the page's height with it. opts.nav: the caller lists
+-- the tabs itself (Fettle's settings window, in its left list), so no tab
+-- row is drawn: controls.tabs is then { labels, selected, Select(n) }.
 function Kit.Render(parent, entries, db, changed, opts)
     opts = opts or {}
     local y, width = 0, math.max(200, (parent:GetWidth() or 0) - 24)
@@ -1176,6 +1192,21 @@ function Kit.Render(parent, entries, db, changed, opts)
         end
     end
     if not tabs then return y, controls end
+    local first = math.min(math.max(1, math.floor(tonumber(opts.tab) or 1)), #panels)
+    if opts.nav then
+        -- No row: the panels start where the row would have.
+        local set = { labels = tabs.labels }
+        function set:Select(n)
+            n = math.min(math.max(1, math.floor(tonumber(n) or 1)), #panels)
+            self.selected = n
+            for j, panel in ipairs(panels) do panel:SetShown(j == n) end
+            if opts.onTab then opts.onTab(n, tabsTop + heights[n]) end
+        end
+        for _, panel in ipairs(panels) do panel:SetPoint("TOPLEFT", 0, -tabsTop) end
+        controls.tabs = set
+        set:Select(first)
+        return tabsTop + heights[first], controls
+    end
     local bar, barH
     local GAP = Kit.TAB_GAP
     bar = Kit.Tabs(parent, tabs.labels, function(n)
@@ -1197,7 +1228,6 @@ function Kit.Render(parent, entries, db, changed, opts)
         bar:Select(bar.selected)
     end
     controls.tabs = bar
-    local first = math.min(math.max(1, math.floor(tonumber(opts.tab) or 1)), #panels)
     bar:Select(first)
     return tabsTop + barH + GAP + heights[first], controls
 end

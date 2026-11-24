@@ -850,16 +850,17 @@ for _, e in ipairs(page.options) do
         end
     end
 end
--- Rendered in the settings window: every tab fits.
+-- Rendered in the settings window: a section in the side list for each
+-- tab, and each opens (tests/fettle/page_budget.lua checks that each fits).
 local Options = T.world.addons.Fettle_Options.ns.Options
 Options.Show("Group")
 local shown = Options.pages.Group
-local view = Options.HEIGHT - 29 - 8 - 36
-T.eq(#shown.controls.tabs.buttons, 6, "six tabs drawn")
-T.eq(shown.controls.tabs:GetHeight(), 26, "on one row")
-for _, b in ipairs(shown.controls.tabs.buttons) do
-    b:Click()
-    T.check(shown.content.height <= view - 30, ("%s fits (%d of %d px)"):format(b.label.text, shown.content.height, view))
+local listed = 0
+for _, s in ipairs(Options.subButtons) do if s:IsShown() then listed = listed + 1 end end
+T.eq(listed, #tabs, "a section listed for each tab")
+for n, words in ipairs(shown.controls.tabs.labels) do
+    Options.subButtons[n]:Click()
+    T.eq(shown.controls.tabs.selected, n, words .. " opens")
 end
 -- A change from the page reaches the raid frames.
 db.raid.height = 40
@@ -937,17 +938,15 @@ ns.SetWhich("raid", "fettle")
 T.eq(#ns.kindButtons.raid, 0, "picking Fettle's in combat makes nothing yet")
 T.leaveCombat()
 T.eq(#ns.kindButtons.raid, 40, "all forty made once combat ends")
--- Every tab still fits at 130% text.
+-- Every section still opens at 130% text.
 T.eq(F.Kit.textScale(), 1.3, "130% text in windows")
 SlashCmdList.FETTLE("")
 Options = T.world.addons.Fettle_Options.ns.Options
 Options.Show("Group")
 shown = Options.pages.Group
-view = Options.HEIGHT - 29 - 8 - 36
--- (The 100% check above keeps 30 px spare; at 130% the page only has to fit.)
-for _, b in ipairs(shown.controls.tabs.buttons) do
-    b:Click()
-    T.check(shown.content.height <= view, ("%s fits at 130%% (%d of %d px)"):format(b.label.text, shown.content.height, view))
+for n, words in ipairs(shown.controls.tabs.labels) do
+    Options.subButtons[n]:Click()
+    T.eq(shown.controls.tabs.selected, n, words .. " opens at 130%")
 end
 
 ---------------------------------------------------------------------------

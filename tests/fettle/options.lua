@@ -191,10 +191,8 @@ for i = 1, 6 do
     titles[i] = b
 end
 local navOrder = {}
-for _, child in ipairs(win.children) do
-    for _, b in ipairs(child.children) do
-        if b.label and b.label.text and b.kind == "Button" and b.width == 154 then navOrder[#navOrder + 1] = b.label.text end
-    end
+for _, b in ipairs(opts.Options.navButtons) do
+    if b:IsShown() then navOrder[#navOrder + 1] = b.label.text end
 end
 T.eq(navOrder[1], "General", "General first")
 T.eq(navOrder[#navOrder], "About", "About last")
@@ -298,11 +296,7 @@ T.eq(themeDrop.label.text, "Theme (saved in the active profile)", "label back af
 -- The current page is marked by more than colour; hover and selection
 -- borders use the theme tokens.
 local navButtons = {}
-for _, child in ipairs(win.children) do
-    for _, b in ipairs(child.children) do
-        if b.mark then navButtons[b.label.text] = b end
-    end
-end
+for _, b in ipairs(opts.Options.navButtons) do navButtons[b.label.text] = b end
 T.check(navButtons.General.mark:IsShown(), "current page has its bar")
 T.check(not navButtons.About.mark:IsShown(), "other pages have none")
 T.eq(navButtons.General.border.token, "accent", "current page has an accent border")

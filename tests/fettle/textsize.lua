@@ -315,16 +315,11 @@ hns.Listing.Close()
 -- apart; the import panel stacks its text by measured heights.
 SlashCmdList.FETTLE("")
 local OW = _G.FettleOptionsWindow
-local navs = {}
-for _, child in ipairs(OW.children) do
-    for _, b in ipairs(child.children or {}) do
-        if b.SetLabel and b.mark then navs[#navs + 1] = b end
-    end
-end
+local OptionsNS = T.world.addons.Fettle_Options.ns.Options
+local navs = OptionsNS.navButtons
 T.check(#navs >= 2, "nav buttons found")
 T.eq(navs[1]:GetHeight(), Kit.px(24), "nav buttons 32 px tall")
 T.eq(select(3, navs[1]:GetPoint(1)) - select(3, navs[2]:GetPoint(1)), Kit.px(24) + 4, "and 36 px apart")
-local OptionsNS = T.world.addons.Fettle_Options.ns.Options
 OptionsNS.ShowImport()
 local tp = OW.textPanel
 tp.why = nil
