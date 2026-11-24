@@ -45,9 +45,10 @@
 -- or hidden (Which.NO_BOTH over enabled and hideGame). Hidden works with
 -- the skin off: Sync moves the tracker (ObjectiveTrackerFrame, or
 -- QuestWatchFrame) under a hidden frame of Fettle's that covers UIParent,
--- out of combat, and never calls Hide or SetAlpha on it: the game shows
--- and hides it itself after every update (ObjectiveTrackerContainerMixin:
--- Update), and a faded tracker would still take clicks.
+-- out of combat, through the core's hider (Fettle.HideGame, Hold), and
+-- never calls Hide or SetAlpha on it: the game shows and hides it itself
+-- after every update (ObjectiveTrackerContainerMixin:Update), and a faded
+-- tracker would still take clicks.
 --
 -- Taint, from the live source: ObjectiveTrackerFrame inherits
 -- RightManagedFrameTemplate, whose OnShow and OnHide are
@@ -76,9 +77,9 @@
 -- ApplySystemAnchor (AddManagedFrame, whose UpdateFrame reparents it into
 -- the container, for the default position; BreakFromFrameManager,
 -- SetParent(UIParent), for a moved one). Once out of showingFrames (its
--- OnHide removed it) UpdateManagedFrames no longer touches it. A secure
--- post-hook on the tracker's SetParent (set once, the first time it is
--- hidden) moves it back under the hidden frame out of combat, while the
+-- OnHide removed it) UpdateManagedFrames no longer touches it. The core's
+-- secure post-hook on the tracker's SetParent (set once, the first time it
+-- is hidden) moves it back under the hidden frame out of combat, while the
 -- choice is hidden; each such move is the same tainted hide again. Its
 -- Edit Mode selection is a child, so a hidden tracker can't be moved in
 -- Edit Mode.
@@ -283,55 +284,27 @@ end
 -- Hidden: under a hidden frame of Fettle's
 ---------------------------------------------------------------------------
 
-local hiddenParent
-local hidden = {} -- [tracker] = true while the choice keeps it hidden
-local hooked = {} -- [tracker] = true once its SetParent hook is in
-local hidHere = false -- Fettle moved it this session: back after a /reload
-
--- Covers UIParent, so the tracker's UpdateHeight sizes it as in the game.
-local function holder()
-    if not hiddenParent then
-        hiddenParent = CreateFrame("Frame", nil, UIParent)
-        hiddenParent:SetAllPoints(UIParent)
-        hiddenParent:Hide()
-    end
-    return hiddenParent
-end
-
-local function rehide(f)
-    if hidden[f] and f:GetParent() ~= hiddenParent then
-        hidHere = true
-        f:SetParent(holder())
-    end
-end
-
--- After the game has reparented the tracker (Edit Mode's layouts): under
+-- The core's hider (Fettle/Hide.lua): Hold, with the SetParent guard, but
+-- never Release. Its hidden frame covers UIParent (fill), so the
+-- tracker's UpdateHeight sizes it as in the game. After the game has
+-- reparented the tracker (Edit Mode's layouts), the guard puts it under
 -- the hidden frame again once out of combat, while the choice is hidden.
-local function reparented(f, parent)
-    if hidden[f] and parent ~= hiddenParent then
-        host:RunOutOfCombat(function() rehide(f) end, "skin.tracker.rehide")
-    end
-end
+local hider = Fettle.HideGame.New(host, { fill = true })
 
 local function hideTracker(f)
-    hidden[f] = true
-    if not hooked[f] then
-        hooked[f] = true
-        hooksecurefunc(f, "SetParent", function(self, parent) ns.safe(reparented, self, parent) end)
-    end
-    rehide(f)
+    hider:Hold(f)
 end
 
 -- Never moved back by Fettle (see the top of the file): the game's
 -- tracker comes back after a /reload, or when the game moves it itself.
 local function showTracker(f)
-    hidden[f] = nil
+    hider:Forget(f)
 end
 
 -- True while the choice keeps the game's tracker hidden (for tests).
 function ns.TrackerHidden()
     local f = modern() or classic()
-    return f ~= nil and hidden[f] == true
+    return f ~= nil and hider:IsHeld(f)
 end
 
 ---------------------------------------------------------------------------
@@ -365,7 +338,8 @@ local function trackerEntry()
         local was = not s.enabled and s.hideGame
         Which.Set(s, v)
         Skins.Refresh(skin)
-        if was and v ~= "none" and hidHere then
+        -- Moved: Fettle moved it this session, so it is back after a /reload.
+        if was and v ~= "none" and hider:Moved() then
             host:Print(L["The game's %s comes back after a /reload."]:format(L["quest tracker"]))
         end
     end
