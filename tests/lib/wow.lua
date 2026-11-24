@@ -645,7 +645,17 @@ function T.reset()
     }
     T.world = W
 
-    _G.issecretvalue = Secret.is
+    -- The API docs type issecretvalue's argument Nilable = false: what the
+    -- client does with nil is for the probe to say. W.strictIsSecret makes
+    -- the mock raise on nil, and counts those calls in W.isSecretNilCalls.
+    W.isSecretNilCalls = 0
+    _G.issecretvalue = function(...)
+        if select("#", ...) == 0 or rawequal((...), nil) then
+            W.isSecretNilCalls = W.isSecretNilCalls + 1
+            if W.strictIsSecret then error("issecretvalue: bad argument #1 (value expected, got nil)", 2) end
+        end
+        return Secret.is((...))
+    end
     _G.type = Secret.type -- type(secret) is the hidden value's type, as in the client
     _G.C_Secrets = {
         ShouldAurasBeSecret = function() return W.aurasSecret end,

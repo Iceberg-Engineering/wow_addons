@@ -11,21 +11,23 @@ ns.UnitBars = UnitBars
 
 UnitBars.WHITE = "Interface\\Buttons\\WHITE8x8"
 
--- True for a value that may be secret: the one test that comes before
--- any other use of it, a comparison with nil included (R3.4: whether the
--- client allows secret == nil from addon code is for the probe to say,
--- so nothing here relies on it).
+-- Nil is tested with type(v) == "nil", never v == nil (R3.4): type()
+-- answers for a secret too (the hidden value's type, never "nil") and
+-- compares nothing, while whether the client allows secret == nil from
+-- addon code is for the probe to say. And issecretvalue is never given nil:
+-- the API docs type its argument Nilable = false.
+-- True for a value that is secret.
 local function isSecret(v)
-    return issecretvalue ~= nil and issecretvalue(v)
+    if type(v) == "nil" or not issecretvalue then return false end
+    return issecretvalue(v)
 end
 UnitBars.IsSecret = isSecret
 
--- True for a value addon code may compare or use as a key. The secrecy
--- check comes first, and only a value known not to be secret is compared
--- with nil.
+-- True for a value addon code may compare or use as a key: not nil, and
+-- not secret.
 local function readable(v)
-    if isSecret(v) then return false end
-    return v ~= nil
+    if type(v) == "nil" then return false end
+    return not isSecret(v)
 end
 UnitBars.Readable = readable
 
@@ -185,10 +187,11 @@ end
 -- apart from others', and the glow) are worked out, and only when every
 -- value involved is readable (issecretvalue). Otherwise all heals show as
 -- one and the glow stays off. They run under pcall too: if they fail as
--- well, the overlays are hidden for that update.
+-- well, that unit's overlays are hidden until the next loading screen or
+-- roster change.
 --
--- Secrets (R3.4): every value that comes back from the game is tested with
--- issecretvalue before anything else, a comparison with nil included.
+-- Secrets (R3.4): every value that comes back from the game is tested
+-- for nil with type() and then with issecretvalue before anything else.
 
 -- The unit events that change what the overlays show. Frames also redraw
 -- them on UNIT_MAXHEALTH and, while any overlay shows, on UNIT_HEALTH
@@ -272,8 +275,8 @@ local function makeCalculator()
     end
     local ok, c = pcall(CreateUnitHealPredictionCalculator)
     if not ok then return drop("making it failed", c) end
+    if type(c) == "nil" then return drop("making it gave nothing") end
     if isSecret(c) then return drop("making it gave a secret") end
-    if c == nil then return drop("making it gave nothing") end
     for _, name in ipairs(UnitBars.CALCULATOR_METHODS) do
         if not method(c, name) then return drop("no method " .. name) end
     end
@@ -284,16 +287,40 @@ end
 
 -- Paused after too many failed calls in a row: the next loading screen
 -- (PLAYER_ENTERING_WORLD: leaving the arena or battleground, a new
--- instance) tries it again. The event is registered only while paused.
+-- instance) tries it again.
 local paused = false
-local resumer = CreateFrame("Frame") -- no parent: runs with the UI hidden too
-resumer:SetScript("OnEvent", function(f)
-    f:UnregisterEvent("PLAYER_ENTERING_WORLD")
-    paused = false
-    UnitBars.calculatorFailures = 0
-    UnitBars.calculatorDropped = nil
+-- Units for which the calculator and the getters both failed (say tokens
+-- the game refuses in an arena), keyed by token: their overlays stay
+-- hidden, with no call at all, until the next loading screen or roster
+-- change, so a refused unit costs two failed calls once, not on every
+-- update.
+local skipped = {}
+UnitBars.skippedUnits = skipped
+-- One frame for both. Its events are registered only while something is
+-- paused or skipped: nothing runs otherwise.
+local recover = CreateFrame("Frame") -- no parent: runs with the UI hidden too
+UnitBars.calculatorResumer = recover
+local function listen()
+    if paused or next(skipped) then
+        recover:RegisterEvent("PLAYER_ENTERING_WORLD")
+    else
+        recover:UnregisterEvent("PLAYER_ENTERING_WORLD")
+    end
+    if next(skipped) then
+        recover:RegisterEvent("GROUP_ROSTER_UPDATE")
+    else
+        recover:UnregisterEvent("GROUP_ROSTER_UPDATE")
+    end
+end
+recover:SetScript("OnEvent", function(_, event)
+    if event == "PLAYER_ENTERING_WORLD" and paused then
+        paused = false
+        UnitBars.calculatorFailures = 0
+        UnitBars.calculatorDropped = nil
+    end
+    for unit in pairs(skipped) do skipped[unit] = nil end
+    listen()
 end)
-UnitBars.calculatorResumer = resumer
 local function failed(err)
     UnitBars.calculatorError = err
     local n = UnitBars.calculatorFailures + 1
@@ -301,7 +328,7 @@ local function failed(err)
     if n >= UnitBars.CALCULATOR_FAILURE_LIMIT and not paused then
         paused = true
         UnitBars.calculatorDropped = reason("paused after " .. n .. " failed calls in a row", err)
-        resumer:RegisterEvent("PLAYER_ENTERING_WORLD")
+        listen()
     end
 end
 
@@ -396,18 +423,17 @@ function UnitBars.PredictionWanted(opts)
     return opts ~= nil and (opts.heals or opts.absorbs or opts.healAbsorbs) and true or false
 end
 
--- v, or 0 for nil. A secret is passed on as it is, before any comparison.
+-- v, or 0 for nil. A secret is passed on as it is (type() compares
+-- nothing).
 local function orZero(v)
-    if isSecret(v) then return v end
-    if v == nil then return 0 end
+    if type(v) == "nil" then return 0 end
     return v
 end
 
 -- True when v holds an amount, a secret one included (the getters give nil
 -- for yours when the split can't be worked out).
 local function hasAmount(v)
-    if isSecret(v) then return true end
-    return v ~= nil
+    return type(v) ~= "nil"
 end
 
 -- fn(...) or 0, and 0 when the client has no fn.
@@ -473,6 +499,8 @@ function Prediction:Update(unit, opts, full)
         self:Style()
     end
     if full then self:SetMax(unit) end
+    -- Refused before by both: hidden, with no call, until it may work again.
+    if skipped[unit] then return self:Clear() end
     local ok, all, mine, others, absorb, clamped, healAbsorb = false
     local c = getCalculator()
     if c then
@@ -487,9 +515,13 @@ function Prediction:Update(unit, opts, full)
     end
     if not ok then
         ok, all, mine, others, absorb, clamped, healAbsorb = pcall(fromGetters, unit)
-        -- The getters failed too: nothing shown rather than a stale amount.
+        -- The getters failed too: nothing shown rather than a stale
+        -- amount, and the unit skipped until the next loading screen or
+        -- roster change.
         if not ok then
             UnitBars.gettersError = all
+            skipped[unit] = true
+            listen()
             return self:Clear()
         end
     end
@@ -510,9 +542,11 @@ function Prediction:Update(unit, opts, full)
     self.others:Show()
     if opts.absorbs then
         self.absorb:SetValue(absorb)
-        -- The secrecy check first: a secret goes straight to the widget;
-        -- otherwise clamped is true, false, or nil when it isn't known.
-        if isSecret(clamped) then
+        -- nil when it isn't known (off); a secret goes straight to the
+        -- widget; otherwise true or false.
+        if type(clamped) == "nil" then
+            self.glow:SetAlpha(0)
+        elseif isSecret(clamped) then
             self.glow:SetAlphaFromBoolean(clamped, 1, 0)
         elseif clamped then -- secret-ok (checked just above)
             self.glow:SetAlpha(1)

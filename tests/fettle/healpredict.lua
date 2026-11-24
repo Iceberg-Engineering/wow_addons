@@ -357,6 +357,22 @@ T.eq(UnitBars.calculatorError, nil, "strict: still no failed read")
 T.leaveCombat()
 unhook()
 
+-- issecretvalue is never given nil (the API docs type its argument
+-- Nilable = false): the mock raises on nil while strictIsSecret is set.
+T.world.strictIsSecret = true
+T.raises(function() return issecretvalue(nil) end, "bad argument #1", "the strict mock refuses issecretvalue(nil)")
+local nilCalls = T.world.isSecretNilCalls
+T.eq(UnitBars.IsSecret(nil), false, "IsSecret(nil) answers without asking issecretvalue")
+T.eq(UnitBars.Readable(nil), false, "Readable(nil) too")
+drew, drawErr = pcall(p.Update, p, "party1", db, true)
+T.check(drew, "strict issecretvalue: a redraw out of combat raises nothing (" .. T.show(drawErr) .. ")")
+T.enterCombat()
+drew, drawErr = pcall(p.Update, p, "party1", db, true)
+T.check(drew, "strict issecretvalue: a redraw in combat raises nothing (" .. T.show(drawErr) .. ")")
+T.leaveCombat()
+T.eq(T.world.isSecretNilCalls, nilCalls, "the prediction path never gave issecretvalue nil")
+T.world.strictIsSecret = false
+
 ---------------------------------------------------------------------------
 -- Hidden buttons skip their events (3.2); OnShow catches up
 ---------------------------------------------------------------------------
@@ -746,6 +762,19 @@ T.fire("UNIT_HEALTH", "party1")
 T.nextFrame()
 unhook()
 T.eq(Fettle.UnitBars.gettersError, nil, "strict: the getters' secrets never compared with nil")
+-- The getters' nils (nothing coming, the glow unknown) never reach
+-- issecretvalue either.
+T.world.strictIsSecret = true
+local nilCallsOld = T.world.isSecretNilCalls
+T.world.units.party1.heals, T.world.units.party1.myHeals = nil, nil
+local okOld, errOld = pcall(p.Update, p, "party1", db, true)
+T.check(okOld, "strict issecretvalue: getters with nil heals in combat raise nothing (" .. T.show(errOld) .. ")")
+T.world.units.party1.heals, T.world.units.party1.myHeals = 200, 50
+okOld, errOld = pcall(p.Update, p, "party1", db, true)
+T.check(okOld, "strict issecretvalue: and with heals (" .. T.show(errOld) .. ")")
+T.eq(T.world.isSecretNilCalls, nilCallsOld, "the getters' path never gave issecretvalue nil")
+T.eq(p.glow:GetAlpha(), 0, "the glow unknown (nil): off")
+T.world.strictIsSecret = false
 l, r = visible(p.mine)
 T.check(near(l, r), "secret: no split, your bar empty")
 l, r = visible(p.others)
@@ -952,13 +981,20 @@ T.leaveCombat()
 -- R3.4: the getters guarded too
 ---------------------------------------------------------------------------
 
+-- Nothing skipped or paused: no event registered for it.
+local recover = UB.calculatorResumer
+T.check(recover.events.PLAYER_ENTERING_WORLD == nil and recover.events.GROUP_ROSTER_UPDATE == nil,
+    "nothing skipped: no event cost")
 -- The calculator and the getters both refuse the unit: no error, the
 -- overlays hidden rather than stale, the rest of the frame drawn.
 local realAbsorbs = _G.UnitGetTotalAbsorbs
+T.world.getterCalls = 0
 _G.UnitGetTotalAbsorbs = function(u, ...)
+    T.world.getterCalls = T.world.getterCalls + 1
     if T.world.refuseGetters and T.world.refuseGetters[u] then error("getter refused " .. u) end
     return realAbsorbs(u, ...)
 end
+local mender = buttonFor("party2")
 T.world.refuse = { party1 = true }
 T.world.refuseGetters = { party1 = true }
 T.world.units.party1.power = 40
@@ -971,14 +1007,50 @@ T.check(type(UB.gettersError) == "string" and UB.gettersError:find("getter refus
 T.check(not p.mine:IsShown() and not p.others:IsShown() and not p.absorb:IsShown() and not p.healAbsorb:IsShown(),
     "the overlays hidden, nothing stale")
 T.eq(tank.power.value, 40, "the power bar still drawn")
+T.eq(UB.skippedUnits.party1, true, "the unit skipped")
+T.check(recover.events.PLAYER_ENTERING_WORLD ~= nil and recover.events.GROUP_ROSTER_UPDATE ~= nil,
+    "skipped: waits for a loading screen or a roster change")
+-- Skipped: no call at all, however many updates, and still hidden.
+local detailedBefore, gettersBefore = T.world.detailedCalls, T.world.getterCalls
+for _ = 1, 10 do
+    T.fire("UNIT_HEAL_PREDICTION", "party1")
+    T.fire("UNIT_ABSORB_AMOUNT_CHANGED", "party1")
+    T.nextFrame()
+end
 ran, runErr = pcall(tank.UpdatePrediction, tank, true)
 T.check(ran, "a full redraw outside the flush raises nothing too (" .. T.show(runErr) .. ")")
--- The getters back: shown again.
+T.eq(T.world.detailedCalls, detailedBefore, "skipped: the calculator not asked")
+T.eq(T.world.getterCalls, gettersBefore, "nor the getters")
+T.check(not p.others:IsShown() and not p.absorb:IsShown(), "and the overlays stay hidden")
+-- Others are not skipped.
+T.fire("UNIT_HEAL_PREDICTION", "party2")
+T.nextFrame()
+T.check(mender.predict.others:IsShown(), "another unit still drawn")
+T.eq(UB.skippedUnits.party2, nil, "and not skipped")
+-- The getters back; a roster change tries the unit again.
 T.world.refuseGetters = nil
+T.fire("GROUP_ROSTER_UPDATE")
+T.runStateDrivers()
 T.fire("UNIT_HEAL_PREDICTION", "party1")
 T.nextFrame()
+T.eq(UB.skippedUnits.party1, nil, "a roster change: no longer skipped")
+T.check(recover.events.PLAYER_ENTERING_WORLD == nil and recover.events.GROUP_ROSTER_UPDATE == nil,
+    "and the events let go")
 T.check(p.others:IsShown() and p.absorb:IsShown(), "the getters back: the overlays show again")
 T.eq(p.absorb.value, 300, "with the getters' absorb")
+-- Skipped again; a loading screen tries it again too.
+T.world.refuseGetters = { party1 = true }
+T.fire("UNIT_HEAL_PREDICTION", "party1")
+T.nextFrame()
+T.eq(UB.skippedUnits.party1, true, "skipped again")
+T.world.refuseGetters = nil
+T.fire("PLAYER_ENTERING_WORLD")
+T.fire("UNIT_HEAL_PREDICTION", "party1")
+T.nextFrame()
+T.eq(UB.skippedUnits.party1, nil, "a loading screen: no longer skipped")
+T.check(p.absorb:IsShown(), "drawn again")
+T.check(recover.events.PLAYER_ENTERING_WORLD == nil and recover.events.GROUP_ROSTER_UPDATE == nil,
+    "no event left registered")
 T.world.refuse = nil
 _G.UnitGetTotalAbsorbs = realAbsorbs
 
