@@ -43,8 +43,14 @@ local ON_PAGE = [[
     control:ChildUpdate("page", page)
 ]]
 
+-- Also keeps pressAndHoldAction for the new slot (Button:UpdatePressAndHold),
+-- here because the page can change in combat, when only secure code may set
+-- it; both calls are in the restricted environment (RestrictedEnvironment.lua).
 local ON_CHILD_PAGE = [[
-    self:SetAttribute("action", (message - 1) * 12 + self:GetAttribute("index"))
+    local slot = (message - 1) * 12 + self:GetAttribute("index")
+    self:SetAttribute("action", slot)
+    local kind, id = GetActionInfo(slot)
+    self:SetAttribute("pressAndHoldAction", (kind == "spell" and id and IsPressHoldReleaseSpell(id)) and true or false)
     self:CallMethod("Refresh")
 ]]
 
