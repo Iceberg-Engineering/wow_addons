@@ -220,3 +220,7 @@ host:OnReady(function()
     addPage()
 end)
 host:On("THEME_CHANGED", function() Window.Restyle() end)
+-- A new text size: the title, search and footer rows change height.
+host:On("SIZES_CHANGED", function()
+    if Window.IsLaidOut() then Window.Layout() end
+end)
