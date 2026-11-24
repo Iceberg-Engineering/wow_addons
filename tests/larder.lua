@@ -48,6 +48,10 @@ local function suite(build)
 
     -- A fresh world with this build loaded (before login, as at a /reload).
     local function start()
+        -- No macro write in combat in the world this one replaces.
+        if T.world and T.world.secureCalls then
+            check(#T.world.secureCalls == 0, "no macro touched in combat before reset")
+        end
         T.reset()
         W = T.world
         W.player.spec = 0 -- no specialization: Larder falls back to talents or the class
