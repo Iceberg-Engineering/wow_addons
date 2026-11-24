@@ -30,6 +30,7 @@ local function mockObject(extra)
         SetText = function(self, t) self.text = t end,
         GetText = function(self) return self.text end,
         GetStringWidth = function() return 40 end,
+        GetStringHeight = function() return 14 end,
         GetWidth = function(self) return rawget(self, "width") or 80 end,
         SetWidth = function(self, w) self.width = w end,
         GetHeight = function(self) return rawget(self, "height") or 20 end,
