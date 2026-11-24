@@ -6,6 +6,8 @@
 -- has run its OnShow, and a hidden BankFrame never does.
 local T = dofile("tests/lib/wow.lua")
 local Click = dofile("tests/lib/containerclick.lua")
+-- Only real widget methods (Deposit.Supported asks for three by name).
+T.strictFrames = true
 
 local game
 local function gameWorld()
@@ -214,16 +216,33 @@ _G.ItemLocation, C_Item.CanBeRefunded = nil, nil
 -- game's (socket, split stack, links, dress-up), which never deposits.
 n = #T.world.useLog
 local modified = T.world.modifiedClicks
-for _, key in ipairs({ "shift", "ctrl", "alt" }) do
-    T.world.mods[key] = true
-    T.fire("MODIFIER_STATE_CHANGED", key, 1)
-    T.check(Deposit.active and not P[W.Button(0, 5)].catch:IsShown(), key .. " held: the catchers hide")
-    T.eq(T.mouseClick(W.Button(0, 5), "RightButton"), "game", key .. "-right-click is the game's")
-    T.world.mods[key] = false
-    T.fire("MODIFIER_STATE_CHANGED", key, 0)
-    T.check(P[W.Button(0, 5)].catch:IsShown(), key .. " let go: back")
+-- Through IsModifierKeyDown (the client's), then through the three
+-- keys one by one (a client without it); the left and the right key.
+local realModifier = _G.IsModifierKeyDown
+for _, how in ipairs({ "IsModifierKeyDown", "each key" }) do
+    _G.IsModifierKeyDown = how == "IsModifierKeyDown" and realModifier or nil
+    for _, key in ipairs({ "shift", "ctrl", "alt" }) do
+        for _, side in ipairs({ "left", "right" }) do
+            local what = how .. ", " .. side .. " " .. key
+            T.world.mods[key] = side
+            T.fire("MODIFIER_STATE_CHANGED", key, 1)
+            T.check(Deposit.active and not P[W.Button(0, 5)].catch:IsShown(), what .. " held: the catchers hide")
+            T.eq(T.mouseClick(W.Button(0, 5), "RightButton"), "game", what .. ": the right-click is the game's")
+            T.world.mods[key] = nil
+            T.fire("MODIFIER_STATE_CHANGED", key, 0)
+            T.check(P[W.Button(0, 5)].catch:IsShown(), what .. " let go: back")
+        end
+    end
+    -- Meta is not a modifier here (IsModifierKeyDown leaves it out): the
+    -- catchers stay.
+    T.world.mods.meta = true
+    T.fire("MODIFIER_STATE_CHANGED", "LMETA", 1)
+    T.check(P[W.Button(0, 5)].catch:IsShown(), how .. ": meta held, the catchers stay")
+    T.world.mods.meta = nil
+    T.fire("MODIFIER_STATE_CHANGED", "LMETA", 0)
 end
-T.eq(T.world.modifiedClicks, modified + 3, "each to the game's OnModifiedClick")
+_G.IsModifierKeyDown = realModifier
+T.eq(T.world.modifiedClicks, modified + 12, "each to the game's OnModifiedClick")
 T.eq(#T.world.useLog, n, "none uses or stores the item")
 -- A modifier the event hasn't told of yet: the catcher takes the click and
 -- does nothing.
