@@ -62,7 +62,7 @@ end
 -- What sells and is grey: quality 0 (Poor) with a sell price.
 function Item.IsJunk(info)
     if not info then return false end
-    return ns.plain(info.quality) == 0 and not ns.plain(info.hasNoValue)
+    return ns.plain(info.quality) == 0 and ns.plain(info.hasNoValue) == false
 end
 
 local function newRegion(b, layer, sub)
@@ -168,8 +168,13 @@ function Item.UpdateCooldown(b)
         return
     end
     local start, duration, enable = C_Container.GetContainerItemCooldown(p.bag, p.slot)
-    -- Cooldown times refuse secrets from addon code: leave a secret one alone.
-    if issecretvalue and (issecretvalue(start) or issecretvalue(duration) or issecretvalue(enable)) then return end
+    -- A secret cooldown can't be checked here: hand it to the cooldown as it
+    -- is. Clients that refuse secret times there raise an error, caught, and
+    -- the swipe is cleared rather than left from an earlier item.
+    if issecretvalue and (issecretvalue(start) or issecretvalue(duration) or issecretvalue(enable)) then
+        if not pcall(cd.SetCooldown, cd, start, duration) and cd.Clear then cd:Clear() end
+        return
+    end
     if start and duration and duration > 0 and enable ~= 0 and enable ~= false then -- secret-ok: checked above
         cd:SetCooldown(start, duration)
     elseif cd.Clear then

@@ -39,8 +39,9 @@ local function apply()
     -- The game's bags hide whether or not Fettle's show (the rule for
     -- every frame Fettle covers), except while another bag addon runs.
     Hide.Apply(s.hideGame and not ns.overlap)
-    if not ns.Active() then Window.SetShown(false) end
-    Window.Layout()
+    -- The item buttons are made only while Fettle's bags are in use (not
+    -- for the game's, Neither, or another bag addon).
+    if ns.Active() then Window.Layout() else Window.SetShown(false) end
 end
 ns.Apply = apply
 
@@ -118,11 +119,12 @@ local events = CreateFrame("Frame")
 for _, e in ipairs({
     "BAG_UPDATE_DELAYED", "BAG_CONTAINER_UPDATE", "ITEM_LOCK_CHANGED", "BAG_UPDATE_COOLDOWN",
     "BAG_NEW_ITEMS_UPDATED", "PLAYER_MONEY", "MERCHANT_SHOW", "MERCHANT_CLOSED", "PLAYER_REGEN_DISABLED",
-    "PLAYER_ENTERING_WORLD",
+    "PLAYER_ENTERING_WORLD", "GET_ITEM_INFO_RECEIVED",
 }) do
     -- An event this client doesn't have is skipped rather than an error.
     pcall(events.RegisterEvent, events, e)
 end
+local infoPending = false
 events:SetScript("OnEvent", function(_, event, a1, a2)
     if event == "MERCHANT_SHOW" then
         Junk.OnMerchant(true)
@@ -136,6 +138,18 @@ events:SetScript("OnEvent", function(_, event, a1, a2)
         Window.UpdateCooldowns()
     elseif event == "PLAYER_MONEY" then
         Window.UpdateFooter()
+    elseif event == "GET_ITEM_INFO_RECEIVED" then
+        -- Item data arrived (gear's item level): one redraw for a burst.
+        if not infoPending and Window.IsShown() then
+            infoPending = true
+            C_Timer.After(0.2, function()
+                infoPending = false
+                Window.Refresh()
+            end)
+        end
+    elseif not Window.IsLaidOut() then
+        -- Not in use yet: laid out when first opened.
+        return
     else
         -- Items moved, bags swapped, new items, entering the world: a bag
         -- that changed size is laid out again (after combat), and the
