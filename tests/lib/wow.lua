@@ -581,7 +581,12 @@ function T.reset()
     _G.UnitExists = function(u) return unit(u) ~= nil and unit(u).exists ~= false end
     -- In a vehicle with its own player frame (W.inVehicle).
     _G.UnitHasVehiclePlayerFrameUI = function(u) return u == "player" and W.inVehicle == true end
-    _G.UnitHasVehicleUI = _G.UnitHasVehiclePlayerFrameUI
+    -- Any vehicle UI (W.vehicleUI; defaults to W.inVehicle): what secure
+    -- clicks follow.
+    _G.UnitHasVehicleUI = function(u)
+        if W.vehicleUI ~= nil then return u == "player" and W.vehicleUI end
+        return u == "player" and W.inVehicle == true
+    end
     _G.UnitName = function(u)
         local d = unit(u) or (u == "player" and W.player)
         if not d then return nil end

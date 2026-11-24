@@ -156,7 +156,11 @@ T.eq(pl.name.text, "Siege Engine", "player frame shows the vehicle")
 T.eq(pl.health.value, 300, "and its health")
 T.eq(pet.name.text, T.world.units.player.name, "pet frame shows the player")
 T.world.units.player.health = 7
+local updates = 0
+local realUpdate = pl.UpdateHealth
+pl.UpdateHealth = function(...) updates = updates + 1 return realUpdate(...) end
 T.fire("UNIT_HEALTH", "player")
+T.eq(updates, 0, "player health events don't update the vehicle frame")
 T.eq(pl.health.value, 300, "player health doesn't reach the vehicle frame")
 T.eq(pet.health.value, 7, "it reaches the pet frame showing the player")
 T.world.units.vehicle.health = 250
@@ -167,8 +171,25 @@ T.world.units.vehicle = nil
 T.fire("UNIT_EXITED_VEHICLE", "player")
 T.eq(pl.name.text, T.world.units.player.name, "back to the player after the vehicle")
 T.eq(pet.name.text, "Mechano-Hog", "and the pet")
+updates = 0
 T.fire("UNIT_HEALTH", "vehicle")
-T.eq(pl.health.value, 7, "a stray vehicle event is ignored")
+T.eq(updates, 0, "a stray vehicle event is ignored")
+T.eq(pl.health.value, 7, "player health shown again")
+pl.UpdateHealth = nil
+-- Level hidden on the vehicle; a reload in a vehicle shows it at once.
+T.world.units.vehicle = { name = "Catapult", health = 50, maxHealth = 50, level = -1 }
+T.world.inVehicle = true
+T.fire("PLAYER_ENTERING_WORLD")
+T.eq(pl.name.text, "Catapult", "a reload in a vehicle shows the vehicle")
+T.eq(pl.level.text, "", "no level on the vehicle")
+-- A seat with a vehicle UI but no player frame for it: the frames stay.
+T.world.inVehicle = false
+T.world.vehicleUI = true
+T.fire("VEHICLE_UPDATE")
+T.eq(pl.name.text, T.world.units.player.name, "a seat change back to no vehicle frame shows the player")
+T.world.vehicleUI = nil
+T.world.units.vehicle = nil
+T.fire("UNIT_EXITED_VEHICLE", "player")
 
 -- Settings changes in combat wait for combat to end.
 T.enterCombat()

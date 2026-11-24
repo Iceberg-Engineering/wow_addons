@@ -273,4 +273,26 @@ T.world.units.target.cast = nil
 T.fire("UNIT_SPELLCAST_INTERRUPTED", "target", "T2")
 T.eq(tcb.name.text, "Interrupted", "and its interrupt shows")
 
+-- In a vehicle the player bar shows the vehicle's casts (roadmap 2.15).
+T.check(cb.events.events.UNIT_SPELLCAST_START[2] == "vehicle", "player bar listens for the vehicle too")
+T.world.units.vehicle = { name = "Siege Engine", health = 1, maxHealth = 1 }
+T.world.inVehicle = true
+T.fire("UNIT_ENTERED_VEHICLE", "player")
+T.world.units.vehicle.cast = { name = "Hurl Boulder", startMs = 900000, endMs = 902000 }
+T.fire("UNIT_SPELLCAST_START", "vehicle")
+T.eq(cb.name.text, "Hurl Boulder", "the vehicle's cast shows")
+T.fire("UNIT_SPELLCAST_STOP", "player")
+T.check(cb.frame:IsShown(), "a player event doesn't touch it")
+T.world.units.vehicle.cast = nil
+T.fire("UNIT_SPELLCAST_STOP", "vehicle")
+T.check(not cb.frame:IsShown(), "done")
+T.world.inVehicle = false
+T.world.units.vehicle = nil
+T.fire("UNIT_EXITED_VEHICLE", "player")
+T.world.units.player.cast = { name = "Smite", startMs = 900000, endMs = 901500 }
+T.fire("UNIT_SPELLCAST_START", "player")
+T.eq(cb.name.text, "Smite", "the player's casts again after the vehicle")
+T.world.units.player.cast = nil
+T.fire("UNIT_SPELLCAST_STOP", "player")
+
 T.done("castbar")
