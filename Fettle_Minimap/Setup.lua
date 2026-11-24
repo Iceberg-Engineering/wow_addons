@@ -20,6 +20,12 @@ local _, ns = ...
 --   (every piece has a Fettle version, so each is Fettle's, the game's,
 --   both or hidden, or with move Fettle's, the game's or hidden)
 --   noun     for the reload note (Fettle.Which); plural: the noun is plural
+--   veil     the game's frame is hidden where it is (the core's Veil:
+--            alpha 0, no mouse), never moved: its own code calls methods
+--            on its parent (the mail icon's OnEvent runs
+--            self:GetParent():Layout() on MinimapCluster.IndicatorFrame,
+--            Blizzard_Minimap/Mainline/Minimap.lua), which Fettle's hidden
+--            frame does not have
 ns.PIECES = {
     { key = "map", label = "Minimap shown", fettle = true, move = true, noun = "minimap",
         game = { "MinimapCluster" },
@@ -45,7 +51,7 @@ ns.PIECES = {
     { key = "tracking", label = "Tracking", fettle = true, noun = "tracking button",
         game = { "MinimapCluster.Tracking", "MiniMapTracking", "MiniMapTrackingFrame", "MiniMapTrackingButton" },
         tip = "{name}'s is a small button on the map that lists what you can track." },
-    { key = "mail", label = "New mail", fettle = true, noun = "mail icon",
+    { key = "mail", label = "New mail", fettle = true, noun = "mail icon", veil = true,
         game = { "MinimapCluster.IndicatorFrame.MailFrame", "MiniMapMailFrame" },
         tip = "{name}'s shows a letter on the map when mail is waiting. Point at it to see who sent it." },
     { key = "compartment", label = "Addon menu", fettle = true, move = true, noun = "addon menu",

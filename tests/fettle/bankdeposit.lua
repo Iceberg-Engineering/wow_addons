@@ -5,6 +5,9 @@
 -- BankFrame:GetActiveBankType(), which is nil until the game's BankFrame
 -- has run its OnShow, and a hidden BankFrame never does.
 local T = dofile("tests/lib/wow.lua")
+-- Every game frame this suite hides is checked against what its code calls
+-- on its parent (tests/lib/parents.lua), before each reset and at the end.
+T.auditHeld = true
 local Click = dofile("tests/lib/containerclick.lua")
 -- Only real widget methods (Deposit.Supported asks for three by name).
 T.strictFrames = true

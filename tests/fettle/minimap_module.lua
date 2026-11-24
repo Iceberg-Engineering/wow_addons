@@ -2,6 +2,9 @@
 -- the four-way choice for every piece of the game's minimap, clock,
 -- coordinates, indicators and the addon button drawer.
 local T = dofile("tests/lib/wow.lua")
+-- Every game frame this suite hides is checked against what its code calls
+-- on its parent (tests/lib/parents.lua), before each reset and at the end.
+T.auditHeld = true
 local Secret = T.Secret
 T.strictFrames = true
 local W = T.world
@@ -24,6 +27,20 @@ cluster.BorderTop = new("Frame", nil, cluster)
 cluster.Tracking = new("Frame", nil, cluster)
 cluster.IndicatorFrame = new("Frame", nil, cluster)
 cluster.IndicatorFrame.MailFrame = new("Frame", nil, cluster.IndicatorFrame)
+-- The indicator frame is a HorizontalLayoutFrame, and the mail icon's own
+-- handler lays it out through its parent (MiniMapMailFrameMixin:OnEvent,
+-- forever and live Blizzard_Minimap/Mainline/Minimap.lua: Show or Hide,
+-- then self:GetParent():Layout()). The icon takes the mouse (its XML).
+local indicatorLayouts = 0
+cluster.IndicatorFrame.Layout = function() indicatorLayouts = indicatorLayouts + 1 end
+local gameMail = cluster.IndicatorFrame.MailFrame
+gameMail:EnableMouse(true)
+gameMail:RegisterEvent("UPDATE_PENDING_MAIL")
+T.gameScript(gameMail, "OnEvent", function(self, event)
+    if event ~= "UPDATE_PENDING_MAIL" then return end
+    if HasNewMail() then self:Show() else self:Hide() end
+    self:GetParent():Layout()
+end)
 cluster.InstanceDifficulty = new("Frame", nil, cluster)
 Minimap.ZoomIn = new("Button", nil, Minimap)
 Minimap.ZoomOut = new("Button", nil, Minimap)
@@ -245,7 +262,11 @@ T.eq(#W.printed, printed, "no reload needed, so no reload note")
 local zoneButton = cluster.ZoneTextButton
 T.eq(zoneButton:GetParent(), hidden, "the game's zone name hidden by default")
 T.eq(cluster.Tracking:GetParent(), hidden, "tracking")
-T.eq(cluster.IndicatorFrame.MailFrame:GetParent(), hidden, "mail")
+-- The mail icon is never moved (its handler calls Layout on its parent):
+-- the core's Veil hides it where it is.
+T.eq(gameMail:GetParent(), cluster.IndicatorFrame, "mail: left with its parent")
+T.check(gameMail:GetAlpha() == 0 and not gameMail:IsMouseEnabled(), "mail: hidden in place, no mouse")
+T.check(ns.Hide.IsHidden(gameMail), "and reported hidden")
 T.eq(cluster.InstanceDifficulty:GetParent(), hidden, "difficulty")
 T.eq(Minimap.ZoomIn:GetParent(), hidden, "zoom in")
 T.eq(Minimap.ZoomOut:GetParent(), hidden, "zoom out")
@@ -279,6 +300,26 @@ T.eq(cluster.Tracking:GetParent(), hidden, "not shown in combat")
 T.leaveCombat()
 T.eq(cluster.Tracking:GetParent(), cluster, "shown after combat")
 ns.SetWhich("tracking", "fettle")
+-- The mail icon, veiled: the game's again gives back its alpha and mouse,
+-- with no reload; in combat it waits.
+ns.SetWhich("mail", "game")
+T.check(gameMail:GetAlpha() == 1 and gameMail:IsMouseEnabled(), "mail: the game's again, seen and clickable")
+T.eq(gameMail:GetParent(), cluster.IndicatorFrame, "never having moved")
+T.enterCombat()
+ns.SetWhich("mail", "none")
+T.eq(gameMail:GetAlpha(), 1, "mail: not hidden in combat")
+T.leaveCombat()
+T.check(gameMail:GetAlpha() == 0 and not gameMail:IsMouseEnabled(), "hidden after combat")
+-- The game sets its alpha: 0 again (after combat when in it).
+T.secure(function() gameMail:SetAlpha(1) end)
+T.eq(gameMail:GetAlpha(), 0, "the game's alpha undone at once out of combat")
+T.enterCombat()
+T.secure(function() gameMail:SetAlpha(1) end)
+T.eq(gameMail:GetAlpha(), 1, "in combat the game's alpha stands")
+T.leaveCombat()
+T.eq(gameMail:GetAlpha(), 0, "and is undone after combat")
+ns.SetWhich("mail", "fettle")
+T.check(gameMail:GetAlpha() == 0 and ns.Hide.IsHidden(gameMail), "Fettle's again: still hidden")
 -- The expansion button: Fettle's is a secure button that clicks the
 -- game's (hidden) one, shown only while the game's would be.
 local landing = _G.ExpansionLandingPageMinimapButton
@@ -570,7 +611,11 @@ T.fire("MINIMAP_UPDATE_TRACKING")
 
 T.check(not Info.mail:IsShown(), "no mail, no letter")
 mail = true
-T.fire("UPDATE_PENDING_MAIL")
+local layoutsBefore = indicatorLayouts
+local okMail, errMail = pcall(T.fire, "UPDATE_PENDING_MAIL")
+T.check(okMail, "the game's mail handler runs with its icon hidden (" .. tostring(errMail) .. ")")
+T.eq(indicatorLayouts, layoutsBefore + 1, "and lays out its own parent, the indicator frame")
+T.check(gameMail:IsShown() and gameMail:GetAlpha() == 0, "the game's icon shown by the game, still unseen")
 T.check(Info.mail:IsShown(), "new mail shows a letter")
 T.hover(Info.mail)
 T.check(T.tooltip:Text():find("From Bob", 1, true) and T.tooltip:Text():find("From Alice", 1, true), "tooltip names the senders")

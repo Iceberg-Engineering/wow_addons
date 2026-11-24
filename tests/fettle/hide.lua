@@ -245,6 +245,64 @@ T.check(not target:IsEventRegistered("PLAYER_TARGET_CHANGED"), "quieted")
 T.check(target.spellbar:IsEventRegistered("UNIT_SPELLCAST_START"), "except the bar skipped")
 
 ---------------------------------------------------------------------------
+-- Veil: hidden where it is, for a frame whose code calls its parent
+---------------------------------------------------------------------------
+
+-- A layout frame and a child whose own handler lays it out through
+-- GetParent() (the minimap's mail icon on 12.x).
+local layoutParent = gameFrame("TestLayout", home)
+local laidOut = 0
+layoutParent.Layout = function() laidOut = laidOut + 1 end
+local icon = gameFrame("TestIcon", layoutParent)
+icon:EnableMouse(true)
+icon:SetAlpha(0.8)
+icon:RegisterEvent("TEST_UPDATE")
+T.gameScript(icon, "OnEvent", function(self) self:GetParent():Layout() end)
+local iconFields = fields(icon)
+T.enterCombat()
+hider:Veil(icon)
+T.eq(icon:GetAlpha(), 0.8, "Veil in combat: nothing done")
+T.leaveCombat()
+T.eq(blocked(), "", "no protected call in combat")
+T.eq(icon:GetParent(), layoutParent, "veiled: never moved")
+T.check(icon:GetAlpha() == 0 and not icon:IsMouseEnabled(), "unseen and takes no clicks")
+T.check(hider:IsHeld(icon) and hider:IsVeiled(icon), "reported hidden (held) and veiled")
+T.check(pcall(T.fire, "TEST_UPDATE") and laidOut == 1, "the game's handler still finds its parent's Layout")
+T.eq(hookCount[icon] and hookCount[icon].SetAlpha, 1, "one secure hook, on SetAlpha")
+T.check(not (hookCount[icon] and hookCount[icon].SetParent), "no SetParent guard: it never moves")
+T.secure(function() icon:SetAlpha(1) end)
+T.eq(icon:GetAlpha(), 0, "the game's alpha undone at once out of combat")
+T.enterCombat()
+T.secure(function() icon:SetAlpha(0.5) end)
+T.eq(icon:GetAlpha(), 0.5, "in combat the game's alpha stands")
+T.leaveCombat()
+T.eq(icon:GetAlpha(), 0, "hidden again once combat ends")
+hider:Veil(icon)
+T.eq(hookCount[icon].SetAlpha, 1, "veiled again: never a second hook")
+hider:Release(icon)
+T.check(icon:GetAlpha() == 0.5 and icon:IsMouseEnabled(), "released: the alpha the game last set, and the mouse back")
+T.check(not hider:IsHeld(icon) and not hider:IsVeiled(icon), "and not held")
+T.secure(function() icon:SetAlpha(1) end)
+T.eq(icon:GetAlpha(), 1, "a released frame's alpha is the game's")
+local newKeys = {}
+for k in (fields(icon) .. ","):gmatch("([^,]*),") do
+    if k ~= "SetAlpha" and k ~= "" and not iconFields:find(k, 1, true) then newKeys[#newKeys + 1] = k end
+end
+T.eq(table.concat(newKeys, ","), "", "no field written on the game's frame")
+-- Another hider's frame is refused, as for Hold.
+local veilShared = gameFrame("TestVeilShared", home)
+hider:Hold(veilShared)
+local refusedVeil = {}
+local realHandler3 = geterrorhandler
+_G.geterrorhandler = function() return function(e) refusedVeil[#refusedVeil + 1] = e end end
+local other0 = HideGame.New(host)
+other0:Veil(veilShared)
+_G.geterrorhandler = realHandler3
+T.eq(#refusedVeil, 1, "Veil of a frame another hider holds is refused")
+T.check(veilShared:GetAlpha() == 1 and not other0:IsVeiled(veilShared), "and nothing done to it")
+hider:Release(veilShared)
+
+---------------------------------------------------------------------------
 -- One hidden frame per hider; fill covers UIParent
 ---------------------------------------------------------------------------
 

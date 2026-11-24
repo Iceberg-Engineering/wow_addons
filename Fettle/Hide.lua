@@ -17,10 +17,13 @@
 --   gave them while held), with no /reload.
 --
 -- No fields are written on the game's frames and no functions replaced:
--- the only hook is the secure one on SetParent, and what Fettle knows about
--- a frame is kept in tables of its own, keyed by the frame.
+-- the only hooks are secure ones (SetParent for a held frame, SetAlpha for
+-- a veiled one), and what Fettle knows about a frame is kept in tables of
+-- its own, keyed by the frame. Nothing is ever added to the hidden frame
+-- either: game code calling a function of an addon's would taint the rest
+-- of its path.
 --
--- Two ways to hide, chosen per frame by the module (DESIGN's table says
+-- Three ways to hide, chosen per frame by the module (DESIGN's table says
 -- which each uses):
 --   Hold    reparent only; the frame keeps its events, so Release brings it
 --           back at once.
@@ -28,6 +31,18 @@
 --           then Hold. The game's frame no longer runs its handlers; it
 --           comes back only after a /reload, so it is never released (the
 --           module's settings say so: Fettle.Which's reload note).
+--   Veil    for a frame that must stay with its parent: its own code calls
+--           methods on GetParent() (the mail icon's OnEvent runs
+--           self:GetParent():Layout()), which a plain hidden frame does
+--           not have. Not moved: SetAlpha(0) and EnableMouse(false), with
+--           a secure post-hook on SetAlpha that puts 0 back (after combat
+--           if need be). Release gives back the alpha and mouse it had.
+--
+-- What to hold: the topmost game frame, never a child whose game code
+-- reaches its parent (a status bar container calls
+-- self:GetParent():CheckForLayoutChange(); the manager above it is held
+-- instead, and the containers stay under it). DESIGN's table lists, per
+-- frame, why its hold is safe.
 --
 --   local hider = Fettle.HideGame.New(host, { fill = true })
 --     fill: the hidden frame covers UIParent (for a frame that sizes itself
@@ -47,7 +62,10 @@
 --                               parent: only quieted and hidden); a
 --                               frame another hider holds is refused
 --                               as Hold refuses it, and left as it is
---   hider:IsHeld(f)             true while held
+--   hider:Veil(f)               hide f in place (alpha 0, no mouse); again
+--                               does nothing; Release brings it back
+--   hider:IsHeld(f)             true while held (or veiled)
+--   hider:IsVeiled(f)           true while veiled
 --   hider:WasKilled(f)          true once killed this session
 --   hider:AnyKilled()           true once any frame was killed this session
 --   hider:Moved()               true once a frame was moved under the
@@ -78,6 +96,8 @@ function HideGame.New(host, opts)
         home = {},    -- [frame] = the parent to put it back under
         hooked = {},  -- [frame] = true once its SetParent guard is in
         killed = {},  -- [frame] = true once killed (this session)
+        veiled = {},  -- [frame] = { alpha, mouse } it had, while veiled
+        alphaHooked = {}, -- [frame] = true once its SetAlpha guard is in
         moved = false,
     }, Hider)
 end
@@ -163,6 +183,7 @@ end
 function Hider:Release(f)
     if type(f) ~= "table" then return end
     return self:run(f, function()
+        if self.veiled[f] then return self:unveil(f) end
         -- A killed frame has lost its events: it only comes back after a
         -- /reload, so it is never put back.
         if not self.holding[f] or self.killed[f] then return end
@@ -171,6 +192,61 @@ function Hider:Release(f)
         owner[f] = nil
         f:SetParent(parent)
     end)
+end
+
+---------------------------------------------------------------------------
+-- Veil: hidden where it is
+---------------------------------------------------------------------------
+
+-- The game set the alpha of a veiled frame: 0 again, after combat if need
+-- be (the frame is never protected, but every change Fettle makes to a
+-- game frame keeps to the one queue).
+local function onSetAlpha(self, f, alpha)
+    local v = self.veiled[f]
+    if not v or self.setting or alpha == 0 then return end
+    v.alpha = alpha
+    self.host:RunOutOfCombat(function()
+        if self.veiled[f] then
+            self.setting = true
+            f:SetAlpha(0)
+            self.setting = false
+        end
+    end, "reveil." .. tostring(f))
+end
+
+function Hider:veil(f)
+    if self.veiled[f] or self.holding[f] or self:taken(f) then return end
+    owner[f] = self
+    self.veiled[f] = {
+        alpha = f.GetAlpha and f:GetAlpha() or 1,
+        mouse = f.IsMouseEnabled and f:IsMouseEnabled() and true or false,
+    }
+    if not self.alphaHooked[f] then
+        self.alphaHooked[f] = true
+        hooksecurefunc(f, "SetAlpha", function(_, alpha)
+            local ok, err = pcall(onSetAlpha, self, f, alpha)
+            if not ok then geterrorhandler()(err) end
+        end)
+    end
+    self.setting = true
+    f:SetAlpha(0)
+    self.setting = false
+    if f.EnableMouse then f:EnableMouse(false) end
+end
+
+function Hider:unveil(f)
+    local v = self.veiled[f]
+    self.veiled[f] = nil
+    owner[f] = nil
+    self.setting = true
+    f:SetAlpha(v.alpha or 1)
+    self.setting = false
+    if f.EnableMouse then f:EnableMouse(v.mouse) end
+end
+
+function Hider:Veil(f)
+    if type(f) ~= "table" then return end
+    return self:run(f, function() self:veil(f) end)
 end
 
 -- Not run through the queue: nothing on the frame changes.
@@ -201,7 +277,8 @@ function Hider:Kill(f, children, keepParent)
     end)
 end
 
-function Hider:IsHeld(f) return f ~= nil and self.holding[f] == true end
+function Hider:IsHeld(f) return f ~= nil and (self.holding[f] == true or self.veiled[f] ~= nil) end
+function Hider:IsVeiled(f) return f ~= nil and self.veiled[f] ~= nil end
 function Hider:WasKilled(f) return f ~= nil and self.killed[f] == true end
 function Hider:AnyKilled() return next(self.killed) ~= nil end
 function Hider:Moved() return self.moved end

@@ -3,6 +3,9 @@
 -- the bank (-1) and the bank bag slots after the bags (NUM_BANKBAGSLOTS),
 -- and no sorting or C_Bank.
 local T = dofile("tests/lib/wow.lua")
+-- Every game frame this suite hides is checked against what its code calls
+-- on its parent (tests/lib/parents.lua), before each reset and at the end.
+T.auditHeld = true
 
 local game
 local function gameWorld()

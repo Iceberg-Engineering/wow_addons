@@ -3,6 +3,9 @@
 -- player frame is hidden, and the game's target and focus cast bars stay
 -- when their frames are hidden.
 local T = dofile("tests/lib/wow.lua")
+-- Every game frame this suite hides is checked against what its code calls
+-- on its parent (tests/lib/parents.lua), before each reset and at the end.
+T.auditHeld = true
 _G.GameTooltip = T.newObject("GameTooltip", "GameTooltip")
 
 -- The game's frames as they hang together on the client: the pet frame and

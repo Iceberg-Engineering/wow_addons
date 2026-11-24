@@ -102,6 +102,7 @@ function T.over(fore, alpha, back)
 end
 
 function T.done(name)
+    if T.auditHeld and T.checkHeldParents then T.checkHeldParents(name) end
     io.write(("%s%d passed, %d failed\n"):format(name and (name .. ": ") or "", passes, failures))
     os.exit(failures == 0 and 0 or 1)
 end
@@ -263,7 +264,7 @@ local frameMT = {
     __index = function(self, k)
         if type(k) ~= "string" or not k:find("^%u") then return nil end
         local kind = rawget(self, "kind") or "Frame"
-        if not Frame[k] and T.strictFrames and not KNOWN_NOOPS[k] then return nil end
+        if not Frame[k] and (T.strictFrames or rawget(self, "plain")) and not KNOWN_NOOPS[k] then return nil end
         return guard(kind, k, Frame[k] or noop)
     end,
     __newindex = function(self, k, v)
@@ -347,6 +348,9 @@ end
 
 -- The game's shared font objects as live defines them (tests/lib/fonts.lua).
 T.FONTS = dofile("tests/lib/fonts.lua")
+-- What the game's own code calls on each hidden frame's parent
+-- (T.checkHeldParents).
+dofile("tests/lib/parents.lua")(T)
 
 -- One builder kit for the per-area mocks (tests/lib/*.lua and the worlds
 -- here), over made = { frames = {}, keys = {} }:
@@ -1035,6 +1039,9 @@ local SECURE = {
 local baseGlobals -- globals that existed before any test code ran
 
 function T.reset()
+    -- A suite with T.auditHeld on checks every frame its world hid before
+    -- the world goes (tests/lib/parents.lua).
+    if T.auditHeld and T.world and T.world.hiders and T.checkHeldParents then T.checkHeldParents("before reset") end
     if not baseGlobals then
         baseGlobals = {}
         for k in pairs(_G) do baseGlobals[k] = true end
@@ -1060,6 +1067,9 @@ function T.reset()
         sv = {},              -- saved variables to restore on load
         layoutName = "Modern",
         editModeLayouts = { "Modern" },
+        editModeSystems = {}, -- game frames ShowSystemSelections runs OnEditModeEnter on (T.enterEditMode)
+        editModeSetup = {},   -- EditModeFrameSetup's steps, in order (T.enterEditMode)
+        hiders = {},          -- every Fettle.HideGame hider made (T.checkHeldParents)
         loggedIn = false,
         secureCalls = {},     -- calls to protected functions while in combat
     }
@@ -1153,6 +1163,13 @@ function T.reset()
         end
         local f = newObject(kind, name, parent)
         f.template = template
+        -- A plain frame (CreateFrame("Frame") with no template, as
+        -- Fettle's hidden frames are) has only the client's widget
+        -- methods: none of the game's mixins (Layout, CheckForLayoutChange,
+        -- ConfigureAuraContainer). Game code that calls one on its parent
+        -- after Fettle moved it under such a frame fails here as in the
+        -- client ("attempt to call a nil value"), strict or not.
+        if kind == "Frame" and not template and T.plainFrames ~= false then f.plain = true end
         if template then
             for t in tostring(template):gmatch("[^,%s]+") do
                 if SECURE[t] then f.protected = true end
@@ -2295,6 +2312,26 @@ end
 -- Events, timers, addons
 ---------------------------------------------------------------------------
 
+-- Edit Mode opening, as the client runs it
+-- (EditModeManagerFrameMixin:EnterEditMode, forever and live
+-- Blizzard_EditMode/Shared/EditModeManager.lua): ShowSystemSelections
+-- (each registered system frame's OnEditModeEnter, through
+-- secureexecuterange), then AccountSettings:OnEditModeEnter
+-- (EditModeFrameSetup: its Setup and Refresh steps, such as
+-- RefreshStatusTrackingBar2), then EventRegistry's "EditMode.Enter",
+-- which Fettle's movers follow. All of it is the game's secure code. A
+-- step that errors stops the rest, as in the client, and the error is
+-- raised here. Suites list their game frames in W.editModeSystems (each
+-- with an OnEditModeEnter) and steps in W.editModeSetup (functions).
+function T.enterEditMode()
+    local W = T.world
+    T.secure(function()
+        for _, system in ipairs(W.editModeSystems) do system:OnEditModeEnter() end
+        for _, step in ipairs(W.editModeSetup) do step() end
+    end)
+    EventRegistry:TriggerEvent("EditMode.Enter")
+end
+
 function T.fire(event, ...)
     local unit = ...
     for _, f in ipairs(allFrames) do
@@ -2645,6 +2682,16 @@ function T.addon(name, opts)
                 local chunk = assert(loadfile(path))
                 chunk(name, ns)
                 T.loadedFiles[#T.loadedFiles + 1] = path
+                -- Every hider the core makes, for T.checkHeldParents.
+                if path == "Fettle/Hide.lua" and type(ns.HideGame) == "table" then
+                    local made = ns.HideGame.New
+                    ns.HideGame.New = function(...)
+                        local h = made(...)
+                        local hiders = T.world.hiders
+                        hiders[#hiders + 1] = h
+                        return h
+                    end
+                end
             end
         end
         for _, sv in pairs({ meta.SavedVariables or "", meta.SavedVariablesPerCharacter or "" }) do

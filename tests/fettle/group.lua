@@ -1,5 +1,8 @@
 -- Party frames on the secure group header (roadmap 3.1).
 local T = dofile("tests/lib/wow.lua")
+-- Every game frame this suite hides is checked against what its code calls
+-- on its parent (tests/lib/parents.lua), before each reset and at the end.
+T.auditHeld = true
 _G.Settings = {
     RegisterCanvasLayoutCategory = function(frame, name) return { frame = frame, name = name } end,
     RegisterAddOnCategory = function() end,

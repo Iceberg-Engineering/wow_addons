@@ -1,5 +1,8 @@
 -- Class power (roadmap 2.4).
 local T = dofile("tests/lib/wow.lua")
+-- Every game frame this suite hides is checked against what its code calls
+-- on its parent (tests/lib/parents.lua), before each reset and at the end.
+T.auditHeld = true
 _G.GameTooltip = T.newObject("GameTooltip", "GameTooltip")
 Enum.PowerType.HolyPower = 9
 Enum.PowerType.Chi = 12
