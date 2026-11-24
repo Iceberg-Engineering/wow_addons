@@ -1,0 +1,603 @@
+-- Fathom Probe: a throwaway test addon (roadmap 1.4, not shipped).
+--
+-- It calls the game APIs Fathom's design depends on, from addon (tainted)
+-- code, and records for each one whether it worked with plain values,
+-- returned secret values, or raised an error. Run it out of combat, in
+-- open-world combat, in a dungeon and in a raid, then paste the report back.
+--
+--   /probe          run the checks now (and again 2 s into your next fight)
+--   /probe auto     also run them 2 s into every fight (toggle)
+--   /probe show     open the report window (Ctrl+A, Ctrl+C to copy)
+--   /probe clear    forget saved results
+--
+-- Rule for this file: anything that may hold a secret is only touched inside
+-- a check closure, which runs under pcall. Code outside closures never
+-- compares, tests, indexes or iterates a value that came from the game.
+
+local _, ns = ...
+
+local results = {}        -- lines for this session
+local seen = {}           -- [context|check|outcome] = true
+local autoNext = false
+local auraEventSeen = {}  -- [context|unit] = true
+
+local function safe(fn, ...)
+    local ok, a = pcall(fn, ...)
+    if ok then return a end
+end
+
+local function context()
+    local parts = { InCombatLockdown() and "combat" or "nocombat" }
+    local _, kind = IsInInstance()
+    parts[#parts + 1] = kind or "none"
+    if safe(function() return C_Secrets.HasSecretRestrictions() end) then parts[#parts + 1] = "restricted" end
+    if safe(function() return IsEncounterInProgress() end) then parts[#parts + 1] = "boss" end
+    if safe(function() return C_ChallengeMode.IsChallengeModeActive() end) then parts[#parts + 1] = "mythicplus" end
+    return table.concat(parts, "/")
+end
+
+-- A description of one value that never errors.
+local function describeOne(v)
+    -- nil first: issecretvalue's argument is Nilable = false.
+    if type(v) == "nil" then return "nil" end
+    if issecretvalue and issecretvalue(v) then return "SECRET" end
+    if type(v) == "table" then
+        if issecrettable and issecrettable(v) then return "SECRET-TABLE" end
+        if canaccesstable and not canaccesstable(v) then return "NO-ACCESS-TABLE" end
+        local anySecret = false
+        local ok = pcall(function()
+            for _, fv in pairs(v) do
+                if issecretvalue(fv) then anySecret = true break end
+            end
+        end)
+        if not ok then return "table(unreadable)" end
+        return anySecret and "table(secret fields)" or "table"
+    end
+    if v == nil then return "nil" end
+    return type(v)
+end
+
+local function describe(...)
+    local n = select("#", ...)
+    if n == 0 then return "nothing" end
+    local parts = {}
+    for i = 1, math.min(n, 11) do
+        local ok, d = pcall(describeOne, (select(i, ...)))
+        parts[#parts + 1] = ok and d or "describe-failed"
+    end
+    return table.concat(parts, ",")
+end
+
+local function record(check, outcome)
+    local line = ("%s | %s | %s"):format(context(), check, outcome)
+    if seen[line] then return end
+    seen[line] = true
+    results[#results + 1] = line
+    if FathomProbeDB and FathomProbeDB.results then
+        FathomProbeDB.results[line] = true -- events between runs are kept too
+    end
+end
+
+-- Run fn under pcall and record what it returned or the error. Returns
+-- ok plus every return value (nils included).
+local function try(check, fn, ...)
+    local packed = { n = 0 }
+    local function capture(ok, ...)
+        packed.n = select("#", ...)
+        for i = 1, packed.n do packed[i] = (select(i, ...)) end
+        return ok
+    end
+    local ok = capture(pcall(fn, ...))
+    if ok then
+        record(check, "ok: " .. describe(unpack(packed, 1, packed.n)))
+        return true, unpack(packed, 1, packed.n)
+    end
+    local msg = describeOne(packed[1]) == "string" and packed[1]:gsub("^.-:%d+: ", "") or "non-string error"
+    record(check, "ERROR: " .. msg:sub(1, 140))
+    return false
+end
+
+-- One widget per check label (reused across runs), so a secret aspect from
+-- one check never colours a different check's reading.
+local holder = CreateFrame("Frame", nil, UIParent)
+holder:SetSize(1, 1)
+holder:SetPoint("TOPLEFT", UIParent, "BOTTOMRIGHT", 100, -100) -- off screen
+local pool = {}
+local function widget(kind, label, template)
+    local key = kind .. "|" .. label
+    if not pool[key] then
+        if kind == "Texture" then
+            pool[key] = holder:CreateTexture()
+        elseif kind == "FontString" then
+            pool[key] = holder:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+        else
+            pool[key] = CreateFrame(kind, nil, holder, template)
+            pool[key]:SetSize(10, 10)
+        end
+    end
+    return pool[key]
+end
+
+local function units()
+    local list = { "player", "target" }
+    if IsInRaid() then
+        for i = 1, math.min(GetNumGroupMembers(), 3) do list[#list + 1] = "raid" .. i end
+    elseif IsInGroup() then
+        for i = 1, math.min(GetNumGroupMembers() - 1, 2) do list[#list + 1] = "party" .. i end
+    end
+    return list
+end
+
+-- Step colour curve: one distinct colour per dispel type ID (0 = none,
+-- 1 Magic, 2 Curse, 3 Disease, 4 Poison, ...).
+local curve, curveError
+local function dispelCurve()
+    if curve or curveError then return curve end
+    local ok, err = pcall(function()
+        local c = C_CurveUtil.CreateColorCurve()
+        if c.SetType and Enum.LuaCurveType then c:SetType(Enum.LuaCurveType.Step) end
+        local colours = { { 0, 0, 0 }, { 0.2, 0.6, 1 }, { 0.6, 0, 1 }, { 0.6, 0.4, 0 }, { 0, 0.6, 0 }, { 1, 0, 0 } }
+        for i, rgb in ipairs(colours) do
+            c:AddPoint(i - 1, CreateColor(rgb[1], rgb[2], rgb[3], 1))
+        end
+        curve = c
+    end)
+    if not ok then
+        curveError = tostring(err)
+        record("C_CurveUtil colour curve setup", "ERROR: " .. curveError:sub(1, 140))
+    end
+    return curve
+end
+
+local function healthChecks(unit)
+    try("UnitHealth(" .. unit .. ")", UnitHealth, unit)
+    try("UnitHealthMax(" .. unit .. ")", UnitHealthMax, unit)
+    try("UnitPower(" .. unit .. ")", UnitPower, unit)
+    try("UnitPowerMax(" .. unit .. ")", UnitPowerMax, unit)
+    try("UnitPower(" .. unit .. ", combo points)", UnitPower, unit, Enum.PowerType.ComboPoints)
+    try("StatusBar:SetMinMaxValues(0, UnitHealthMax)", function()
+        widget("StatusBar", "max"):SetMinMaxValues(0, UnitHealthMax(unit))
+    end)
+    try("StatusBar:SetValue(UnitHealth)", function()
+        local bar = widget("StatusBar", "hp")
+        bar:SetMinMaxValues(0, 100)
+        bar:SetValue(UnitHealth(unit))
+        return bar:GetValue(), bar.HasSecretAspect and bar:HasSecretAspect(Enum.SecretAspect.BarValue)
+    end)
+    try("FontString:SetText(UnitHealth)", function() widget("FontString", "hp"):SetText(UnitHealth(unit)) end)
+    try("FontString:SetFormattedText(%d, UnitHealth)", function() widget("FontString", "hpf"):SetFormattedText("%d", UnitHealth(unit)) end)
+    try("AbbreviateNumbers(UnitHealth)", function() return AbbreviateNumbers(UnitHealth(unit)) end)
+    -- Fathom_Units' health percent text (roadmap 2.1).
+    try("UnitHealthPercent(" .. unit .. ")", function() return UnitHealthPercent(unit, true) end)
+    try("UnitHealthPercent(" .. unit .. ", ScaleTo100)", function()
+        local scale = CurveConstants and CurveConstants.ScaleTo100
+        local pct = UnitHealthPercent(unit, true, scale)
+        widget("FontString", "pct"):SetFormattedText("%.0f%%", pct)
+        return pct, scale ~= nil
+    end)
+    try("UnitReaction(" .. unit .. ",player)", UnitReaction, unit, "player")
+end
+
+local function identityChecks(unit)
+    try("UnitName(" .. unit .. ")", UnitName, unit)
+    try("UnitClass(" .. unit .. ")", UnitClass, unit)
+    try("UnitGUID(" .. unit .. ")", UnitGUID, unit)
+    try("UnitGroupRolesAssigned(" .. unit .. ")", UnitGroupRolesAssigned, unit)
+    try("UnitIsUnit(" .. unit .. ",target)", UnitIsUnit, unit, "target")
+    try("UnitThreatSituation(" .. unit .. ")", UnitThreatSituation, unit)
+end
+
+local function rangeChecks(unit)
+    try("UnitInRange(" .. unit .. ")", UnitInRange, unit)
+    try("Texture:SetAlphaFromBoolean(UnitInRange)", function()
+        local inRange = UnitInRange(unit)
+        widget("Texture", "range"):SetAlphaFromBoolean(inRange, 1, 0.4)
+    end)
+    try("Texture:SetVertexColorFromBoolean(UnitInRange)", function()
+        local inRange = UnitInRange(unit)
+        widget("Texture", "rangec"):SetVertexColorFromBoolean(inRange, CreateColor(1, 1, 1, 1), CreateColor(1, 0, 0, 1))
+    end)
+    try("Frame:SetShown(UnitInRange) (expected to fail)", function()
+        widget("Frame", "shown"):SetShown(UnitInRange(unit))
+    end)
+end
+
+local function predictionChecks(unit)
+    try("UnitGetIncomingHeals(" .. unit .. ")", UnitGetIncomingHeals, unit)
+    try("UnitGetTotalAbsorbs(" .. unit .. ")", UnitGetTotalAbsorbs, unit)
+    try("UnitGetDetailedHealPrediction(" .. unit .. ",player,calc)", function()
+        local calc = CreateUnitHealPredictionCalculator()
+        return UnitGetDetailedHealPrediction(unit, "player", calc)
+    end)
+    try("StatusBar:SetValue(UnitGetTotalAbsorbs)", function()
+        local bar = widget("StatusBar", "absorb")
+        bar:SetMinMaxValues(0, UnitHealthMax(unit))
+        bar:SetValue(UnitGetTotalAbsorbs(unit))
+    end)
+    -- What each read returns (how many values, and which are secret), on
+    -- a fresh calculator with its default modes, filled for this unit.
+    local ok, calc = pcall(CreateUnitHealPredictionCalculator)
+    if not ok or calc == nil then return end
+    if not pcall(UnitGetDetailedHealPrediction, unit, "player", calc) then return end
+    for _, name in ipairs({ "GetIncomingHeals", "GetDamageAbsorbs", "GetHealAbsorbs" }) do
+        try("calculator:" .. name .. "() after (" .. unit .. ",player)", function() return calc[name](calc) end)
+    end
+end
+
+-- The heal prediction calculator (3.3): which methods a fresh one has,
+-- its clamp modes before anything sets them (the API docs give no
+-- defaults; Fathom sets its own, see Fathom/UnitBars.lua), and the enums.
+local CALCULATOR_METHODS = {
+    "GetIncomingHeals", "GetDamageAbsorbs", "GetHealAbsorbs",
+    "SetDamageAbsorbClampMode", "SetHealAbsorbClampMode", "SetHealAbsorbMode", "SetIncomingHealClampMode",
+    "SetIncomingHealOverflowPercent", "SetMaximumHealthMode", "HasSecretValues", "Reset", "SetToDefaults",
+}
+local CALCULATOR_MODES = {
+    "GetDamageAbsorbClampMode", "GetHealAbsorbClampMode", "GetHealAbsorbMode", "GetIncomingHealClampMode",
+    "GetIncomingHealOverflowPercent", "GetMaximumHealthMode",
+}
+local CALCULATOR_ENUMS = {
+    "UnitDamageAbsorbClampMode", "UnitHealAbsorbClampMode", "UnitHealAbsorbMode", "UnitIncomingHealClampMode",
+    "UnitMaximumHealthMode",
+}
+-- A plain value as text: numbers and booleans as they are, else its kind.
+local function shown(v)
+    if type(v) == "nil" then return "nil" end
+    if issecretvalue and issecretvalue(v) then return "SECRET" end
+    if type(v) == "number" or type(v) == "boolean" then return tostring(v) end
+    return describeOne(v)
+end
+local function calculatorChecks()
+    record("CreateUnitHealPredictionCalculator exists", tostring(type(CreateUnitHealPredictionCalculator) == "function"))
+    record("UnitGetDetailedHealPrediction exists", tostring(type(UnitGetDetailedHealPrediction) == "function"))
+    -- Whether Fathom dropped its calculator for the plain getters, and why.
+    local bars = Fathom and Fathom.UnitBars
+    if bars then
+        local why = bars.calculatorDropped
+        record("Fathom heal prediction calculator dropped", type(why) == "string" and why or "no")
+        -- R3.4: a failed call no longer drops it; the last errors kept.
+        -- describeOne checks for a secret first: "nil", "SECRET", "string"...
+        local function lastError(err)
+            local kind = describeOne(err)
+            if kind == "string" then return err:sub(1, 140) end
+            return kind == "nil" and "none" or kind
+        end
+        record("Fathom heal prediction calculator last error", lastError(bars.calculatorError))
+        record("Fathom heal prediction getters last error", lastError(bars.gettersError))
+    end
+    local ok, calc = try("CreateUnitHealPredictionCalculator()", CreateUnitHealPredictionCalculator)
+    if not ok or calc == nil then return end
+    for _, name in ipairs(CALCULATOR_METHODS) do
+        local has, fn = pcall(function() return calc[name] end)
+        record("calculator:" .. name .. " exists", tostring(has and type(fn) == "function"))
+    end
+    for _, name in ipairs(CALCULATOR_MODES) do
+        local has, fn = pcall(function() return calc[name] end)
+        if has and type(fn) == "function" then
+            local got, v = pcall(fn, calc)
+            record("calculator:" .. name .. "() default", got and shown(v) or "ERROR")
+        else
+            record("calculator:" .. name .. "() default", "missing")
+        end
+    end
+    for _, enum in ipairs(CALCULATOR_ENUMS) do
+        local t = Enum and Enum[enum]
+        local parts = {}
+        if type(t) == "table" then
+            for k, v in pairs(t) do parts[#parts + 1] = tostring(k) .. "=" .. shown(v) end
+            table.sort(parts)
+        end
+        record("Enum." .. enum, type(t) == "table" and table.concat(parts, ",") or "missing")
+    end
+end
+
+local function castChecks(unit)
+    try("UnitCastingInfo(" .. unit .. ")", UnitCastingInfo, unit)
+    try("UnitChannelInfo(" .. unit .. ")", UnitChannelInfo, unit)
+    try("cast bar from UnitCastingInfo times", function()
+        local _, _, _, startMs, endMs, isTradeskill = UnitCastingInfo(unit)
+        if isTradeskill == nil then return "not casting" end
+        local bar = widget("StatusBar", "cast")
+        bar:SetMinMaxValues(startMs, endMs)
+        bar:SetValue(GetTime() * 1000)
+        return "drawn"
+    end)
+    try("cast shield from notInterruptible", function()
+        local _, _, _, _, _, isTradeskill, _, notInterruptible = UnitCastingInfo(unit)
+        if isTradeskill == nil then return "not casting" end
+        widget("Texture", "shield"):SetAlphaFromBoolean(notInterruptible, 1, 0)
+        return "drawn"
+    end)
+    try("channel bar from UnitChannelInfo times", function()
+        local _, _, _, startMs, endMs, isTradeskill = UnitChannelInfo(unit)
+        if isTradeskill == nil then return "not channelling" end
+        local bar = widget("StatusBar", "channel")
+        bar:SetMinMaxValues(startMs, endMs)
+        bar:SetValue(GetTime() * 1000)
+        return "drawn"
+    end)
+    -- Cast bars (Fathom_Units/CastBar.lua) assume: UnitCastingDuration
+    -- returns a secret (SecretReturns = true), SetTimerDuration raises an
+    -- error when it refuses, and SetMinMaxValues lets go of a running timer.
+    if UnitCastingDuration and issecretvalue then
+        try("UnitCastingDuration while casting", function()
+            if select(10, UnitCastingInfo(unit)) == nil then return "not casting" end
+            return UnitCastingDuration(unit) -- recorded as SECRET or table
+        end)
+        try("StatusBar:SetTimerDuration(UnitCastingDuration)", function()
+            if select(10, UnitCastingInfo(unit)) == nil then return "not casting" end
+            local bar = widget("StatusBar", "castTimer")
+            bar:SetTimerDuration(UnitCastingDuration(unit))
+            return "taken"
+        end)
+    end
+    if UnitChannelDuration and issecretvalue then
+        try("StatusBar:SetTimerDuration(UnitChannelDuration), then SetMinMaxValues", function()
+            if select(11, UnitChannelInfo(unit)) == nil then return "not channelling" end
+            local bar = widget("StatusBar", "channelTimer")
+            bar:SetTimerDuration(UnitChannelDuration(unit))
+            local before = bar.GetTimerDuration and bar:GetTimerDuration()
+            bar:SetMinMaxValues(0, 0)
+            local after = bar.GetTimerDuration and bar:GetTimerDuration()
+            -- Fathom wants: a duration object before, nil after.
+            return before, after
+        end)
+    end
+end
+
+local AURA_FIELDS = { "auraInstanceID", "spellId", "name", "icon", "duration", "expirationTime", "applications",
+    "dispelName", "sourceUnit", "isFromPlayerOrPlayerPet", "isHelpful", "isHarmful" }
+
+local function auraChecks(unit)
+    try("C_Secrets.ShouldAurasBeSecret()", C_Secrets.ShouldAurasBeSecret)
+    try("C_Secrets.ShouldUnitAuraIndexBeSecret(" .. unit .. ",1,HELPFUL)", function()
+        return C_Secrets.ShouldUnitAuraIndexBeSecret(unit, 1, "HELPFUL")
+    end)
+    for _, filter in ipairs({ "HELPFUL", "HARMFUL", "HELPFUL|PLAYER", "HARMFUL|RAID" }) do
+        local where = "(" .. unit .. "," .. filter .. ")"
+        try("GetAuraDataByIndex" .. where, C_UnitAuras.GetAuraDataByIndex, unit, 1, filter)
+        for _, field in ipairs(AURA_FIELDS) do
+            try("aura field " .. field .. " " .. where, function()
+                local aura = C_UnitAuras.GetAuraDataByIndex(unit, 1, filter)
+                if aura == nil then return "no aura" end
+                return aura[field]
+            end)
+        end
+        local function withAura(label, fn)
+            try(label .. " " .. where, function()
+                local aura = C_UnitAuras.GetAuraDataByIndex(unit, 1, filter)
+                if aura == nil then return "no aura" end
+                return fn(aura, aura.auraInstanceID)
+            end)
+        end
+        withAura("GetAuraDataByAuraInstanceID", function(_, id) return C_UnitAuras.GetAuraDataByAuraInstanceID(unit, id) end)
+        withAura("GetAuraDuration", function(_, id) return C_UnitAuras.GetAuraDuration(unit, id) end)
+        withAura("Cooldown:SetCooldownFromDurationObject(GetAuraDuration)", function(_, id)
+            widget("Cooldown", "dur", "CooldownFrameTemplate"):SetCooldownFromDurationObject(C_UnitAuras.GetAuraDuration(unit, id))
+        end)
+        withAura("Cooldown:SetCooldownFromExpirationTime(aura fields)", function(aura)
+            widget("Cooldown", "exp", "CooldownFrameTemplate"):SetCooldownFromExpirationTime(aura.expirationTime, aura.duration)
+        end)
+        withAura("GetAuraApplicationDisplayCount", function(_, id) return C_UnitAuras.GetAuraApplicationDisplayCount(unit, id, 2, 99) end)
+        withAura("FontString:SetText(GetAuraApplicationDisplayCount)", function(_, id)
+            widget("FontString", "stacks"):SetText(C_UnitAuras.GetAuraApplicationDisplayCount(unit, id, 2, 99))
+        end)
+        withAura("IsAuraFilteredOutByInstanceID(HELPFUL|RAID)", function(_, id)
+            return C_UnitAuras.IsAuraFilteredOutByInstanceID(unit, id, "HELPFUL|RAID")
+        end)
+        withAura("Texture:SetTexture(aura.icon)", function(aura) widget("Texture", "icon"):SetTexture(aura.icon) end)
+        withAura("GetAuraDispelTypeColor", function(_, id)
+            local c = dispelCurve()
+            if not c then return "no curve" end
+            local color = C_UnitAuras.GetAuraDispelTypeColor(unit, id, c)
+            if issecretvalue(color) then return color end -- secret-ok: the secrecy check itself
+            return color and ("%.1f,%.1f,%.1f"):format(color:GetRGB()) or "nil" -- secret-ok: checked just above
+        end)
+        withAura("Texture:SetVertexColor(dispel colour)", function(_, id)
+            local c = dispelCurve()
+            if not c then return "no curve" end
+            local color = C_UnitAuras.GetAuraDispelTypeColor(unit, id, c)
+            widget("Texture", "dispel"):SetVertexColor(color:GetRGBA())
+        end)
+    end
+    try("GetUnitAuraInstanceIDs(" .. unit .. ",HELPFUL)", function() return C_UnitAuras.GetUnitAuraInstanceIDs(unit, "HELPFUL") end)
+end
+
+local function unitChecks(unit)
+    if not UnitExists(unit) then return end
+    healthChecks(unit)
+    identityChecks(unit)
+    rangeChecks(unit)
+    predictionChecks(unit)
+    castChecks(unit)
+    auraChecks(unit)
+end
+
+-- R3.4, for 1.4b: does the client let addon code compare a secret with
+-- nil? Lua itself would answer false; a client that refuses it raises.
+-- Fathom checks for nil with type() and then issecretvalue either way;
+-- this settles whether that order matters. Getting the value runs under
+-- its own pcall ("setup failed: ..."), apart from the answer. Recorded
+-- only when the value really is secret (in combat health is); "not secret
+-- here" otherwise.
+local function errorText(err)
+    local msg = describeOne(err) == "string" and err:gsub("^.-:%d+: ", "") or "non-string error"
+    return msg:sub(1, 140)
+end
+local function secretNilCheck(label, get)
+    local got, v = pcall(get)
+    if not got then return record(label, "setup failed: " .. errorText(v)) end
+    if type(v) == "nil" then return record(label, "not secret here (nil)") end
+    local known, secret = pcall(issecretvalue, v)
+    if not known then return record(label, "setup failed: issecretvalue: " .. errorText(secret)) end
+    if not secret then return record(label, "not secret here") end
+    local ok, out = pcall(function(x)
+        local a = x == nil -- secret-ok: this comparison is what the probe tests
+        local b = x ~= nil -- secret-ok: likewise
+        return "allowed: == nil gives " .. shown(a) .. ", ~= nil gives " .. shown(b)
+    end, v)
+    record(label, ok and out or ("ERROR: " .. errorText(out)))
+end
+
+local function generalChecks()
+    -- issecretvalue's argument is Nilable = false in the API docs: does
+    -- it raise on nil, or answer?
+    try("issecretvalue(nil)", issecretvalue, nil)
+    -- Health of several units, so at least one has a chance to be secret.
+    for _, unit in ipairs({ "player", "target", "party1" }) do
+        secretNilCheck("secret == nil (number, UnitHealth(" .. unit .. "))", function() return UnitHealth(unit) end)
+    end
+    secretNilCheck("secret == nil (boolean, calculator clamped)", function()
+        local calc = CreateUnitHealPredictionCalculator()
+        UnitGetDetailedHealPrediction("player", "player", calc)
+        local _, clamped = calc:GetDamageAbsorbs()
+        return clamped
+    end)
+    try("C_Secrets.HasSecretRestrictions()", function() return C_Secrets.HasSecretRestrictions() end)
+    try("C_Secrets.GetPowerTypeSecrecy(ComboPoints)", function() return C_Secrets.GetPowerTypeSecrecy(Enum.PowerType.ComboPoints) end)
+    try("type() of a secret", function() return type(UnitHealth("player")) end)
+    try("GetSpecialization()", GetSpecialization)
+    try("C_EditMode.GetLayouts()", function() return C_EditMode.GetLayouts() end)
+    record("EditModeManagerFrame exists", tostring(EditModeManagerFrame ~= nil))
+    record("ClickCastFrames exists", tostring(ClickCastFrames ~= nil))
+    record("C_ClickBindings exists", tostring(C_ClickBindings ~= nil))
+    record("ToggleClickBindingFrame exists", tostring(ToggleClickBindingFrame ~= nil))
+    record("C_CurveUtil.CreateColorCurve exists", tostring(C_CurveUtil ~= nil and C_CurveUtil.CreateColorCurve ~= nil))
+    try("C_Spell.GetSpellCooldown(61304 GCD)", function() return C_Spell.GetSpellCooldown(61304) end)
+    try("C_ChatInfo.InChatMessagingLockdown()", function() return C_ChatInfo.InChatMessagingLockdown() end)
+end
+
+local function runAll()
+    pcall(generalChecks)
+    local calcOk, calcErr = pcall(calculatorChecks)
+    if not calcOk then record("calculatorChecks", "PROBE BUG: " .. tostring(calcErr):sub(1, 140)) end
+    for _, unit in ipairs(units()) do
+        local ok, err = pcall(unitChecks, unit)
+        if not ok then record("unitChecks(" .. unit .. ")", "PROBE BUG: " .. tostring(err):sub(1, 140)) end
+    end
+    local _, _, _, build = GetBuildInfo()
+    FathomProbeDB.results = FathomProbeDB.results or {}
+    if FathomProbeDB.build ~= build then
+        FathomProbeDB.results = {}
+        FathomProbeDB.build = build
+    end
+    for _, line in ipairs(results) do
+        FathomProbeDB.results[line] = true
+    end
+    local total = 0
+    for _ in pairs(FathomProbeDB.results) do total = total + 1 end
+    print(("|cffff8000Fathom Probe|r: %d lines saved (%s). /probe show to copy them."):format(total, context()))
+end
+
+-- Blocked actions are not caught by pcall; record them.
+local events = CreateFrame("Frame")
+events:RegisterEvent("ADDON_LOADED")
+events:RegisterEvent("PLAYER_LOGIN")
+events:RegisterEvent("PLAYER_REGEN_DISABLED")
+events:RegisterEvent("ADDON_ACTION_BLOCKED")
+events:RegisterEvent("ADDON_ACTION_FORBIDDEN")
+events:RegisterUnitEvent("UNIT_AURA", "player", "target", "party1", "raid1")
+events:RegisterUnitEvent("UNIT_IN_RANGE_UPDATE", "party1", "raid1")
+events:SetScript("OnEvent", function(_, event, a1, a2)
+    if event == "ADDON_LOADED" and a1 == "Fathom_Probe" then
+        FathomProbeDB = FathomProbeDB or {}
+        local _, _, _, build = GetBuildInfo()
+        if FathomProbeDB.build ~= build then
+            FathomProbeDB.results = {}
+            FathomProbeDB.build = build
+        end
+        FathomProbeDB.results = FathomProbeDB.results or {}
+    elseif event == "PLAYER_LOGIN" then
+        -- Is the spec known yet at login? (Fathom re-resolves the profile at
+        -- the first PLAYER_ENTERING_WORLD in case it isn't.)
+        try("GetSpecialization() at PLAYER_LOGIN", GetSpecialization)
+    elseif event == "PLAYER_REGEN_DISABLED" then
+        if autoNext or FathomProbeDB.auto then
+            autoNext = false
+            C_Timer.After(2, runAll)
+        end
+    elseif event == "ADDON_ACTION_BLOCKED" or event == "ADDON_ACTION_FORBIDDEN" then
+        if a1 == "Fathom_Probe" then record(event, tostring(a2)) end
+    elseif event == "UNIT_AURA" then
+        local key = context() .. "|" .. tostring(a1)
+        if auraEventSeen[key] then return end
+        auraEventSeen[key] = true
+        local info = a2
+        record("UNIT_AURA updateInfo (" .. a1 .. ")", describe(info))
+        try("UNIT_AURA isFullUpdate (" .. a1 .. ")", function() return info.isFullUpdate end)
+        try("UNIT_AURA addedAuras (" .. a1 .. ")", function() return info.addedAuras end)
+        try("UNIT_AURA addedAuras[1].auraInstanceID (" .. a1 .. ")", function()
+            return info.addedAuras and info.addedAuras[1] and info.addedAuras[1].auraInstanceID
+        end)
+        try("UNIT_AURA updatedAuraInstanceIDs (" .. a1 .. ")", function() return info.updatedAuraInstanceIDs end)
+        try("UNIT_AURA removedAuraInstanceIDs (" .. a1 .. ")", function() return info.removedAuraInstanceIDs end)
+    elseif event == "UNIT_IN_RANGE_UPDATE" then
+        record("UNIT_IN_RANGE_UPDATE payload", describe(a2))
+    end
+end)
+
+-- Report window
+local window
+local function show()
+    if not window then
+        window = CreateFrame("Frame", "FathomProbeWindow", UIParent, "BackdropTemplate")
+        window:SetSize(720, 440)
+        window:SetPoint("CENTER")
+        window:SetFrameStrata("DIALOG")
+        window:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
+        window:SetBackdropColor(0.08, 0.06, 0.04, 0.95)
+        window:SetBackdropBorderColor(1, 0.5, 0, 1)
+        window:EnableMouse(true)
+        window:SetMovable(true)
+        window:RegisterForDrag("LeftButton")
+        window:SetScript("OnDragStart", window.StartMoving)
+        window:SetScript("OnDragStop", window.StopMovingOrSizing)
+        local close = CreateFrame("Button", nil, window, "UIPanelCloseButton")
+        close:SetPoint("TOPRIGHT", 2, 2)
+        local scroll = CreateFrame("ScrollFrame", nil, window, "UIPanelScrollFrameTemplate")
+        scroll:SetPoint("TOPLEFT", 10, -28)
+        scroll:SetPoint("BOTTOMRIGHT", -30, 10)
+        local edit = CreateFrame("EditBox", nil, scroll)
+        edit:SetMultiLine(true)
+        edit:SetAutoFocus(false)
+        edit:SetFontObject("ChatFontNormal")
+        edit:SetWidth(670)
+        edit:SetScript("OnEscapePressed", function() window:Hide() end)
+        scroll:SetScrollChild(edit)
+        window.edit = edit
+        local title = window:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+        title:SetPoint("TOPLEFT", 10, -8)
+        title:SetText("Fathom Probe: Ctrl+A, Ctrl+C, then paste it to Claude")
+        tinsert(UISpecialFrames, "FathomProbeWindow")
+    end
+    local all = {}
+    for line in pairs(FathomProbeDB.results or {}) do all[#all + 1] = line end
+    table.sort(all)
+    window.edit:SetText(("Fathom Probe report, build %s, %d lines\n%s"):format(tostring(FathomProbeDB.build), #all, table.concat(all, "\n")))
+    window:Show()
+    window.edit:HighlightText()
+    window.edit:SetFocus()
+end
+
+SLASH_FATHOMPROBE1 = "/probe"
+SlashCmdList.FATHOMPROBE = function(msg)
+    msg = (msg or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
+    if msg == "show" then
+        show()
+    elseif msg == "clear" then
+        FathomProbeDB.results = {}
+        wipe(results)
+        wipe(seen)
+        wipe(auraEventSeen)
+        print("|cffff8000Fathom Probe|r: cleared.")
+    elseif msg == "auto" then
+        FathomProbeDB.auto = not FathomProbeDB.auto
+        print("|cffff8000Fathom Probe|r: run in every fight " .. (FathomProbeDB.auto and "on" or "off") .. ".")
+    else
+        runAll()
+        autoNext = true
+        print("|cffff8000Fathom Probe|r: will run again 2 s into your next fight.")
+    end
+end
+
+ns.run = runAll -- for tests

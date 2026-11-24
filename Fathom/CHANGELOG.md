@@ -1,0 +1,177 @@
+# Fathom changelog
+
+All notable changes to Fathom. Versions follow [Semantic Versioning](https://semver.org/).
+
+## 0.1.0 (unreleased)
+
+Fathom's first release: a complete, lightweight replacement for the game's interface, in parts you switch on one by one. Each area below says what it gives you.
+
+### Getting started
+
+- One download, many parts. Switch each part on or off in `/fathom`; a part you switch off is never loaded and costs nothing.
+- On your first login a short setup guide opens. Pick a look, the parts you want (it says when another addon you run already does the same job), where the frames sit (a Damage, Healer or Tank layout), whether each role gets its own profile, and whether to move your separate Chinwag, Huddle or Larder over. Skip any step to leave it as it is; `/fathom wizard` opens the guide again.
+- Parts that change how the game works start off until you tick them: the chat, the group finder, Larder's macros, the unit frames, the action bars, the party and raid frames, the bags, the minimap, the tooltips, the data bars and the skins.
+- Already use Chinwag, Huddle or Larder? Fathom offers to move your settings over and switch the separate addon off for that character (`/fathom takeover` asks again). It only offers a part Fathom can actually load, so you are never left without either.
+- Switching Chinwag, Huddle or Larder off on one character now counts: Fathom no longer keeps its own Chat, Huddle or Larder off because your other characters still have the separate addon on, and the takeover switches the separate addon off for this character only, as it says.
+- Chat (Chinwag), Huddle and Larder now start properly inside Fathom. Before, they could load without setting up: Chinwag's settings window was empty and its chat windows never appeared, and Larder gave an error (Larder.lua:199) instead of making its macros.
+- Opening the game's Looking For Group panel no longer flashes it up for a moment before Huddle's list takes its place.
+- The General page in `/fathom` says in one sentence what each part changes, under its switch.
+- The setup guide now does something even if you only press Next: it ticks the parts it suggests (not ones another addon you run already does, and not Chat, Huddle or Larder, which are yours to pick), so Finish switches them on. Untick any you don't want. It only does this the first time: open the guide again later and it starts from the parts you have on.
+- The setup guide has a text size step for the text on Fathom's frames (unit frames, cast bars, action buttons, the XP and reputation bars and the minimap). It is the same setting as on the Fonts and text page, and your frames are redrawn at the new size when you press Finish. Leave it alone and the guide leaves your size alone too.
+- Closing the setup guide early (Esc or ×) tells you that nothing changed and that `/fathom wizard` opens it again.
+- When you ask a hidden game frame back and it needs a /reload, the settings window says so in its reload bar, not only in chat.
+- The small prompt that offers new parts no longer draws its rows over each other when their text runs to two or three lines.
+- A minimap button: left-click for settings, right-click for Edit Mode, drag it around the minimap. Hide it in `/fathom` or with `/fathom minimap button off`; Fathom is also in the game's addon menu by the minimap.
+
+### Which frame shows
+
+- Every frame Fathom can replace has one choice: Fathom's, the game's, or hidden (both where two can show). So you can also hide a game frame without using Fathom's.
+- Each piece is its own choice. The game's pet frame, class power bar and target and focus cast bars stay where they are, working, when you hide the frame they sit on.
+- Most game frames come back without a /reload when you pick them again; where one is needed, Fathom says so.
+
+### Settings, looks and profiles
+
+- The settings window lists only the parts you have installed and names the rest on one line. Long pages scroll, and drop-down lists close on Esc without closing the window.
+- The settings window fits at any text size. A page's tabs are now listed under it on the left, the list scrolls when it is long, a page scrolls when it is taller than the window, and the window uses more of a tall screen (up to 720 px). Long page names wrap instead of running out of their buttons.
+- Two looks, RaidSage and Neutral (`/fathom theme`), and your own: on the Themes page, copy one and change its colours and fonts (or `/fathom theme copy <from> <name>`). Your themes are shared by all your characters. Huddle, Larder and Chat follow the look you pick.
+- Fonts and text: pick the fonts for all of Fathom (over any theme's), how big the text on Fathom's frames is (unit frames, cast bars, action buttons, the data bars and the minimap), and how big the text in Fathom's windows is (90 to 130%, after a /reload). The frame text setting's name and tooltip now say everything it changes.
+- If you turn on the game's colour-blind mode, Fathom follows it and adds words where it would otherwise use only red, yellow or green.
+- Window size: make Fathom's windows, Huddle and Larder included, bigger or smaller (`/fathom scale 125`). Windows stay where you put them.
+- Profiles: one for your whole account to start with. On the Profiles page, make, copy, rename and delete profiles, and pick one for this character, for your spec, for each role (tank, healer, damage) and as the account default. The first that applies is used, and the page says which and why. In a group you can let the role you were given decide. `/fathom profile help` lists the same from chat.
+- Share a profile: Export gives a string to copy, with its theme and frame positions. Import shows what a pasted string holds before making it a new profile, so nothing of yours is overwritten.
+- A setting that only changes Fathom's frame is greyed out while you pick the game's frame or hidden, and its tooltip says which choice to change. For example, the tooltip options are greyed while the game's tooltip shows, and the minimap's shape and size while the game's minimap shows. A skin's own options are greyed while that skin is off, and the coordinate decimals while the minimap's coordinates are off.
+- `/fathom perf` shows how much memory and CPU each part uses.
+- A button that is greyed out while your pointer is on it no longer stays lit up.
+- `/fathom help` gives one line per command, and the About page lists every command.
+
+### Edit Mode
+
+- Move Fathom's frames in the game's Edit Mode. Positions follow your Edit Mode layout, and the game's Revert button undoes Fathom's moves too.
+- With the game's XP and reputation bars hidden, opening Edit Mode no longer stops with an error (StatusTrackingManager.lua) that left Fathom's frames impossible to move and the rest of Edit Mode half set up.
+
+### Unit frames
+
+- Player and target frames: health, power, name and level, in class or reaction colours, with health as a percent, current health or both. Target-of-target, focus and pet frames too, each with its own size and texts.
+- A section per frame under Unit frames in `/fathom`.
+- Click-casting works on them.
+- In a vehicle, the player frame shows the vehicle and the pet frame shows you, as the game's own frames do.
+- Combo points, holy power, soul shards, chi, arcane charges and essence get their own small bar under the player frame.
+- Cast bars for you, your target and your focus: the spell icon, the time left, and a grey shield on casts you can't interrupt. An interrupted or failed cast stays up a moment in red with the word, and empowered spells (Evoker) mark each stage.
+- Your cast bar, and any cast whose times the game shows, now move smoothly instead of in small jumps (worst when your computer had been on for days). Channels drain smoothly, even when their times are hidden in combat.
+- A cast you can't interrupt now also shows a shield on the spell icon, not only a grey bar, and settings sliders are easier to grab and step with the arrow keys while the pointer is over them.
+- Heal prediction and absorbs on the player, target and focus frames (see Party and raid frames).
+- Point at a unit frame to see the unit's tooltip, as on the game's frames. With Fathom's tooltips on, it shows where you set them and follows their "In combat" choice.
+- The target and focus frames are drawn once when they appear, not twice.
+- New starting places so nothing of Fathom's overlaps at a 768-tall widescreen UI, and none of it covers the game's own player and target frames: in the Damage and Tank layouts the unit frames, cast bars and class power sit together in the middle, between the game's two frames, with focus above the game's target frame; in the Healer layout they sit above the game's frames, and the party and raid frames start just above the pet and stance bars. The raid frames start higher, near the top left. Frames you have moved in Edit Mode stay where you put them.
+
+### Party and raid frames
+
+- Party frames: you and your party with health, power, name, class colours, role icons, raid markers, and who is offline, dead or a ghost. Set their size, the way they line up and whether you see yourself.
+- Raid frames for up to 40: health, a short name, class colours, role icons, raid markers, the leader's crown, and who is offline, dead or a ghost. Sort by raid group or by role, and set their size, spacing, direction and how many groups sit side by side. The game's raid tools (markers, ready check) stay unless you hide them too.
+- Someone who joins mid-fight gets a working frame.
+- In Edit Mode, the party and raid frames' outline now changes shape when you change the way they line up.
+- Click-casting on all of Fathom's unit, party and raid frames: the game's own Click Bindings work on them, and so does Clique. The Click-casting section says which one sets your clicks. Without a binding, left-click targets and right-click opens the menu.
+- Heal prediction and absorbs: incoming heals after the health, absorb shields after them (with a glow when a shield is bigger than the missing health), and heal absorbs over the end of the health. Your own heals can have their own colour. Built to work in combat; still to be confirmed in game.
+- Heal prediction keeps working after a hiccup. If the game refuses it once, only that one update is drawn the simpler way (all heals in one colour, no glow); it no longer stays that way until you /reload. If the game refuses it every time, it is tried again after your next loading screen. If the game refuses even the simpler way for someone, for example a player in an arena, their heal bars are hidden, with no error, until your next loading screen or a change in your group, or until you target someone else.
+- Incoming heals are easy to see, whatever your eyes and whatever the health colour. Thin dark lines mark where health ends and the heals begin, and where the heals end and a shield begins; shields are striped and heal absorbs hatched (with the game's own patterns), so you can tell them apart without relying on colour. Heals are now pale cyan, or with yours split, pale cyan for yours and dark teal for others', and heal absorbs violet, so nothing is green on green or red next to green. On the player, target and focus frames too.
+- Heal prediction never comes back on a party frame that no longer has anyone in it, and after a profile switch it follows the new profile's choices.
+- Point at a party or raid frame to see that player's tooltip. With Fathom's tooltips on, it shows where you set them and follows their "In combat" choice.
+- The Party and Raid sections say plainly what Fathom's frames don't have yet: range fading, debuffs, dispel highlights and status icons such as ready check, resurrect and summon. They come in a later version; until then the game's frames have them, and the note says how to keep those.
+- Preview your raid frames outside a raid: turn on "Preview the raid frames" in the Raid layout section to see 40 placeholders laid out as a full raid, and change the size, spacing and layout while you watch. It turns off when combat starts or you join a raid, and your party frames stay on top of it.
+- "Preview the raid frames" now shows the placeholders the first time you click it. Before, the switch could turn on while nothing appeared on screen. The first time you turn it on in a session, a chat line says where the preview is (for example at the top left), since the settings window can cover it; move it in Edit Mode.
+- Changing the way the party or raid frames line up (down, up, right or left) no longer makes the frames stretch across the screen in the old and new directions at once.
+- Raid and party frames do no work when nothing has changed. A name arriving for anyone (nameplates included) no longer redraws all 40 frames, in combat too. A roster update redraws only the frames whose person changed; in combat, where the game may hide who is who, a roster update still redraws each frame once. Health, heals and power are drawn at most once per frame, however many updates the game sends in that frame. The unit frames do the same for health, heals and power.
+- Dragging a slider on the Party and raid frames page no longer redoes all your party and raid frames at every step, or makes them all flicker: only the frames the setting is for change (a raid setting leaves the party frames alone, and a name or power bar switch moves no frames at all). Raid frames sorted by role also cost less in a big raid, laid out exactly as before.
+- The game's raid-style party frames and raid frames, once Fathom hides them, stop doing work in the background too: before, each of their member frames went on updating for every health, aura and roster change while hidden.
+
+### Action bars
+
+- Fathom's own bars 1 to 8, with your key bindings and drag and drop. Bar 1 follows your stance or form, and the creature you control, as the game's main bar does. Set buttons, buttons per row, size and spacing per bar.
+- Pet bar (right-click to switch autocast) and stance bar, with their key bindings and their own size and layout.
+- The bars now start just above the game's XP and reputation bars, where the game puts its own main bar, instead of on top of them. The pet and stance bars no longer overlap each other. Bars you have moved in Edit Mode stay where you put them. If you moved only some of your bars, open Edit Mode and check that bar 1 doesn't now sit on one of them.
+- The game's vehicle bar still shows in a vehicle, and in pet battles your keys work the battle as usual.
+- Keybind mode: press Keybind mode on the Action bars page (or type `/fathom bind`), point at any of Fathom's buttons and press a key, mouse button or wheel, with Shift, Ctrl, Alt or Cmd if you like. Fathom tells you if the key was already in use. Right-click a button to clear its keys; Escape or Done ends keybind mode. The keys are the game's own bindings, so they also show in the game's Key Bindings.
+- Smoother action bars. Looting, using a potion or a global cooldown now redraws only what changed (an item count, a cooldown) instead of every button; changing form redraws bar 1 once; dragging a settings slider redoes only that bar. Bars 6 to 8 are made only once you switch them on.
+- The game's Mouseover Cast, Self Cast and Focus Cast settings now work on Fathom's action buttons, as on the game's.
+- The game's Press and Hold Casting setting now works on Fathom's action buttons: hold the key to keep casting.
+- Action buttons now show when your target is out of range (a red icon, or red key text if you prefer), turn grey when you can't use them and blue when you lack mana or another resource, and show the seconds left on cooldowns. Each can be changed or switched off in the new All bars section of the Action bars page.
+- Choose when each bar shows, on its tab of the Action bars page: always, only in combat, only out of combat, on mouseover (the bar is faded until you point at it), hidden, or your own macro conditions such as `[combat][harm] show; hide`. Conditions that aren't written as conditions followed by show or hide make the bar show always, and Fathom says so; a misspelt condition may simply never match. Every bar shows while Edit Mode is open, and vehicles and pet battles still hide the bars as before.
+- New action bars 9 and 10, off until you switch them on in the Action bars page, for action slots 97 to 120 that the game shows on no bar of its own. Move them in Edit Mode like the others, and set their keys in keybind mode or under Fathom in the game's Key Bindings. Druids: these slots are your Bear Form (bar 9) and Moonkin Form (bar 10) actions, so what you place there also shows on bar 1 in that form.
+
+### Bags and bank
+
+- One window for your backpack, bags and reagent bag, opened by your bag key and the bag buttons. Search by name and the rest fade. Gear shows its item level, better items a border in their quality colour, grey items a small coin, and new items glow. Your money and free slots are at the bottom.
+- Sell junk at a merchant, by button or as soon as the merchant opens. It never sells in combat.
+- Bank: talking to a banker opens Fathom's bank window beside the game's, one bank tab at a time with your warband bank's tabs after them. Right-click moves an item between your bags and the bank, and buttons deposit your reagents or warbound items.
+- With only Fathom's bank shown, right-clicking an item in your bags at a banker now puts it in the bank, on the tab you're looking at in Fathom's bank window, instead of using or equipping it. In combat it does nothing. Where that bank can't be used, for example at a warband banker before you've bought the warband bank, it says so and leaves the item in your bags. The game's bank is only hidden while the game's bags are hidden too, because right-clicking in the game's bags would still use the item.
+- Sort with the game's own sort (never in combat), and pick which end it fills first. Group items by kind to see them under headings: new items, junk, quest items, equipment, consumables, trade goods and the rest.
+- If you run Bagnon or another bag addon, Fathom leaves your bags to it and says so.
+- Opening the bags or the bank no longer shows a bright blue glow on almost every slot, empty ones included. Only new items glow now, in Fathom's own colour, and only with "Glow on new items" on.
+- Lighter bags. When something changes in one bag, only that bag is redrawn, once per frame, instead of every slot you have. Looting with your bags open, items grouped by kind, now costs about a tenth of what it did. The bank uses one set of slots for all its tabs instead of a set per tab, so looking through every tab no longer adds memory; a tab you pick in combat shows its items when combat ends. The extra layer for right-click deposits is only made once you use Fathom's bank alone.
+
+### Minimap
+
+- The minimap in Fathom's frame, square or round, any size. It gets a clock, coordinates, the zone name, the dungeon difficulty, a calendar button that lights up for invitations, tracking, a letter when mail is waiting, expansion and world map buttons, and zoom with the mouse wheel. Each of those can be Fathom's, the game's, both or hidden.
+- Other addons' minimap buttons gather in a drawer that opens from a small button on the map. Pick any of them to keep on the minimap instead.
+- `/fathom minimap` opens the Minimap settings.
+- The minimap's text (zone, clock, coordinates, difficulty, calendar date and the drawer button) now grows all the way with the frame text size. The drawer button grows with it and the calendar button widens to fit the date. It used to stop growing early.
+- A calendar invitation now puts a "!" after the date, so you don't need to see the colour to notice it.
+- With the game's colour-blind mode on, the zone name says whether the zone is friendly, hostile, contested or a sanctuary, in the game's own words where it has them. A long zone name now stays on one line.
+- "Friendly" and "Hostile" after the zone name are now in your game's language.
+- With the game's mail icon hidden, new mail no longer gives an error (Minimap.lua, "attempt to call a nil value"). The game's mail icon is now hidden where it is, so the game's own code still works; it comes back at once when you pick it again. The game's crafting order icon next to it is not affected.
+- Hiding the minimap also hides Fathom's minimap button and the game's addon menu. When nothing is left to click, Fathom tells you in chat that `/fathom` (or Esc, then Options, AddOns, Fathom) still opens its settings.
+
+### Tooltips
+
+- Tooltips in your theme's background and border. Tooltips for people and creatures can sit where you put them in Edit Mode or at the mouse pointer, or hide in combat, or show only while you hold Shift.
+- Players' names in class colours and creatures' by how friendly they are, with guild and rank, level, race and class, who they are targeting and a health bar.
+- Point at another player out of combat and their item level and specialization appear a moment later. Fathom asks the game one player at a time, remembers for five minutes, and never asks in combat or while the inspect window is open.
+- Item tooltips can show the item level on gear, the item ID and the spell ID, and a border in the item's quality colour.
+- Lighter item tooltips: while your pointer rests on an item or action button, the game redraws its tooltip five times a second, and Fathom now does almost no work each time.
+- With the game's colour-blind mode on, the "Target:" line says in words how a creature being targeted feels about you ("Hostile", "Friendly"). The game's own tooltip line already says it for the creature you point at.
+
+### Data bars, micro menu and bag bar
+
+- XP bar with rested XP, and a reputation bar for the faction you watch, in its standing's colour (with renown and paragon progress). Pick the text, each bar's size, and whether the XP bar goes away at level 60. Point at a bar for the details.
+- The game's own XP and reputation bars stay on by default, beside Fathom's, because they also show honor and other bars that Fathom doesn't have. Pick "Fathom's" to hide them. If you had hidden them before, they stay hidden. Fathom's bars now start side by side at the very top of the screen, clear of the game's bars and of the objectives the game shows at the top in delves, battlegrounds and scenarios; move them in Edit Mode.
+- The reputation bar's text names your standing ("Friendly 27%"), or your rank with a friendship faction ("Good Friend 30%"), so you no longer need its colour to tell. A long faction name is cut short instead of running onto the XP bar.
+- Rested XP is easier to see: it is drawn solid in the theme's mana colour instead of half see-through.
+- The bar text grows with the frame text size all the way, and a bar is always at least as tall as its text. It used to stop at the bar's height.
+- The game's own micro menu and bag buttons in two bars of Fathom's, so they work exactly as before. Set buttons per row, size and spacing, and whether a bar stays faint until you point at it. In a vehicle or pet battle the game's bar shows the menu as usual.
+- With Fathom's bag bar (or the bag bar hidden), Edit Mode no longer shows the game's empty "Bags" box as well: while Edit Mode is open, the game's bag bar is put out of sight, and it is back when Edit Mode closes. Pick the game's bag bar again and it comes back at once, no /reload.
+- Hiding the game's XP and reputation bars no longer gives errors when the bars change or when Edit Mode opens. Fathom now hides the game's whole status bar frame instead of each bar on its own, so the game's code still finds what it needs.
+- On the Data bars settings page, the "XP and reputation bars shown" choice now sits at the top of the XP and Reputation tabs only, instead of above every tab, so the Micro menu and Bag bar tabs show just their own choice.
+- With the bag or micro menu buttons in Fathom's bars or hidden, the game's bag bar and micro menu no longer leave their empty borders (and the gold lines between the bags) behind.
+
+### Chat, group finder and Larder
+
+- Chinwag (chat), Huddle (group finder) and Larder (food and potion macros) are built in, each a part you tick.
+- Chat: pick Chinwag's chat, the game's, both side by side, or neither (which hides every chat message, and the page says so; you can still type and use slash commands). Going back to the game's chat window needs a /reload and switches Chat off; switch it back on under Modules on the General page. Chat's settings have tabs and fit the screen at every window size up to 125%.
+- Group finder: Huddle in place of the game's Looking For Group panel, the game's panel, both side by side, or neither (the panel's key then opens nothing). Huddle loads only when you first open it, so it costs no memory until then.
+- Inside Fathom, Larder's own minimap button starts hidden (turn it on in Larder's options or with `/larder minimap on`).
+- Chat windows are never drawn bigger than your screen, and their resize grip stops at the screen's edges. A big window you made on a large screen keeps its size there.
+- Chat: a new setting, "Show whispers only in the whisper window", keeps whispers, your replies and away/busy replies out of your other tabs while whispers have their own window(s). Untick it to see them in those tabs again. A whisper with no whisper window open for that person still shows in your other tabs.
+- Chat: whisper windows: "One window" now has a tab per person. Switching between it and "Own windows" keeps your open conversations, and both remember their size and place. Turning whisper windows on opens your latest conversations: up to 4 windows, or up to 10 tabs in one window.
+
+### Safe settings
+
+- If Fathom's saved settings get damaged, it resets just the damaged part, tells you in chat, and keeps loading.
+- A pasted profile string or a hand-edited settings file can't stop a part loading: wrong values go back to their defaults, sizes are held to the sliders' limits, and a string that would unpack to more than 64 KB is refused. One line in chat names whatever was reset.
+- A shared profile or a damaged settings file with huge sizes can no longer cover your screen with party frames, action bars or other frames, not even in the session you switch that part on: sizes are held to their sliders' limits before anything is drawn.
+- Plays well with faders. If another addon has made the error messages, raid warnings or the game's tooltip border see-through, hiding them and showing them again, or going back to the game's tooltip, gives back the see-through look it had instead of making it solid.
+- Going back to an older Fathom never changes your saved settings, so they are all still there when you update again. Fathom tells you that changes made on the older version aren't saved.
+
+### Skins
+
+- Tick Skins in `/fathom` to give the game's own windows your theme. Each skin has its own tick on the Skins page, and unticking it gives the game's look back with no reload. The windows stay where the game puts them and work as before, in combat too.
+- Quest tracker: pick your theme's look, the game's look, or hidden. Your theme gives it its background and fonts, at the size you pick in Edit Mode, and flat progress bars in your accent colour. Hidden takes the whole tracker off the screen, and it stays hidden through quest updates, Edit Mode layouts and instances. Once hidden, it comes back after a /reload when you pick another choice. If you use Questie's tracker, Fathom leaves it alone.
+- World map: your theme's border, background and title. Coordinates for you and the cursor at the bottom of the map (hidden in dungeons and raids), and an option to always open the map in a window.
+- World map: point at a quest in the map's quest log, or open its details, and the map shows only that quest's icons (Questie's for it too) and your arrow. Every other icon fades out and comes back when you move off the quest; with the quest's details open, they come back when you close the details or the map. Turn it off on the World map tab of the Skins page.
+- Character panel: your theme's background, border and fonts, and each item slot a thin border in its item's quality colour. Reputation bars keep their standing colours.
+- Talent window: your theme on the frame, title and tabs. The talent tree, loadouts and the Apply and Undo buttons are the game's own, so changing talents works exactly as before.
+- Spellbook: your theme on its pages, section headings, spell names and category tabs, and on the window around it as for the talent window. The spell buttons are the game's own, so casting from the book, dragging spells to your bars and click bindings work exactly as before, in combat too.
+- Loot: your theme on the loot window, the need and greed roll frames and the bonus roll prompt. Each item sits on a card with an edge in its quality colour, and the roll timers are flat bars in your accent colour. The item icons and the need, greed, transmog and pass buttons are the game's own, so looting and rolling work exactly as before. If your version of the game lacks part of the loot window or bonus roll, the rest still takes your theme, with no error.
+- Skins says what it changes. When you switch it on, it names every window and text it themes, and says which ones you can also hide or move. The Skins page says that the quest tracker and Errors and alerts have three choices (Fathom's, the game's or hidden) where the other skins are on or off.
+- Error messages, raid warnings and toasts: for each, pick your theme's font, the game's look, or hidden. Toasts include achievements, loot, mounts, Battle.net, voice chat and Delves. You can also move the error messages up or down with "Error text position (up/down)". Colours and toast pictures stay the game's, hidden error messages still play their sounds, and nothing needs a reload. With raid warnings hidden, Edit Mode still shows their box when you turn it on, so you can move them, and they stay hidden in Edit Mode too. A hidden toast that appears under your mouse pointer can't be clicked by mistake (which used to open the achievement or collections window with nothing on screen), and it goes away on its own as usual.
+- A hidden toast's reward icons no longer show their tooltips when your pointer passes over the spot.
+- Lighter skins: the world map's coordinates do almost no work while you stand still with the map open, and the quest tracker's theme costs about a third less on every quest update, in combat too.

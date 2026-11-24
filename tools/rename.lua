@@ -1,4 +1,4 @@
--- Rename the project in one step (docs/fettle/DESIGN.md, "Renaming"). Run
+-- Rename the project in one step (docs/fathom/DESIGN.md, "Renaming"). Run
 -- from anywhere with Lua 5.1:
 --
 --   lua5.1 tools/rename.lua <Old> <New> [--dry-run] [--migrate] [--force]
@@ -289,7 +289,7 @@ end
 print(("  %s says %s, formerly %s"):format(R.NAME_FILE, NEW, OLD))
 print("Still by hand:")
 print("  - lua5.1 tools/check.lua (the name check fails on any " .. OLD .. " left outside history)")
-print("  - \"working name\" notes: docs/" .. NEW:lower() .. "/DESIGN.md (top, Open questions), README.md")
+print("  - \"working name\" notes: docs/" .. NEW:lower() .. "/DESIGN.md (top, Open questions), ROADMAP.md (top), README.md, comments in the core (grep -i \"working name\")")
 print("  - saved settings: the game reads only SavedVariables/<folder>.lua, so " .. NEW .. " never sees " .. OLD .. ".lua.")
 print("    To keep a tester's settings, rename with --migrate and copy, before the first login,")
 print("    WTF/Account/<account>/SavedVariables/" .. OLD .. ".lua to " .. NEW .. ".lua and, for every character,")

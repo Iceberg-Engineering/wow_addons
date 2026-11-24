@@ -1,6 +1,6 @@
 -- Shared by tools/rename.lua and tools/check_name.lua: which files carry the
 -- name, and which parts of them are history that a rename leaves alone
--- (docs/fettle/DESIGN.md, "Renaming"). Lua 5.1, no libraries.
+-- (docs/fathom/DESIGN.md, "Renaming"). Lua 5.1, no libraries.
 
 local R = {}
 
@@ -132,7 +132,7 @@ function R.dirty(root)
 end
 
 -- A name the tools accept: a capital and small letters, optionally one more
--- capital part ("Fettle", "Quuxwidget", "QuuxWidget"); no digits, no all-caps.
+-- capital part ("Fathom", "Quuxwidget", "QuuxWidget"); no digits, no all-caps.
 function R.validName(name)
     return type(name) == "string" and (name:match("^%u%l+$") or name:match("^%u%l+%u%l+$")) ~= nil
 end

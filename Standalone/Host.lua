@@ -1,24 +1,24 @@
--- The standalone host: the same calls Fettle's core gives a module
--- (docs/fettle/DESIGN.md, "Host interface"), for the standalone builds of
--- Fettle modules (Larder, Huddle, Chinwag). The build copies this file into
+-- The standalone host: the same calls Fathom's core gives a module
+-- (docs/fathom/DESIGN.md, "Host interface"), for the standalone builds of
+-- Fathom modules (Larder, Huddle, Chinwag). The build copies this file into
 -- each standalone as Shared/Host.lua; the addon's Setup.lua calls
 -- ns.NewStandaloneHost once.
 --
--- Differences from Fettle's host, by design:
+-- Differences from Fathom's host, by design:
 --   - one settings table per scope, no profiles: PROFILE_CHANGED never fires
 --   - one fixed theme (RaidSage) using the addon's bundled fonts:
 --     THEME_CHANGED never fires
 --   - AddMovable places the frame at its default position (no Edit Mode)
 --   - AddSettingsPage only records the page; the addon shows its own window
---   - Kit() is the same widget kit as Fettle's (copied in as Shared/Kit.lua)
+--   - Kit() is the same widget kit as Fathom's (copied in as Shared/Kit.lua)
 --     and Secret() the same secret check (Shared/Secret.lua)
 -- Saved settings keep the format the addon always had: missing keys are
 -- filled in from the defaults (tables as fresh copies), so existing players'
 -- files load unchanged. Once a session each table is first checked against
--- its defaults' shape, as Fettle's core does (DB.Conform): a value of the
+-- its defaults' shape, as Fathom's core does (DB.Conform): a value of the
 -- wrong type, or a number that isn't finite, goes back to its default, and
 -- one line says what was reset. Numbers are also clamped to the limits
--- the addon declares (opts.limits, as Fettle's NewHost), before its first
+-- the addon declares (opts.limits, as Fathom's NewHost), before its first
 -- read.
 
 local addonName, ns = ...
@@ -41,7 +41,7 @@ local function font(file)
     return NON_LATIN[GetLocale()] and STANDARD_TEXT_FONT or (MEDIA .. "fonts\\" .. file)
 end
 
--- RaidSage, as in Fettle's Theme.lua (same tokens, so modules never check).
+-- RaidSage, as in Fathom's Theme.lua (same tokens, so modules never check).
 local THEME = {
     key = "raidsage", name = "RaidSage",
     bg = hex("15100B", 0.92), surface = hex("1D1610"), surface2 = hex("251C14"),
@@ -61,7 +61,7 @@ local THEME = {
 local Host = {}
 Host.__index = Host
 
--- Text a player reads, as Fettle's: L["English text"] (the English until a
+-- Text a player reads, as Fathom's: L["English text"] (the English until a
 -- translation exists; roadmap 2.17), with "{name}" as this addon's name.
 local L = setmetatable({}, { __index = function(t, k)
     if type(k) ~= "string" then return k end
@@ -87,7 +87,7 @@ end
 -- the defaults don't know are kept. limits: [dotted path] = { min, max,
 -- whole } clamps numbers (whole: a count, held to whole numbers). Adds
 -- what it changed to fixed.
--- A number held to one limit, as Fettle's DB.ClampTo.
+-- A number held to one limit, as Fathom's DB.ClampTo.
 local function clampTo(v, lim)
     local c = math.min(math.max(v, lim[1]), lim[2])
     if lim[3] then c = math.max(math.floor(c), lim[1]) end
@@ -121,7 +121,7 @@ local function conform(t, defaults, path, fixed, limits)
 end
 
 -- Number limits: the valid entries copied (finite, min not above max),
--- as Fettle's DB.CopyLimits.
+-- as Fathom's DB.CopyLimits.
 local function copyLimits(limits)
     local out = {}
     for path, lim in pairs(type(limits) == "table" and limits or {}) do
@@ -151,7 +151,7 @@ function ns.NewStandaloneHost(opts)
     assert(opts.scope == "character" or opts.savedVar, "global scope needs savedVar")
     local host = setmetatable({
         key = opts.key, title = opts.title or addonName, scope = opts.scope or "global",
-        prefix = addonName, isFettle = false, opts = opts, L = L, limits = copyLimits(opts.limits),
+        prefix = addonName, isFathom = false, opts = opts, L = L, limits = copyLimits(opts.limits),
         subscribers = {}, ready = {}, queue = {}, byKey = {}, pages = {}, logout = {},
     }, Host)
     ns.hostFrame = ns.hostFrame or CreateFrame("Frame")
@@ -202,11 +202,11 @@ function Host:Checked(t, defaults, limits)
 end
 
 -- Say what was reset, in one line, at most once a session; later repairs
--- are made silently (as Fettle's DB.NoteRepair and DB.ReportRepairs).
+-- are made silently (as Fathom's DB.NoteRepair and DB.ReportRepairs).
 function Host:Report(fixed)
     if #fixed > 0 and not self.reported then
         self.reported = true
-        -- As Fettle's: at most eight names, whole sentences for translators.
+        -- As Fathom's: at most eight names, whole sentences for translators.
         local named = {}
         for i = 1, math.min(#fixed, 8) do named[i] = fixed[i] end
         local text = table.concat(named, ", ")
@@ -226,7 +226,7 @@ function Host:GetDB()
     return fill(self:Checked(t, o.defaults, self.limits), o.defaults)
 end
 
--- As Fettle's: add or change limits later. Stored values are clamped now
+-- As Fathom's: add or change limits later. Stored values are clamped now
 -- (and said, as a repair); when one changed, the addon's LIMITS_CHANGED
 -- handlers (its redraw) run after READY and out of combat, once however
 -- many clamps come before.
@@ -265,7 +265,7 @@ function Host:Theme() -- luacheck: ignore 212
     return THEME
 end
 
--- The widget kit (Shared/Kit.lua, the same file as Fettle's), drawing with
+-- The widget kit (Shared/Kit.lua, the same file as Fathom's), drawing with
 -- this build's one theme.
 function Host:Kit()
     local Kit = ns.Kit
@@ -278,12 +278,12 @@ function Host:Kit()
 end
 
 -- The one secret-value check (Shared/Secret.lua, the same file as
--- Fettle's Secret.lua).
+-- Fathom's Secret.lua).
 function Host:Secret() -- luacheck: ignore 212
     return ns.Secret
 end
 
--- max caps only growth from the frame text size, as in Fettle's host; the
+-- max caps only growth from the frame text size, as in Fathom's host; the
 -- standalone has no text size, so text is always the size asked for.
 function Host:SetFont(fs, which, size, flags, max) -- luacheck: ignore 212
     local file = THEME.fonts[which or "body"] or THEME.fonts.body
@@ -298,7 +298,7 @@ function Host:Color(name) -- luacheck: ignore 212
     return c[1], c[2], c[3], c[4] or 1
 end
 
--- As Fettle's: a keyed slider takes its range from the limits (written
+-- As Fathom's: a keyed slider takes its range from the limits (written
 -- into the caller's option table); one with no limit makes its own range
 -- that setting's limit.
 function Host:AddSettingsPage(spec)
@@ -324,7 +324,7 @@ end
 
 function Host:AddMovable(frame, key, opts) -- luacheck: ignore 212
     opts = opts or {}
-    -- x and y are screen offsets, as in Fettle: divide by the frame's scale.
+    -- x and y are screen offsets, as in Fathom: divide by the frame's scale.
     local scale = opts.scale or 1
     frame:SetScale(scale)
     frame:ClearAllPoints()
@@ -332,7 +332,7 @@ function Host:AddMovable(frame, key, opts) -- luacheck: ignore 212
     return { key = key, frame = frame }
 end
 
--- Callbacks: every one runs protected, as in Fettle.
+-- Callbacks: every one runs protected, as in Fathom.
 function Host:Call(fn, ...) -- luacheck: ignore 212
     local ok, err = pcall(fn, ...)
     if not ok then geterrorhandler()(err) end
@@ -350,7 +350,7 @@ function Host:Off(event)
 end
 
 -- A handler that calls Off during Fire stops the rest of that event's
--- handlers, as Fettle's bus skips removed ones.
+-- handlers, as Fathom's bus skips removed ones.
 function Host:Fire(event, ...)
     local list = self.subscribers[event]
     if not list then return end
@@ -368,12 +368,12 @@ function Host:OnReady(fn)
     end
 end
 
--- Save at logout, as in Fettle (there, before the core saves).
+-- Save at logout, as in Fathom (there, before the core saves).
 function Host:OnLogout(fn)
     self.logout[#self.logout + 1] = fn
 end
 
--- The combat queue, as in Fettle: a repeated key replaces the queued call;
+-- The combat queue, as in Fathom: a repeated key replaces the queued call;
 -- running a key out of combat drops a stale queued one.
 function Host:RunOutOfCombat(fn, key)
     if not InCombatLockdown() then
@@ -415,7 +415,7 @@ function Host:FrameTextScale() -- luacheck: ignore 212
     return 1
 end
 
--- Whole sentences, as Fettle's: the first letter is a capital (2.17).
+-- Whole sentences, as Fathom's: the first letter is a capital (2.17).
 function Host:Print(...)
     if select("#", ...) == 0 then return print("|cffff8000" .. self.title .. "|r:") end
     local first = ...

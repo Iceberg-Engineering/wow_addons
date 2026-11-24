@@ -1,0 +1,83 @@
+<Bindings>
+	<!-- Key bindings for Fathom modules live in the core, because the game
+	     reads Bindings.xml at startup and modules load on demand. Each one
+	     does nothing while its module is off. -->
+	<Binding name="FATHOM_LFG_TOGGLE" header="FATHOM" category="ADDONS">
+		if Fathom_LFG_Toggle then Fathom_LFG_Toggle() end
+	</Binding>
+	<!-- Action bars 9 and 10 (Fathom_ActionBars): the game has no bindings
+	     for these slots. While Fathom's bar is on, its override bindings
+	     click the button on these keys; otherwise they do nothing. -->
+	<Binding name="FATHOM_ACTIONBAR9BUTTON1" header="FATHOM_ACTIONBAR9" category="ADDONS">
+		-- Fathom_ActionBars clicks its button (an override binding)
+	</Binding>
+	<Binding name="FATHOM_ACTIONBAR9BUTTON2" category="ADDONS">
+		-- Fathom_ActionBars clicks its button (an override binding)
+	</Binding>
+	<Binding name="FATHOM_ACTIONBAR9BUTTON3" category="ADDONS">
+		-- Fathom_ActionBars clicks its button (an override binding)
+	</Binding>
+	<Binding name="FATHOM_ACTIONBAR9BUTTON4" category="ADDONS">
+		-- Fathom_ActionBars clicks its button (an override binding)
+	</Binding>
+	<Binding name="FATHOM_ACTIONBAR9BUTTON5" category="ADDONS">
+		-- Fathom_ActionBars clicks its button (an override binding)
+	</Binding>
+	<Binding name="FATHOM_ACTIONBAR9BUTTON6" category="ADDONS">
+		-- Fathom_ActionBars clicks its button (an override binding)
+	</Binding>
+	<Binding name="FATHOM_ACTIONBAR9BUTTON7" category="ADDONS">
+		-- Fathom_ActionBars clicks its button (an override binding)
+	</Binding>
+	<Binding name="FATHOM_ACTIONBAR9BUTTON8" category="ADDONS">
+		-- Fathom_ActionBars clicks its button (an override binding)
+	</Binding>
+	<Binding name="FATHOM_ACTIONBAR9BUTTON9" category="ADDONS">
+		-- Fathom_ActionBars clicks its button (an override binding)
+	</Binding>
+	<Binding name="FATHOM_ACTIONBAR9BUTTON10" category="ADDONS">
+		-- Fathom_ActionBars clicks its button (an override binding)
+	</Binding>
+	<Binding name="FATHOM_ACTIONBAR9BUTTON11" category="ADDONS">
+		-- Fathom_ActionBars clicks its button (an override binding)
+	</Binding>
+	<Binding name="FATHOM_ACTIONBAR9BUTTON12" category="ADDONS">
+		-- Fathom_ActionBars clicks its button (an override binding)
+	</Binding>
+	<Binding name="FATHOM_ACTIONBAR10BUTTON1" header="FATHOM_ACTIONBAR10" category="ADDONS">
+		-- Fathom_ActionBars clicks its button (an override binding)
+	</Binding>
+	<Binding name="FATHOM_ACTIONBAR10BUTTON2" category="ADDONS">
+		-- Fathom_ActionBars clicks its button (an override binding)
+	</Binding>
+	<Binding name="FATHOM_ACTIONBAR10BUTTON3" category="ADDONS">
+		-- Fathom_ActionBars clicks its button (an override binding)
+	</Binding>
+	<Binding name="FATHOM_ACTIONBAR10BUTTON4" category="ADDONS">
+		-- Fathom_ActionBars clicks its button (an override binding)
+	</Binding>
+	<Binding name="FATHOM_ACTIONBAR10BUTTON5" category="ADDONS">
+		-- Fathom_ActionBars clicks its button (an override binding)
+	</Binding>
+	<Binding name="FATHOM_ACTIONBAR10BUTTON6" category="ADDONS">
+		-- Fathom_ActionBars clicks its button (an override binding)
+	</Binding>
+	<Binding name="FATHOM_ACTIONBAR10BUTTON7" category="ADDONS">
+		-- Fathom_ActionBars clicks its button (an override binding)
+	</Binding>
+	<Binding name="FATHOM_ACTIONBAR10BUTTON8" category="ADDONS">
+		-- Fathom_ActionBars clicks its button (an override binding)
+	</Binding>
+	<Binding name="FATHOM_ACTIONBAR10BUTTON9" category="ADDONS">
+		-- Fathom_ActionBars clicks its button (an override binding)
+	</Binding>
+	<Binding name="FATHOM_ACTIONBAR10BUTTON10" category="ADDONS">
+		-- Fathom_ActionBars clicks its button (an override binding)
+	</Binding>
+	<Binding name="FATHOM_ACTIONBAR10BUTTON11" category="ADDONS">
+		-- Fathom_ActionBars clicks its button (an override binding)
+	</Binding>
+	<Binding name="FATHOM_ACTIONBAR10BUTTON12" category="ADDONS">
+		-- Fathom_ActionBars clicks its button (an override binding)
+	</Binding>
+</Bindings>

@@ -1,5 +1,5 @@
 -- Tests for tools/rename.lua and tools/check_name.lua on a throwaway copy
--- of the whole tree (docs/fettle/DESIGN.md, "Renaming"). About 4 s.
+-- of the whole tree (docs/fathom/DESIGN.md, "Renaming"). About 4 s.
 --   lua5.1 tests/rename.lua
 -- The full proof, by hand before the rename PR: rename a copy and run
 -- lua5.1 tools/check.lua in it (DESIGN says how).

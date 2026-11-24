@@ -1,0 +1,14 @@
+## Interface: 16001, 120105
+## Title: Fathom Options
+## Notes: Settings window for Fathom. Loads only when you open settings.
+## Author: lisberg
+## Version: 0.1.0
+## Dependencies: Fathom
+## LoadOnDemand: 1
+## Category: User Interface
+
+Options.lua
+EditPanel.lua
+Takeover.lua
+Welcome.lua
+Wizard.lua

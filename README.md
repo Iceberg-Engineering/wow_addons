@@ -2,7 +2,7 @@
 
 A collection of World of Warcraft addons for WoW Forever.
 
-To install one, download its zip from the repository's [Releases](../../releases) (or CurseForge) and unzip it into your `Interface/AddOns` folder. Don't copy the folders in this repository: Fettle's parts and the standalone Chinwag, Huddle and Larder are put together from several folders by the build (`tools/build.lua`, below).
+To install one, download its zip from the repository's [Releases](../../releases) (or CurseForge) and unzip it into your `Interface/AddOns` folder. Don't copy the folders in this repository: Fathom's parts and the standalone Chinwag, Huddle and Larder are put together from several folders by the build (`tools/build.lua`, below).
 
 ## Addons
 
@@ -13,11 +13,11 @@ To install one, download its zip from the repository's [Releases](../../releases
 | [SealBark](SealBark/README.md) | Paladins: an alert, and a seal's bark, when you fight without a Seal or an Aura. |
 | [Chinwag](Chinwag/README.md) | A chat window whose tabs, channels, colours and positions are the same on every character of your account. |
 
-**Coming soon:** Fettle (working name), a complete, lightweight UI replacement made of load-on-demand parts. A part you switch off is never loaded and costs nothing. Its first release, 0.1.0 (Beta), comes after an in-game test pass. Chinwag, Huddle and Larder are built into it, and their separate downloads are built from the same code.
+**Coming soon:** Fathom, a complete, lightweight UI replacement made of load-on-demand parts. A part you switch off is never loaded and costs nothing. Its first release, 0.1.0 (Beta), comes after an in-game test pass. Chinwag, Huddle and Larder are built into it, and their separate downloads are built from the same code.
 
-| Part of Fettle | What it does |
+| Part of Fathom | What it does |
 | --- | --- |
-| Core | Settings window (`/fettle`), a first-run setup guide, themes and a theme editor, fonts and text sizes, window size, profiles per character, spec and role with import and export, Edit Mode positions, a minimap button, `/fettle perf`, and a switch-over from the separate Chinwag, Huddle and Larder |
+| Core | Settings window (`/fathom`), a first-run setup guide, themes and a theme editor, fonts and text sizes, window size, profiles per character, spec and role with import and export, Edit Mode positions, a minimap button, `/fathom perf`, and a switch-over from the separate Chinwag, Huddle and Larder |
 | Unit frames | Player, target, target-of-target, focus and pet frames, cast bars and class power, with heal prediction and absorbs |
 | Party and raid frames | Party and raid frames for up to 40, sorting by group or role, click-casting (the game's Click Bindings and Clique) and heal prediction |
 | Action bars | Bars 1 to 8, pet and stance bars, and keybind mode |
@@ -28,9 +28,9 @@ To install one, download its zip from the repository's [Releases](../../releases
 | Skins | The game's quest tracker, world map, character panel, talent window and spellbook in your theme |
 | Chat, Huddle, Larder | Chinwag's chat, Huddle's group finder and Larder's macros, built in |
 
-Every frame Fettle replaces can be Fettle's, the game's, or hidden (both where two can show). See the [design](docs/fettle/DESIGN.md) and the [roadmap](docs/fettle/ROADMAP.md) for what comes next.
+Every frame Fathom replaces can be Fathom's, the game's, or hidden (both where two can show). See the [design](docs/fathom/DESIGN.md) and the [roadmap](docs/fathom/ROADMAP.md) for what comes next.
 
-Each addon keeps its own changelog next to its code: [Fettle](Fettle/CHANGELOG.md), [Larder](Larder/CHANGELOG.md), [Huddle](Huddle/CHANGELOG.md), [Chinwag](Chinwag/CHANGELOG.md), [SealBark](SealBark/CHANGELOG.md).
+Each addon keeps its own changelog next to its code: [Fathom](Fathom/CHANGELOG.md), [Larder](Larder/CHANGELOG.md), [Huddle](Huddle/CHANGELOG.md), [Chinwag](Chinwag/CHANGELOG.md), [SealBark](SealBark/CHANGELOG.md).
 
 ## Development
 
@@ -40,7 +40,7 @@ Lint and unit tests run headless against a mocked WoW API. One command runs ever
 lua5.1 tools/check.lua
 ```
 
-It works from any folder. It runs `luacheck .` (skipped with a note when luacheck isn't installed; under CI a missing luacheck fails), every test suite under `tests/` (a new suite is picked up on its own), `tools/check_secrets.lua` (no comparisons or maths on values the game may hide), `tools/check_name.lua` (no old name left after a rename, and text uses the name constant; see [Renaming](docs/fettle/DESIGN.md#renaming)) and `tools/release_check.lua` (TOC versions and changelogs agree). Each suite also runs on its own, for example `lua5.1 tests/huddle.lua`. The suites: `tests/larder.lua` (Larder) and `tests/huddle.lua` (Huddle), which run every case against both the standalone build and the Fettle module; `tests/chinwag.lua` (Chinwag); `tests/build.lua` (the build script); `tests/rename.lua` (the rename tool, on a copy of the tree); and `tests/fettle/*.lua` (Fettle's core, modules and both hosts). All but the Chinwag and build suites run on the one mock client in `tests/lib/wow.lua`, which loads each addon from its real TOC (`T.loadAddon`, and `T.loadStandalone` for a standalone build put together as `tools/build.lua` does).
+It works from any folder. It runs `luacheck .` (skipped with a note when luacheck isn't installed; under CI a missing luacheck fails), every test suite under `tests/` (a new suite is picked up on its own), `tools/check_secrets.lua` (no comparisons or maths on values the game may hide), `tools/check_name.lua` (no old name left after a rename, and text uses the name constant; see [Renaming](docs/fathom/DESIGN.md#renaming)) and `tools/release_check.lua` (TOC versions and changelogs agree). Each suite also runs on its own, for example `lua5.1 tests/huddle.lua`. The suites: `tests/larder.lua` (Larder) and `tests/huddle.lua` (Huddle), which run every case against both the standalone build and the Fathom module; `tests/chinwag.lua` (Chinwag); `tests/build.lua` (the build script); `tests/rename.lua` (the rename tool, on a copy of the tree); and `tests/fathom/*.lua` (Fathom's core, modules and both hosts). All but the Chinwag and build suites run on the one mock client in `tests/lib/wow.lua`, which loads each addon from its real TOC (`T.loadAddon`, and `T.loadStandalone` for a standalone build put together as `tools/build.lua` does).
 
 Changelogs use `## X.Y.Z (YYYY-MM-DD)` headings, or `## X.Y.Z (unreleased)` at the top for changes not released yet. Version numbers change only in release commits (`chore(<addon>): release X.Y.Z`). Pushing a tag such as `larder-v0.2.2` builds that addon's zip and publishes a GitHub Release with its changelog section.
 
@@ -54,4 +54,4 @@ The build is reproducible: the same commit always gives the same zip bytes, and 
 
 ## License
 
-MIT. See [LICENSE](LICENSE). The bundled fonts (`Fettle/media/fonts`, copied into each standalone zip as `media/fonts`) keep their own SIL Open Font License, included next to them. SealBark's bark sound is synthesised by `tools/make_seal_bark.py`, so it is ours and MIT too.
+MIT. See [LICENSE](LICENSE). The bundled fonts (`Fathom/media/fonts`, copied into each standalone zip as `media/fonts`) keep their own SIL Open Font License, included next to them. SealBark's bark sound is synthesised by `tools/make_seal_bark.py`, so it is ours and MIT too.

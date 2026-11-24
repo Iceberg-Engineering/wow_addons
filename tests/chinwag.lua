@@ -227,9 +227,9 @@ cf1:AddMessage("Welcome to the game", 1, 1, 0, 2) -- printed before Chinwag load
 
 local ns = {}
 -- The standalone build's load order (Chinwag/Chinwag.toc).
-for _, file in ipairs({ "Fettle/Kit.lua", "Fettle/Secret.lua", "Standalone/Host.lua", "Fettle_Chat/Defaults.lua", "Chinwag/Setup.lua",
-    "Fettle_Chat/UI.lua", "Fettle_Chat/Core.lua", "Fettle_Chat/Copy.lua", "Fettle_Chat/Capture.lua",
-    "Fettle_Chat/Windows.lua", "Fettle_Chat/Options.lua", "Fettle_Chat/Chinwag.lua" }) do
+for _, file in ipairs({ "Fathom/Kit.lua", "Fathom/Secret.lua", "Standalone/Host.lua", "Fathom_Chat/Defaults.lua", "Chinwag/Setup.lua",
+    "Fathom_Chat/UI.lua", "Fathom_Chat/Core.lua", "Fathom_Chat/Copy.lua", "Fathom_Chat/Capture.lua",
+    "Fathom_Chat/Windows.lua", "Fathom_Chat/Options.lua", "Fathom_Chat/Chinwag.lua" }) do
     assert(loadfile(file))("Chinwag", ns)
 end
 local Core, Capture, Windows = ns.Core, ns.Capture, ns.Windows

@@ -1,12 +1,12 @@
--- Standalone addons built from Fettle modules (see tools/build.lua).
+-- Standalone addons built from Fathom modules (see tools/build.lua).
 --
 -- Each entry:
 --   name       the standalone addon (its repo folder holds <name>.toc, a
 --              setup file, docs and media)
---   module     the Fettle module folder whose code it ships; leave it out
+--   module     the Fathom module folder whose code it ships; leave it out
 --              for an addon not ported yet, which then ships its own folder
---   fettleOnly top-level files in the module folder that only make sense
---              inside Fettle
+--   fathomOnly top-level files in the module folder that only make sense
+--              inside Fathom
 --   shared     files copied into the standalone's Shared/ folder (their
 --              file names must differ)
 --   fonts      a fonts folder copied into the standalone's media/fonts/
@@ -14,9 +14,9 @@
 -- media/ too, so media lives once in the repo; the standalone folder keeps
 -- only its listing art (never shipped).
 return {
-    { name = "Chinwag", module = "Fettle_Chat", fettleOnly = { "FettleSetup.lua" }, shared = { "Fettle/Kit.lua", "Fettle/Secret.lua", "Standalone/Host.lua" }, fonts = "Fettle/media/fonts" },
-    { name = "Huddle", module = "Fettle_LFG", fettleOnly = { "FettleSetup.lua" }, shared = { "Fettle/Kit.lua", "Fettle/Secret.lua", "Standalone/Host.lua" }, fonts = "Fettle/media/fonts" },
-    { name = "Larder", module = "Fettle_Larder", fettleOnly = { "FettleSetup.lua" }, shared = { "Fettle/Kit.lua", "Fettle/Secret.lua", "Standalone/Host.lua" }, fonts = "Fettle/media/fonts" },
-    -- Not part of Fettle (Linus, 2026-11-23): ships its own folder as it is.
+    { name = "Chinwag", module = "Fathom_Chat", fathomOnly = { "FathomSetup.lua" }, shared = { "Fathom/Kit.lua", "Fathom/Secret.lua", "Standalone/Host.lua" }, fonts = "Fathom/media/fonts" },
+    { name = "Huddle", module = "Fathom_LFG", fathomOnly = { "FathomSetup.lua" }, shared = { "Fathom/Kit.lua", "Fathom/Secret.lua", "Standalone/Host.lua" }, fonts = "Fathom/media/fonts" },
+    { name = "Larder", module = "Fathom_Larder", fathomOnly = { "FathomSetup.lua" }, shared = { "Fathom/Kit.lua", "Fathom/Secret.lua", "Standalone/Host.lua" }, fonts = "Fathom/media/fonts" },
+    -- Not part of Fathom (Linus, 2026-11-23): ships its own folder as it is.
     { name = "SealBark" },
 }

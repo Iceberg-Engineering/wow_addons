@@ -60,7 +60,7 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           # Only TOCs that already existed (renamed ones too): a new addon's first TOC carries
-          # its unreleased version (docs/fettle/DESIGN.md, "Release and process").
+          # its unreleased version (docs/fathom/DESIGN.md, "Release and process").
           changed=$(git diff "$BASE"...HEAD --diff-filter=MR -U0 -- '*.toc' | grep -E '^[+-]## Version:' || true)
           [ -z "$changed" ] && exit 0
           version=$(printf '%s' "$TITLE" | sed -nE 's/^chore\([a-z]+\): release ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p')

@@ -1,4 +1,4 @@
--- Release checks (docs/fettle/DESIGN.md, "Release and process"). Run from
+-- Release checks (docs/fathom/DESIGN.md, "Release and process"). Run from
 -- the repo root with Lua 5.1:
 --
 --   lua5.1 tools/release_check.lua
@@ -18,13 +18,13 @@
 --     only in release commits). Before an addon's first release, its TOC
 --     version is the "(unreleased)" heading's.
 --   - A "(unreleased)" heading above a release is a higher version.
---   - Fettle's module TOCs (Fettle_*) carry Fettle's version.
+--   - Fathom's module TOCs (Fathom_*) carry Fathom's version.
 -- Exits 1 with one line per problem.
 
 -- Folder, tag prefix. An addon is checked when its folder has a TOC and a
 -- CHANGELOG.md.
 local ADDONS = {
-    { folder = "Fettle", tag = "fettle" },
+    { folder = "Fathom", tag = "fathom" },
     { folder = "Chinwag", tag = "chinwag" },
     { folder = "Huddle", tag = "huddle" },
     { folder = "Larder", tag = "larder" },
@@ -42,10 +42,10 @@ end
 -- Where files come from (tests swap these for fakes).
 local io_ = {
     read = readFile,
-    -- Fettle's module TOC paths.
+    -- Fathom's module TOC paths.
     moduleTocs = function()
         local out = {}
-        local find = io.popen("find . -maxdepth 2 -path './Fettle_*/Fettle_*.toc' | sort")
+        local find = io.popen("find . -maxdepth 2 -path './Fathom_*/Fathom_*.toc' | sort")
         for path in find:lines() do out[#out + 1] = (path:gsub("^%./", "")) end
         find:close()
         return out
@@ -139,10 +139,10 @@ local function checkAddon(addon)
     elseif toc ~= list[1].version then
         bad(("TOC version %s is not the first release's version %s"):format(toc, list[1].version))
     end
-    if addon.folder == "Fettle" then
+    if addon.folder == "Fathom" then
         for _, path in ipairs(io_.moduleTocs()) do
             local v = tocVersion(path)
-            if v ~= toc then bad(("%s has version %s, not Fettle's %s"):format(path, tostring(v), toc)) end
+            if v ~= toc then bad(("%s has version %s, not Fathom's %s"):format(path, tostring(v), toc)) end
         end
     end
     return problems, toc
