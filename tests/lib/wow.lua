@@ -160,7 +160,7 @@ local KNOWN_NOOPS = {}
 for name in ([[
     RegisterForClicks RegisterForDrag RegisterForMouse SetAutoFocus SetClampedToScreen SetJustifyH SetJustifyV
     SetMask SetMaxLetters SetTexCoord SetTextInsets EnableMouseWheel SetObeyStepOnDrag SetOrientation
-    SetThumbTexture SetValueStep SetWordWrap SetNonSpaceWrap SetMaxLines SetSpacing SetFontObject
+    SetThumbTexture SetValueStep SetNonSpaceWrap SetSpacing SetFontObject
     SetHitRectInsets SetHighlightTexture SetNormalTexture SetPushedTexture SetDisabledTexture SetDrawLayer
     SetBlendMode SetSnapToPixelGrid SetTexelSnappingBias SetIgnoreParentScale SetIgnoreParentAlpha SetToplevel
     SetUserPlaced SetResizable SetResizeBounds SetDontSavePosition SetMultiLine SetNumeric SetCursorPosition
@@ -478,10 +478,25 @@ function Frame:GetStringWidth() return #(tostring(self.text or "")) * ((self.fon
 -- lines = ceil(GetStringWidth / width) for each line the text breaks
 -- ("\n"). A line grows with fonts over 12.5 (the text size in windows):
 -- 14 px up to there, then about 1.12 x the size.
+-- SetWordWrap(false) keeps each line on one line (cut with "..." at the
+-- width set); SetMaxLines(n) stops after n lines. IsTruncated: the text
+-- didn't fit and was cut.
+function Frame:SetWordWrap(on) self.wordWrap = on and true or false end
+function Frame:SetMaxLines(n) self.maxLines = n end
+function Frame:IsTruncated()
+    local width = self.width
+    if not width or width <= 0 then return false end
+    if self.wordWrap ~= false and self.maxLines ~= 1 then return false end
+    for part in (tostring(self.text or "") .. "\n"):gmatch("([^\n]*)\n") do
+        if #part * ((self.font and self.font[2] or 12) / 2) > width then return true end
+    end
+    return false
+end
 function Frame:GetStringHeight()
     local size = self.font and self.font[2] or 12
     local lineH = math.max(14, math.ceil(size * 1.12 - 0.001))
     local width = self.width
+    if self.wordWrap == false then width = nil end
     local text = tostring(self.text or "")
     local half = size / 2
     local lines = 0
@@ -492,6 +507,7 @@ function Frame:GetStringHeight()
             lines = lines + math.max(1, math.ceil(#part * half / width))
         end
     end
+    if self.maxLines and self.maxLines > 0 then lines = math.min(lines, self.maxLines) end
     return math.max(1, lines) * lineH
 end
 -- Like the client: nil until a font is set (so the modules' fallback to
@@ -2527,6 +2543,14 @@ function T.installGameTooltips()
             tip:gameLine(s(("Level %d %s %s (Player)"):format(d.level or 60, d.race or "Human", d.className or d.class or "")))
         else
             tip:gameLine(s(("Level %d %s"):format(d.level or 60, d.creatureType or "")))
+        end
+        -- With the game's colour-blind mode on, the client adds a
+        -- creature's reaction in words (its standing label, in the
+        -- client's language; secret with the unit's identity).
+        if _G.GetCVarBool("colorblindMode") and not _G.UnitIsPlayer(u) then
+            local reaction = d.reaction or 4
+            local words = { "Hated", "Hostile", "Unfriendly", "Neutral", "Friendly", "Honored", "Revered", "Exalted" }
+            tip:gameLine(s(_G["FACTION_STANDING_LABEL" .. reaction] or words[reaction]))
         end
         -- opts.lines: more lines the game wrote (its own words).
         for _, l in ipairs(opts.lines or {}) do tip:gameLine(s(l)) end

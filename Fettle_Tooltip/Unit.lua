@@ -5,9 +5,8 @@
 --     after it (only when that line is found and readable: never added),
 --   * one "Level 60 Human Priest" line in place of the game's, the level
 --     coloured by difficulty and the class by its colour,
---   * with the game's colour-blind mode on, a creature's reaction in words
---     ("Hostile") under a name Fettle coloured by it,
---   * who the unit targets,
+--   * who the unit targets (with the game's colour-blind mode on, a
+--     creature target's reaction in words after its name),
 --   * other players' item level and specialization (Inspect.lua), yours
 --     straight from the game,
 --   * the health bar's colour (Style.lua).
@@ -69,12 +68,12 @@ local function nameColour(unit)
 end
 Unit.NameColour = nameColour
 
--- The reaction in words, for a name coloured by it (not players: their
--- names take their class colour), while the game's colour-blind mode is on
--- (R4.4). The game's colour-blind mode is for exactly this, and a line on
--- every creature's tooltip would only lengthen it for everyone else. Not
--- added when the tooltip already has the word (the game's own line).
--- The word for a creature's reaction while the mode is on, else "".
+-- A creature's reaction in words while the game's colour-blind mode is on
+-- (R4.4), else "": only after a creature target's name on Fettle's
+-- "Target:" line. Fettle adds no reaction line of its own: in colour-blind
+-- mode the game's tooltip already has one, and that line can be secret or
+-- worded differently by locale, so Fettle couldn't reliably tell it was
+-- there and would add a second. Players' names take their class colour.
 local function reactionWord(unit)
     if not Fettle.ColourBlind.On() then return "" end
     local isPlayer = UnitIsPlayer(unit)
@@ -82,15 +81,6 @@ local function reactionWord(unit)
     local reaction = UnitReaction(unit, "player")
     if not (readable(reaction) and type(reaction) == "number") then return "" end -- secret-ok (the check itself)
     return Fettle.ColourBlind.StandingWord(reaction) -- secret-ok (checked)
-end
-
-local function reactionLine(tip, unit, r, g, b)
-    local word = reactionWord(unit)
-    if word == "" then return end
-    for i = 2, ns.NumLines(tip) do
-        if ns.LineText(tip, i) == word then return end
-    end
-    tip:AddLine(word, r, g, b)
 end
 
 local CLASSIFICATION = {
@@ -248,7 +238,6 @@ function Unit.OnTooltip(tip)
         local name = ns.Line(tip, 1)
         if name then name:SetTextColor(r, g, b) end
     end
-    if db.classNames and r and isPlayer == false then reactionLine(tip, unit, r, g, b) end
     if isPlayer and db.guild then guildLine(tip, unit, db) end
     if db.levelLine and isPlayer ~= nil then
         local text = levelText(unit, isPlayer)
