@@ -65,6 +65,7 @@ Fettle's first release: a complete, lightweight replacement for the game's inter
 - One window for your backpack, bags and reagent bag, opened by your bag key and the bag buttons. Search by name and the rest fade. Gear shows its item level, better items a border in their quality colour, grey items a small coin, and new items glow. Your money and free slots are at the bottom.
 - Sell junk at a merchant, by button or as soon as the merchant opens. It never sells in combat.
 - Bank: talking to a banker opens Fettle's bank window beside the game's, one bank tab at a time with your warband bank's tabs after them. Right-click moves an item between your bags and the bank, and buttons deposit your reagents or warbound items.
+- With only Fettle's bank shown, right-clicking an item in your bags at a banker now puts it in the bank, on the tab you're looking at in Fettle's bank window, instead of using or equipping it. In combat it does nothing. The game's bank is only hidden while the game's bags are hidden too, because right-clicking in the game's bags would still use the item.
 - Sort with the game's own sort (never in combat), and pick which end it fills first. Group items by kind to see them under headings: new items, junk, quest items, equipment, consumables, trade goods and the rest.
 - If you run Bagnon or another bag addon, Fettle leaves your bags to it and says so.
 

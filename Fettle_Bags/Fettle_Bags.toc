@@ -14,5 +14,6 @@ Window.lua
 Sort.lua
 Junk.lua
 Hide.lua
+Deposit.lua
 Bank.lua
 Bags.lua

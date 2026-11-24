@@ -13,7 +13,9 @@
 -- Buttons are made out of combat only (Window.Layout). The bank window's
 -- slots are the same buttons under a parent per bank bag or bank tab, so
 -- right-click moves an item between the bags and the bank (the template
--- does it, not Fettle).
+-- does it, not Fettle). The exception is right-click on a bag slot at a
+-- banker while the game's bank is hidden: a frame of Fettle's own over the
+-- button takes that click and stores the item (Deposit.lua).
 
 local _, ns = ...
 local host = ns.host
@@ -79,7 +81,9 @@ end
 -- children are named after it).
 local made = 0
 function Item.Count() return made end
-function Item.New(parent)
+-- deposit: a bag slot (not a bank slot), which gets a catcher for
+-- right-click at a banker while the game's bank is hidden (Deposit.lua).
+function Item.New(parent, deposit)
     made = made + 1
     local name = "FettleBagsItem" .. made
     local b = CreateFrame("ItemButton", name, parent, "ContainerFrameItemButtonTemplate")
@@ -122,6 +126,7 @@ function Item.New(parent)
     p.level = over:CreateFontString(nil, "OVERLAY")
     p.level:SetPoint("TOPRIGHT", -2, -2)
     p.level:SetJustifyH("RIGHT")
+    if deposit then p.catch = ns.Deposit.NewCatcher(b) end
     Item.Style(b)
     -- The game drops the "new" mark when the item is pointed at; follow it.
     b:HookScript("OnLeave", function(self)
