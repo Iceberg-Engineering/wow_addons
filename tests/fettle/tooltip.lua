@@ -573,7 +573,7 @@ local printed = #W.printed
 entry("Tooltip shown").set("game")
 T.eq(#W.printed, printed, "no reload note when the game's tooltip is asked back")
 entry("Tooltip shown").set("fettle")
-T.check(entry("In combat").tip:find("Fettle's tooltip", 1, true), "the combat setting says it is for Fettle's tooltip only")
+T.check(entry("In combat").whyNot:find("Only with Fettle's", 1, true), "the combat setting says it is for Fettle's tooltip only")
 for _, e in ipairs(page.options) do
     if e.tip then T.check(e.tip:find("%.$"), "tip is a sentence: " .. e.tip) end
     if e.type == "text" then T.check(e.text:find("%.$"), "text is a sentence") end

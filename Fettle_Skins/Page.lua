@@ -6,8 +6,11 @@ local host = ns.host
 local L = ns.L
 local Skins = ns.Skins
 
+local Which = Fettle.Which
+
+-- The page intro names every choice a section can have (R4-U1).
 local options = {
-    { type = "text", text = L["Skins give parts of the game's own interface your theme's colours and fonts. Each one is on or off on its own, and switching one off brings back the game's look with no reload. Settings follow your profile."] },
+    { type = "text", text = L["Skins give parts of the game's own interface your theme's colours and fonts. Most skins are on or off: off brings back the game's look with no reload. Errors and alerts has three choices for each of its texts instead: Fettle's, the game's or hidden. Settings follow your profile."] },
 }
 for _, skin in ipairs(Skins.list) do
     options[#options + 1] = { type = "tab", text = skin.tab }
@@ -19,7 +22,13 @@ for _, skin in ipairs(Skins.list) do
     for _, note in ipairs(skin.notes or {}) do
         options[#options + 1] = { type = "text", text = note }
     end
-    for _, e in ipairs(skin.options or {}) do options[#options + 1] = e end
+    -- An option marked needsSkin changes only the skinned look: greyed out,
+    -- saying so, while the skin is off (Which.Needs).
+    local switch = { label = skin.label, toggle = true, settings = function() return Skins.Settings(skin) end }
+    for _, e in ipairs(skin.options or {}) do
+        if e.needsSkin then Which.Needs(switch, e) end
+        options[#options + 1] = e
+    end
 end
 
 host:AddSettingsPage({

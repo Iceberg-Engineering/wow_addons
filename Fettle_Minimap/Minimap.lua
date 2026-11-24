@@ -83,15 +83,19 @@ local function change(key, fn)
     Button.SayWayBack(had)
 end
 
-local function which(key)
+-- A piece's choice, as Which.Entry and Which.Needs take it.
+local function piece(key)
     local p = ns.PIECE[key]
-    local e = Which.Entry({
+    return {
         label = L[p.label], tip = L[p.tip], noun = L[p.noun], host = host, apply = apply,
         settings = function() return host:GetDB()[key] end,
         -- Fettle puts the game's pieces back without a reload.
         wasHidden = function() return false end,
         noBoth = p.move,
-    })
+    }
+end
+local function which(key)
+    local e = Which.Entry(piece(key))
     local set = e.set
     e.set = function(v) change(key, function() set(v) end) end
     return e
@@ -112,18 +116,19 @@ local options = {
     { type = "text", text = L["Move the minimap in Edit Mode (Esc, then Edit Mode). The minimap itself and the addon menu can be Fettle's, the game's or hidden: there is only one of each, so not both. Every other piece can be Fettle's, the game's, both or hidden. Settings follow your profile."] },
     { type = "tab", text = L["Map"] },
     which("map"),
-    { type = "dropdown", label = L["Shape"], key = "shape",
+    -- Greyed out with the game's minimap or hidden (Which.Needs).
+    Which.Needs(piece("map"), { type = "dropdown", label = L["Shape"], key = "shape",
         choices = { { value = "square", text = L["Square"] }, { value = "round", text = L["Round"] } },
-        tip = L["The shape of Fettle's minimap. Other addons' minimap buttons follow it."] },
-    { type = "slider", label = L["Size"], key = "size", step = 5 },
+        tip = L["The shape of Fettle's minimap. Other addons' minimap buttons follow it."] }),
+    Which.Needs(piece("map"), { type = "slider", label = L["Size"], key = "size", step = 5 }),
     which("border"),
     which("zoom"),
     { type = "tab", text = L["Text"] },
     which("zone"),
     which("difficulty"),
     which("clock"),
-    { type = "toggle", label = L["24-hour clock"], key = "clock24" },
-    { type = "toggle", label = L["Realm time instead of your computer's"], key = "realmTime" },
+    Which.Needs(piece("clock"), { type = "toggle", label = L["24-hour clock"], key = "clock24" }),
+    Which.Needs(piece("clock"), { type = "toggle", label = L["Realm time instead of your computer's"], key = "realmTime" }),
     { type = "toggle", label = L["Coordinates"], key = "coords.enabled",
         tip = L["Where you are on the zone map. Many instances don't give a position, and then none shows."] },
     { type = "slider", label = L["Coordinate decimals"], key = "coords.decimals", step = 1 },
