@@ -15,6 +15,13 @@
 -- when combat starts (so it never stands in a fight) and when you join a
 -- raid (the real frames show). It is never saved: every session starts
 -- without it.
+--
+-- The client refuses text on a font string that has no font yet ("Font
+-- not set"), so every string gets its font before its text. The preview
+-- counts as on only once it is built, drawn and shown: a toggle that reads
+-- "on" always has placeholders on screen. The first time it turns on in
+-- a session, a chat line says where on the screen it is (the settings
+-- window can cover it).
 
 local _, ns = ...
 local host = ns.host
@@ -41,6 +48,7 @@ local GROWTH = {
 }
 
 local frame, title, events
+local told -- the "shown at" chat line, once a session
 local buttons = {}
 Preview.buttons = buttons
 -- The raid buttons' bar heights (Button:PowerHeight, :HealthHeight), from
@@ -55,18 +63,29 @@ local function redrawToggle()
     if toggle and toggle.Refresh then toggle:Refresh() end
 end
 
+-- frame is set only once the preview is whole. A build stopped half way
+-- (an error) picks up where it stopped next time, on the same frame (one
+-- FettleGroup_RaidPreview), with the same title and the placeholders
+-- already made; never shown half made.
+local shell
 local function build()
-    frame = CreateFrame("Frame", "FettleGroup_RaidPreview", ns.raidAnchor)
-    frame:SetAllPoints(ns.raidAnchor)
-    -- Under the party frames (MEDIUM), which may sit in the same place
-    -- (the Healer layout puts both low in the middle).
-    frame:SetFrameStrata("LOW")
-    frame:Hide()
-    title = frame:CreateFontString(nil, "OVERLAY")
-    title:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", 0, 4)
+    if not shell then
+        shell = CreateFrame("Frame", "FettleGroup_RaidPreview", ns.raidAnchor)
+        shell:SetAllPoints(ns.raidAnchor)
+        -- Under the party frames (MEDIUM), which may sit in the same place
+        -- (the Healer layout puts both low in the middle).
+        shell:SetFrameStrata("LOW")
+        shell:Hide()
+    end
+    local f = shell
+    if not title then
+        title = f:CreateFontString(nil, "OVERLAY")
+        title:SetPoint("BOTTOMLEFT", f, "TOPLEFT", 0, 4)
+    end
+    host:SetFont(title, "bodyBold", 11, "OUTLINE") -- a font before the text
     title:SetText(L["Raid frames preview: placeholders, not real players"])
-    for i = 1, GROUPS * PER_GROUP do
-        local b = CreateFrame("Frame", nil, frame)
+    for i = #buttons + 1, GROUPS * PER_GROUP do
+        local b = CreateFrame("Frame", nil, f)
         b.bg = b:CreateTexture(nil, "BACKGROUND")
         b.bg:SetTexture(UnitBars.WHITE)
         b.bg:SetAllPoints()
@@ -82,16 +101,32 @@ local function build()
         over:SetAllPoints()
         over:SetFrameLevel(b.health:GetFrameLevel() + 2)
         b.name = over:CreateFontString(nil, "OVERLAY")
+        host:SetFont(b.name, "bodyBold", 10, "OUTLINE")
         b.name:SetJustifyH("LEFT")
         b.name:SetWordWrap(false)
         b.class = CLASSES[(i - 1) % #CLASSES + 1]
         buttons[i] = b
     end
-    events = CreateFrame("Frame")
-    Preview.events = events
+    if not events then
+        events = CreateFrame("Frame")
+        Preview.events = events
+    end
     events:SetScript("OnEvent", function(_, event)
         if event == "PLAYER_REGEN_DISABLED" or IsInRaid() then Preview.Set(false) end
     end)
+    frame = f
+end
+
+-- Where on the screen the raid frames go, in words, from the mover's
+-- Edit Mode point.
+local PLACES = {
+    TOPLEFT = L["at the top left"], TOP = L["at the top"], TOPRIGHT = L["at the top right"],
+    LEFT = L["at the left"], CENTER = L["in the middle"], RIGHT = L["at the right"],
+    BOTTOMLEFT = L["at the bottom left"], BOTTOM = L["at the bottom"], BOTTOMRIGHT = L["at the bottom right"],
+}
+function Preview.Where()
+    local point = host:MovablePosition("raid")
+    return PLACES[point] or PLACES.CENTER
 end
 
 -- Place and draw every placeholder from the raid settings.
@@ -156,15 +191,19 @@ function Preview.Set(on)
         end
         if not host:GetDB().raid.enabled then return false end
         if not frame then build() end
-        Preview.on = true
         draw()
         frame:Show()
         events:RegisterEvent("PLAYER_REGEN_DISABLED")
         events:RegisterEvent("GROUP_ROSTER_UPDATE")
+        Preview.on = true -- only now: built, drawn and shown
+        if not told then -- once a session
+            told = true
+            host:Print(L["Raid frames preview shown %s; move it in Edit Mode."]:format(Preview.Where()))
+        end
     else
         Preview.on = false
-        frame:Hide()
-        events:UnregisterAllEvents()
+        if frame then frame:Hide() end
+        if events then events:UnregisterAllEvents() end
     end
     redrawToggle()
     return true
