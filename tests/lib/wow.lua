@@ -258,6 +258,19 @@ function Frame:GetFrameStrata() return self.strata or "MEDIUM" end
 function Frame:SetChecked(on) self.checked = on end
 function Frame:GetChecked() return self.checked end
 function Frame:SetEnabled(on) self.enabled = on end
+-- Since 10.1.5 addons may choose where a key goes only out of combat.
+function Frame:SetPropagateKeyboardInput(on)
+    if T.world.combat then error("ADDON_ACTION_BLOCKED: SetPropagateKeyboardInput in combat", 2) end
+    self.propagate = on
+end
+function Frame:EnableKeyboard(on) self.keyboard = on end
+function Frame:SetMotionScriptsWhileDisabled(on) self.motionWhileDisabled = on end
+-- Point at a frame as the game would: a greyed-out button gets OnEnter only
+-- with motion scripts while disabled switched on.
+function T.hover(frame)
+    if frame.enabled == false and not frame.motionWhileDisabled then return end
+    if frame.scripts.OnEnter then frame.scripts.OnEnter(frame) end
+end
 function Frame:Enable() self.enabled = true end
 function Frame:Disable() self.enabled = false end
 function Frame:IsEnabled() return self.enabled ~= false end

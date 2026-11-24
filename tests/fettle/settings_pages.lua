@@ -108,9 +108,27 @@ for _ = 1, 20 do pop.scripts.OnMouseWheel(pop, -1) end
 T.eq(pop.offset, 5, "the wheel scrolls to the last choice and no further")
 T.eq(pop.rows[10].label.text, "Choice 15", "last row is the last choice")
 win:Show()
+T.eq(pop.keyboard, true, "an open list listens for keys")
+T.eq(pop.propagate, true, "and passes keys on to the game")
+pop.scripts.OnKeyDown(pop, "W")
+T.eq(pop.propagate, true, "other keys still reach the game (moving, casting)")
 pop.scripts.OnKeyDown(pop, "ESCAPE")
 T.check(not pop:IsShown(), "Esc closes the list")
-T.check(win:IsShown(), "and not the window under it")
+T.eq(pop.propagate, false, "and keeps Esc from the window under it")
+T.check(win:IsShown(), "so the window stays open")
+-- In combat the game won't let an addon hold a key back: the list closes
+-- as combat starts, and one opened in combat leaves keys alone.
+dd.button:Click()
+T.enterCombat()
+pop.scripts.OnEvent(pop, "PLAYER_REGEN_DISABLED")
+T.check(not pop:IsShown(), "combat closes an open list")
+dd.button:Click()
+T.check(pop:IsShown(), "a list opens in combat")
+T.check(not pop.keyboard, "without taking keys")
+local okKey = pcall(pop.scripts.OnKeyDown, pop, "ESCAPE")
+T.check(okKey, "a key in combat raises no blocked-action error")
+pop:Hide()
+T.leaveCombat()
 dd.button:Click()
 pop.rows[3]:Click()
 T.eq(value, 3, "a pick sets the value")
@@ -119,5 +137,16 @@ T.check(not pop:IsShown(), "and closes the list")
 dd.button:Click()
 dd.button:Click()
 T.check(not pop:IsShown(), "clicking the button again closes the list")
+
+-- UX-24: a greyed-out button's reason shows when you point at it.
+local shownTip
+local realShowTip = Kit.ShowTip
+Kit.ShowTip = function(_, words) shownTip = words end
+local b = Kit.button(UIParent, "Invite")
+b:SetTip("Only the leader can invite.")
+b:SetEnabled(false)
+T.hover(b)
+Kit.ShowTip = realShowTip
+T.eq(shownTip, "Only the leader can invite.", "a greyed-out button still shows why")
 
 T.done("settings_pages")
