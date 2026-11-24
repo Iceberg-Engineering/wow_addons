@@ -85,17 +85,21 @@ local PVP_COLOUR = { friendly = "good", sanctuary = "accentHi", contested = "war
 -- FREE_FOR_ALL_TERRITORY (arenas) and COMBAT_ZONE. For friendly and
 -- hostile zones the game says whose territory it is
 -- (FACTION_CONTROLLED_TERRITORY, "(Horde Territory)"), which doesn't say
--- whether it is dangerous to you, so Fettle says "Friendly" or "Hostile".
+-- whether it is dangerous to you, so Fettle says "Friendly" or "Hostile",
+-- in the game's own translated reaction words (FACTION_STANDING_LABEL5
+-- and 2, through Fettle.ColourBlind.StandingWord).
 local PVP_GAME = { sanctuary = "SANCTUARY_TERRITORY", contested = "CONTESTED_TERRITORY", arena = "FREE_FOR_ALL_TERRITORY",
     combat = "COMBAT_ZONE" }
-local PVP_WORDS = { friendly = "Friendly", sanctuary = "Sanctuary", contested = "Contested", hostile = "Hostile",
-    combat = "Combat zone", arena = "Arena" }
+local PVP_STANDING = { friendly = 5, hostile = 2 }
+local PVP_WORDS = { sanctuary = "Sanctuary", contested = "Contested", combat = "Combat zone", arena = "Arena" }
 local ColourBlind = Fettle.ColourBlind
 
 -- "(Contested Territory)", or nil for a zone with no state.
 local function pvpWords(kind)
     local game = PVP_GAME[kind] and _G[PVP_GAME[kind]]
     if type(game) == "string" and game ~= "" then return game end
+    local standing = PVP_STANDING[kind] and ColourBlind.StandingWord(PVP_STANDING[kind])
+    if standing and standing ~= "" then return L["(%s)"]:format(standing) end
     return PVP_WORDS[kind] and L["(%s)"]:format(L[PVP_WORDS[kind]])
 end
 Info.PvpWords = pvpWords
