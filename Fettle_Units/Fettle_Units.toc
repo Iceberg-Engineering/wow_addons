@@ -11,5 +11,6 @@ Setup.lua
 Colors.lua
 Frame.lua
 CastBar.lua
+ClassPower.lua
 Hide.lua
 Units.lua
