@@ -1303,9 +1303,11 @@ function T.reset()
         IsAddOnLoadable = function(name, character, demandLoaded)
             local a = W.addons[name]
             if not a then return false, "MISSING" end
-            local on = a.enabled ~= false
+            -- No character (or a name): enabled for any character counts,
+            -- as in the client (AddonList.lua).
+            local on
             character = bare(character)
-            if character then on = stateFor(a, character) end
+            if character then on = stateFor(a, character) else on = _G.C_AddOns.GetAddOnEnableState(name) > 0 end
             if not on then return false, "DISABLED" end
             if a.loadable == false then return false, a.why or "INTERFACE_VERSION" end
             if a.loadOnDemand and not demandLoaded and not W.loaded[name] then return false, "DEMAND_LOADED" end
