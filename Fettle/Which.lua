@@ -84,3 +84,28 @@ function Which.Change(o, v)
         o.host:Print(o.reloadNote or L["The game's %s comes back after a /reload."]:format(o.noun))
     end
 end
+
+-- A settings entry (or a list of them) that changes only Fettle's frame:
+-- Kit.Render greys it out, and says why in its tooltip, while the frame's
+-- choice is the game's or hidden. o: the frame, as for Which.Entry (its
+-- settings() and label, and noBoth or fettleOnly), or { label, settings,
+-- toggle = true } for an on/off switch (a skin): greyed while it is off.
+-- Returns what it was given.
+function Which.Needs(o, e)
+    if not e.type then
+        for _, one in ipairs(e) do Which.Needs(o, one) end
+        return e
+    end
+    e.enabledWhen = function()
+        local s = o.settings()
+        return type(s) == "table" and s.enabled == true
+    end
+    if o.toggle then
+        e.whyNot = L["Only while \"%s\" is on."]:format(o.label)
+    elseif o.noBoth or o.fettleOnly then
+        e.whyNot = L["Only with Fettle's: set \"%s\" to Fettle's to use this."]:format(o.label)
+    else
+        e.whyNot = L["Only with Fettle's: set \"%s\" to Fettle's or Both to use this."]:format(o.label)
+    end
+    return e
+end
