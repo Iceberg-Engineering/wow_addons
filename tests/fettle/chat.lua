@@ -87,4 +87,14 @@ T.login()
 T.eq(F.Takeover.Run({ F.Modules.byKey.Chat }), 1, "taken over")
 T.check(not F.Modules.IsEnabled("Chat"), "switched-off Chinwag: the module stays off")
 T.eq(rawget(F.DB.account.global, "Chat").profile.fontSize, 15, "its settings copied anyway")
+-- With Chat on, logout leaves Chinwag's whisper setting alone.
+T.reset()
+T.addon("Fettle_Chat")
+F = T.loadAddon("Fettle", { modulesOn = true })
+T.login()
+local on = T.world.addons.Fettle_Chat.ns.host:GetDB()
+on.oldWhisperMode = "popout"
+T.world.cvars.whisperMode = "inline"
+T.fire("PLAYER_LOGOUT")
+T.eq(T.world.cvars.whisperMode, "inline", "Chat on: whisper setting stays inline at logout")
 T.done("chat")
