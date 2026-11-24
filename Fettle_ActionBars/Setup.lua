@@ -1,6 +1,6 @@
 -- Fettle_ActionBars: Fettle's own action bars (roadmap 2.5). Settings
 -- follow the active profile; positions follow the Edit Mode layout (core
--- bridge). Pet and stance bars (2.6), range and usable colouring and
+-- bridge). Pet and stance bars are 2.6; range and usable colouring and
 -- cooldown text (2.7) and keybind mode (2.8) come later.
 
 local _, ns = ...

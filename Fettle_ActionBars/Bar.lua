@@ -1,6 +1,8 @@
 -- Fettle_ActionBars: one bar (action, pet or stance). A secure state header holds the buttons:
 --   - visibility: hidden in pet battles and while the game shows its
---     override or vehicle bar (those stay the game's, DESIGN.md), else shown
+--     override or vehicle bar (those stay the game's, DESIGN.md), else shown;
+--     the pet bar only with a pet, the stance bar also with a possess bar
+--     hidden (def.visibility)
 --   - bar 1 only: a page driver, as the game's main bar pages: possess,
 --     vehicle and override pages, the skyriding bar, bars 2 to 6 picked with
 --     Shift+number or the page arrows, then stance and form pages
