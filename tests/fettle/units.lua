@@ -31,6 +31,15 @@ T.eq(player.health.value, 800, "health value")
 T.eq(player.healthText.text, "80%", "percent text from UnitHealthPercent")
 T.eq(player.name.text, "Tester", "name")
 T.eq(player.level.text, 60, "level")
+-- The level sits inside the health bar, the name after it.
+T.eq(player.level.points[1][2], player.health, "level inside the health bar")
+T.eq(player.level.points[1][1], "LEFT", "at its left")
+T.eq(player.name.points[1][2], player.level, "name follows the level")
+ns.host:GetDB().player.showLevel = false
+ns.Apply()
+T.eq(player.name.points[1][2], player.health, "no level: the name starts the bar")
+ns.host:GetDB().player.showLevel = true
+ns.Apply()
 
 -- Health text modes.
 ns.host:GetDB().player.healthText = "both"
@@ -114,6 +123,7 @@ T.check(focus.events.scripts.OnUpdate == nil, "focus not polled")
 T.world.units.targettarget = { name = "Tank", health = 90, maxHealth = 100, level = 60 }
 tot.events.scripts.OnUpdate(tot.events, 0.1)
 T.eq(tot.health.value, 90, "first poll updates the bars")
+T.eq(tot.healthText.text, "90%", "target of target shows its health, not only a name")
 T.world.units.targettarget.health = 40
 tot.events.scripts.OnUpdate(tot.events, 0.1)
 T.eq(tot.health.value, 90, "throttled between polls")
