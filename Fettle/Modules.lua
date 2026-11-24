@@ -90,11 +90,13 @@ local WORDS = {
     loaded = "on", off = "off", pending = "on after combat", standalone = "kept off",
     missing = "not installed", failed = "can't load",
 }
+-- Also returns the status word and the reason on their own (the settings
+-- window shows the word on the switch's line and the reason as a tooltip).
 function Modules.StatusText(key)
     local s = Modules.state[key] or { status = "off" }
-    local text = WORDS[s.status] or tostring(s.status)
-    if s.reason and s.reason ~= text then text = text .. ": " .. s.reason end
-    return text
+    local word = WORDS[s.status] or tostring(s.status)
+    local reason = s.reason ~= word and s.reason or nil
+    return reason and (word .. ": " .. reason) or word, word, reason
 end
 
 function Modules.IsLoaded(key)

@@ -282,5 +282,11 @@ F.Modules.state.Units = { status = "missing", reason = "not installed" }
 T.eq(F.Modules.StatusText("Units"), "not installed", "no doubled reason")
 F.Modules.state.Units = { status = "failed", reason = "out of date for this game version" }
 T.eq(F.Modules.StatusText("Units"), "can't load: out of date for this game version", "reason added when it says more")
+F.OpenOptions("general")
+opts.Options.Refresh()
+local unitsToggle = findToggle(win, "Unit frames")
+T.check(not unitsToggle.label.text:find("out of date", 1, true), "a long reason stays off the switch's line")
+T.check(unitsToggle.label.text:find("can't load", 1, true), "the status word is on the line")
+T.eq(unitsToggle.tip, "can't load: out of date for this game version", "the reason is the tooltip")
 
 T.done("options")
