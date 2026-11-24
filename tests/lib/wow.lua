@@ -3,13 +3,21 @@
 --   local T = dofile("tests/lib/wow.lua")
 --   T.reset()                                 fresh world (globals reinstalled)
 --   T.loadAddon("Fettle")                     run every file its TOC lists
+--   T.loadStandalone("Larder")                a standalone build, as tools/build.lua makes it
 --   T.fire("PLAYER_LOGIN")                    deliver an event to registered frames
+--   T.advance(seconds)                        run due timers
 --   T.world.combat = true                     enter combat (InCombatLockdown)
 --   T.check(cond, msg) / T.eq(a, b, msg)      assertions
 --   T.done()                                  print totals, exit non-zero on failure
 --
+-- The world (T.world) holds what the game would: units, auras, bags and
+-- macros, Looking For Group results and your listing, and so on (see
+-- T.reset). T.installTooltip, T.installMinimap and T.recordMenus add game
+-- frames only some suites want.
+--
 -- Frames are permissive: any method the mock doesn't know is a no-op that
--- returns nil, so tests only model the behaviour they care about. Known
+-- returns nil, so tests only model the behaviour they care about
+-- (T.strictFrames = true allows only real widget methods). Known
 -- methods record state on the frame (shown, points, size, scripts, events,
 -- attributes, text, value, alpha) for assertions.
 
@@ -97,12 +105,32 @@ local function guard(kind, method, fn)
 end
 local function noop() return nil end
 
+-- Real widget methods the mock has no behaviour for (no-ops in strict mode).
+local KNOWN_NOOPS = {}
+for name in ([[
+    RegisterForClicks RegisterForDrag RegisterForMouse SetAutoFocus SetClampedToScreen SetJustifyH SetJustifyV
+    SetMask SetMaxLetters SetTexCoord SetTextInsets EnableMouseWheel SetObeyStepOnDrag SetOrientation
+    SetThumbTexture SetValueStep SetWordWrap SetNonSpaceWrap SetMaxLines SetSpacing SetFontObject
+    SetHitRectInsets SetHighlightTexture SetNormalTexture SetPushedTexture SetDisabledTexture SetDrawLayer
+    SetBlendMode SetSnapToPixelGrid SetTexelSnappingBias SetIgnoreParentScale SetIgnoreParentAlpha SetToplevel
+    SetUserPlaced SetResizable SetResizeBounds SetDontSavePosition SetMultiLine SetNumeric SetCursorPosition
+    HighlightText SetFixedFrameStrata SetFixedFrameLevel SetHorizontalScroll SetScrollChild
+    UpdateScrollChildRect SetClipsChildren Raise Lower SetShadowOffset SetShadowColor SetFlattensRenderLayers
+    SetPropagateMouseClicks SetPropagateMouseMotion LockHighlight UnlockHighlight SetButtonState SetRotation
+    SetGradient SetHorizTile SetVertTile SetTextHeight SetIndentedWordWrap SetHistoryLines SetCountInvisibleLetters
+]]):gmatch("%a+") do KNOWN_NOOPS[name] = true end
+
 -- Methods start with a capital letter; any other missing key is a missing
--- data field and reads as nil.
+-- data field and reads as nil. Normally any capitalised key is a method
+-- (a no-op when the mock has none). With T.strictFrames on, only methods
+-- the mock implements or knows as real widget methods exist: a misspelt
+-- or made-up method errors when called, and a missing child frame
+-- (frame.OptionsButton) reads as nil, as in the game.
 local frameMT = {
     __index = function(self, k)
         if type(k) ~= "string" or not k:find("^%u") then return nil end
         local kind = rawget(self, "kind") or "Frame"
+        if not Frame[k] and T.strictFrames and not KNOWN_NOOPS[k] then return nil end
         return guard(kind, k, Frame[k] or noop)
     end,
 }
@@ -172,6 +200,8 @@ function Frame:GetCenter() return (self.left or 0) + self.width / 2, (self.botto
 function Frame:SetScript(name, fn) self.scripts[name] = fn end
 function Frame:GetScript(name) return self.scripts[name] end
 function Frame:HookScript(name, fn)
+    self.hooks[name] = self.hooks[name] or {}
+    table.insert(self.hooks[name], fn)
     local old = self.scripts[name]
     self.scripts[name] = function(...)
         if old then old(...) end
@@ -745,11 +775,18 @@ function T.reset()
     end
     _G.UnitReaction = function(u) local d = unit(u) return Secret.maybe(W.identitySecret, d and d.reaction or 4) end
     _G.UnitHealthMax = function(u) local d = unit(u) return Secret.maybe(W.combat, d and d.maxHealth or 1) end
-    _G.UnitPower = function(u, pt) local d = unit(u) return Secret.maybe(W.powerSecret, d and d.power or 0) end
-    _G.UnitPowerMax = function(u, pt) local d = unit(u) return Secret.maybe(W.powerSecret, d and d.maxPower or 0) end
+    _G.UnitPower = function(u, pt)
+        local d = unit(u) or (u == "player" and W.player)
+        return Secret.maybe(W.powerSecret, d and d.power or 0)
+    end
+    _G.UnitPowerMax = function(u, pt)
+        local d = unit(u) or (u == "player" and W.player)
+        return Secret.maybe(W.powerSecret, d and d.maxPower or 0)
+    end
     _G.UnitPowerType = function(u) local d = unit(u) return d and d.powerType or 0, "MANA" end
     _G.UnitInRange = function(u) local d = unit(u) return Secret.new(not d or d.inRange ~= false), Secret.new(true) end
-    _G.UnitIsDeadOrGhost = function(u) local d = unit(u) return d and d.dead or false end
+    _G.UnitIsDeadOrGhost = function(u) local d = unit(u) or (u == "player" and W.player) return d and d.dead or false end
+    _G.UnitOnTaxi = function(u) return u == "player" and W.player.taxi == true end
     _G.UnitIsConnected = function(u) local d = unit(u) return not (d and d.offline) end
     _G.UnitIsUnit = function(a, b) return Secret.maybe(W.identitySecret and a ~= b, a == b) end
     _G.UnitIsPlayer = function(u) return u == "player" or (unit(u) and unit(u).isPlayer) or false end
@@ -778,7 +815,14 @@ function T.reset()
             m(c.notInterruptible or false), m(c.spellID or 1), c.empowered or false, c.stages or 0, 1
     end
     _G.IsInInstance = function() return W.instance ~= nil, W.instance or "none" end
-    _G.IsInGroup = function() return (W.groupSize or 0) > 0 end
+    -- W.inGroup (when set) wins over W.groupSize, so a test can model a
+    -- player alone with a group size of 1.
+    _G.IsInGroup = function()
+        if W.inGroup ~= nil then return W.inGroup end
+        return (W.groupSize or 0) > 0
+    end
+    _G.UnitIsGroupLeader = function() return W.leader == true end
+    _G.UnitIsGroupAssistant = function() return false end
     _G.IsInRaid = function() return W.raid == true end
     _G.GetNumGroupMembers = function() return W.groupSize or 0 end
     _G.UnitThreatSituation = function(u, t) return Secret.maybe(W.combat, 0) end
@@ -788,17 +832,25 @@ function T.reset()
     _G.C_CurveUtil = { CreateColorCurve = function() return { points = {}, AddPoint = function(c, x, col) c.points[#c.points + 1] = { x, col } end } end }
     -- Like the real call, never nil: 0 while no spec is known.
     _G.GetSpecialization = function() return W.player.spec or 0 end
-    _G.GetSpecializationInfo = function(i) return i, "Spec" .. tostring(i), "", 0, W.player.role end
+    -- W.specNames[i] names spec i (default "Spec<i>").
+    W.specNames = {}
+    local function specInfo(i) return i, W.specNames[i] or ("Spec" .. tostring(i)), "", 0, W.player.role end
+    _G.GetSpecializationInfo = specInfo
     _G.C_SpecializationInfo = {
         GetSpecialization = function() return W.player.spec or 0 end,
-        GetSpecializationInfo = function(i) return i, "Spec" .. tostring(i), "", 0, W.player.role end,
+        GetSpecializationInfo = specInfo,
     }
+    -- Classic talent tabs: W.talentTabs = { { name, points }, ... } (nil: none).
+    _G.GetNumTalentTabs = function() return W.talentTabs and #W.talentTabs or 0 end
+    _G.GetTalentTabInfo = function(i) local t = W.talentTabs[i] return t[1], nil, t[2] end
 
     -- Auras: every call errors while auras are restricted *and* the caller
     -- reads data for logic; display helpers return secrets instead.
     local function auraList(u) return W.auras[u] or {} end
+    -- W.auraReadsRefused: reads error although C_Secrets doesn't say so
+    -- (the client refusing a read the addon couldn't foresee).
     local function restricted(fnName)
-        if W.aurasSecret and W.auraCallsError then
+        if (W.aurasSecret and W.auraCallsError) or W.auraReadsRefused then
             error(fnName .. ": Auras cannot be accessed when secret while tainted", 3)
         end
     end
@@ -811,6 +863,7 @@ function T.reset()
     end
     _G.C_UnitAuras = {
         GetAuraDataByIndex = function(u, i, filter)
+            W.auraReads = (W.auraReads or 0) + 1
             restricted("GetAuraDataByIndex")
             local n = 0
             for _, a in ipairs(auraList(u)) do
@@ -820,6 +873,10 @@ function T.reset()
                     if n == i then return wrapAura(a) end
                 end
             end
+        end,
+        GetPlayerAuraBySpellID = function(id)
+            restricted("GetPlayerAuraBySpellID")
+            for _, a in ipairs(auraList("player")) do if a.spellId == id then return wrapAura(a) end end
         end,
         GetAuraDataByAuraInstanceID = function(u, id)
             restricted("GetAuraDataByAuraInstanceID")
@@ -867,6 +924,203 @@ function T.reset()
             restricted("GetAuraApplicationDisplayCount")
             return Secret.maybe(W.aurasSecret, "")
         end,
+    }
+
+    -- Bags and items (Larder): W.bags[bag] = { { itemID=, stackCount= }, ... };
+    -- per item ID: W.minLevel, W.unusable, W.cooldowns ({ start, duration }),
+    -- W.instant ({ classID, subclassID }; default consumable/other),
+    -- W.names, W.spells (its use spell), W.prices, W.uncached (GetItemInfo
+    -- returns nil). Per spell ID: W.descs (description), W.spellNames.
+    W.bags, W.minLevel, W.unusable, W.cooldowns, W.instant = {}, {}, {}, {}, {}
+    W.names, W.spells, W.prices, W.uncached, W.descs, W.spellNames = {}, {}, {}, {}, {}, {}
+    _G.NUM_BAG_SLOTS, _G.NUM_TOTAL_EQUIPPED_BAG_SLOTS = 4, 5
+    _G.C_Container = {
+        GetContainerNumSlots = function(bag) return W.bags[bag] and #W.bags[bag] or 0 end,
+        GetContainerItemInfo = function(bag, slot) return W.bags[bag] and W.bags[bag][slot] end,
+        GetItemCooldown = function(id)
+            local cd = W.cooldowns[id]
+            if cd then return cd[1], cd[2], 1 end
+            return 0, 0, 1
+        end,
+    }
+    _G.C_Item = {
+        GetItemInfo = function(id)
+            if W.uncached[id] then return nil end
+            return "Item" .. id, nil, nil, nil, W.minLevel[id] or 1, nil, nil, nil, nil, nil, W.prices[id] or 0
+        end,
+        GetItemIconByID = function(id) return 1000000 + id end,
+        IsUsableItem = function(id) return not W.unusable[id], false end,
+        -- Items in bags always have instant info in the real client.
+        GetItemInfoInstant = function(id)
+            local i = W.instant[id] or { 0, 8 }
+            return id, nil, nil, nil, nil, i[1], i[2]
+        end,
+        GetItemNameByID = function(id) return W.names[id] or ("Item" .. id) end,
+        GetItemSpell = function(id)
+            local s = W.spells[id]
+            if s then return "Spell", s end
+        end,
+        RequestLoadItemDataByID = function() end,
+    }
+    _G.C_Spell = {
+        GetSpellDescription = function(spellID) return W.descs[spellID] end,
+        GetSpellName = function(spellID) return W.spellNames[spellID] end,
+        RequestLoadSpellData = function() end,
+    }
+    -- Where the player is: W.resting, W.mapID, W.zone; W.player.taxi and
+    -- W.player.dead; W.xpDisabled (XP turned off at a vendor).
+    _G.IsResting = function() return W.resting == true end
+    _G.C_Map = { GetBestMapForUnit = function() return W.mapID end }
+    _G.GetRealZoneText = function() return W.zone or "Elwynn Forest" end
+    _G.IsXPUserDisabled = function() return W.xpDisabled == true end
+    _G.GetMaxLevelForPlayerExpansion = function() return 80 end -- retail's value; Forever's cap is 60
+
+    -- Macros: W.macros = { { name=, icon=, body=, perCharacter= }, ... };
+    -- W.editCount counts writes. Writing in combat is refused (and noted in
+    -- W.secureCalls), as the client does.
+    W.macros, W.editCount = {}, 0
+    _G.MAX_ACCOUNT_MACROS, _G.MAX_CHARACTER_MACROS = 120, 18
+    _G.GetMacroIndexByName = function(name)
+        for i, m in ipairs(W.macros) do if m.name == name then return i end end
+        return 0
+    end
+    _G.GetMacroBody = function(i) return W.macros[i] and W.macros[i].body end
+    -- Like the client: a "?" macro (134400) reports the picture it shows now.
+    _G.GetMacroInfo = function(i)
+        local m = W.macros[i]
+        if m then return m.name, m.icon == 134400 and 133950 or m.icon, m.body end
+    end
+    _G.GetNumMacros = function()
+        local a, c = 0, 0
+        for _, m in ipairs(W.macros) do if m.perCharacter then c = c + 1 else a = a + 1 end end
+        return a, c
+    end
+    local function macroBlocked(what)
+        if W.combat then
+            W.secureCalls[#W.secureCalls + 1] = what
+            error("ADDON_ACTION_BLOCKED: " .. what .. " in combat", 3)
+        end
+    end
+    _G.CreateMacro = function(name, icon, body, perCharacter)
+        macroBlocked("CreateMacro")
+        table.insert(W.macros, { name = name, icon = icon, body = body, perCharacter = perCharacter })
+        W.editCount = W.editCount + 1
+        return #W.macros
+    end
+    _G.EditMacro = function(i, name, icon, body)
+        macroBlocked("EditMacro")
+        local m = W.macros[i]
+        m.name, m.icon, m.body = name or m.name, icon or m.icon, body
+        W.editCount = W.editCount + 1
+        return i
+    end
+
+    -- The Looking For Group list (Huddle). W.lockdown: chat messaging
+    -- lockdown (C_ChatInfo.InChatMessagingLockdown), when search results,
+    -- your active entry and applicants come back secret, as in the client
+    -- (SecretInChatMessagingLockdown): every plain field, and with
+    -- W.lockdownTables every nested table as a whole too.
+    --   W.results[id] = { info = {...}, players = { {...}, ... }, counts = {...} }
+    --   W.order = { id, ... }      results in the order the game returns them
+    --   W.activities[id], W.categories = { id, ... }, W.categoryNames[id]
+    --   W.entry                    your active listing (GetActiveEntryInfo)
+    --   W.applicants[id] = { info = {...}, members = { {...}, ... } }, W.applicantOrder
+    -- Calls are recorded: W.searches, W.invites, W.requests, W.tells,
+    -- W.created, W.updated, W.removed, W.copied, W.roles (C_LFGListRoles),
+    -- W.resultReads (GetSearchResultInfo calls), W.applicantReads.
+    W.lockdown = false
+    W.results, W.order, W.searches, W.invites, W.requests, W.tells = {}, {}, {}, {}, {}, {}
+    W.created, W.updated, W.removed, W.resultReads, W.applicantReads = {}, {}, 0, 0, 0
+    W.applicants, W.applicantOrder = {}, {}
+    W.categories = { 114, 2 }
+    W.categoryNames = { [2] = "Dungeons", [114] = "Raids" }
+    W.activities = {
+        [10] = { fullName = "The Deadmines", shortName = "Deadmines", categoryID = 2, orderIndex = 2, maxNumPlayers = 5 },
+        [11] = { fullName = "The Drowned City", shortName = "", categoryID = 2, orderIndex = 1, maxNumPlayers = 5 },
+        [12] = { fullName = "Wailing Caverns", shortName = "WC", categoryID = 2, orderIndex = 3, maxNumPlayers = 5 },
+        [20] = { fullName = "Molten Core", shortName = "MC", categoryID = 114, orderIndex = 1, maxNumPlayers = 40 },
+    }
+    -- The struct itself stays a table; its fields go secret.
+    local function locked(v, nested)
+        if not W.lockdown then return v end -- secret-ok: test code
+        if type(v) ~= "table" then return Secret.new(v) end
+        if nested and W.lockdownTables then return Secret.new(v) end
+        local out = {}
+        for k, x in pairs(v) do out[k] = locked(x, true) end
+        return out
+    end
+    _G.C_ChatInfo = { InChatMessagingLockdown = function() return W.lockdown end }
+    _G.C_PartyInfo = {
+        InviteUnit = function(name) W.invites[#W.invites + 1] = name end,
+        RequestInviteFromUnit = function(name) W.requests[#W.requests + 1] = name end,
+    }
+    _G.ChatFrameUtil = { SendTell = function(name) W.tells[#W.tells + 1] = name end }
+    _G.HideUIPanel = function(f) W.hidPanels = (W.hidPanels or 0) + 1; f:Hide() end
+    _G.LOCALIZED_CLASS_NAMES_MALE = {
+        WARRIOR = "Warrior", PALADIN = "Paladin", HUNTER = "Hunter", ROGUE = "Rogue", PRIEST = "Priest",
+        SHAMAN = "Shaman", MAGE = "Mage", WARLOCK = "Warlock", DRUID = "Druid",
+    }
+    -- Only one mood string, so the modules' own fallback texts are tested too.
+    _G.GROUP_FINDER_GENERAL_PLAYSTYLE2 = "Relaxed"
+    local function resultLeader(r)
+        for _, p in ipairs(r.players) do
+            if p.isLeader then return p end
+        end
+    end
+    _G.C_LFGList = {
+        GetAvailableCategories = function() return W.categories end,
+        GetLfgCategoryInfo = function(id) return { name = W.categoryNames[id] or ("Category" .. tostring(id)) } end,
+        GetAvailableActivities = function(cat)
+            local out = {}
+            for id, a in pairs(W.activities) do
+                if a.categoryID == cat then out[#out + 1] = id end
+            end
+            table.sort(out)
+            return out
+        end,
+        GetActivityInfoTable = function(id) return W.activities[id] end,
+        Search = function(cat, filter, pref, lang, cross, adv, ids)
+            W.searches[#W.searches + 1] = { cat = cat, ids = ids }
+        end,
+        GetFilteredSearchResults = function() return #W.order, W.order end,
+        GetSearchResultInfo = function(id)
+            W.resultReads = W.resultReads + 1
+            return locked(W.results[id] and W.results[id].info)
+        end,
+        GetSearchResultPlayerInfo = function(id, i) return locked(W.results[id] and W.results[id].players[i]) end,
+        GetSearchResultLeaderInfo = function(id)
+            local r = W.results[id]
+            return r and locked(resultLeader(r))
+        end,
+        GetSearchResultMemberCounts = function(id) return W.results[id] and W.results[id].counts end,
+        -- Your listing.
+        HasActiveEntryInfo = function() return W.entry ~= nil end,
+        GetActiveEntryInfo = function() return locked(W.entry) end,
+        CreateListing = function(data) W.created[#W.created + 1] = data; return true end,
+        UpdateListing = function(data) W.updated[#W.updated + 1] = data; return true end,
+        RemoveListing = function() W.removed = W.removed + 1 end,
+        CopyActiveEntryInfoToCreationFields = function() W.copied = true end,
+        -- People asking to join your listing.
+        GetApplicants = function() return W.applicantOrder end,
+        GetApplicantInfo = function(id)
+            W.applicantReads = W.applicantReads + 1
+            return locked(W.applicants[id] and W.applicants[id].info)
+        end,
+        -- name, class, localizedClass, level, itemLevel, honorLevel, tank,
+        -- healer, damage, assignedRole: each one secret in lockdown.
+        GetApplicantMemberInfo = function(id, i)
+            W.applicantReads = W.applicantReads + 1
+            local a = W.applicants[id]
+            local m = a and a.members[i]
+            if not m then return nil end
+            return locked(m.name), locked(m.class), locked(LOCALIZED_CLASS_NAMES_MALE[m.class] or m.class),
+                locked(m.level), locked(m.itemLevel or 0), locked(0), locked(m.tank or false),
+                locked(m.healer or false), locked(m.dps ~= false), locked(m.role or "DAMAGER")
+        end,
+    }
+    _G.C_LFGListRoles = {
+        GetRoles = function() return W.roles or { tank = false, healer = true, dps = false } end,
+        SetRoles = function(r) W.roles = r; return true end,
     }
 
     -- Saved variables are restored by loadAddon from W.sv.
@@ -963,9 +1217,10 @@ function T.addon(name, opts)
     a.load = function()
         for _, file in ipairs(files) do
             if file:match("%.lua$") then
-                local chunk = assert(loadfile(folder .. "/" .. file))
+                local path = opts.resolve and opts.resolve(file) or (folder .. "/" .. file)
+                local chunk = assert(loadfile(path))
                 chunk(name, ns)
-                T.loadedFiles[#T.loadedFiles + 1] = folder .. "/" .. file
+                T.loadedFiles[#T.loadedFiles + 1] = path
             end
         end
         for _, sv in pairs({ meta.SavedVariables or "", meta.SavedVariablesPerCharacter or "" }) do
@@ -1011,6 +1266,97 @@ function T.loadAddon(name, opts)
     local ok, why = T.doLoad(name)
     assert(ok, "could not load " .. name .. ": " .. tostring(why))
     return a.ns
+end
+
+-- A standalone build (Chinwag, Huddle, Larder) as tools/build.lua assembles
+-- it, loaded from its real TOC: Shared/<file> is the shared file of that
+-- name (tools/standalones.lua), a file in the standalone's own folder
+-- (Setup.lua) comes from there, and the rest from the module's folder.
+-- opts as for T.addon. Returns the addon's namespace once loaded.
+function T.loadStandalone(name, opts)
+    local spec
+    for _, s in ipairs(dofile("tools/standalones.lua")) do
+        if s.name == name then spec = s end
+    end
+    assert(spec and spec.module, "no standalone build called " .. tostring(name))
+    local fettleOnly = {}
+    for _, f in ipairs(spec.fettleOnly or {}) do fettleOnly[f] = true end
+    local o = {}
+    for k, v in pairs(opts or {}) do o[k] = v end
+    o.resolve = function(file)
+        local base = file:match("^Shared/(.+)$")
+        if base then
+            for _, shared in ipairs(spec.shared or {}) do
+                if shared:match("([^/]+)$") == base then return shared end
+            end
+            error(name .. ".toc lists " .. file .. " but tools/standalones.lua shares no such file")
+        end
+        assert(not fettleOnly[file], name .. ".toc lists the Fettle-only file " .. file)
+        local own = io.open(name .. "/" .. file)
+        if own then own:close() return name .. "/" .. file end
+        return spec.module .. "/" .. file
+    end
+    return T.loadAddon(name, o)
+end
+
+-- Game frames a module meets that only some suites need (each one changes
+-- what Fettle's core builds, so they are not in every world):
+-- A GameTooltip that records its owner and lines (T.tooltip.lines).
+function T.installTooltip()
+    local tip = newObject("GameTooltip", "GameTooltip", UIParent)
+    tip.shown, tip.lines = false, {}
+    tip.SetOwner = function(self, owner, anchor) self.owner, self.anchor, self.lines = owner, anchor, {} end
+    tip.ClearLines = function(self) self.lines = {} end
+    tip.SetText = function(self, text) self.lines = { text } end
+    tip.AddLine = function(self, text) self.lines[#self.lines + 1] = text end
+    tip.AddDoubleLine = function(self, l, r) self.lines[#self.lines + 1] = tostring(l) .. " | " .. tostring(r) end
+    tip.Hide = function(self) self.shown, self.owner = false, nil end
+    tip.Text = function(self) return table.concat(self.lines, "\n") end
+    T.tooltip = tip
+    return tip
+end
+
+-- The minimap: 140 px wide, centred at (1000, 600); the cursor is at
+-- W.cursorPos ({ x, y }).
+function T.installMinimap()
+    local m = newObject("Frame", "Minimap", UIParent)
+    m:SetSize(140, 140)
+    m.left, m.bottom = 930, 530
+    T.world.cursorPos = { 0, 0 }
+    _G.GetCursorPosition = function() return T.world.cursorPos[1], T.world.cursorPos[2] end
+    return m
+end
+
+-- A MenuUtil that records each menu built, so tests can find entries and
+-- click them: T.menu() is the last menu's entries; T.menuEntry(label)
+-- finds one by its text (colour codes ignored).
+function T.recordMenus()
+    local last
+    _G.MenuUtil = { CreateContextMenu = function(owner, build)
+        local entries, root = {}, {}
+        local function add(kind, label, a, b)
+            local e = { kind = kind, label = label, enabled = true }
+            if kind == "button" then e.click = a end
+            if kind == "checkbox" or kind == "radio" then e.isOn, e.click = a, b end
+            function e.SetEnabled(self, on) self.enabled = on end
+            entries[#entries + 1] = e
+            return e
+        end
+        function root.CreateTitle(_, label) return add("title", label) end
+        function root.CreateButton(_, label, fn) return add("button", label, fn) end
+        function root.CreateCheckbox(_, label, isOn, fn) return add("checkbox", label, isOn, fn) end
+        function root.CreateRadio(_, label, isOn, fn) return add("radio", label, isOn, fn) end
+        function root.CreateDivider() return add("divider") end
+        build(owner, root)
+        last = entries
+    end }
+    T.menu = function() return last or {} end
+    T.menuEntry = function(label)
+        for _, e in ipairs(last or {}) do
+            local plain = e.label and e.label:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+            if plain == label then return e end
+        end
+    end
 end
 
 -- Fire the login sequence.

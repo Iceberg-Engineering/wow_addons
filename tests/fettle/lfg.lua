@@ -1,7 +1,7 @@
 -- Huddle as Fettle's LFG module (roadmap 1.11): loads through the core,
 -- keeps its settings in FettleDB.global.LFG, and uses per-build global names.
--- The standalone build's behaviour is covered by tests/huddle.lua, which
--- loads the same module code through Standalone/Host.lua.
+-- Huddle's own behaviour is covered by tests/huddle.lua, which runs every
+-- case against both this module and the standalone build.
 local T = dofile("tests/lib/wow.lua")
 T.addon("Fettle_LFG")
 local F = T.loadAddon("Fettle", { modulesOn = true })

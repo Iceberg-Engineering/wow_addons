@@ -184,4 +184,62 @@ T.eq(C_AddOns.GetAddOnEnableState("Demo"), 2, "on for all again")
 C_AddOns.DisableAddOn("Demo")
 T.eq(C_AddOns.GetAddOnEnableState("Demo", "Tester"), 0, "off for all")
 
+-- Strict frames (the Larder and Huddle suites): only real widget methods.
+T.reset()
+local loose = CreateFrame("Frame")
+T.check(type(loose.NotAMethod) == "function", "by default any method is a no-op")
+T.strictFrames = true
+local strict = CreateFrame("Button")
+T.raises(function() strict:SetTexxture("x") end, "nil value", "strict: a misspelt method errors")
+T.eq(strict.OptionsButton, nil, "strict: a missing child frame reads as nil")
+strict:RegisterForClicks("LeftButtonUp")
+strict:SetSize(4, 4)
+T.eq(strict.width, 4, "strict: mocked and known methods still work")
+T.strictFrames = false
+
+-- Hooks are listed per script, and still run after the script.
+local order = {}
+loose:SetScript("OnShow", function() order[#order + 1] = "script" end)
+loose:HookScript("OnShow", function() order[#order + 1] = "hook" end)
+loose:Hide(); loose:Show()
+T.eq(#loose.hooks.OnShow, 1, "a hook is listed")
+T.eq(table.concat(order, ","), "script,hook", "and runs after the script")
+
+-- Macros can't be written in combat.
+T.world.combat = true
+T.raises(function() CreateMacro("M", 134400, "/dance", true) end, "ADDON_ACTION_BLOCKED", "CreateMacro refused in combat")
+T.eq(T.world.secureCalls[1], "CreateMacro", "and noted")
+T.world.combat = false
+T.eq(CreateMacro("M", 134400, "/dance", true), 1, "out of combat it works")
+T.eq((select(2, GetMacroInfo(1))), 133950, "a ? macro reports the picture it shows")
+
+-- Chat lockdown: search results, your listing and applicants go secret.
+T.world.results[1] = { info = { leaderName = "Lead", activityIDs = { 10 } }, players = {}, counts = {} }
+T.world.entry = { activityIDs = { 10 }, generalPlaystyle = 2 }
+T.world.applicants[7] = { info = { applicantID = 7, comment = "hi" }, members = { { name = "Asker", class = "MAGE", level = 30 } } }
+T.eq(C_LFGList.GetActiveEntryInfo().generalPlaystyle, 2, "readable out of lockdown")
+T.world.lockdown = true
+T.check(C_ChatInfo.InChatMessagingLockdown(), "lockdown reported")
+local entry = C_LFGList.GetActiveEntryInfo()
+T.check(type(entry) == "table" and S.is(entry.generalPlaystyle) and S.is(entry.activityIDs[1]), "the active entry's fields are secret")
+T.check(S.is(C_LFGList.GetApplicantInfo(7).comment), "an applicant's fields are secret")
+local name, class = C_LFGList.GetApplicantMemberInfo(7, 1)
+T.check(S.is(name) and S.is(class), "applicant member info is secret")
+T.check(S.is(C_LFGList.GetSearchResultInfo(1).leaderName), "search results are secret")
+T.world.lockdownTables = true
+entry = C_LFGList.GetActiveEntryInfo()
+T.check(type(entry) == "table" and S.is(entry.activityIDs), "W.lockdownTables: nested tables secret as a whole")
+
+-- A standalone build loads from its real TOC: Shared/ files from the
+-- build's shared list, Setup.lua from its own folder, the rest from the
+-- module.
+T.reset()
+local lns = T.loadStandalone("Larder")
+local loaded = table.concat(T.loadedFiles, " ")
+T.check(loaded:find("Fettle/Kit.lua", 1, true) and loaded:find("Standalone/Host.lua", 1, true), "shared files from tools/standalones.lua")
+T.check(loaded:find("Larder/Setup.lua", 1, true) and loaded:find("Fettle_Larder/Core.lua", 1, true), "setup and module code")
+T.check(not loaded:find("FettleSetup.lua", 1, true), "never the Fettle-only setup")
+T.check(lns.host and not lns.host.isFettle, "with the standalone host")
+T.eq(C_AddOns.GetAddOnMetadata("Larder", "Version"), T.readToc("Larder/Larder.toc").Version, "metadata from its TOC")
+
 T.done("harness")
