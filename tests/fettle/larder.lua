@@ -76,4 +76,10 @@ T.check(inked(cfg.tabs.buff.label), "and after a theme change")
 -- One slash pattern (2.17): an unknown command says so and points at help.
 SlashCmdList[ns.host.prefix:upper()]("xyz")
 T.check(T.world.printed[#T.world.printed]:find("Unknown command 'xyz'. Type /larder help.", 1, true), "/larder unknown command")
+local n = #T.world.printed
+SlashCmdList[ns.host.prefix:upper()]("order sideways")
+T.eq(#T.world.printed, n + 1, "a bad value: one line")
+T.check(T.world.printed[#T.world.printed]:find("Usage: /larder order stone or potion.", 1, true), "/larder order sideways: only the usage")
+SlashCmdList[ns.host.prefix:upper()]("help")
+T.check(#T.world.printed > n + 5, "/larder help lists the commands")
 T.done("larder")

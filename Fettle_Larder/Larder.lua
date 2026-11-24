@@ -30,8 +30,9 @@ local xpTipShown = false
 local frame = CreateFrame("Frame")
 ns.frame = frame
 
+-- Whole sentences, starting with a capital (roadmap 2.17).
 local function Print(msg)
-    print("|cff7fbf3fLarder|r: " .. msg)
+    print("|cff7fbf3fLarder|r: " .. msg:gsub("^%l", string.upper))
 end
 
 local function ItemLabel(id)
@@ -475,6 +476,16 @@ local HELP = {
     "/larder xpreminder on | off - show a reminder outside cities when you have no XP buff (default on)",
 }
 
+-- Commands that take a value, for the usage line when the value is wrong.
+local USAGE = {
+    order = "/larder order stone or potion", xpfood = "/larder xpfood on or off",
+    bandage = "/larder bandage on or off", bufffood = "/larder bufffood on or off",
+    ignore = "/larder ignore <itemID>", unignore = "/larder unignore <itemID>",
+    buffmacro = "/larder buffmacro on or off", xpchoice = "/larder xpchoice spec or health",
+    minimap = "/larder minimap on or off", xpreminder = "/larder xpreminder on, off or size <50-300>",
+    spec = "/larder spec auto or <spec>",
+}
+
 -- One line on the No XP buff reminder; any error in its checks is shown
 -- instead of silently cutting /larder status short.
 local function ReminderStatus()
@@ -580,7 +591,7 @@ local function Slash(msg)
             local scale = ns.SetReminderScale(pct / 100)
             Print(("reminder size %d%%."):format(scale * 100 + 0.5))
         else
-            Print("usage: /larder xpreminder size <50-300> (percent)")
+            Print("Usage: /larder xpreminder size <50-300> (percent).")
         end
     elseif cmd == "xpreminder" and (arg == "on" or arg == "off") then
         db.xpReminder = arg == "on"
@@ -620,15 +631,18 @@ local function Slash(msg)
             ns.SetWeight(stat, value ~= "default" and n or nil)
             Print(("%s weight set to %s."):format(stat, value))
         else
-            Print("usage: /larder weight <" .. table.concat(ns.Buff.STATS, "|") .. "> <0-10 | default>")
+            Print("Usage: /larder weight <" .. table.concat(ns.Buff.STATS, ", ") .. "> <0-10 or default>.")
         end
     elseif cmd == "character" or cmd == "account" then
         db.perCharacter = cmd == "character"
         Print("new macros will be " .. cmd .. "-specific. Delete the existing Larder macros to move them.")
     elseif cmd == "help" then
         for _, line in ipairs(HELP) do Print(line) end
+    elseif USAGE[cmd] then
+        -- A known command with a value it doesn't take: only its usage.
+        Print(ns.host.L["Usage: %s."]:format(USAGE[cmd]))
     else
-        Print(("Unknown command '%s'. Type /larder help."):format(cmd))
+        Print(ns.host.L["Unknown command '%s'. Type /larder help."]:format(cmd))
     end
 end
 SlashCmdList[SLASH] = Slash

@@ -254,6 +254,8 @@ for _, kind in ipairs(HOSTS) do
     local before = #T.world.printed
     host:Print("hello")
     T.check(#T.world.printed > before and T.world.printed[#T.world.printed]:find("Hello", 1, true), name("Print"))
+    host:Print(42)
+    T.check(T.world.printed[#T.world.printed]:find(": 42", 1, true), name("Print with a number"))
 end
 
 -- Fettle namespaces combat-queue keys by module: two modules using the same

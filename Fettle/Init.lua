@@ -49,30 +49,49 @@ function ns.Sentence(text)
 end
 
 -- Chat output with the addon's colour, as whole sentences.
-function ns.Print(first, ...)
-    print("|cffff8000" .. ns.NAME .. "|r:", ns.Sentence(first), ...)
+function ns.Print(...)
+    if select("#", ...) == 0 then return print("|cffff8000" .. ns.NAME .. "|r:") end
+    local first = ...
+    print("|cffff8000" .. ns.NAME .. "|r:", ns.Sentence(first), select(2, ...))
 end
 
 ns.commands = {}
 
 -- Every /fettle command with its usage and one line on what it does, in
 -- the order help and the About page list them (2.17). Files that add a
--- command call ns.AddCommand.
-ns.commandList = ns.commandList or {}
+-- command call ns.AddCommand; adding a name again replaces it.
+ns.commandList = {}
 function ns.AddCommand(name, usage, help, fn)
     ns.commands[name] = fn
+    for _, c in ipairs(ns.commandList) do
+        if c.name == name then
+            c.usage, c.help = usage, help
+            return
+        end
+    end
     ns.commandList[#ns.commandList + 1] = { name = name, usage = usage, help = help }
+end
+
+local function find(name)
+    for _, c in ipairs(ns.commandList) do
+        if c.name == name then return c end
+    end
 end
 
 -- A known command given a value it doesn't take: only its usage line.
 function ns.Usage(name)
-    for _, c in ipairs(ns.commandList) do
-        if c.name == name then return ns.Print("Usage: " .. c.usage .. ".") end
-    end
+    local c = find(name)
+    if c then return ns.Print(ns.L["Usage: %s."]:format(c.usage)) end
+end
+
+-- True for a command whose usage is just "/fettle <name>".
+function ns.TakesNothing(name)
+    local c = find(name)
+    return c ~= nil and c.usage == "/fettle " .. name
 end
 
 -- The help lines, "/fettle x - what it does", for chat and the About page.
-local HELP_ORDER = { modules = 1, profile = 2, theme = 3, scale = 4, minimap = 5, perf = 6, takeover = 7, welcome = 8 }
+local HELP_ORDER = { modules = 1, profile = 2, theme = 3, scale = 4, minimap = 5, bind = 6, perf = 7, takeover = 8, welcome = 9 }
 function ns.HelpLines()
     local list = {}
     for i, c in ipairs(ns.commandList) do list[i] = c end
@@ -80,11 +99,10 @@ function ns.HelpLines()
         return (HELP_ORDER[x.name] or 99) < (HELP_ORDER[y.name] or 99) or
             ((HELP_ORDER[x.name] or 99) == (HELP_ORDER[y.name] or 99) and x.name < y.name)
     end)
-    local out = { "/fettle - open the settings" }
-    for _, c in ipairs(list) do out[#out + 1] = c.usage .. " - " .. c.help end
+    local out = { "/fettle - " .. ns.L["open the settings"] }
+    for _, c in ipairs(list) do out[#out + 1] = c.usage .. " - " .. ns.L[c.help] end
     return out
 end
-
 
 -- Key binding labels (Bindings.xml).
 BINDING_HEADER_FETTLE = ns.NAME

@@ -92,7 +92,7 @@ T.eq(F.DB.account.minimap.hide, true, "saved")
 SlashCmdList.FETTLE("minimap")
 T.check(b:IsShown(), "toggled back")
 SlashCmdList.FETTLE("minimap sideways")
-T.check(T.world.printed[#T.world.printed]:find("Usage: /fettle minimap on|off.", 1, true), "usage for a bad word")
+T.check(T.world.printed[#T.world.printed]:find("Usage: /fettle minimap on or off.", 1, true), "usage for a bad word")
 
 -- The addon compartment works the same way.
 opened = nil

@@ -107,7 +107,22 @@ end
 for _, cmd in ipairs({ "modules", "profile", "theme", "scale", "minimap", "perf", "takeover", "welcome" }) do
     T.check(named[cmd], "help lists /fettle " .. cmd)
 end
-T.check(helpLines[2]:find("/fettle modules", 1, true), "in a fixed order")
+local order = {}
+for _, line in ipairs(helpLines) do order[#order + 1] = line:match("/fettle (%l+) ") or line:match("/fettle (%l+)$") or "-" end
+T.eq(table.concat(order, ","), "-,modules,profile,theme,scale,minimap,perf,takeover,welcome", "in a fixed order")
+for _, line in ipairs(ns.HelpLines()) do T.check(not line:find("|", 1, true), "no | in help (the game reads it as a code): " .. line) end
+SlashCmdList.FETTLE("perf now")
+T.eq(T.world.printed[#T.world.printed], "|cffff8000Fettle|r: Usage: /fettle perf.", "a command that takes nothing, given something: usage")
+SlashCmdList.FETTLE("theme Neutral")
+T.eq(T.world.printed[#T.world.printed], "|cffff8000Fettle|r: Theme set to Neutral.", "theme set, as a sentence")
+before = #T.world.printed
+SlashCmdList.FETTLE("theme copy Neutral")
+T.eq(#T.world.printed, before + 1, "theme copy with a word missing: one line")
+T.eq(T.world.printed[#T.world.printed], "|cffff8000Fettle|r: Usage: /fettle theme copy <from> <name>.", "its usage")
+ns.AddCommand("perf", "/fettle perf", "show how much memory and CPU each part uses", ns.commands.perf)
+T.eq(#ns.HelpLines(), #helpLines, "adding a command again replaces it")
+ns.Print()
+T.eq(T.world.printed[#T.world.printed], "|cffff8000Fettle|r:", "an empty print is just the name")
 SlashCmdList.FETTLE("scale huge")
 T.eq(T.world.printed[#T.world.printed], "|cffff8000Fettle|r: Usage: /fettle scale [percent].", "a bad value prints only the usage")
 ns.Print("lower case start.")

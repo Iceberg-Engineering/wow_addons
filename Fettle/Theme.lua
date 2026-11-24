@@ -503,13 +503,13 @@ local function themeName(key)
 end
 
 local THEME_HELP = {
-    "/fettle theme: say which theme is used and list them",
-    "/fettle theme <name>: use a theme in the active profile",
-    "/fettle theme copy <from> <name>: make your own theme from one (change it in /fettle, Themes); put names with spaces in quotes",
-    "/fettle theme delete <name>: delete one of your own themes",
+    "/fettle theme - say which theme is used and list them",
+    "/fettle theme <name> - use a theme in the active profile",
+    "/fettle theme copy <from> <name> - make your own theme from one (change it in /fettle, Themes); put names with spaces in quotes",
+    "/fettle theme delete <name> - delete one of your own themes",
 }
 
-ns.AddCommand("theme", "/fettle theme [name|help]", "say which theme is used, or use another (help lists more)", function(arg)
+ns.AddCommand("theme", "/fettle theme [name or help]", "say which theme is used, or use another (help lists more)", function(arg)
     arg = arg or ""
     local w = ns.SplitWords and ns.SplitWords(arg) or {}
     local sub = w[1] and w[1]:lower()
@@ -525,7 +525,7 @@ ns.AddCommand("theme", "/fettle theme [name|help]", "say which theme is used, or
         if #w ~= 3 then return ns.Print("Usage: /fettle theme copy <from> <name>.") end
         local name, why = Themes.Copy(w[2], w[3])
         if not name then return ns.Print(why .. ".") end
-        return ns.Print(("made %s from %s. Change it in /fettle, Themes; use it with /fettle theme %s"):format(
+        return ns.Print(("Made %s from %s. Change it in /fettle, Themes, or use it now: /fettle theme %s"):format(
             name, themeName(Themes.Find(w[2])), name:find(" ") and ('"' .. name .. '"') or name))
     elseif sub == "delete" then
         if #w ~= 2 then return ns.Print("Usage: /fettle theme delete <name>.") end
