@@ -42,7 +42,7 @@ function Keybind.Bind(btn, key)
     if InCombatLockdown() then return false end
     SetBinding(key, command(btn))
     save()
-    host:Print(("%s bound to %s."):format(key, btn.bar.def.label .. " button " .. btn.index))
+    host:Print(host.L["%s bound to %s."]:format(key, host.L["%s button %d"]:format(btn.bar.def.label, btn.index)))
     return true
 end
 
@@ -51,7 +51,7 @@ function Keybind.Clear(btn)
     if InCombatLockdown() then return false end
     for _, key in ipairs({ GetBindingKey(command(btn)) }) do SetBinding(key) end
     save()
-    host:Print(("Keys cleared from %s."):format(btn.bar.def.label .. " button " .. btn.index))
+    host:Print(host.L["Keys cleared from %s."]:format(host.L["%s button %d"]:format(btn.bar.def.label, btn.index)))
     return true
 end
 
@@ -115,7 +115,7 @@ local function onEnter(btn)
     binder:Show()
     local keys = { GetBindingKey(command(btn)) }
     GameTooltip:SetOwner(binder, "ANCHOR_RIGHT")
-    GameTooltip:SetText(btn.bar.def.label .. " button " .. btn.index, 1, 1, 1)
+    GameTooltip:SetText(host.L["%s button %d"]:format(btn.bar.def.label, btn.index), 1, 1, 1)
     GameTooltip:AddLine(#keys > 0 and table.concat(keys, ", ") or "No key", 0.8, 0.8, 0.8)
     GameTooltip:Show()
 end
@@ -123,7 +123,7 @@ end
 local hooked = {}
 function Keybind.Start()
     if InCombatLockdown() then
-        host:Print("Keybind mode can't start in combat.")
+        host:Print(host.L["Keybind mode can't start in combat."])
         return false
     end
     if not binder then makeBinder() end
@@ -162,7 +162,7 @@ events:RegisterEvent("PLAYER_REGEN_DISABLED")
 events:SetScript("OnEvent", function()
     if Keybind.on then
         Keybind.Stop()
-        host:Print("Keybind mode ended: combat started.")
+        host:Print(host.L["Keybind mode ended: combat started."])
     end
 end)
 
