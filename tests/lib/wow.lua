@@ -875,6 +875,7 @@ function T.reset()
             end
         end,
         GetPlayerAuraBySpellID = function(id)
+            W.auraReads = (W.auraReads or 0) + 1
             restricted("GetPlayerAuraBySpellID")
             for _, a in ipairs(auraList("player")) do if a.spellId == id then return wrapAura(a) end end
         end,
@@ -1293,7 +1294,13 @@ function T.loadStandalone(name, opts)
         end
         assert(not fettleOnly[file], name .. ".toc lists the Fettle-only file " .. file)
         local own = io.open(name .. "/" .. file)
-        if own then own:close() return name .. "/" .. file end
+        if own then
+            own:close()
+            -- tools/build.lua refuses a file in both folders; so do we.
+            local both = io.open(spec.module .. "/" .. file)
+            if both then both:close() error(file .. " is in both " .. name .. "/ and " .. spec.module .. "/") end
+            return name .. "/" .. file
+        end
         return spec.module .. "/" .. file
     end
     return T.loadAddon(name, o)
