@@ -238,10 +238,19 @@ T.leaveCombat()
 T.check(anchoredTo(Minimap, holder), "back in Fettle's frame after combat")
 
 -- Hidden: the whole game minimap goes, and comes back without a reload.
+local wayBefore = #W.printed
 ns.SetWhich("map", "none")
 T.eq(cluster:GetParent(), hidden, "the minimap is hidden")
 T.check(not holder:IsShown(), "and Fettle's frame")
 T.check(not Minimap:IsVisible(), "nothing shows")
+-- Fettle's button (on the Minimap) and the addon menu (in the cluster)
+-- went with it: Fettle says how to reach its settings (roadmap R4.3).
+local fettleButton = _G.FettleMinimapButton
+T.check(fettleButton and not fettleButton:IsVisible(), "Fettle's button went with the map")
+T.check(not compartment:IsVisible(), "and the addon menu")
+T.eq(#W.printed, wayBefore + 1, "one line")
+T.check(W.printed[#W.printed]:find("/fettle opens the settings, as does Esc, then Options, AddOns, Fettle.", 1, true),
+    "naming /fettle and the game's AddOns settings")
 local printed = #W.printed
 ns.SetWhich("map", "fettle")
 T.eq(cluster:GetParent(), UIParent, "back")
@@ -629,8 +638,29 @@ T.check(anchoredTo(compartment, Drawer.toggle), "the addon menu sits by the draw
 T.eq(compartment:GetParent(), cluster, "keeping its parent")
 ns.SetWhich("compartment", "game")
 T.check(anchoredTo(compartment, cluster.BorderTop), "the game's place again")
+local said = #W.printed
 ns.SetWhich("compartment", "none")
 T.eq(compartment:GetParent(), hidden, "hidden")
+T.eq(#W.printed, said, "Fettle's button still shows: nothing to say")
+-- The button hidden as well: no way back on screen, so Fettle says so,
+-- from the slash command and from the page's choice.
+SlashCmdList.FETTLE("minimap button off")
+T.check(W.printed[#W.printed]:find("/fettle opens the settings, as does Esc", 1, true), "the button's line checks the addon menu")
+ns.SetWhich("compartment", "game")
+said = #W.printed
+local compartmentEntry
+for _, e in ipairs(F.settingsPages.Minimap.options) do if e.label == "Addon menu" then compartmentEntry = e end end
+compartmentEntry.set("none")
+T.eq(#W.printed, said + 1, "hidden from the page: one line")
+T.check(W.printed[#W.printed]:find("/fettle opens the settings", 1, true), "naming /fettle")
+SlashCmdList.FETTLE("minimap button on")
+-- /fettle minimap opens this page (roadmap R4.3).
+local realOpen, openedPage = F.Open, nil
+F.Open = function(pageKey) openedPage = pageKey end
+SlashCmdList.FETTLE("minimap")
+T.eq(openedPage, "Minimap", "/fettle minimap opens the Minimap page")
+T.check(_G.FettleMinimapButton:IsShown(), "and leaves the button alone")
+F.Open = realOpen
 ns.SetWhich("compartment", "fettle")
 T.eq(compartment:GetParent(), cluster, "shown again")
 T.check(anchoredTo(compartment, Drawer.toggle), "by the drawer")

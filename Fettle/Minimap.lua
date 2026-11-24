@@ -1,8 +1,10 @@
 -- Fettle core: the minimap button and the addon compartment entry.
 -- Left-click opens the settings, right-click opens the game's Edit Mode
 -- (where Fettle's frames move). Drag the button around the minimap's edge.
--- Hide it in /fettle (General) or with /fettle minimap off; the addon
--- compartment (the game's addon menu by the minimap) always lists Fettle.
+-- Hide it in /fettle (General) or with /fettle minimap button off; the
+-- addon compartment (the game's addon menu by the minimap) lists Fettle
+-- while the Minimap part doesn't hide it. /fettle minimap opens the
+-- Minimap page.
 -- Account-wide: it's about your screen, not your character.
 
 local _, ns = ...
@@ -77,7 +79,7 @@ local function tooltip(owner, inMenu)
     GameTooltip:AddLine("Left-click: settings", 1, 1, 1)
     GameTooltip:AddLine("Right-click: Edit Mode (move frames)", 1, 1, 1)
     if not inMenu then
-        GameTooltip:AddLine("Drag to move. Hide it in the settings or with /fettle minimap off.", 0.7, 0.7, 0.7, true)
+        GameTooltip:AddLine("Drag to move. Hide it in the settings or with /fettle minimap button off.", 0.7, 0.7, 0.7, true)
     end
     GameTooltip:Show()
 end
@@ -143,24 +145,95 @@ end
 
 function Minimap_.Button() return button end
 
+---------------------------------------------------------------------------
+-- A way back (roadmap R4.3). Fettle's button sits on the game's Minimap
+-- and the addon menu (AddonCompartmentFrame) in MinimapCluster, so hiding
+-- the minimap or the addon menu (Fettle_Minimap) can take both away. Then
+-- Fettle says, at that change, that /fettle and the game's AddOns settings
+-- (AddOnsList.lua) still open it. Nothing new goes on screen, so a hidden
+-- minimap stays hidden.
+---------------------------------------------------------------------------
+
+-- Set by Fettle_Minimap: a function returning mapHidden, menuHidden.
+local cover
+function Minimap_.SetCover(fn) cover = fn end
+
+-- Can the player see Fettle's button, and Fettle in the addon menu?
+function Minimap_.WaysBack()
+    local mapHidden, menuHidden = false, false
+    if cover then mapHidden, menuHidden = cover() end
+    local shown = not settings().hide and not mapHidden
+    local menu = _G.AddonCompartmentFrame ~= nil and not mapHidden and not menuHidden
+    return shown, menu
+end
+
+local function noWay()
+    ns.Print(ns.L["Fettle's minimap button and the game's addon menu are hidden. /fettle opens the settings, as does Esc, then Options, AddOns, Fettle."])
+end
+
+-- After a change that may have hidden the button or the addon menu: say
+-- how to get back when neither is left. Returns true when it spoke.
+function Minimap_.SayWayBack()
+    local shown, menu = Minimap_.WaysBack()
+    if shown or menu then return false end
+    noWay()
+    return true
+end
+
+-- After the button was hidden: where Fettle is still reached.
+function Minimap_.SayHidden()
+    local _, menu = Minimap_.WaysBack()
+    if menu then
+        ns.Print(ns.L["The game's addon menu by the minimap still lists Fettle, and /fettle opens the settings."])
+    else
+        noWay()
+    end
+end
+
 -- The addon compartment calls these by name (Fettle.toc).
 function Fettle_OnAddonCompartmentClick(_, mouse) Minimap_.Click(mouse) end
 function Fettle_OnAddonCompartmentEnter(_, frame) tooltip(frame, true) end
 function Fettle_OnAddonCompartmentLeave() GameTooltip:Hide() end
 
--- /fettle minimap [on|off]
-ns.AddCommand("minimap", "/fettle minimap on or off", "show or hide the minimap button", function(arg)
-    arg = (arg or ""):lower()
-    if arg == "on" or arg == "show" then
+-- /fettle minimap: the Minimap page (roadmap R4.3), or General while the
+-- Minimap part is off (its switch and the button's are there).
+local function openPage()
+    if ns.settingsPages.Minimap then return ns.Open("Minimap") end
+    ns.Open()
+    ns.Print(ns.L["The Minimap part is off: switch it on under Modules on the General page."])
+end
+
+-- /fettle minimap button [on|off]: Fettle's minimap button (no word
+-- toggles it).
+local function setButton(word)
+    if word == "on" or word == "show" then
         Minimap_.SetShown(true)
-    elseif arg == "off" or arg == "hide" then
+    elseif word == "off" or word == "hide" then
         Minimap_.SetShown(false)
-    elseif arg ~= "" then
-        return ns.Usage("minimap")
-    else
+    elseif word == "" then
         Minimap_.SetShown(not Minimap_.IsShown())
+    else
+        return ns.Usage("minimap")
     end
-    ns.Print(Minimap_.IsShown() and "Minimap button shown." or "Minimap button hidden. /fettle minimap on brings it back; the game's addon menu by the minimap still lists Fettle.")
+    if Minimap_.IsShown() then
+        ns.Print(ns.L["Minimap button shown."])
+        Minimap_.SayWayBack() -- on, but on a hidden minimap
+    else
+        ns.Print(ns.L["Minimap button hidden. /fettle minimap button on brings it back."])
+        Minimap_.SayHidden()
+    end
+end
+
+-- A bare on or off still sets the button: older versions told players to
+-- type /fettle minimap on to get it back.
+local OLD = { on = true, off = true, show = true, hide = true }
+ns.AddCommand("minimap", "/fettle minimap [button on or off]",
+    "open the Minimap settings, or show or hide Fettle's minimap button", function(arg)
+    local words = ns.SplitWords((arg or ""):lower())
+    if #words == 0 then return openPage() end
+    if words[1] == "button" and #words <= 2 then return setButton(words[2] or "") end
+    if #words == 1 and OLD[words[1]] then return setButton(words[1]) end
+    return ns.Usage("minimap")
 end)
 
 ns.On("PLAYER_LOGIN", function() Minimap_.Refresh() end)

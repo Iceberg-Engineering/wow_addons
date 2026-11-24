@@ -23,7 +23,7 @@ local _, ns = ...
 ns.PIECES = {
     { key = "map", label = "Minimap shown", fettle = true, move = true, noun = "minimap",
         game = { "MinimapCluster" },
-        tip = "Fettle's: the game's map in Fettle's frame, which moves in Edit Mode, with its shape and size. The game's: the minimap as the game has it. Neither hides the minimap and everything on it." },
+        tip = "Fettle's: the game's map in Fettle's frame, which moves in Edit Mode, with its shape and size. The game's: the minimap as the game has it. Neither hides the minimap and everything on it, Fettle's button and the addon menu too: then /fettle, or Esc, then Options, AddOns, Fettle, opens these settings." },
     { key = "border", label = "Border", fettle = true, noun = "border",
         game = { "MinimapBorder", "MinimapBorderTop", "MinimapCompassTexture", "MinimapNorthTag", "MinimapCluster.BorderTop" },
         tip = "Fettle's border follows your theme and shows on Fettle's minimap. The game's is its round frame and compass." },
@@ -50,7 +50,7 @@ ns.PIECES = {
         tip = "Fettle's shows a letter on the map when mail is waiting. Point at it to see who sent it." },
     { key = "compartment", label = "Addon menu", fettle = true, move = true, noun = "addon menu",
         game = { "AddonCompartmentFrame" },
-        tip = "Fettle's: the game's addon menu moves next to Fettle's addon drawer. The game's: it stays where the game puts it." },
+        tip = "Fettle's: the game's addon menu moves next to Fettle's addon drawer. The game's: it stays where the game puts it. Neither hides it, and Fettle's entry in it: /fettle still opens these settings." },
     { key = "landing", label = "Expansion button", fettle = true, noun = "expansion button",
         game = { "ExpansionLandingPageMinimapButton" },
         tip = "Fettle's is a small button on the map that shows when the game's would and does what the game's does." },
