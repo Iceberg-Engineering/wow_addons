@@ -12,7 +12,7 @@ Fettle's first release: a complete, lightweight replacement for the game's inter
 - On your first login a short setup guide opens. Pick a look, the parts you want (it says when another addon you run already does the same job), where the frames sit (a Damage, Healer or Tank layout), whether each role gets its own profile, and whether to move your separate Chinwag, Huddle or Larder over. Skip any step to leave it as it is; `/fettle wizard` opens the guide again.
 - Parts that change how the game works start off until you tick them: the chat, the group finder, Larder's macros, the unit frames, the action bars, the party and raid frames, the bags, the minimap, the tooltips, the data bars and the skins.
 - Already use Chinwag, Huddle or Larder? Fettle offers to move your settings over and switch the separate addon off for that character (`/fettle takeover` asks again). It only offers a part Fettle can actually load, so you are never left without either.
-- A minimap button: left-click for settings, right-click for Edit Mode, drag it around the minimap. Hide it in `/fettle` or with `/fettle minimap off`; Fettle is also in the game's addon menu by the minimap.
+- A minimap button: left-click for settings, right-click for Edit Mode, drag it around the minimap. Hide it in `/fettle` or with `/fettle minimap button off`; Fettle is also in the game's addon menu by the minimap.
 
 ### Which frame shows
 
@@ -76,6 +76,8 @@ Fettle's first release: a complete, lightweight replacement for the game's inter
 
 - The minimap in Fettle's frame, square or round, any size. It gets a clock, coordinates, the zone name, the dungeon difficulty, a calendar button that lights up for invitations, tracking, a letter when mail is waiting, expansion and world map buttons, and zoom with the mouse wheel. Each of those can be Fettle's, the game's, both or hidden.
 - Other addons' minimap buttons gather in a drawer that opens from a small button on the map. Pick any of them to keep on the minimap instead.
+- `/fettle minimap` opens the Minimap settings.
+- Hiding the minimap also hides Fettle's minimap button and the game's addon menu. When nothing is left to click, Fettle tells you in chat that `/fettle` (or Esc, then Options, AddOns, Fettle) still opens its settings.
 
 ### Tooltips
 
@@ -87,6 +89,7 @@ Fettle's first release: a complete, lightweight replacement for the game's inter
 ### Data bars, micro menu and bag bar
 
 - XP bar with rested XP, and a reputation bar for the faction you watch, in its standing's colour (with renown and paragon progress). Pick the text, each bar's size, and whether the XP bar goes away at level 60. Point at a bar for the details.
+- The game's own XP and reputation bars stay on by default, beside Fettle's, because they also show honor and other bars that Fettle doesn't have. Pick "Fettle's" to hide them. If you had hidden them before, they stay hidden.
 - The game's own micro menu and bag buttons in two bars of Fettle's, so they work exactly as before. Set buttons per row, size and spacing, and whether a bar stays faint until you point at it. In a vehicle or pet battle the game's bar shows the menu as usual.
 
 ### Chat, group finder and Larder
