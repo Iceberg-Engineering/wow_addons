@@ -71,4 +71,15 @@ members = okMembers and members or {}
 T.eq(#members, 2, "members read")
 T.eq(members[1] and members[1].leader, false, "a secret leader flag reads as false")
 
+-- UX-07: the module's widgets come from the one kit and follow the theme.
+T.check(ns.UI.fill == F.Kit.fill, "Huddle builds with the core's kit")
+local panel = ns.UI.fill(UIParent, "BACKGROUND", ns.UI.SURFACE)
+local before = panel.color[1]
+T.eq(before, F.theme.surface[1], "drawn in the active theme")
+F.Themes.Set(F.theme.key == "neutral" and "raidsage" or "neutral")
+T.eq(panel.color[1], F.theme.surface[1], "restyled when the theme changes")
+T.check(panel.color[1] ~= before, "to the new theme's colour")
+local btn = ns.UI.button(UIParent, "Go", function() end)
+T.check(btn.SetTip ~= nil, "buttons can say why they are greyed out")
+
 T.done("lfg")

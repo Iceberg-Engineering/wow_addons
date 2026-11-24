@@ -555,11 +555,8 @@ local function menuButton(parent, width, onClick)
     b.label:SetWordWrap(false)
     b.setText = function(self, words) self.label:SetText(words) end
     b.setLabel = b.setText -- keep the fixed width after a refont
-    local arrow = b:CreateTexture(nil, "ARTWORK")
-    arrow:SetTexture(ARROW)
-    arrow:SetSize(12, 12)
+    local arrow = UI.icon(b, ARROW, 12, UI.MUTED)
     arrow:SetPoint("RIGHT", -6, -1)
-    arrow:SetVertexColor(color(UI.MUTED))
     b:SetWidth(width)
     return b
 end
@@ -775,10 +772,7 @@ local function build()
         h.label = UI.text(h, "bodyBold", 11, UI.MUTED, col.justify)
         h.label:SetPoint(col.justify or "LEFT", h, col.justify or "LEFT", 0, 0)
         h.label:SetText(col.title)
-        h.arrow = h:CreateTexture(nil, "ARTWORK")
-        h.arrow:SetTexture(ARROW)
-        h.arrow:SetSize(10, 10)
-        h.arrow:SetVertexColor(color(UI.ACCENT))
+        h.arrow = UI.icon(h, ARROW, 10, UI.ACCENT)
         if col.justify == "RIGHT" then
             h.arrow:SetPoint("RIGHT", h.label, "LEFT", -2, 0)
         else
@@ -817,8 +811,7 @@ local function build()
     scroll:SetPoint("BOTTOMRIGHT", 0, 0)
     scroll:SetWidth(SCROLLBAR)
     UI.fill(scroll, "BACKGROUND", UI.SURFACE):SetAllPoints()
-    local thumb = scroll:CreateTexture(nil, "OVERLAY")
-    thumb:SetColorTexture(color(UI.LINE2))
+    local thumb = UI.fill(scroll, "OVERLAY", UI.CONTROL)
     thumb:SetSize(SCROLLBAR, 40)
     scroll:SetThumbTexture(thumb)
     scroll:SetValueStep(1)
@@ -935,3 +928,8 @@ end
 function Browser.GetFrame() return frame end
 function Browser.GetShown() return shown end
 function Browser.Select(id) selectedId = id end
+
+-- A theme change: the kit restyles its widgets; repaint rows and states.
+ns.host:On("THEME_CHANGED", function()
+    if Browser.IsShown() then Browser.Render() end
+end)

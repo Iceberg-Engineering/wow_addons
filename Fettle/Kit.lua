@@ -505,6 +505,8 @@ function Kit.dot(parent, file, size, colour, layer, sublevel)
     return t
 end
 
+Kit.icon = Kit.dot -- any texture file, tinted (arrows, icons)
+
 -- A movable flat window without a title bar; Esc closes it.
 function Kit.window(name, width, height)
     local f = CreateFrame("Frame", name, UIParent)
