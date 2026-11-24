@@ -155,6 +155,18 @@ do
     T.secure(function() target.frame:Show() end)
     T.eq(full, 1, "shown again: one full redraw")
     T.eq(target.health.value, 4, "with the health it missed")
+    -- A new target (or focus) comes before its unit watch shows the frame
+    -- (R3.3 review): drawn once, when it shows, not also at the event.
+    T.secure(function() target.frame:Hide() end)
+    full = 0
+    T.world.units.target.health = 5
+    T.fire("PLAYER_TARGET_CHANGED")
+    T.eq(full, 0, "a new target for a hidden frame: nothing drawn at the event")
+    T.secure(function() target.frame:Show() end)
+    T.eq(full, 1, "drawn once, when its unit watch shows it")
+    T.eq(target.health.value, 5, "with the new target's health")
+    T.fire("PLAYER_TARGET_CHANGED")
+    T.eq(full, 2, "a new target for a frame already shown: drawn at once")
     target.Update = nil
     player.UpdateHealth, player.UpdatePower = nil, nil
     T.world.units.player.health = 300
