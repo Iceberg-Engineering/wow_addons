@@ -730,6 +730,47 @@ m = A.loot("Mouse taken")
 T.eq(m.mouse, false, "away from the cursor: its mouse is taken")
 T.advance(6)
 
+-- Alphas given back (R4-S4, review): only while still at Fettle's 0, so
+-- an alpha another addon set while hidden stays; a secret alpha is never
+-- recorded or given back; a toast gets the template's 1, not the alpha
+-- read half way through its own fade-in.
+world()
+local ef2 = _G.UIErrorsFrame
+choose("errors", "none")
+ef2:SetAlpha(0.7) -- another addon's, while hidden
+choose("errors", "game")
+T.eq(ef2.alpha, 0.7, "an alpha set while hidden stays")
+ef2.GetAlpha = function() return T.Secret.new(0.5) end
+choose("errors", "none")
+T.eq(ef2.alpha, 0, "a secret alpha: hidden all the same")
+ef2.GetAlpha = nil
+choose("errors", "game")
+T.check(not T.Secret.is(ef2.alpha) and ef2.alpha == 1, "a secret alpha is never recorded: the template's 1 back")
+choose("errors", "none")
+ef2.GetAlpha = function() return T.Secret.new(0) end
+choose("errors", "game")
+ef2.GetAlpha = nil
+T.eq(ef2.alpha, 0, "a secret alpha now: left alone, never compared")
+ef2:SetAlpha(1)
+local rw2 = _G.RaidWarningFrame
+choose("raid", "none")
+rw2:SetAlpha(0.7)
+choose("raid", "game")
+T.eq(rw2.alpha, 0.7, "raid warnings: an alpha set while hidden stays")
+rw2:SetAlpha(1)
+choose("toasts", "game")
+local halfWay = A.achievement("Half way in")
+T.advance(6)
+T.eq(halfWay.shown, false, "(back in its pool, never faded)")
+halfWay.GetAlpha = function() return 0.3 end -- a client reporting its fade-in half way
+choose("toasts", "none")
+T.eq(A.achievement("Half way in, again"), halfWay, "(the same toast from its pool)")
+T.eq(halfWay.alpha, 0, "a toast faded")
+halfWay.GetAlpha = nil
+choose("toasts", "game")
+T.eq(halfWay.alpha, 1, "a toast gets the template's 1 back, not the alpha read during its fade-in")
+T.advance(6)
+
 -- Style:Font compares font files across spellings: the client reporting
 -- the same file with other slashes or case is not a new font.
 world()

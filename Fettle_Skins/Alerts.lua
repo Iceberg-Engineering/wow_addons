@@ -153,7 +153,8 @@ end
 
 -- Fade a game frame out, or give back where Fettle faded it the alpha it
 -- had before (another addon's, a fader's, may not be 1; R4-S4), recorded
--- the first time, when readable. rest: the alpha to give back instead,
+-- the first time, when readable; only while it is still at 0, so an alpha
+-- set since by someone else stays. rest: the alpha to give back instead,
 -- for a toast, whose own animations may be half way through when it is
 -- faded (the template's 1).
 local function fade(f, out, rest)
@@ -169,7 +170,10 @@ local function fade(f, out, rest)
         end
         f:SetAlpha(0)
     elseif faded[f] ~= nil then
-        f:SetAlpha(faded[f])
+        -- Only while it is still at Fettle's 0: an alpha another addon
+        -- set since (or one that can't be read) is left alone.
+        local now = f:GetAlpha()
+        if ns.readable(now) and now == 0 then f:SetAlpha(faded[f]) end
         faded[f] = nil
     end
 end

@@ -584,6 +584,25 @@ T.eq(tip.NineSlice.alpha, 0.5, "the game's: the other addon's alpha back, not 1"
 tip.NineSlice:SetAlpha(1)
 ns.SetWhich("fettle")
 T.eq(tip.NineSlice.alpha, 0, "and faded again")
+-- Another addon's alpha set while Fettle's shows stays (only Fettle's 0
+-- is given back over).
+tip.NineSlice:SetAlpha(0.7)
+ns.SetWhich("game")
+T.eq(tip.NineSlice.alpha, 0.7, "an alpha set while faded stays")
+-- A secret alpha is never recorded, compared or given back.
+tip.NineSlice.GetAlpha = function() return T.Secret.new(0.5) end
+ns.SetWhich("fettle")
+T.eq(tip.NineSlice.alpha, 0, "a secret alpha: faded all the same")
+tip.NineSlice.GetAlpha = nil
+ns.SetWhich("game")
+T.check(not T.Secret.is(tip.NineSlice.alpha) and tip.NineSlice.alpha == 1, "a secret alpha is never recorded: 1 back")
+ns.SetWhich("fettle")
+tip.NineSlice.GetAlpha = function() return T.Secret.new(0) end
+ns.SetWhich("game")
+tip.NineSlice.GetAlpha = nil
+T.eq(tip.NineSlice.alpha, 0, "a secret alpha now: left alone")
+tip.NineSlice:SetAlpha(1)
+ns.SetWhich("fettle")
 T.tipUnit("mouseover")
 T.check(tip:IsShown(), "unit tooltips show")
 
