@@ -39,15 +39,17 @@ local function moduleRows()
     for _, r in ipairs(w.pages.modules.frame.rows) do if r:IsShown() then out[#out + 1] = r end end
     return out
 end
-next(); next() -- welcome, theme
+next(); next(); next() -- welcome, theme, text size
 T.eq(#moduleRows(), 3, "three parts offered")
+-- The recommended part starts ticked (R3.8); Huddle and Larder are the
+-- player's to pick.
 for _, r in ipairs(moduleRows()) do
-    T.check(not r:IsOn() and r.key ~= nil, "unticked: " .. tostring(r.key))
+    T.check(r:IsOn() == (r.key == "Units") and r.key ~= nil, "ticked only if recommended: " .. tostring(r.key))
 end
 
--- Ticking one switches it on at Finish.
+-- Ticking one switches it on at Finish; unticking one leaves it off.
 for _, r in ipairs(moduleRows()) do
-    if r.key == "LFG" then r.scripts.OnClick(r, "LeftButton") end
+    if r.key == "LFG" or r.key == "Units" then r.scripts.OnClick(r, "LeftButton") end
 end
 T.eq(F.Modules.state.LFG.status, "off", "nothing changes before Finish")
 next(); next() -- modules, layout (Finish: nothing to take over)
@@ -67,10 +69,10 @@ T.eq(F.Modules.state.LFG.status, "ready", "the choice is kept")
 F.Welcome.Show()
 T.check(said("Type /fettle for settings"), "/fettle welcome shows it again")
 w = _G.FettleWizardWindow
-next(); next()
+next(); next(); next()
 local ticked = {}
 for _, r in ipairs(moduleRows()) do ticked[r.key] = r:IsOn() end
-T.check(ticked.LFG and not ticked.Units, "the parts page starts from what is on now")
+T.check(ticked.LFG and not ticked.Units, "the parts page starts from what is on now (an unticked part stays unticked)")
 w:Hide()
 local function shownRows()
     local n = 0
@@ -112,7 +114,7 @@ T.login()
 T.advance(4.1)
 T.check(F.DB.account.welcomed, "welcome shown after the takeover was declined")
 w = _G.FettleWizardWindow
-next(); next()
+next(); next(); next()
 T.eq(#moduleRows(), 2, "Larder and Units offered, not LFG")
 w:Hide()
 T.fire("PLAYER_LOGOUT")

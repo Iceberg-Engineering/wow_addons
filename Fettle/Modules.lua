@@ -19,18 +19,21 @@ ns.Modules = Modules
 -- does the same job (kept off while that standalone is enabled) with the
 -- saved variable its settings live in (copied by the takeover,
 -- Fettle/Takeover.lua).
+-- notSuggested: the first-run wizard doesn't tick it for you (R3.8, UX
+-- R3UX-05): Chat, Huddle and Larder change how you play the most, so the
+-- player picks them.
 Modules.list = {
     -- charVar: the standalone's character table, copied whole into the
     -- module's character data (Chinwag keeps it at the top of ChinwagCharDB).
     { key = "Chat", addon = "Fettle_Chat", title = "Chat (Chinwag)", scope = "global", standalone = "Chinwag", savedVar = "ChinwagDB",
-        charVar = "ChinwagCharDB", optIn = L["replaces the game's chat window with Chinwag's tabs and windows"] },
+        charVar = "ChinwagCharDB", notSuggested = true, optIn = L["replaces the game's chat window with Chinwag's tabs and windows"] },
     -- onOpen: loads the first time you open it, not at login (see Modules.Arm).
     { key = "LFG", addon = "Fettle_LFG", title = "Huddle (Looking For Group)", scope = "global", standalone = "Huddle", savedVar = "HuddleDB",
         onOpen = { slash = "/huddle", slashKey = "FETTLE_LFG", toggle = "Fettle_LFG_Toggle",
             panel = "LFGParentFrame", panelAddon = "Blizzard_GroupFinder_VanillaStyle" },
-        optIn = L["replaces the game's Looking For Group panel with a sortable list"] },
+        notSuggested = true, optIn = L["replaces the game's Looking For Group panel with a sortable list"] },
     { key = "Larder", addon = "Fettle_Larder", title = "Larder (food and potion macros)", scope = "character", standalone = "Larder", savedVar = "LarderCharDB",
-        optIn = L["makes three character macros (food, drink, buff food) and a No XP buff reminder"] },
+        notSuggested = true, optIn = L["makes three character macros (food, drink, buff food) and a No XP buff reminder"] },
     { key = "Units", addon = "Fettle_Units", title = "Unit frames", scope = "profile",
         optIn = L["adds player, target, focus and pet frames, and replaces the game's cast bars and focus and pet frames"] },
     { key = "Group", addon = "Fettle_Group", title = "Party and raid frames", scope = "profile",
