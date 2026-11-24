@@ -1319,6 +1319,74 @@ do -- minimap button
     SlashCmdList.LARDER("config")
 end
 
+do -- R1.13: gear costs nothing, aura and spell-data events are filtered
+    resetWorld()
+    reload()
+    fire("PLAYER_ENTERING_WORLD"); advance(2)
+    -- Gear in the bags: never asked about usability, never cached, no rescans.
+    W.instant[7001] = { 4, 0 } -- armour
+    W.uncached[7001] = true    -- its item info not loaded yet
+    bag({ { 4540, 5 }, { 7001, 1 } })
+    local usableAsked = {}
+    local realInfo = C_Item.GetItemInfo
+    C_Item.GetItemInfo = function(id, ...) usableAsked[id] = true return realInfo(id, ...) end
+    local ranked, retry = Core.Rank(Core.ScanBags(), {})
+    C_Item.GetItemInfo = realInfo
+    check(not usableAsked[7001], "gear never reaches the usable check")
+    check(ranked.food and ranked.food[1] and ranked.food[1].id == 4540, "consumables still ranked")
+    eq(retry, false, "uncached gear doesn't cause a rescan")
+    eq(Core.fallbackCache[7001], nil, "gear is not cached")
+    check(Core.Classify(7001) == Core.EMPTY, "gear classifies as the shared empty answer")
+    check(not pcall(function() Core.EMPTY.food = 1 end), "the shared empty answer is read-only")
+
+    -- The XP-buff check reads each spell's text once.
+    local reads = 0
+    local realDesc = C_Spell.GetSpellDescription
+    C_Spell.GetSpellDescription = function(id) reads = reads + 1 return realDesc(id) end
+    W.level = 20
+    W.descs[1243] = "Increases Stamina."
+    ns.FindXpBuff(); ns.FindXpBuff(); ns.FindXpBuff()
+    eq(reads, 1, "a buff's text is read once per session")
+    -- A buff whose text hasn't loaded: only its own data event matters.
+    ns.xpSpells[1243] = nil
+    W.descs[1243] = nil
+    ns.FindXpBuff()
+    check(ns.xpPending[1243], "waiting for the buff's text")
+    C_Spell.GetSpellDescription = realDesc
+    local indicator
+    for _, f in ipairs(W.frames) do
+        if f ~= frame and f.events.SPELL_DATA_LOAD_RESULT and f.events.PLAYER_UPDATE_RESTING then indicator = f end
+    end
+    check(indicator ~= nil, "found the reminder's event frame")
+    local timers = #W.timers
+    for id = 1, 50 do indicator.onEvent(indicator, "SPELL_DATA_LOAD_RESULT", 5000 + id, true) end
+    eq(#W.timers, timers, "unrelated spell data loads are ignored")
+    indicator.onEvent(indicator, "SPELL_DATA_LOAD_RESULT", 1243, true)
+    eq(#W.timers, timers + 1, "the awaited spell's data load refreshes the reminder")
+    check(not ns.xpPending[1243], "no longer waiting")
+    advance(1)
+
+    -- UNIT_AURA: duration and stack refreshes are ignored by both files.
+    timers = #W.timers
+    indicator.onEvent(indicator, "UNIT_AURA", "player", { updatedAuraInstanceIDs = { 7 } })
+    eq(#W.timers, timers, "reminder: a refreshed aura is ignored")
+    indicator.onEvent(indicator, "UNIT_AURA", "player", { addedAuras = { {} } })
+    eq(#W.timers, timers + 1, "reminder: an added aura refreshes")
+    advance(1)
+    W.auraReads = 0
+    fire("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 7 } })
+    eq(W.auraReads, 0, "Larder: a refreshed aura reads nothing")
+    fire("UNIT_AURA", "player", { removedAuraInstanceIDs = { 7 } })
+    check(W.auraReads > 0, "Larder: a removed aura is checked")
+    W.auraReads = 0
+    fire("UNIT_AURA", "player", { isFullUpdate = true })
+    check(W.auraReads > 0, "Larder: a full update is checked")
+    W.auraReads = 0
+    fire("UNIT_AURA", "player")
+    check(W.auraReads > 0, "Larder: no update info is checked")
+    W.level = 60
+end
+
 eq(W.combatAttempts, 0, "never touched macros in combat (last world)")
 io.write(("%d passed, %d failed\n"):format(passes, failures))
 os.exit(failures == 0 and 0 or 1)

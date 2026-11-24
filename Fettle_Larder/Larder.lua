@@ -407,8 +407,10 @@ handlers.GET_ITEM_INFO_RECEIVED = DataLoaded
 handlers.SPELL_DATA_LOAD_RESULT = DataLoaded
 
 -- Only the Well Fed buff matters, so ignore every other aura change.
-function handlers.UNIT_AURA(unit)
+function handlers.UNIT_AURA(unit, updateInfo)
     if unit ~= "player" then return end
+    -- Duration and stack refreshes can't change Well Fed.
+    if not ns.Core.AurasChanged(updateInfo) then return end
     -- Auras are secret in combat; check again when combat ends.
     if InCombatLockdown() then
         MarkPending()
