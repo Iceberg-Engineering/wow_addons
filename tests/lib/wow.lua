@@ -277,11 +277,25 @@ function Frame:SetFormattedText(fmt, ...)
 end
 -- About half the font size a character (6 px at 12).
 function Frame:GetStringWidth() return #(tostring(self.text or "")) * ((self.font and self.font[2] or 12) / 2) end
--- Wrapped text: about 14 px a line at the width set (6 px a character).
+-- Wrapped text: about 14 px a line at the width set (6 px a character),
+-- lines = ceil(GetStringWidth / width) for each line the text breaks
+-- ("\n"). A line grows with fonts over 12.5 (the text size in windows):
+-- 14 px up to there, then about 1.12 x the size.
 function Frame:GetStringHeight()
+    local size = self.font and self.font[2] or 12
+    local lineH = math.max(14, math.ceil(size * 1.12 - 0.001))
     local width = self.width
-    if not width or width <= 0 then return 14 end
-    return math.max(1, math.ceil(self:GetStringWidth() / width)) * 14
+    local text = tostring(self.text or "")
+    local half = size / 2
+    local lines = 0
+    for part in (text .. "\n"):gmatch("([^\n]*)\n") do
+        if not width or width <= 0 then
+            lines = lines + 1
+        else
+            lines = lines + math.max(1, math.ceil(#part * half / width))
+        end
+    end
+    return math.max(1, lines) * lineH
 end
 -- Like the client: nil until a font is set (so the modules' fallback to
 -- the game font can be tested; set self.refuseFont to refuse SetFont).
