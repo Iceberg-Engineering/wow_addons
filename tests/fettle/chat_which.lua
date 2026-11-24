@@ -144,13 +144,16 @@ T.check(ns.Windows._boxBackground(box).parent == win, "and its background")
 T.check(menu.parent == UIParent, "the game's chat buttons back by it")
 
 -- In combat (R4.10): the hooks on the game's chat window and input box
--- run as Fettle's code and make no protected call.
+-- run as Fettle's code and make no protected call. The game's chat
+-- window isn't protected in the client; here it is, the stricter case, so
+-- a hook that hid, moved or reparented it in combat would be counted.
 T.eq(hookCount[cf1] and hookCount[cf1].AddMessage, 1, "the game's window's AddMessage hooked once")
 T.eq(hookCount[cf1] and hookCount[cf1].AddMessageGroup, 1, "its message groups hooked once")
 T.eq(hookCount[box] and hookCount[box].SetPoint, 1, "the input box's SetPoint hooked once")
 T.eq(hookCount[box] and hookCount[box].Deactivate, 1, "and its Deactivate")
 do
     local callsBefore = #T.world.secureCalls
+    rawset(cf1, "protected", true)
     T.enterCombat()
     T.secure(function() -- the game's own chat code
         cf1:AddMessage("In combat.", 1, 1, 0, 2)
@@ -160,6 +163,7 @@ do
     end)
     T.advance(0.1)
     T.leaveCombat()
+    rawset(cf1, "protected", nil)
     T.eq(#T.world.secureCalls, callsBefore, "no chat hook makes a protected call in combat")
     T.check(ns.Windows.TabText(1, 1):find("In combat.", 1, true), "the line still reaches Chinwag's window")
     T.check(not cf1:IsEventRegistered("CHAT_MSG_SAY"), "the hidden window silenced again")
