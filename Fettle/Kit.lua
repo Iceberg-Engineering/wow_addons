@@ -30,6 +30,8 @@ local FALLBACK = {
 Kit.FALLBACK = FALLBACK
 Kit.theme = function() return FALLBACK end
 Kit.setFont = function(fs, _, size) fs:SetFont(STANDARD_TEXT_FONT, size or 12, "") end
+-- Inside Fettle the core's theme drives the kit (Theme.lua loads first).
+if ns.Themes and ns.Themes.WireKit then ns.Themes.WireKit(Kit) end
 
 -- [widget] = restyle function. Frames are never freed in WoW, so widgets
 -- are built once and reused, never rebuilt.

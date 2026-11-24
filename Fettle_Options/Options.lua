@@ -8,10 +8,7 @@
 
 local _, ns = ...
 local F = Fettle
-local Kit = ns.Kit
-
-Kit.theme = function() return F.theme or F.Themes.builtin.raidsage end
-Kit.setFont = function(fs, which, size) F.Themes.SetFont(fs, which, size) end
+local Kit = F.Kit -- the core's widget kit (Fettle/Kit.lua), already themed
 
 local Options = {}
 ns.Options = Options
@@ -289,7 +286,6 @@ local function createWindow()
     addPage("about", "About", aboutEntries())
 
     F.bus.On("THEME_CHANGED", function()
-        Kit.Restyle()
         Options.Refresh()
         if window:IsShown() then Options.LayoutNav() end
     end)

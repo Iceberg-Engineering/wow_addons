@@ -4,7 +4,7 @@
 
 local _, ns = ...
 local F = Fettle
-local Kit = ns.Kit
+local Kit = Fettle.Kit
 local Edit = F.EditMode
 
 local panel, current
@@ -45,7 +45,6 @@ local function build()
     panel.hint = Kit.Text(panel, "body", 11, "muted")
     panel.hint:SetPoint("BOTTOMLEFT", 10, 8)
     panel.hint:SetText("Drag to move. Saved with Edit Mode.")
-    F.bus.On("THEME_CHANGED", function() Kit.Restyle() end)
     F.bus.On("EDIT_MODE", function(_, on) if not on then panel:Hide() end end)
 end
 

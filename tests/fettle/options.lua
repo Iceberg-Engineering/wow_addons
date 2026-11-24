@@ -30,7 +30,7 @@ T.check(T.world.loaded.Fettle_Options, "button loads Fettle_Options")
 local win = _G.FettleOptionsWindow
 T.check(win and win:IsShown(), "window shown")
 local opts = T.world.addons.Fettle_Options.ns
-T.eq(opts.Kit ~= nil, true, "kit loaded")
+T.eq(Fettle.Kit ~= nil, true, "kit loaded (core)")
 
 -- General page: theme picker switches theme.
 local function findText(frame, words)
@@ -50,7 +50,7 @@ T.eq(themeDrop.button.label.text, "Neutral", "picker shows the new choice")
 
 -- Restyle after THEME_CHANGED repaints widgets.
 local accent = F.theme.accent
-local probe = opts.Kit.Fill(win, "accent")
+local probe = Fettle.Kit.Fill(win, "accent")
 T.eq(probe.color[1], accent[1], "fill uses the theme colour")
 F.Themes.Set("raidsage")
 T.eq(probe.color[3], F.theme.accent[3], "fill restyled on theme change")
@@ -158,13 +158,13 @@ T.check(#errors >= 2, "errors reported")
 T.check(findText(win, "No value"), "slider without a value still drawn")
 -- Slider snaps from its minimum and to its step's decimals.
 local stored
-local sl = opts.Kit.Slider(UIParent, "S", function() return stored end, function(v) stored = v end, { min = 1, max = 9, step = 2 })
+local sl = Fettle.Kit.Slider(UIParent, "S", function() return stored end, function(v) stored = v end, { min = 1, max = 9, step = 2 })
 sl.slider.scripts.OnValueChanged(sl.slider, 3.2)
 T.eq(stored, 3, "snapped from the minimum")
-sl = opts.Kit.Slider(UIParent, "S", function() return stored end, function(v) stored = v end, { min = 0, max = 1, step = 0.1 })
+sl = Fettle.Kit.Slider(UIParent, "S", function() return stored end, function(v) stored = v end, { min = 0, max = 1, step = 0.1 })
 sl.slider.scripts.OnValueChanged(sl.slider, 0.7000001)
 T.eq(stored, 0.7, "no float noise")
-sl = opts.Kit.Slider(UIParent, "S", function() return stored end, function(v) stored = v end, { min = 0.25, max = 2, step = 0.5 })
+sl = Fettle.Kit.Slider(UIParent, "S", function() return stored end, function(v) stored = v end, { min = 0.25, max = 2, step = 0.5 })
 sl.slider.scripts.OnValueChanged(sl.slider, 0.8)
 T.eq(stored, 0.75, "decimals of the minimum kept")
 -- Switching a module on in combat says so and loads after combat.
@@ -185,7 +185,7 @@ T.leaveCombat()
 T.check(F.Modules.state.Units.status ~= "pending", "load attempted after combat")
 -- Input: Enter commits, Escape restores and commits nothing.
 local committed
-local input = opts.Kit.Input(UIParent, 100, { onCommit = function(t) committed = t end })
+local input = Fettle.Kit.Input(UIParent, 100, { onCommit = function(t) committed = t end })
 input:SetText("old")
 input.scripts.OnEditFocusGained(input)
 input:SetText("new")
@@ -214,7 +214,7 @@ T.check(not win.reloadBar:IsShown(), "reload bar gone when switched back on")
 
 -- Kit on its own (as the standalone builds use it): no theme set falls back.
 local kitNs = {}
-assert(loadfile("Fettle_Options/Kit.lua"))("Standalone", kitNs)
+assert(loadfile("Fettle/Kit.lua"))("Standalone", kitNs)
 local fill = kitNs.Kit.Fill(UIParent, "accent")
 T.eq(fill.color[1], 1, "kit works without a theme")
 local text = kitNs.Kit.Text(UIParent, "body", 12, "text")
@@ -264,7 +264,7 @@ local function contrast(a, b)
     if la < lb then la, lb = lb, la end
     return (la + 0.05) / (lb + 0.05)
 end
-local palettes = { fallback = opts.Kit.FALLBACK }
+local palettes = { fallback = Fettle.Kit.FALLBACK }
 for key, t in pairs(F.Themes.builtin) do palettes[key] = t end
 for key, t in pairs(palettes) do
     T.check(contrast(t.text, t.control) >= 3, key .. ": off knob on its track at least 3:1")
