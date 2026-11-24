@@ -36,7 +36,9 @@ end
 
 local function apply()
     local s = db()
-    Hide.Apply(s.enabled and s.hideGame and not ns.overlap)
+    -- The game's bags hide whether or not Fettle's show (the rule for
+    -- every frame Fettle covers), except while another bag addon runs.
+    Hide.Apply(s.hideGame and not ns.overlap)
     if not ns.Active() then Window.SetShown(false) end
     Window.Layout()
 end
@@ -148,8 +150,8 @@ end)
 
 local Which = Fettle.Which
 local which = {
-    label = L["Bags shown"], choices = Which.ONE_OF_TWO,
-    tip = L["With Fettle's, the bag keys and bag buttons open Fettle's window and the game's bag windows stay hidden. Pick the game's to use the game's bags again; no reload is needed."],
+    label = L["Bags shown"],
+    tip = L["Which bags your bag keys and bag buttons open: Fettle's window, the game's bags, or both at once. With Neither, the bag keys open nothing. The game's bags come back without a reload."],
     settings = db, apply = apply, host = host, noun = L["bags"],
     -- The game's bags come back at once (Hide.lua), so no reload note.
     wasHidden = function() return false end,

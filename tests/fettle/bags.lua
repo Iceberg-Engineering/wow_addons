@@ -350,8 +350,8 @@ T.eq(ns.Which(), "fettle", "Fettle's bags")
 local page = F.settingsPages.Bags
 local whichEntry
 for _, e in ipairs(page.options) do if e.type == "dropdown" then whichEntry = e end end
-T.eq(#whichEntry.choices, 2, "two choices: Fettle's or the game's")
-T.eq(whichEntry.choices[2].text, "The game's", "worded for players")
+T.eq(whichEntry.choices, F.Which.CHOICES, "the four choices every frame has")
+T.check(whichEntry.tip:find("With Neither, the bag keys open nothing.", 1, true), "the tip says what Neither does")
 for _, e in ipairs(page.options) do
     T.check(not (e.text or ""):find("is running", 1, true), "no note about another bag addon")
 end
@@ -372,6 +372,33 @@ T.eq(ContainerFrameCombinedBags:GetParent(), hiddenParent, "hidden when combat e
 T.advance(0.1)
 ToggleAllBags()
 T.check(win:IsShown(), "Fettle's opens again")
+-- Both: one key opens Fettle's window and the game's bags together.
+win:Hide()
+game.open = false
+whichEntry.set("both")
+T.eq(ns.Which(), "both", "both")
+T.eq(ContainerFrameCombinedBags:GetParent(), UIParent, "the game's bags shown")
+T.check(not table.concat(T.world.printed, "\n"):find("reload", 1, true), "no reload note")
+T.advance(0.1)
+ToggleAllBags()
+T.check(win:IsShown() and game.open, "one key opens both")
+T.advance(0.1)
+ToggleAllBags()
+T.check(not win:IsShown() and not game.open, "and closes both")
+-- Neither: the game's hidden, and the keys never open Fettle's.
+whichEntry.set("none")
+T.eq(ns.Which(), "none", "neither")
+T.eq(ContainerFrameCombinedBags:GetParent(), hiddenParent, "the game's bags hidden")
+T.advance(0.1)
+ToggleAllBags()
+T.check(not win:IsShown(), "the bag key opens nothing")
+T.advance(0.1)
+ToggleBackpack()
+T.check(not win:IsShown(), "nor the backpack key")
+whichEntry.set("fettle")
+T.advance(0.1)
+ToggleAllBags()
+T.check(win:IsShown(), "Fettle's again")
 
 -- A bag that grows in combat is laid out after combat; the window still
 -- opens and draws in combat.

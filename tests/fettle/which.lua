@@ -22,14 +22,6 @@ local texts = {}
 for i, ch in ipairs(W.CHOICES) do texts[i] = ch.text end
 T.eq(table.concat(texts, "|"), "Fettle's|The game's|Both|Neither (hidden)", "worded for players")
 T.eq(W.FETTLE_ONLY[1].text .. "|" .. W.FETTLE_ONLY[2].text, "Fettle's|Not shown", "and the two-way choice")
-T.eq(W.ONE_OF_TWO[1].value .. "|" .. W.ONE_OF_TWO[2].value, "fettle|game", "one of the two (bags)")
-local two = W.Entry({ label = "Bags shown", choices = W.ONE_OF_TWO, settings = function() return s end,
-    apply = function() end, wasHidden = function() return false end })
-T.eq(two.choices, W.ONE_OF_TWO, "an entry with fewer choices")
-two.set("game")
-T.check(not s.enabled and not s.hideGame, "the game's: Fettle's off, the game's shown")
-two.set("fettle")
-T.check(s.enabled and s.hideGame, "Fettle's: on, the game's hidden")
 
 -- An entry: reads and writes through settings(), applies, and says when a
 -- hidden game frame needs a reload.
