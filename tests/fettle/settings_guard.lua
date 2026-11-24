@@ -31,7 +31,7 @@ local function copy(v)
     return out
 end
 
-local function boot(sv, on)
+local function boot(sv, on, extra)
     T.reset()
     _G.GameTooltip = T.newObject("GameTooltip", "GameTooltip")
     T.world.units.player = { name = "Tester", class = "PRIEST", isPlayer = true, health = 10, maxHealth = 10 }
@@ -39,6 +39,7 @@ local function boot(sv, on)
     T.addon("Fettle_Units")
     T.addon("Fettle_ActionBars")
     T.addon("Fettle_Group")
+    for _, name in ipairs(extra or {}) do T.addon(name) end
     local F = T.loadAddon("Fettle", { modulesOn = on })
     T.login()
     return F
@@ -58,7 +59,7 @@ local MONO = "Interface\\AddOns\\Fettle\\media\\fonts\\JetBrainsMono-Regular.ttf
 local F = boot({ FettleDB = { profiles = { Default = {
     Units = { player = 5, cast = { target = { width = "wide", height = 30 } }, classColours = "yes" },
     ActionBars = { bar1 = { size = 1e9, spacing = -40, showHotkeys = false } },
-} } } }, true)
+}, Other = { Units = { target = "x", focus = { width = 300 } } } } } }, true)
 T.eq(F.Modules.state.Units.status, "loaded", "Units loads with Units.player = 5")
 T.eq(F.Modules.state.ActionBars.status, "loaded", "ActionBars loads")
 local units = F.hosts.Units:GetDB()
@@ -76,6 +77,36 @@ T.eq(count, 1, "one line says what was reset")
 T.check(line and line:find("Units.player (profile Default)", 1, true) and line:find("ActionBars.bar1.size", 1, true),
     "naming the settings")
 T.check(line and line:find("Some saved settings were damaged", 1, true) and line:sub(-1) == ".", "as a whole sentence")
+T.check(not line:find("more", 1, true), "with no count when all are named")
+-- A profile that isn't active is repaired too.
+local other = F.DB.GetProfile("Other")
+T.eq(rawget(other.Units, "target"), nil, "an inactive profile's bad setting is removed")
+T.eq(other.Units.focus.width, 300, "and its good one kept")
+T.check(line and line:find("Units.target (profile Other)", 1, true), "named with its profile")
+
+---------------------------------------------------------------------------
+-- R2-1: global scope (Huddle in Fettle) and character scope (Larder in
+-- Fettle), and the count past eight names
+---------------------------------------------------------------------------
+
+F = boot({
+    FettleDB = { global = { LFG = { sortDesc = "x", sortKey = "name" } } },
+    FettleCharDB = { char = { Larder = { ignore = 5, enabled = "x", order = 1, buffFood = "x", xpFood = 1, bandage = 1,
+        perCharacter = 1, buffMacro = 1, spec = 1, weights = 1, xpReminder = true } } },
+}, true, { "Fettle_Larder", "Fettle_LFG" })
+T.eq(F.Modules.state.Larder.status, "loaded", "Larder loads in Fettle with bad character settings")
+local lchar = F.DB.char.char.Larder
+T.eq(type(lchar.ignore), "table", "a character-scope setting is repaired")
+T.eq(rawget(lchar, "spec"), nil, "every bad one")
+T.eq(lchar.xpReminder, true, "a good one kept")
+line, count = printedMatching("damaged")
+T.eq(count, 1, "one line")
+T.check(line and line:find("Larder.ignore", 1, true), "naming them")
+T.check(line and line:find(" and 2 more%.$"), "at most eight names, and a count for the rest")
+T.eq(F.Modules.Load("LFG"), true, "Huddle loads in Fettle")
+T.check(F.DB.account.global.LFG.sortDesc ~= "x", "a global-scope setting is repaired")
+T.eq(F.DB.account.global.LFG.sortKey, "name", "a good one kept")
+T.eq(select(2, printedMatching("damaged")), 1, "no second line")
 
 ---------------------------------------------------------------------------
 -- R2-1: an import for a module that isn't loaded, checked when it loads
@@ -131,6 +162,29 @@ T.login()
 local hdb = H.GetDB()
 T.eq(hdb.sortDesc, false, "Huddle's wrong-typed switch reset")
 T.eq(hdb.point, nil, "a window position with an unknown anchor is dropped")
+-- The standalone host's own check: numbers that aren't finite, nested
+-- tables, lists as one value, and the count past eight names.
+T.reset()
+local sns = {}
+assert(loadfile("Standalone/Host.lua"))("TestAddon", sns)
+local sdefaults = { nested = { n = 1, keep = true }, list = { 1, 2 }, open = {}, flag = true }
+for i = 1, 9 do sdefaults["n" .. i] = i end
+local shost = sns.NewStandaloneHost({ key = "Test", title = "Test", savedVar = "TestDB", defaults = sdefaults })
+_G.TestDB = { nested = { n = math.huge, keep = false }, list = { 5 }, open = { anything = "x" }, n1 = 0 / 0, n2 = -math.huge,
+    n3 = "3", n4 = 4.5, n5 = 1e300, n6 = {}, n7 = true, n8 = math.huge, n9 = 0 / 0, flag = 1 }
+local sdb = shost:GetDB()
+T.eq(sdb.n1, 1, "NaN goes back to its default")
+T.eq(sdb.n2, 2, "minus infinity too")
+T.eq(sdb.n3, 3, "a string where a number belongs too")
+T.eq(sdb.n4, 4.5, "an ordinary number stays")
+T.eq(sdb.n5, 1e300, "a big but finite one too (no limits in a standalone)")
+T.eq(sdb.nested.n, nil, "infinity inside a checked table is removed")
+T.eq(sdb.nested.keep, false, "a good value next to it stays")
+T.eq(sdb.list[1], 5, "a list is one value")
+T.eq(sdb.open.anything, "x", "an open table is free-form")
+line, count = printedMatching("damaged")
+T.eq(count, 1, "one line")
+T.check(line and line:find("and 1 more%.$"), "eight names and a count: " .. tostring(line))
 
 ---------------------------------------------------------------------------
 -- R2-2: huge numbers in an import, the module loaded
@@ -179,6 +233,36 @@ S.MAX_INPUT = 16 * 1024
 T.eq(inflated, 0, "without inflating")
 assert(S.Decode(make({ v = 1, kind = "profile", name = "Ok", profile = {} })))
 T.eq(inflated, 1, "a good string is inflated once")
+-- The encoded cap comes before the size reader.
+local realReader, read = S.InflatedSizeWithin, 0
+S.InflatedSizeWithin = function(...) read = read + 1 return realReader(...) end
+S.MAX_INPUT = 1e6
+S.Decode("!FTL1!" .. enc.EncodeBase64(("\0"):rep(S.MAX_PACKED + 1)))
+T.eq(read, 0, "a payload over 12 KB never reaches the size reader")
+S.Decode("!FTL1!" .. enc.EncodeBase64(("\0"):rep(S.MAX_PACKED)))
+T.eq(read, 1, "one at the cap does")
+S.MAX_INPUT = 16 * 1024
+S.InflatedSizeWithin = realReader
+-- A stream the reader can't follow (a format it doesn't know) is inflated
+-- anyway, under the encoded cap, and checked after.
+local realPack = enc.CompressString
+enc.CompressString = function(text) return "\6" .. text end -- block type 3: no deflate reading parses
+local realInflate2 = realInflate
+realInflate = function(text)
+    if text == "\6big" then return ("x"):rep(S.MAX_DATA + 1) end
+    if text:sub(1, 1) == "\6" then return text:sub(2) end
+    return realInflate2(text)
+end
+T.eq(S.InflatedSizeWithin("\6CBOR{}", S.MAX_DATA), nil, "the reader can't follow it")
+inflated = 0
+d = S.Decode(make({ v = 1, kind = "profile", name = "Odd", profile = {} }))
+T.eq(d and d.name, "Odd", "an unknown format still imports")
+T.eq(inflated, 1, "inflated by the game")
+T.eq(select(2, S.Decode("!FTL1!" .. enc.EncodeBase64("\6big"))), "that string is damaged or incomplete",
+    "and is refused when it inflates past 64 KB")
+T.eq(inflated, 2, "checked after inflating")
+enc.CompressString = realPack
+realInflate = realInflate2
 enc.DecompressString = realInflate
 -- The size reader on real deflate streams (made with zlib).
 local FIXED = hex("cb48cdc9c957c84022cbf38b725200")
@@ -189,11 +273,14 @@ T.check(S.InflatedSizeWithin(DYN, 3000), "dynamic codes: 3000 bytes")
 T.check(not S.InflatedSizeWithin(DYN, 2999), "and not 2999")
 T.check(not S.InflatedSizeWithin(BOMB, 64 * 1024), "the bomb is over 64 KB")
 T.check(S.InflatedSizeWithin(BOMB, 200000), "and exactly 200 000 bytes")
-T.check(not S.InflatedSizeWithin(DYN:sub(1, 600), 1e6), "a cut-off stream doesn't parse")
-T.check(not S.InflatedSizeWithin("\255\255\255", 1e6), "nor does junk")
+T.eq(S.InflatedSizeWithin(DYN:sub(1, 600), 1e6), nil, "a cut-off stream doesn't parse")
+T.eq(S.InflatedSizeWithin("\255\255\255", 1e6), nil, "nor does junk")
+T.eq(S.InflatedSizeWithin(BOMB:sub(1, 100), 64 * 1024), false,
+    "a stream is too big as soon as its output passes the limit, before it ends")
 T.check(S.InflatedSizeWithin("\120\218" .. DYN .. "\0\0\0\0", 3000), "behind a zlib header")
 T.check(not S.InflatedSizeWithin("\120\218" .. BOMB, 64 * 1024), "a bomb behind a zlib header refused")
 T.check(S.InflatedSizeWithin(enc.CompressString(("y"):rep(70000)), 70000), "stored blocks counted")
+T.eq(S.InflatedSizeWithin(enc.CompressString(("y"):rep(70000)), 69999), false, "and refused one byte over")
 
 ---------------------------------------------------------------------------
 -- R2-6: bad saved positions fall back to the default

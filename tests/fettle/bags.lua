@@ -327,6 +327,19 @@ T.eq(win.points[1][4], 100, "and put back on open")
 W.ResetPosition()
 T.eq(db.point, nil, "reset")
 T.eq(win.points[1][1], "BOTTOMRIGHT", "back at the bottom right")
+-- A saved position that isn't one (R2.5) gives the default place.
+for _, bad in ipairs({ { "NOWHERE", "TOPLEFT", 1, 2 }, { "TOPLEFT", "SIDEWAYS", 1, 2 }, { "TOPLEFT", "TOPLEFT", "x", 0 },
+    { "TOPLEFT", "TOPLEFT", 1, math.huge } }) do
+    db.point = bad
+    win:Hide()
+    win:Show()
+    T.eq(win.points[1][1], "BOTTOMRIGHT", "a bad saved position gives the bottom right")
+end
+db.point = { "TOPLEFT", "TOPLEFT", 100, -50, 1 }
+win:Hide()
+win:Show()
+T.eq(win.points[1][4], 100, "a good one is still used")
+W.ResetPosition()
 
 -- Selling junk.
 local function printed() return T.world.printed[#T.world.printed] or "" end

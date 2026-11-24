@@ -216,12 +216,14 @@ local function inflatedSize(data, start, limit)
     return out
 end
 
--- Is `packed` a deflate stream that inflates to at most limit bytes? Read
--- as raw deflate (Enum.CompressionMethod.Deflate) and, when it starts with
--- one, behind a zlib or gzip header too: every reading that parses must be
--- within the limit, and at least one must parse.
+-- Does `packed`, a deflate stream, inflate to at most limit bytes? Read as
+-- raw deflate (Enum.CompressionMethod.Deflate) and, when it starts with
+-- one, behind a zlib or gzip header too. Returns false when any reading
+-- passes the limit, true when one parses within it, and nil when none
+-- parses (a format this reader doesn't know: Decode then falls back to the
+-- encoded cap and the size check after inflating).
 function Share.InflatedSizeWithin(packed, limit)
-    if type(packed) ~= "string" then return false end
+    if type(packed) ~= "string" then return nil end
     local starts = { 1 }
     local b1, b2, b3, flags = packed:byte(1, 4)
     if b1 and b2 and b1 % 16 == 8 and (b1 * 256 + b2) % 31 == 0 and math.floor(b2 / 32) % 2 == 0 then
@@ -243,7 +245,7 @@ function Share.InflatedSizeWithin(packed, limit)
         if flag(1) then at = at + 2 end
         starts[#starts + 1] = at
     end
-    local parsed = false
+    local parsed = nil
     for _, at in ipairs(starts) do
         local ok, size = pcall(inflatedSize, packed, at, limit)
         if ok then
@@ -431,9 +433,11 @@ function Share.Decode(text)
         local packed = enc.DecodeBase64(text:sub(#Share.PREFIX + 1))
         -- The encoded size first, then the size it inflates to, worked out
         -- without inflating it: the game's inflate has no limit, and a
-        -- small string can inflate a thousand times over.
+        -- small string can inflate a thousand times over. A stream the
+        -- reader can't follow is inflated anyway, bounded only by the
+        -- encoded cap (about 12 MB at worst), and checked after.
         if type(packed) ~= "string" or #packed > Share.MAX_PACKED then return nil end
-        if not Share.InflatedSizeWithin(packed, Share.MAX_DATA) then return nil end
+        if Share.InflatedSizeWithin(packed, Share.MAX_DATA) == false then return nil end
         local cbor = enc.DecompressString(packed, deflate())
         if type(cbor) ~= "string" or #cbor > Share.MAX_DATA then return nil end
         return enc.DeserializeCBOR(cbor)

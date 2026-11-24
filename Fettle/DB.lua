@@ -182,9 +182,13 @@ function DB.ReportRepairs()
     local named = {}
     for i = 1, math.min(#repairs, MAX_NAMED) do named[i] = repairs[i] end
     local text = table.concat(named, ", ")
-    if #repairs > MAX_NAMED then text = text .. ns.L[" and %d more"]:format(#repairs - MAX_NAMED) end
+    -- Whole sentences for translators, one per variant.
+    if #repairs > MAX_NAMED then
+        ns.Print(ns.L["Some saved settings were damaged and have been reset: %s and %d more."]:format(text, #repairs - MAX_NAMED))
+    else
+        ns.Print(ns.L["Some saved settings were damaged and have been reset: %s."]:format(text))
+    end
     repairs = {}
-    ns.Print(ns.L["Some saved settings were damaged and have been reset: %s."]:format(text))
 end
 
 -- A number that is neither NaN nor infinite.
@@ -199,9 +203,14 @@ DB.Finite = finite
 -- (a default of {} or a list, and the "*" and "?" entries' own keys) are
 -- only checked for being tables. Keys the defaults don't know are kept (a
 -- setting whose default is nil, or one from a newer version). limits:
--- [dotted path] = { min, max } clamps numbers. Notes each change under
--- name .. path (where .. after).
-local function conform(tbl, defaults, limits, path, name, after)
+-- [dotted path] = { min, max } clamps numbers. Notes each change as
+-- name.path, and the profile's name when it is in one.
+local function label(what, profile)
+    if profile == nil then return what end
+    return ns.L["%s (profile %s)"]:format(what, tostring(profile))
+end
+
+local function conform(tbl, defaults, limits, path, name, profile)
     for k, v in pairs(tbl) do
         local d = defaultFor(defaults, k, true)
         if d ~= nil then
@@ -211,7 +220,7 @@ local function conform(tbl, defaults, limits, path, name, after)
                 if type(v) ~= "table" then
                     bad = true
                 elseif not isList(d) and next(d) ~= nil then
-                    conform(v, d, limits, here, name, after)
+                    conform(v, d, limits, here, name, profile)
                 end
             elseif type(v) ~= type(d) then
                 bad = true
@@ -224,14 +233,14 @@ local function conform(tbl, defaults, limits, path, name, after)
                         local c = math.min(math.max(v, lim[1]), lim[2])
                         if c ~= v then
                             rawset(tbl, k, c)
-                            DB.NoteRepair(name .. "." .. here .. after)
+                            DB.NoteRepair(label(name .. "." .. here, profile))
                         end
                     end
                 end
             end
             if bad then
                 rawset(tbl, k, nil)
-                DB.NoteRepair(name .. "." .. here .. after)
+                DB.NoteRepair(label(name .. "." .. here, profile))
             end
         end
     end
@@ -249,31 +258,31 @@ function DB.CheckModule(moduleKey)
     if not DB.account or not DB.char then return end
     local scope = SCOPES[moduleKey]
     local limits = DB.limits[moduleKey]
-    local function check(parent, defaults, after)
+    local function check(parent, defaults, profile)
         local t = rawget(parent, moduleKey)
         if t == nil or type(defaults) ~= "table" then return end
         if type(t) ~= "table" then
             rawset(parent, moduleKey, nil)
-            DB.NoteRepair(moduleKey .. after)
+            DB.NoteRepair(label(moduleKey, profile))
         else
-            conform(t, defaults, limits, nil, moduleKey, after)
+            conform(t, defaults, limits, nil, moduleKey, profile)
         end
     end
     if scope == "global" then
-        check(DB.account.global, DB.ACCOUNT.global[moduleKey], "")
+        check(DB.account.global, DB.ACCOUNT.global[moduleKey])
     elseif scope == "character" then
-        check(DB.char.char, DB.CHARACTER.char[moduleKey], "")
+        check(DB.char.char, DB.CHARACTER.char[moduleKey])
     elseif scope then
         local defaults = DB.ACCOUNT.profiles["?"][moduleKey]
         for name, profile in pairs(DB.account.profiles) do
             if type(profile) == "table" then
-                check(profile, defaults, ns.L[" (profile %s)"]:format(tostring(name)))
+                check(profile, defaults, name)
             end
         end
     end
     local data = DB.CHARACTER.data[moduleKey]
     local t = rawget(DB.char.data, moduleKey)
-    if type(t) == "table" and data then conform(t, data, nil, nil, moduleKey, "") end
+    if type(t) == "table" and data then conform(t, data, nil, nil, moduleKey) end
 end
 
 -- A module's number limits, { [dotted path] = { min, max } } (Fettle's

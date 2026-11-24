@@ -62,6 +62,22 @@ local function headingHeight() return Kit.px(18) + 4 end
 --   minWidth, onBuild(win), onShow(), onHide(), onFooter()
 --   passive        bag events are followed only while it shows (the bank:
 --                  its bags can only be read at a banker)
+-- The anchor points a saved position may name (R2.5).
+local POINTS = {
+    CENTER = true, TOP = true, BOTTOM = true, LEFT = true, RIGHT = true,
+    TOPLEFT = true, TOPRIGHT = true, BOTTOMLEFT = true, BOTTOMRIGHT = true,
+}
+local function finite(v)
+    return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
+end
+
+-- A saved position that isn't one (hand-edited, damaged) is passed over
+-- for the window's default place, so it always has an anchor.
+local function validPoint(p)
+    return type(p) == "table" and POINTS[p[1]] == true and (p[2] == nil or POINTS[p[2]] == true)
+        and finite(p[3]) and finite(p[4])
+end
+
 function ns.NewWindow(o)
     local W = {}
     local win, grid, search, hint, money, free, sortButton
@@ -97,11 +113,11 @@ function ns.NewWindow(o)
     local function place()
         win:ClearAllPoints()
         local p = db()[o.pointKey]
-        if type(p) == "table" and type(p[1]) == "string" then
+        if validPoint(p) then
             local saved = tonumber(p[5])
             if not saved or saved < 0.5 or saved > 2 then saved = 1 end -- (hand-edited)
             local k = saved / (win:GetScale() or 1)
-            win:SetPoint(p[1], UIParent, p[2] or p[1], (tonumber(p[3]) or 0) * k, (tonumber(p[4]) or 0) * k)
+            win:SetPoint(p[1], UIParent, p[2] or p[1], p[3] * k, p[4] * k)
         else
             o.defaultPoint(win)
         end

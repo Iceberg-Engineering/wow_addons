@@ -324,12 +324,15 @@ end
 ns.On("ADDON_LOADED", function(_, name)
     if name ~= ns.ADDON then return end
     starting = true
-    ns.DB.Init()
-    if ns.OnDBReady then ns.OnDBReady() end
-    Modules.LoadEnabled()
-    starting = false
+    local ok, err = pcall(function()
+        ns.DB.Init()
+        if ns.OnDBReady then ns.OnDBReady() end
+        Modules.LoadEnabled()
+    end)
+    starting = false -- even after an error, so later loads still report
     -- What the files and the modules' checks reset, in one line.
-    ns.DB.ReportRepairs()
+    if ns.DB.account then ns.DB.ReportRepairs() end
+    if not ok then error(err, 0) end
 end)
 
 ns.On("PLAYER_LOGOUT", function()
