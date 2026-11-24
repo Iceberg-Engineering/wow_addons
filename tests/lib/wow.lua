@@ -545,9 +545,11 @@ function Frame:SetTextColor(r, g, b, a) self.textColor = { r, g, b, a } end
 function Frame:SetColorTexture(r, g, b, a) self.color = { r, g, b, a } end
 function Frame:SetVertexColor(r, g, b, a) self.color = { r, g, b, a } end
 function Frame:SetDesaturated(on) self.desaturated = on end
-function Frame:SetTexture(t) self.texture = t end
+function Frame:SetTexture(t, wrapH, wrapV) self.texture, self.wrapH, self.wrapV = t, wrapH, wrapV end
+function Frame:SetHorizTile(on) self.horizTile = on end
+function Frame:SetVertTile(on) self.vertTile = on end
 function Frame:GetTexture() return self.texture end
-function Frame:SetAtlas(a) self.atlas = a end
+function Frame:SetAtlas(a, _, _, _, wrapH, wrapV) self.atlas, self.wrapH, self.wrapV = a, wrapH, wrapV end
 function Frame:GetAtlas() return self.atlas end
 function Frame:SetTexCoord(...) self.texCoord = { ... } end
 function Frame:SetAlpha(a) self.alpha = a end

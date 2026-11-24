@@ -116,6 +116,33 @@ a, rel, b = pointOf(p.glow)
 T.check(a == "TOPRIGHT" and rel == health and b == "TOPRIGHT", "the glow sits at the health bar's right end")
 T.eq(p.glow:GetWidth(), UnitBars.GLOW_WIDTH, "a thin line")
 T.eq(p.glow:GetParent(), p.absorb, "on the absorb bar, so it hides with it")
+-- R3.7: shapes as well as colours. A 1 px line ends the health fill (on
+-- your heals' bar, so it hides with the overlays), another ends yours
+-- when split; absorbs and heal absorbs are patterned with the game's
+-- textures, tiled, over their own fill only.
+a, rel, b = pointOf(p.healthEdge)
+T.check(a == "TOPRIGHT" and rel == fill and b == "TOPRIGHT", "the health edge ends the health fill")
+a, rel, b = pointOf(p.healthEdge, 2)
+T.check(a == "BOTTOMRIGHT" and rel == fill and b == "BOTTOMRIGHT", "over its full height")
+T.eq(p.healthEdge:GetParent(), p.mine, "on your heals' bar, so it hides with the overlays")
+T.eq(p.healthEdge:GetWidth(), F.theme.edge, "as wide as the theme's edge")
+a, rel = pointOf(p.splitEdge)
+T.check(a == "TOPRIGHT" and rel == p.mine:GetStatusBarTexture(), "the split edge ends your heals")
+T.eq(p.splitEdge:GetParent(), p.others, "on others' bar")
+T.eq(p.splitEdge:IsShown(), false, "hidden while heals are not split")
+for _, pair in ipairs({ { "absorbHatch", "absorb" }, { "healAbsorbHatch", "healAbsorb" } }) do
+    local tex, bar = p[pair[1]], p[pair[2]]
+    T.eq(tex:GetParent(), bar, pair[1] .. " on its bar")
+    a, rel = pointOf(tex)
+    T.check(a == "ALL" and rel == bar:GetStatusBarTexture(), pair[1] .. " covers its fill only")
+    T.eq(tex.texture, UnitBars.SHIELD_FILE, pair[1] .. ": the game's shield overlay where the atlas isn't known")
+    T.check(tex.wrapH == "REPEAT" and tex.wrapV == "REPEAT" and tex.horizTile and tex.vertTile, pair[1] .. " tiled")
+    T.eq(tex.layer, "OVERLAY", pair[1] .. " over the fill")
+end
+T.eq(p.healthEdge.color[1], F.theme.bg[1], "the edge in the theme's bg")
+T.eq(p.healthEdge.color[4], 1, "opaque")
+T.eq(p.absorbHatch.color[1], F.theme.bg[1], "absorb stripes in bg")
+T.eq(p.healAbsorbHatch.color[1], F.theme.text[1], "heal absorb hatching in text")
 -- The overlays draw under the texts.
 T.check(tank.name:GetParent():GetFrameLevel() > health:GetFrameLevel() + 1, "names stay above the overlays")
 -- Events for its own unit only.
@@ -164,6 +191,7 @@ function range(region)
         return fillRange(region.parent)
     end
     local pt = region.points[1]
+    if pt[1] == "ALL" then return range(pt[2]) end
     local _, rl = range(pt[2])
     if pt[1] == "TOPRIGHT" then return rl - region.width, rl end -- right edge on its anchor's right
     return rl, rl + region.width -- left edge on its anchor's right
@@ -210,6 +238,48 @@ T.eq(p.others.barColor[1], F.theme.healOther[1], "others' in their own colour")
 T.eq(p.mine.barColor[1], F.theme.heal[1], "yours in the heal colour")
 l = visible(p.absorb)
 T.check(near(l, at(700)), "the absorb still after all heals")
+-- R3.7: the edges land where the pieces meet.
+local el, er = range(p.healthEdge)
+T.check(near(er, at(600)) and near(el, at(600) - F.theme.edge), "the health edge: the last pixel of the health fill")
+T.eq(p.splitEdge:IsShown(), true, "split: the split edge shows")
+local _, mr = visible(p.mine)
+_, er = range(p.splitEdge)
+T.check(near(er, mr), "at the end of your heals")
+el, er = range(p.absorbHatch)
+l, r = visible(p.absorb)
+T.check(near(el, l) and near(er, r), "the absorb stripes cover exactly the absorb")
+-- Textures and colours are set on theme changes, never per update.
+local touched = 0
+local regions = { p.healthEdge, p.splitEdge, p.absorbHatch, p.healAbsorbHatch }
+local saved = {}
+local STUBBED = { "SetTexture", "SetAtlas", "SetVertexColor", "SetWidth", "SetHorizTile", "SetVertTile", "SetPoint",
+    "SetAllPoints", "Show", "Hide" }
+for i, region in ipairs(regions) do
+    saved[i] = {}
+    for _, m in ipairs(STUBBED) do
+        saved[i][m] = rawget(region, m) -- nil: the mock's own method
+        region[m] = function() touched = touched + 1 end
+    end
+end
+for _, e in ipairs({ "UNIT_HEALTH", "UNIT_HEAL_PREDICTION", "UNIT_ABSORB_AMOUNT_CHANGED", "UNIT_HEAL_ABSORB_AMOUNT_CHANGED", "UNIT_MAXHEALTH" }) do
+    T.fire(e, "party1")
+    T.nextFrame()
+end
+T.eq(touched, 0, "no edge or pattern touched on health and prediction updates")
+for i, region in ipairs(regions) do
+    for _, m in ipairs(STUBBED) do region[m] = saved[i][m] end
+end
+-- Where the client knows the game's atlases, they are used (as
+-- SetTextureWithAddressModeOptions does), wrapped and tiled.
+_G.C_Texture = { GetAtlasInfo = function(name)
+    if name == UnitBars.SHIELD_ATLAS or name == UnitBars.HEAL_ABSORB_ATLAS then return { width = 32, height = 32 } end
+end }
+local q = UnitBars.NewPrediction(UnitBars.NewBar(UIParent))
+T.eq(q.absorbHatch.atlas, UnitBars.SHIELD_ATLAS, "the shield atlas where the client has it")
+T.eq(q.healAbsorbHatch.atlas, UnitBars.HEAL_ABSORB_ATLAS, "the heal absorb atlas")
+T.check(q.healAbsorbHatch.wrapH == "REPEAT" and q.healAbsorbHatch.wrapV == "REPEAT" and q.healAbsorbHatch.horizTile,
+    "wrapped and tiled")
+_G.C_Texture = nil
 
 -- A shield that fits: no glow.
 T.world.units.party1.absorbs = 100
@@ -471,6 +541,8 @@ T.eq(p.absorb.barColor[1], F.theme.absorb[1], "absorb colour")
 T.eq(p.healAbsorb.barColor[1], F.theme.healAbsorb[1], "heal absorb colour")
 T.eq(p.glow.color[1], F.theme.absorb[1], "glow in the absorb colour")
 T.eq(p.glow.color[4], 1, "at full strength")
+T.eq(p.healthEdge.color[1], F.theme.bg[1], "a new theme: the edge in its bg")
+T.eq(p.healAbsorbHatch.color[1], F.theme.text[1], "the heal absorb hatching in its text")
 F.Themes.Set("raidsage")
 for _, token in ipairs({ "heal", "healOther", "absorb", "healAbsorb" }) do
     T.check(type(F.Themes.builtin.raidsage[token]) == "table" and type(F.Themes.builtin.neutral[token]) == "table",

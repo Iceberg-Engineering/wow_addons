@@ -27,6 +27,77 @@ for key, theme in pairs(ns.Themes.builtin) do
     end
 end
 
+-- Heal prediction you can see (R3.7, R3UX-02), in every built-in. The
+-- thresholds (DESIGN.md, "Heal prediction you can see"):
+--   3:1 (WCAG 1.4.11, non-text contrast) where a shape alone must carry
+--     the meaning: each overlay against the empty bar, the 1 px edge (bg)
+--     against health and both heal colours, the stripes against the fill
+--     they pattern;
+--   1.5:1 (R3UX-02's floor) between colours that also have that edge:
+--     your and others' heals against every colour a health bar takes from
+--     the theme (health, good, warn, bad), against each other, and the heal
+--     absorb over each of them. 3:1 there is out of reach for a mid-bright
+--     health colour (a heal would have to be near black or past white), so
+--     the edge does the work and the colours only need to differ.
+-- Overlays are measured as drawn: blended at their alpha over the empty
+-- bar (surface), the heal absorb over the health colour under it.
+local over = T.over
+local function drawn(c, back) return over(c, c[4] or 1, back) end
+-- Hue in degrees (nil for a grey: too little colour to have one).
+local function hue(c)
+    local r, g, b = c[1], c[2], c[3]
+    local hi, lo = math.max(r, g, b), math.min(r, g, b)
+    if hi - lo < 0.08 then return nil end
+    local h
+    if hi == r then h = ((g - b) / (hi - lo)) % 6
+    elseif hi == g then h = (b - r) / (hi - lo) + 2
+    else h = (r - g) / (hi - lo) + 4 end
+    return h * 60
+end
+local function green(c) local h = hue(c) return h ~= nil and h >= 75 and h <= 165 end
+local function red(c) local h = hue(c) return h ~= nil and (h <= 20 or h >= 340) end
+T.check(green({ 0.37, 0.69, 0.35 }) and red({ 0.55, 0.17, 0.17 }) and not green({ 0.87, 0.98, 1 }), "the hue test tells green and red")
+local HEALTHS = { "health", "good", "warn", "bad" }
+for key, theme in pairs(ns.Themes.builtin) do
+    local surface = theme.surface
+    local edge = theme.bg
+    local heal, other = drawn(theme.heal, surface), drawn(theme.healOther, surface)
+    local absorb = drawn(theme.absorb, surface)
+    local function at(ratio, a, b, what)
+        T.check(contrast(a, b) >= ratio, ("%s %s at least %s:1 (%.2f)"):format(key, what, ratio, contrast(a, b)))
+    end
+    for _, token in ipairs({ "heal", "healOther", "absorb" }) do
+        at(3, drawn(theme[token], surface), surface, token .. " against the empty bar")
+    end
+    at(3, edge, theme.health, "edge against health")
+    at(3, edge, heal, "edge against your heals")
+    at(3, edge, other, "edge against others' heals")
+    at(3, edge, absorb, "absorb stripes against the absorb")
+    at(1.5, heal, other, "your heals against others'")
+    for _, h in ipairs(HEALTHS) do
+        local health = theme[h]
+        at(1.5, heal, health, "heal against " .. h)
+        at(1.5, other, health, "healOther against " .. h)
+        local healAbsorb = drawn(theme.healAbsorb, health)
+        at(1.5, healAbsorb, health, "healAbsorb over " .. h)
+        at(3, theme.text, healAbsorb, "heal absorb hatching over the heal absorb on " .. h)
+        -- No green on green, no red against green.
+        for _, pair in ipairs({ { "heal", heal }, { "healOther", other }, { "absorb", absorb }, { "healAbsorb", healAbsorb } }) do
+            local name, c = pair[1], pair[2]
+            T.check(not (green(health) and green(c)), ("%s %s and %s not green on green"):format(key, h, name))
+            T.check(not ((green(health) and red(c)) or (red(health) and green(c))),
+                ("%s %s and %s not a red-green pair"):format(key, h, name))
+        end
+    end
+    -- Dispel colours (ready for 3.4): marks on a frame, 3:1 on every panel.
+    for _, kind in ipairs(ns.ColourBlind.DISPEL_ORDER) do
+        local c = ns.ColourBlind.DISPEL[kind].colour
+        for _, back in ipairs({ "bg", "surface", "surface2" }) do
+            at(3, c, theme[back], kind .. " dispel colour on " .. back)
+        end
+    end
+end
+
 -- Switching theme fires THEME_CHANGED and is stored in the profile.
 ns.Themes.Set("neutral")
 T.eq(ns.theme.key, "neutral", "switched to Neutral")
