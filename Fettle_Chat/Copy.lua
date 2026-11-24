@@ -37,7 +37,9 @@ local function build()
     f.box:SetWidth(520)
     f.box:SetTextInsets(6, 6, 6, 6)
     UI.setFont(f.box, "body", 12.5)
-    if not f.box:GetFont() then f.box:SetFont(STANDARD_TEXT_FONT, 12.5, "") end
+    -- The game's font if the theme's isn't there, at the text size in
+    -- windows when the kit has one.
+    if not f.box:GetFont() then f.box:SetFont(STANDARD_TEXT_FONT, UI.sized and UI.sized(12.5) or 12.5, "") end
     f.box:SetTextColor(UI.color(UI.INK))
     f.scroll:SetScrollChild(f.box)
     f.box:SetScript("OnEscapePressed", function() f:Hide() end)

@@ -8,6 +8,7 @@ local WIDTH, HEIGHT, PAD = 440, 560, 14
 local UI = ns.UI
 local TABS = { { id = "settings", label = "Settings" }, { id = "buff", label = "Buff food" }, { id = "about", label = "About" } }
 local panel
+local LayoutSettings -- below; Refresh lays the settings out again
 
 local OPTIONS = {
     {
@@ -139,6 +140,7 @@ local function Refresh()
     panel.buff:SetText(PickLine("buff"))
     panel.buffPick:SetText(PickLine("buff"))
     panel.note:SetText(pending and "Update waiting for combat to end (or the macro window to close)." or "")
+    LayoutSettings(panel)
 end
 -- The kit restyled: redraw states, and mark the open tab again.
 ns.host:On("THEME_CHANGED", function()
@@ -169,12 +171,15 @@ local function Header(f)
     local tail = UI.text(f, "head", 15, UI.MUTED)
     tail:SetPoint("LEFT", f.word, "RIGHT", 5, 0)
     tail:SetText("options")
-    local sub = UI.text(f, "body", 11.5, UI.MUTED)
-    sub:SetPoint("TOPLEFT", 48, -27)
-    sub:SetText("Your best food, water, potions and buff food, one button each.")
     local close = UI.glyphButton(f, "\195\151", 24, function() f:Hide() end)
     close:SetPoint("TOPRIGHT", -8, -9)
     f.close = close
+    -- Under the title and clear of the close button; wraps at big text sizes.
+    local sub = UI.text(f, "body", 11.5, UI.MUTED)
+    sub:SetPoint("TOPLEFT", f.word, "BOTTOMLEFT", 0, -2)
+    sub:SetWidth(WIDTH - 48 - 40)
+    sub:SetText("Your best food, water, potions and buff food, one button each.")
+    f.sub = sub
     local line = UI.fill(f, "BORDER", UI.LINE)
     line:SetPoint("TOPLEFT", 1, -46); line:SetPoint("TOPRIGHT", -1, -46); line:SetHeight(1)
 end
@@ -236,39 +241,76 @@ local function Help(page, width)
     return fs
 end
 
+-- Places the settings rows from their measured heights: a toggle is as tall
+-- as its label (a long one wraps at the bigger text sizes), and the help
+-- under "Currently using" pushes the Rebuild button down, growing the
+-- window when it has to. Again on show and after each refresh, since fonts
+-- and the item names change what the text measures.
+function LayoutSettings(f)
+    local s = f.settings
+    if not s then return end
+    local y = -12
+    for _, t in ipairs(f.checks) do
+        local h = math.max(UI.px(20), math.ceil(t.label:GetStringHeight() or 0))
+        t:SetHeight(h)
+        t:ClearAllPoints()
+        t:SetPoint("TOPLEFT", PAD, y)
+        y = y - h - 4
+    end
+    local row = math.max(f.sizeDown:GetHeight(), UI.px(20))
+    f.sizeDown:ClearAllPoints()
+    f.sizeDown:SetPoint("TOPLEFT", PAD + 150, y - 2)
+    y = y - row - 14
+    s.rule:ClearAllPoints()
+    s.rule:SetPoint("TOPLEFT", PAD, y); s.rule:SetPoint("TOPRIGHT", -PAD, y)
+    s.header:ClearAllPoints()
+    s.header:SetPoint("TOPLEFT", PAD, y - 12)
+    y = y - 12 - math.max(14, s.header:GetStringHeight() or 0)
+    for _, fs in ipairs({ f.hp, f.mp, f.buff, f.note }) do
+        -- Anchored one under the other 6 px apart, an empty one too.
+        local text = fs:GetText()
+        y = y - 6 - ((text and text ~= "") and (fs:GetStringHeight() or 0) or 0)
+    end
+    -- The Rebuild button under the help (never on it), and the window tall
+    -- enough for it.
+    f.rebuild:ClearAllPoints()
+    f.rebuild:SetPoint("TOPRIGHT", -PAD, y - 12)
+    local needed = 78 + (-y) + 12 + f.rebuild:GetHeight() + 12
+    f:SetHeight(math.max(HEIGHT, math.ceil(needed)))
+end
+
 local function BuildSettings(f, page)
     f.checks = {}
-    local y = -12
+    f.settings = {}
     for i, opt in ipairs(OPTIONS) do
         local t = UI.toggle(page, opt.label, WIDTH - PAD * 2, function() return opt.get(ns.GetDB()) end, function(v)
             opt.set(v)
             Refresh()
         end)
-        t:SetPoint("TOPLEFT", PAD, y)
         f.checks[i] = t
-        y = y - 24
     end
 
     -- No XP buff reminder size.
     local sizeLabel = UI.text(page, "body", 12.5, UI.INK)
-    sizeLabel:SetPoint("TOPLEFT", PAD + 38, y - 6)
     sizeLabel:SetText("Reminder size")
+    f.settings.sizeLabel = sizeLabel
     local function Step(delta)
         ns.SetReminderScale((ns.GetDB().reminderScale or 1) + delta)
         Refresh()
     end
     f.sizeDown = UI.glyphButton(page, "-", 20, function() Step(-0.1) end, true)
-    f.sizeDown:SetPoint("TOPLEFT", PAD + 150, y - 2)
+    sizeLabel:SetPoint("LEFT", f.sizeDown, "LEFT", -112, 0)
     f.size = UI.text(page, "mono", 11, UI.INK, "CENTER")
     f.size:SetWidth(44)
     f.size:SetPoint("LEFT", f.sizeDown, "RIGHT", 4, 0)
     f.sizeUp = UI.glyphButton(page, "+", 20, function() Step(0.1) end, true)
     f.sizeUp:SetPoint("LEFT", f.size, "RIGHT", 4, 0)
-    y = y - 34
 
     local rule = UI.fill(page, "BORDER", UI.LINE)
-    rule:SetPoint("TOPLEFT", PAD, y); rule:SetPoint("TOPRIGHT", -PAD, y); rule:SetHeight(1)
-    local header = Heading(page, "Currently using", y - 12)
+    rule:SetHeight(1)
+    f.settings.rule = rule
+    local header = Heading(page, "Currently using", 0)
+    f.settings.header = header
     f.hp = Help(page); f.hp:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, -6)
     f.mp = Help(page); f.mp:SetPoint("TOPLEFT", f.hp, "BOTTOMLEFT", 0, -6)
     f.buff = Help(page); f.buff:SetPoint("TOPLEFT", f.mp, "BOTTOMLEFT", 0, -6)
@@ -288,7 +330,7 @@ local function BuildSettings(f, page)
         end
         Refresh()
     end, true)
-    f.rebuild:SetPoint("BOTTOMRIGHT", -PAD, 12)
+    LayoutSettings(f)
 end
 
 local function BuildBuff(f, page)
@@ -304,14 +346,16 @@ local function BuildBuff(f, page)
 
     f.weights = {}
     local colWidth = (WIDTH - PAD * 2) / 2
-    local y = -84
+    -- Under the hint, however many lines it wraps to.
+    local y = -math.max(84, math.ceil(42 + (hint:GetStringHeight() or 28) + 14))
+    local rowStep = math.max(28, UI.px(20) + 8)
     for i, stat in ipairs(ns.Buff.STATS) do
         local col, row = (i - 1) % 2, math.floor((i - 1) / 2)
         local label = UI.text(page, "body", 12, UI.INK)
-        label:SetPoint("TOPLEFT", PAD + col * colWidth, y - row * 28 - 4)
+        label:SetPoint("TOPLEFT", PAD + col * colWidth, y - row * rowStep - 4)
         label:SetText(ns.Buff.STAT_LABELS[stat])
         local box = UI.numberBox(page, 48)
-        box:SetPoint("TOPLEFT", PAD + col * colWidth + colWidth - 62, y - row * 28)
+        box:SetPoint("TOPLEFT", PAD + col * colWidth + colWidth - 62, y - row * rowStep)
         local function commit(self)
             local n = tonumber(self:GetText())
             if n and n >= 0 and n <= 10 then
@@ -331,7 +375,7 @@ local function BuildBuff(f, page)
         end)
         f.weights[stat] = box
     end
-    y = y - math.ceil(#ns.Buff.STATS / 2) * 28 - 8
+    y = y - math.ceil(#ns.Buff.STATS / 2) * rowStep - 8
 
     f.reset = UI.button(page, "Defaults", function()
         ns.ResetWeights()
@@ -344,6 +388,28 @@ local function BuildBuff(f, page)
     local header = Heading(page, "Larder Buff eats", y - 12)
     f.buffPick = Help(page)
     f.buffPick:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, -6)
+end
+
+-- A card's height from its measured text; returns it.
+local function FitCard(e)
+    local function tall(fs) return fs:GetStringHeight() or 14 end
+    local h = 10 + tall(e.title) + 4 + tall(e.line) + 4 + tall(e.url) + 10
+    h = math.max(64, math.ceil(h))
+    e.card:SetHeight(h)
+    return h
+end
+
+-- The About cards again from their measured heights (fonts can finish
+-- loading after the window is built).
+local function LayoutAbout(f)
+    local y = f.aboutTop
+    if not y then return end
+    for _, e in ipairs(f.others) do
+        e.card:ClearAllPoints()
+        e.card:SetPoint("TOPLEFT", PAD, y)
+        e.card:SetPoint("TOPRIGHT", -PAD, y)
+        y = y - FitCard(e) - 8
+    end
 end
 
 local function BuildAbout(f, page)
@@ -374,9 +440,9 @@ local function BuildAbout(f, page)
         local card = CreateFrame("Frame", nil, page)
         card:SetPoint("TOPLEFT", PAD, y)
         card:SetPoint("TOPRIGHT", -PAD, y)
-        card:SetHeight(64)
         UI.fill(card, "BACKGROUND", UI.SURFACE):SetAllPoints()
         UI.border(card, UI.LINE2)
+        -- Title, line and address stacked, the card as tall as they are.
         local title = UI.text(card, "bodyBold", 12.5, UI.INK)
         title:SetPoint("TOPLEFT", 12, -10)
         title:SetText(a.name)
@@ -384,15 +450,17 @@ local function BuildAbout(f, page)
         state:SetPoint("TOPRIGHT", -12, -11)
         state:SetText(IsInstalled(a.folder) and "installed" or "not installed")
         local line = UI.text(card, "body", 11.5, UI.MUTED)
-        line:SetPoint("TOPLEFT", 12, -28)
+        line:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
         line:SetWidth(WIDTH - PAD * 2 - 24)
         line:SetText(a.line)
         local url = UI.text(card, "mono", 10, UI.ACCENT)
-        url:SetPoint("TOPLEFT", 12, -45)
+        url:SetPoint("TOPLEFT", line, "BOTTOMLEFT", 0, -4)
         url:SetText(a.url)
-        f.others[#f.others + 1] = { title = title, state = state, url = url }
-        y = y - 72
+        local entry = { card = card, title = title, state = state, line = line, url = url }
+        f.others[#f.others + 1] = entry
+        y = y - FitCard(entry) - 8
     end
+    f.aboutTop = -134
 end
 
 local function Build()
@@ -408,7 +476,7 @@ local function Build()
     f:SetScript("OnShow", function()
         Refresh()
         -- Fonts can finish loading a moment after first use; set text again.
-        local function again() UI.Refont(); LayoutTabs(f); Refresh() end
+        local function again() UI.Refont(); LayoutTabs(f); LayoutAbout(f); Refresh() end -- (Refresh lays the settings out)
         again()
         C_Timer.After(0, again)
         C_Timer.After(0.3, again)

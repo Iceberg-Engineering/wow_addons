@@ -370,13 +370,13 @@ local function build()
 
     local y = -4
     k.heading(side, "List for", y)
-    y = y - 18
+    y = y - UI.px(18)
     page.category = k.menuButton(side, SIDEBAR - 2 * PAD, categoryMenu)
     page.category:SetPoint("TOPLEFT", PAD, y)
 
-    y = y - 38
+    y = y - UI.px(38)
     k.heading(side, "Mood", y)
-    y = y - 18
+    y = y - UI.px(18)
     local x = PAD
     for i, m in ipairs(Core.MOODS) do
         local c = UI.chip(side, Core.MoodName(m.value), function() return draft.mood == m.value end, function()
@@ -385,7 +385,7 @@ local function build()
         end)
         if i == 3 then
             x = PAD
-            y = y - 24
+            y = y - c:GetHeight() - 4 -- a chip row
         end
         c:SetWidth(k.CHIP2)
         c:SetPoint("TOPLEFT", x, y)
@@ -393,9 +393,9 @@ local function build()
         page.chips[#page.chips + 1] = c
     end
 
-    y = y - 34
+    y = y - UI.px(34)
     k.heading(side, "Your roles", y)
-    y = y - 18
+    y = y - UI.px(18)
     x = PAD
     for _, role in ipairs(Core.ROLE_ORDER) do
         local c = UI.chip(side, k.ROLE_NAMES[role], function() return draft.roles[role] end, function(on)
@@ -413,7 +413,7 @@ local function build()
     page.groupRoles:SetWidth(SIDEBAR - 2 * PAD)
     page.groupRoles:SetText("Your group shows the roles it still needs.")
 
-    y = y - 36
+    y = y - UI.px(36)
     page.newPlayer = UI.toggle(side, "New player friendly", SIDEBAR - 2 * PAD,
         function() return draft.newPlayer end,
         function(on)
@@ -449,7 +449,7 @@ local function build()
         clampOffset()
         Listing.Render()
     end)
-    local bodyHeight = k.HEIGHT - k.FOOTER + (k.TOOLBAR_Y + 4) - 22 - (NOTE_H + 30)
+    local bodyHeight = f:GetHeight() - k.FOOTER + (k.TOOLBAR_Y + 4) - 22 - (NOTE_H + 30)
     for i = 1, math.floor(bodyHeight / k.ROW_H) do rows[i] = makeRow(body, i) end
 
     local scroll = CreateFrame("Slider", nil, body)

@@ -600,9 +600,6 @@ local function build()
     local ver = UI.text(f, "mono", 10, UI.DIM)
     ver:SetPoint("LEFT", word, "RIGHT", 6, 0)
     ver:SetText("v" .. ns.VERSION)
-    local sub = UI.text(f, "body", 11.5, UI.MUTED)
-    sub:SetPoint("TOPLEFT", 48, -27)
-    sub:SetText("Looking For Group, with filters and sorting")
     local close = UI.glyphButton(f, "\195\151", 24, function() Browser.Hide() end)
     close:SetPoint("TOPRIGHT", -8, -9)
     local gear = UI.button(f, "Options", function(self) optionsMenu(self) end)
@@ -612,6 +609,12 @@ local function build()
     end)
     list:SetPoint("RIGHT", gear, "LEFT", -6, 0)
     f.listButton = list
+    -- Under the title, stopping short of the buttons; wraps at big text sizes.
+    local sub = UI.text(f, "body", 11.5, UI.MUTED)
+    sub:SetPoint("TOPLEFT", word, "BOTTOMLEFT", 0, -2)
+    sub:SetPoint("RIGHT", list, "LEFT", -8, 0)
+    sub:SetText("Looking For Group, with filters and sorting")
+    f.sub = sub
     local line = UI.fill(f, "BORDER", UI.LINE)
     line:SetPoint("TOPLEFT", 1, HEADER_Y); line:SetPoint("TOPRIGHT", -1, HEADER_Y); line:SetHeight(1)
 
@@ -656,7 +659,7 @@ local function build()
 
     local y = -8
     heading(side, "Show", y)
-    y = y - 18
+    y = y - UI.px(18)
     local x = PAD
     for _, opt in ipairs({ { "all", "All" }, { "players", "Players" }, { "groups", "Groups" } }) do
         local c = UI.chip(side, opt[2], function() return filters().show == opt[1] end, function()
@@ -670,9 +673,9 @@ local function build()
         f.chips[#f.chips + 1] = c
     end
 
-    y = y - 34
+    y = y - UI.px(34)
     heading(side, "Level", y)
-    y = y - 18
+    y = y - UI.px(18)
     f.minLevel = UI.numberBox(side, 38)
     f.minLevel:SetMaxLetters(3)
     f.minLevel:SetPoint("TOPLEFT", PAD, y)
@@ -700,14 +703,14 @@ local function build()
         offset = 0
         ns.Refresh()
     end)
-    near:SetHeight(20)
+    near:SetHeight(UI.px(20))
     near:SetPoint("LEFT", f.maxLevel, "RIGHT", 8, 0)
     near:SetPoint("RIGHT", side, "RIGHT", -PAD, 0)
     near.setLabel = function(self, words) self.label:SetText(words) end -- keep the width after a refont
 
-    y = y - 36
+    y = y - UI.px(36)
     heading(side, "Roles", y)
-    y = y - 18
+    y = y - UI.px(18)
     x = PAD
     for _, role in ipairs(Core.ROLE_ORDER) do
         local c = UI.chip(side, ROLE_NAMES[role], function() return filters().roles[role] end, function(on)
@@ -721,9 +724,9 @@ local function build()
         f.chips[#f.chips + 1] = c
     end
 
-    y = y - 34
+    y = y - UI.px(34)
     heading(side, "Mood", y)
-    y = y - 18
+    y = y - UI.px(18)
     x = PAD
     for i, m in ipairs(Core.MOODS) do
         local c = UI.chip(side, Core.MoodName(m.value), function() return filters().moods[m.value] end, function(on)
@@ -733,7 +736,7 @@ local function build()
         end)
         if i == 3 then
             x = PAD
-            y = y - 24
+            y = y - c:GetHeight() - 4 -- a chip row
         end
         c:SetWidth(CHIP2)
         c:SetPoint("TOPLEFT", x, y)
@@ -741,13 +744,13 @@ local function build()
         f.chips[#f.chips + 1] = c
     end
 
-    y = y - 34
+    y = y - UI.px(34)
     heading(side, "Class", y)
-    y = y - 18
+    y = y - UI.px(18)
     f.classes = menuButton(side, SIDEBAR - 2 * PAD, classMenu)
     f.classes:SetPoint("TOPLEFT", PAD, y)
 
-    y = y - 36
+    y = y - UI.px(36)
     f.hideDelisted = UI.toggle(side, "Hide unlisted", SIDEBAR - 2 * PAD, function() return filters().hideDelisted end,
         function(on)
             filters().hideDelisted = on
@@ -757,6 +760,10 @@ local function build()
 
     local clear = UI.button(side, "Clear filters", function() ns.ResetFilters() end)
     clear:SetPoint("BOTTOMLEFT", PAD, 8)
+    -- At the bigger text sizes the filters need more room: the window grows
+    -- so Clear filters stays under them (the list gets the extra rows).
+    local sideNeeded = -y + f.hideDelisted:GetHeight() + 8 + clear:GetHeight() + 8
+    f:SetHeight(math.max(HEIGHT, math.ceil(sideNeeded - (LIST_TOP + 6) + FOOTER)))
 
     -- List
     local listArea = CreateFrame("Frame", nil, browse)
@@ -804,7 +811,7 @@ local function build()
         clampOffset()
         Browser.Paint()
     end)
-    local listHeight = HEIGHT + LIST_TOP - FOOTER - 22
+    local listHeight = f:GetHeight() + LIST_TOP - FOOTER - 22
     for i = 1, math.floor(listHeight / ROW_H) do rows[i] = makeRow(body, i) end
 
     local scroll = CreateFrame("Slider", nil, body)

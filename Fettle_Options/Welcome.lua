@@ -16,11 +16,10 @@ local function build()
     window.rows = rows
     window.intro = Kit.Text(window, "body", 12.5, "text")
     window.intro:SetPoint("TOPLEFT", 16, -42)
-    window.intro:SetPoint("RIGHT", -16, 0)
+    window.intro:SetWidth(428) -- wraps; the rows go under it
     window.intro:SetText("Welcome to " .. F.NAME .. ". These parts change how the game works, so they start off. Tick the ones you want for all your characters; you can change this any time with /fettle.")
     window.note = Kit.Text(window, "body", 11, "muted")
-    window.note:SetPoint("BOTTOMLEFT", 16, 50)
-    window.note:SetPoint("RIGHT", -16, 0)
+    window.note:SetWidth(428)
     window.go = Kit.Button(window, "Switch on", function()
         local keys = {}
         for _, m in ipairs(offered) do
@@ -40,6 +39,7 @@ local function build()
         window:Hide()
     end, { primary = true })
     window.go:SetPoint("BOTTOMRIGHT", -12, 12)
+    window.note:SetPoint("BOTTOMLEFT", 16, 12 + window.go:GetHeight() + 14)
     window.later = Kit.Button(window, "Not now", function() window:Hide() end,
         { tooltip = "Leave them off. /fettle welcome shows this again." })
     window.later:SetPoint("RIGHT", window.go, "LEFT", -8, 0)
@@ -49,6 +49,10 @@ function F.ShowWelcome(list)
     if not window then build() end
     window.note:SetText("Parts load straight away (after combat, if you're fighting).")
     offered = list
+    -- The first row under the intro, however many lines it wraps to.
+    local top = 42 + math.ceil(window.intro:GetStringHeight() or 42) + 14
+    local step = Kit.px(26)
+    window.rowTop, window.rowStep = top, step -- (tests)
     for _, r in ipairs(rows) do r:Hide() end
     for i, m in ipairs(list) do
         chosen[m.key] = false
@@ -63,10 +67,12 @@ function F.ShowWelcome(list)
         r.key = m.key
         r.label:SetText(m.title .. ": " .. m.optIn)
         r:ClearAllPoints()
-        r:SetPoint("TOPLEFT", 16, -104 - (i - 1) * 26)
+        r:SetPoint("TOPLEFT", 16, -top - (i - 1) * step)
         r:Refresh()
         r:Show()
     end
-    window:SetHeight(176 + #list * 26)
+    -- As tall as what it holds: the intro, the rows, the note and the buttons.
+    local noteH = math.ceil(window.note:GetStringHeight() or 14)
+    window:SetHeight(top + #list * step + 12 + noteH + 12 + window.go:GetHeight() + 14)
     window:Show()
 end
