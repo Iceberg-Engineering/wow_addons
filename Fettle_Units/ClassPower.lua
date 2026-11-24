@@ -95,7 +95,7 @@ end
 function ClassPower:OnEvent(event, token)
     if AMOUNT[event] then
         -- Energy and mana ticks come many times a second: skip them.
-        if not self.pt or (token ~= nil and token ~= self.token) then return end
+        if not self.pt or (token ~= nil and token ~= self.token) then return end -- secret-ok: power tokens are never secret
     else
         self.pt, self.token = ClassPower.PowerType()
     end
