@@ -17,7 +17,7 @@
 -- Only the topmost of them is moved. On modern clients the two containers
 -- are children of StatusTrackingBarManager, and their own code reaches it
 -- through their parent: StatusTrackingBarContainerMixin:GetStatusTrackingManager
--- is self:GetParent(), and UpdateShownState (run as Edit Mode opens, from
+-- is self:GetParent(), and on Forever clients UpdateShownState (run as Edit Mode opens, from
 -- the main bar's OnEditModeEnter and from RefreshStatusTrackingBar2, and
 -- by FadeIn whenever the bars change) calls CheckForLayoutChange on it (Blizzard_StatusTrackingBar/Shared/
 -- StatusTrackingManager.lua). Under Fettle's plain hidden frame that call

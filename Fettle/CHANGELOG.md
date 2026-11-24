@@ -44,7 +44,7 @@ Fettle's first release: a complete, lightweight replacement for the game's inter
 ### Edit Mode
 
 - Move Fettle's frames in the game's Edit Mode. Positions follow your Edit Mode layout, and the game's Revert button undoes Fettle's moves too.
-- Fixed: with the game's XP and reputation bars hidden, opening Edit Mode stopped with an error (StatusTrackingManager.lua), so Fettle's frames could not be moved and the Edit Mode window was laid out wrong. Edit Mode opens cleanly again.
+- With the game's XP and reputation bars hidden, opening Edit Mode no longer stops with an error (StatusTrackingManager.lua) that left Fettle's frames impossible to move and the rest of Edit Mode half set up.
 
 ### Unit frames
 
@@ -106,7 +106,7 @@ Fettle's first release: a complete, lightweight replacement for the game's inter
 - A calendar invitation now puts a "!" after the date, so you don't need to see the colour to notice it.
 - With the game's colour-blind mode on, the zone name says whether the zone is friendly, hostile, contested or a sanctuary, in the game's own words where it has them. A long zone name now stays on one line.
 - "Friendly" and "Hostile" after the zone name are now in your game's language.
-- Fixed: with the game's mail icon hidden, new mail gave an error (Minimap.lua, "attempt to call a nil value"). The game's mail icon is now hidden where it is, so the game's own code still works; it comes back at once when you pick it again. The game's crafting order icon next to it is not affected.
+- With the game's mail icon hidden, new mail no longer gives an error (Minimap.lua, "attempt to call a nil value"). The game's mail icon is now hidden where it is, so the game's own code still works; it comes back at once when you pick it again. The game's crafting order icon next to it is not affected.
 - Hiding the minimap also hides Fettle's minimap button and the game's addon menu. When nothing is left to click, Fettle tells you in chat that `/fettle` (or Esc, then Options, AddOns, Fettle) still opens its settings.
 
 ### Tooltips
@@ -127,7 +127,7 @@ Fettle's first release: a complete, lightweight replacement for the game's inter
 - The bar text grows with the frame text size all the way, and a bar is always at least as tall as its text. It used to stop at the bar's height.
 - The game's own micro menu and bag buttons in two bars of Fettle's, so they work exactly as before. Set buttons per row, size and spacing, and whether a bar stays faint until you point at it. In a vehicle or pet battle the game's bar shows the menu as usual.
 - With Fettle's bag bar (or the bag bar hidden), Edit Mode no longer shows the game's empty "Bags" box as well: while Edit Mode is open, the game's bag bar is put out of sight, and it is back when Edit Mode closes. Pick the game's bag bar again and it comes back at once, no /reload.
-- Fixed: hiding the game's XP and reputation bars no longer gives errors when the bars change or when Edit Mode opens. Fettle now hides the game's whole status bar frame instead of each bar on its own, so the game's code still finds what it needs.
+- Hiding the game's XP and reputation bars no longer gives errors when the bars change or when Edit Mode opens. Fettle now hides the game's whole status bar frame instead of each bar on its own, so the game's code still finds what it needs.
 - On the Data bars settings page, the "XP and reputation bars shown" choice now sits at the top of the XP and Reputation tabs only, instead of above every tab, so the Micro menu and Bag bar tabs show just their own choice.
 
 ### Chat, group finder and Larder
