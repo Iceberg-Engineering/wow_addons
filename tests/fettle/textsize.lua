@@ -170,6 +170,13 @@ T.world.printed = {}
 entry.set(1)
 T.check(not said("after a /reload"), "back to the size in use: nothing to say")
 T.check(not bar:IsShown(), "and no reload bar")
+-- At 100% the import box is where it always was.
+Options.ShowImport()
+local tp100 = _G.FettleOptionsWindow.textPanel
+T.eq(tp100.wellTop, 52, "import box 52 px from the top at 100%")
+T.eq(tp100.wellBottom, 76, "and 76 from the bottom")
+T.eq(tp100:GetHeight(), 300, "the panel 300 px")
+tp100:Hide()
 
 ---------------------------------------------------------------------------
 -- Layouts at 130%. The mock measures text at half the font size a
@@ -202,12 +209,33 @@ end
 T.check(wrapped, "a long label wraps and its row grows")
 local header = cfg.settings.header
 local bottom = -select(3, header:GetPoint(1)) + header:GetStringHeight()
-for _, help in ipairs({ cfg.hp, cfg.mp, cfg.buff, cfg.note }) do
+for _, help in ipairs({ cfg.hp, cfg.mp, cfg.buff }) do
     if (help:GetText() or "") ~= "" then bottom = bottom + 6 + help:GetStringHeight() end
 end
-local rebuildTop = -select(3, cfg.rebuild:GetPoint(1))
-T.check(rebuildTop >= bottom, "Rebuild now sits under the Currently using lines")
-T.check(cfg:GetHeight() >= 78 + rebuildTop + cfg.rebuild:GetHeight(), "and the window is tall enough for it")
+bottom = bottom + 6 + cfg.settings.noteRoom -- the waiting note's line, kept free
+local point, _, ry = cfg.rebuild:GetPoint(1)
+T.eq(point, "BOTTOMRIGHT", "Rebuild now stays at the bottom")
+T.eq(ry, 12, "12 px up, as at 100%")
+local pageTop = cfg.headerY + 32
+local rebuildTop = cfg:GetHeight() - pageTop - 1 - 12 - cfg.rebuild:GetHeight()
+T.check(rebuildTop >= bottom, "Rebuild now sits under the Currently using lines and the note")
+-- The waiting note coming and going moves nothing.
+local before = cfg:GetHeight()
+local realState = lns.GetState
+lns.GetState = function() local r = realState() return r, true end
+lns.OnUpdated()
+T.check((cfg.note:GetText() or "") ~= "", "the waiting note shows")
+T.eq(cfg:GetHeight(), before, "the window keeps its height with the note")
+lns.GetState = realState
+lns.OnUpdated()
+T.eq(cfg:GetHeight(), before, "and without it")
+-- The header rule under the wrapped subtitle; the tabs and pages under it.
+local subBottom = 8 + cfg.word:GetStringHeight() + 2 + cfg.sub:GetStringHeight()
+T.check(cfg.sub:GetStringHeight() > Kit.px(14), "Larder's subtitle wraps at 130%")
+local ruleY = -select(3, cfg.headerRule:GetPoint(1))
+T.check(ruleY >= subBottom, "Larder's header rule sits below the subtitle")
+T.eq(-select(3, cfg.tabBar:GetPoint(1)), ruleY + 1, "the tab bar under the rule")
+T.eq(-select(3, cfg.pages.settings:GetPoint(1)), ruleY + 32, "and the pages under the tabs")
 -- The About cards: as tall as their text, one under the other.
 for _, e in ipairs(cfg.others) do
     T.check(e.card:GetHeight() >= 10 + e.title:GetStringHeight() + 4 + e.line:GetStringHeight() + 4 + e.url:GetStringHeight(),
@@ -227,8 +255,13 @@ T.check(reminder and reminder:IsShown(), "the reminder shows")
 T.eq(select(2, reminder.text:GetFont()), 13, "its title isn't scaled")
 T.eq(select(2, reminder.sub:GetFont()), 10.5, "nor its line")
 Kit.Refont()
+T.eq(select(2, reminder.text:GetFont()), 13, "not after a refont")
+T.eq(select(2, reminder.sub:GetFont()), 10.5, "(its line too)")
 Kit.Restyle()
-T.eq(select(2, reminder.text:GetFont()), 13, "not after a refont or restyle either")
+T.eq(select(2, reminder.text:GetFont()), 13, "nor after a restyle")
+local fixedText = Kit.text(UIParent, "body", 12, "text", nil, { fixed = true })
+Kit.Refont()
+T.eq(select(2, fixedText:GetFont()), 12, "Kit.text with fixed keeps 12 after a refont")
 
 -- Huddle: chip rows a chip's height apart, and the subtitle under the
 -- title, stopping before the buttons.
@@ -248,11 +281,32 @@ T.eq(select(3, m1:GetPoint(1)) - select(3, m3:GetPoint(1)), m1:GetHeight() + 4, 
 T.check(hf:GetHeight() >= 548, "Huddle's window at least its normal height")
 T.eq(select(2, hf.sub:GetPoint(1)) ~= nil, true, "Huddle's subtitle anchored under the title")
 T.eq(select(2, hf.sub:GetPoint(2)), hf.listButton, "and stops before the buttons")
+-- The header rule under the title and subtitle; the list page under it.
+local hSubBottom = 8 + hf.word:GetStringHeight() + 2 + hf.sub:GetStringHeight()
+local hRule = -select(3, hf.headerRule:GetPoint(1))
+T.check(hSubBottom > 46, "at 130% Huddle's title and subtitle reach past -46")
+T.check(hRule >= hSubBottom, "Huddle's header rule sits below the subtitle")
+T.eq(hRule, 46 + hf.headerShift, "moved down by the shift")
+T.eq(select(3, hf.browse:GetPoint(1)), -hf.headerShift, "the list page moves down with it")
+-- Near me as tall as a chip; sidebar headings a heading's step above what
+-- they head, and tall enough for their text.
+T.eq(hf.near:GetHeight(), Kit.px(20), "Near me 26 px at 130%")
+local side = hf.chips[1]:GetParent()
+local hy = select(3, side.headings[1]:GetPoint(1))
+local cy = select(3, hf.chips[1]:GetPoint(1))
+T.eq(hy - cy, Kit.px(18), "Huddle: a heading 24 px above its chips")
+T.check(hy - cy >= side.headings[1]:GetStringHeight(), "room for the heading's text")
+T.eq(select(3, side.headings[2]:GetPoint(1)), cy - Kit.px(34), "the next heading 45 px under the chips")
 hns.Listing.Open()
 local lp = hns.Listing.GetPage()
 T.check(lp ~= nil, "the listing page opens")
 local c1, c3 = lp.chips[1], lp.chips[3]
 T.eq(select(3, c1:GetPoint(1)) - select(3, c3:GetPoint(1)), c1:GetHeight() + 4, "the listing's mood chips: a chip and a gap apart")
+T.eq(select(3, lp:GetPoint(1)), -hf.headerShift, "the listing page under the header rule too")
+local lside = c1:GetParent()
+local ly1 = select(3, lside.headings[1]:GetPoint(1))
+T.eq(ly1 - select(3, lp.category:GetPoint(1)), Kit.px(18), "Listing: a heading 24 px above its control")
+T.eq(select(3, lside.headings[2]:GetPoint(1)) - select(3, c1:GetPoint(1)), Kit.px(18), "and above its chips")
 hns.Listing.Close()
 
 -- The welcome prompt: rows under the wrapped intro, a row (34 px) apart,
@@ -273,14 +327,21 @@ T.eq(select(3, navs[1]:GetPoint(1)) - select(3, navs[2]:GetPoint(1)), Kit.px(24)
 local OptionsNS = T.world.addons.Fettle_Options.ns.Options
 OptionsNS.ShowImport()
 local tp = OW.textPanel
+tp.why = nil
+tp:Status()
+local box0 = { tp.wellTop, tp.wellBottom, tp:GetHeight() }
+tp.why = "Not a profile string."
+tp:Status()
+T.eq(tp.wellTop, box0[1], "the import box doesn't move as a one-line status comes (top)")
+T.eq(tp.wellBottom, box0[2], "(bottom)")
+T.eq(tp:GetHeight(), box0[3], "(panel)")
 tp.why = ("That isn't a Fettle profile string. "):rep(4)
 tp:Status()
 local closeTop = 8 + tp.close:GetHeight()
-local statusY = select(3, tp.status:GetPoint(1))
-T.check(statusY >= closeTop + 8, "the status sits above the buttons")
-T.check(tp.wellBottom >= statusY + tp.status:GetStringHeight(), "the box ends above the status")
-T.check(tp.wellTop >= 10 + tp.label:GetStringHeight(), "and starts under the label")
-T.check(tp:GetHeight() >= tp.wellTop + tp.wellBottom, "the panel holds them")
+T.eq(select(2, tp.status:GetPoint(1)), tp.well, "the status under the box")
+T.check(tp.wellBottom - 6 - tp.status:GetStringHeight() >= closeTop + 6, "and above the buttons, however many lines")
+T.check(tp.wellTop >= 10 + tp.label:GetStringHeight(), "the box starts under the label")
+T.eq(tp:GetHeight() - tp.wellTop - tp.wellBottom, 300 - 52 - 76, "the box keeps its size; the panel grows")
 tp:Hide()
 
 F.ShowWelcome({ { key = "LFG", title = "Huddle", optIn = "a group finder." },
@@ -297,5 +358,63 @@ F.ShowTakeover({ { key = "LFG", title = "Huddle" } })
 local tw = _G.FettleTakeoverWindow
 T.check(tw.rowTop >= 42 + tw.intro:GetStringHeight(), "the takeover's first row under its intro")
 T.eq(tw.rowStep, Kit.px(26), "and its rows 34 px apart")
+local np, nx, ny = tw.note:GetPoint(1)
+T.eq(np, "BOTTOMLEFT", "the takeover note anchored from the bottom")
+T.eq(nx, 16, "at the left margin")
+T.eq(ny, 12 + tw.go:GetHeight() + 14, "just above the buttons (58 px at 130%)")
+T.eq(tw:GetHeight(), tw.rowTop + tw.rowStep + math.max(72, 8 + tw.note:GetStringHeight() + 14 + tw.go:GetHeight() + 12),
+    "the takeover window as tall as its intro, row, note and buttons")
+
+-- The share box: its numbers at the text size.
+T.check(near(select(2, tp.box:GetFont()), 13), "the profile string box 10 -> 13")
+
+-- Kit window parts at 130%.
+local kw = Kit.Window("TextSizeKitWindow", "Kit", 300, 200)
+T.eq(kw.titleBar:GetHeight(), Kit.px(28), "title bar 28 -> 37")
+T.eq(Kit.Swatch(kw, "Colour", function() return { 1, 1, 1, 1 } end, function() end):GetHeight(), Kit.px(22), "a swatch 22 -> 29")
+T.eq(Kit.Slider(kw, "Size", function() return 1 end, function() end, { min = 0, max = 2, step = 0.1 }):GetHeight(), Kit.px(40), "a slider 40 -> 52")
+local function rendered(entry)
+    local pg = CreateFrame("Frame", nil, kw)
+    pg:SetWidth(400)
+    return Kit.Render(pg, { entry }, function() return {} end)
+end
+T.eq(rendered({ type = "slider", label = "S", min = 0, max = 1, step = 0.1, get = function() return 0 end, set = function() end }),
+    Kit.px(46), "Render: a slider row 46 -> 60")
+T.eq(rendered({ type = "colour", label = "C", get = function() return { 1, 1, 1, 1 } end, set = function() end }),
+    Kit.px(24), "a colour row 24 -> 32")
+T.eq(rendered({ type = "button", label = "B", onClick = function() end }), Kit.px(30), "a button row 30 -> 39")
+
+-- Chinwag at 130%: its notes as tall as their wrapped text, and the copy
+-- box's fallback font sized.
+T.reset()
+_G.GameTooltip = T.newObject("GameTooltip", "GameTooltip")
+_G.DEFAULT_CHAT_FRAME = T.newObject("Frame", "ChatFrame1", UIParent)
+_G.ChatFrame1 = _G.DEFAULT_CHAT_FRAME
+_G.CHAT_FRAMES = { "ChatFrame1" }
+_G.NUM_CHAT_WINDOWS = 1
+_G.ChatTypeInfo = { SAY = { r = 1, g = 1, b = 1 } }
+_G.ChatTypeGroup = { SAY = { "CHAT_MSG_SAY" } }
+_G.ChatFrameMixin = {}
+T.world.sv = { FettleDB = { windowText = 1.3 } }
+T.addon("Fettle_Chat")
+F = T.loadAddon("Fettle", { modulesOn = true })
+T.login()
+local cns = T.world.addons.Fettle_Chat.ns
+T.eq(cns.UI.textScale(), 1.3, "Chinwag's kit at 130%")
+cns.Options.Open()
+local co = _G.ChinwagOptions
+T.check(co ~= nil, "Chinwag's settings open")
+local note, ctip = co.shareNote, co.timestampTip
+T.check(note:GetHeight() >= note:GetStringHeight(), "the share note holds its text")
+T.check(note:GetHeight() >= F.Kit.px(32), "and is never under its old height, grown")
+T.check(ctip:GetHeight() >= ctip:GetStringHeight(), "the timestamp tip holds its text")
+T.check(ctip:GetStringHeight() > 44, "which wraps past the old 44 px at 130%")
+local setFont = cns.UI.setFont
+cns.UI.setFont = function() end -- the theme's font not taken
+cns.Copy.Show("Chat", "Hello")
+cns.UI.setFont = setFont
+local copyBox = cns.Copy.Frame().box
+T.eq((copyBox:GetFont()), STANDARD_TEXT_FONT, "the copy box falls back to the game font")
+T.check(near(select(2, copyBox:GetFont()), 12.5 * 1.3), "at the text size")
 
 T.done("textsize")
