@@ -446,6 +446,8 @@ function Frame:GetMinMaxValues()
     return self.min, self.max
 end
 function Frame:SetValue(v)
+    -- The game's StatusBar:SetValue takes a number (or a secret), not nil.
+    if v == nil then error("SetValue: bad argument #1 (number expected, got nil)", 2) end
     if Secret.is(v) then self.secretAspects.BarValue = true end
     self.value = Secret.reveal(v)
 end
@@ -536,6 +538,13 @@ end
 function Frame:GetStatusBarTexture() self.barTexture = self.barTexture or newObject("Texture", nil, self) return self.barTexture end
 function Frame:SetStatusBarColor(...) self.barColor = { ... } end
 function Frame:GetStatusBarColor() local c = self.barColor or { 1, 1, 1, 1 } return c[1], c[2], c[3], c[4] or 1 end
+-- A reverse-filled bar fills from its right end (heal absorbs).
+function Frame:SetReverseFill(on) self.reverseFill = on and true or false end
+function Frame:GetReverseFill() return self.reverseFill == true end
+-- Children drawn outside the frame are cut off at its edges.
+function Frame:SetClipsChildren(on) self.clipsChildren = on and true or false end
+function Frame:DoesClipChildren() return self.clipsChildren == true end
+function Frame:SetBlendMode(mode) self.blendMode = mode end
 -- Cooldown:Clear() empties it (and counts, for assertions).
 function Frame:Clear()
     self.cleared = (self.cleared or 0) + 1
@@ -584,6 +593,8 @@ function T.reset()
         castsSecret = false,
         identitySecret = false,
         units = {},           -- [unit] = { health=, maxHealth=, power=, maxPower=, exists=, name=, class= }
+                              -- heal prediction: heals= (all incoming), myHeals= (yours),
+                              -- absorbs=, healAbsorbs= (nil: none)
         auras = {},           -- [unit] = { {auraInstanceID=, spellId=, name=, icon=, duration=, expirationTime=, isHelpful=, dispelName=, sourceUnit=} }
         sv = {},              -- saved variables to restore on load
         layoutName = "Modern",
@@ -1021,7 +1032,9 @@ function T.reset()
     _G.UnitCreatureType = function(u) local d = unit(u) return d and d.creatureType end
     _G.UnitClassification = function(u) local d = unit(u) return d and d.classification or "normal" end
     _G.UnitLevel = function(u) local d = unit(u) or (u == "player" and W.player) return d and d.level or 0 end
-    _G.UnitHealth = function(u) local d = unit(u) return Secret.new(d and d.health or 0) end
+    -- Always secret, as in the client; W.healthReadable models a client
+    -- without secret health (the heal prediction fallback's maths).
+    _G.UnitHealth = function(u) local d = unit(u) return Secret.maybe(not W.healthReadable, d and d.health or 0) end
     -- 0..1, or 0..100 with CurveConstants.ScaleTo100; always secret.
     _G.CurveConstants = { ScaleTo100 = { scaleTo100 = true } }
     _G.UnitHealthPercent = function(u, predicted, curve)
@@ -1118,6 +1131,147 @@ function T.reset()
         return Secret.maybe(W.identitySecret and u ~= "player", d.marker)
     end
     _G.UnitThreatSituation = function(u, t) return Secret.maybe(W.combat, 0) end
+
+    -- Heal prediction (roadmap 3.3). The plain getters return secrets in
+    -- combat or with W.predictionSecret (the client marks them
+    -- SecretReturns); UnitGetIncomingHeals is nil when nothing is coming,
+    -- as the client's may be. W.units[u].heals, .myHeals, .absorbs,
+    -- .healAbsorbs hold the amounts. Every call is counted in
+    -- W.predictionCalls. A test removes CreateUnitHealPredictionCalculator
+    -- (before loading Fettle) to model an older client.
+    W.predictionCalls = 0
+    local function predictionSecret() return W.combat or W.predictionSecret or false end
+    local function noSecretArgs(name, ...)
+        for i = 1, select("#", ...) do
+            if Secret.is((select(i, ...))) then error(name .. ": secret arguments are not allowed from addon code", 3) end
+        end
+    end
+    _G.UnitGetIncomingHeals = function(u, healer)
+        noSecretArgs("UnitGetIncomingHeals", u, healer)
+        W.predictionCalls = W.predictionCalls + 1
+        local d = unit(u)
+        if not d then return nil end
+        local v = d.heals
+        if healer ~= nil then v = d.myHeals end
+        if v == nil then return nil end
+        return Secret.maybe(predictionSecret(), v)
+    end
+    _G.UnitGetTotalAbsorbs = function(u)
+        noSecretArgs("UnitGetTotalAbsorbs", u)
+        W.predictionCalls = W.predictionCalls + 1
+        local d = unit(u)
+        return Secret.maybe(predictionSecret(), d and d.absorbs or 0)
+    end
+    _G.UnitGetTotalHealAbsorbs = function(u)
+        noSecretArgs("UnitGetTotalHealAbsorbs", u)
+        W.predictionCalls = W.predictionCalls + 1
+        local d = unit(u)
+        return Secret.maybe(predictionSecret(), d and d.healAbsorbs or 0)
+    end
+    -- The calculator, as UnitHealPredictionCalculatorAPI in the 12.1.5 API
+    -- docs: CreateUnitHealPredictionCalculator(), filled by
+    -- UnitGetDetailedHealPrediction(unit, healerUnit, calculator), then read:
+    -- GetIncomingHeals() -> amount, amountFromHealer, amountFromOthers,
+    -- clamped; GetDamageAbsorbs() -> amount, clamped; GetHealAbsorbs() ->
+    -- amount, clamped. Amounts and flags are secret like the getters; the
+    -- mode getters never are. The clamp modes (Enum.Unit*Mode) are applied
+    -- as their names say. The docs give no defaults: the mock's are the
+    -- other choice from what Fettle sets (W.calculatorDefaults), so a test
+    -- shows whether it set them.
+    _G.Enum.UnitDamageAbsorbClampMode = { MissingHealth = 0, MissingHealthWithoutIncomingHeals = 1, MaximumHealth = 2 }
+    _G.Enum.UnitHealAbsorbClampMode = { CurrentHealth = 0, MaximumHealth = 1 }
+    _G.Enum.UnitHealAbsorbMode = { ReducedByIncomingHeals = 0, Total = 1 }
+    _G.Enum.UnitIncomingHealClampMode = { MissingHealth = 0, MaximumHealth = 1 }
+    _G.Enum.UnitMaximumHealthMode = { Default = 0, WithAbsorbs = 1 }
+    W.calculatorDefaults = { damageAbsorbClamp = 2, healAbsorbClamp = 1, healAbsorbMode = 0, incomingHealClamp = 1,
+        incomingHealOverflow = 1, maximumHealth = 0 }
+    local Calculator = {}
+    Calculator.__index = Calculator
+    local function m(v) return Secret.maybe(predictionSecret(), v) end
+    local function mode(field, setter, getter, enum)
+        Calculator[setter] = function(self, v)
+            noSecretArgs(setter, v)
+            if enum then
+                local ok = false
+                for _, n in pairs(enum) do if n == v then ok = true end end
+                if not ok then error(setter .. ": bad argument #1", 2) end
+            elseif type(v) ~= "number" then
+                error(setter .. ": bad argument #1", 2)
+            end
+            self.modes[field] = v
+        end
+        Calculator[getter] = function(self) return self.modes[field] end
+    end
+    mode("damageAbsorbClamp", "SetDamageAbsorbClampMode", "GetDamageAbsorbClampMode", Enum.UnitDamageAbsorbClampMode)
+    mode("healAbsorbClamp", "SetHealAbsorbClampMode", "GetHealAbsorbClampMode", Enum.UnitHealAbsorbClampMode)
+    mode("healAbsorbMode", "SetHealAbsorbMode", "GetHealAbsorbMode", Enum.UnitHealAbsorbMode)
+    mode("incomingHealClamp", "SetIncomingHealClampMode", "GetIncomingHealClampMode", Enum.UnitIncomingHealClampMode)
+    mode("incomingHealOverflow", "SetIncomingHealOverflowPercent", "GetIncomingHealOverflowPercent")
+    mode("maximumHealth", "SetMaximumHealthMode", "GetMaximumHealthMode", Enum.UnitMaximumHealthMode)
+    -- The amounts after the modes: heals, yours, others', heals clamped,
+    -- absorb, absorb clamped, heal absorb, heal absorb clamped.
+    local function solve(self)
+        local v, md = self.values, self.modes
+        if not v then return 0, 0, 0, false, 0, false, 0, false end
+        local health, max = v.health, v.maxHealth
+        local heals, ha = v.heals, v.healAbsorbs
+        if md.healAbsorbMode == 0 then -- reduced by incoming heals (and they by it)
+            heals, ha = math.max(0, v.heals - v.healAbsorbs), math.max(0, v.healAbsorbs - v.heals)
+        end
+        local haLimit = md.healAbsorbClamp == 0 and health or max
+        local haAmount = math.min(ha, haLimit)
+        local healLimit = max * md.incomingHealOverflow - (md.incomingHealClamp == 0 and health or 0)
+        local healAmount = math.max(0, math.min(heals, healLimit))
+        local mine = math.min(v.myHeals, healAmount)
+        local absorbLimit
+        if md.damageAbsorbClamp == 0 then
+            absorbLimit = max - health - healAmount
+        elseif md.damageAbsorbClamp == 1 then
+            absorbLimit = max - health
+        else
+            absorbLimit = max
+        end
+        absorbLimit = math.max(0, absorbLimit)
+        local absorb = math.min(v.absorbs, absorbLimit)
+        return healAmount, mine, healAmount - mine, healAmount < heals, absorb, absorb < v.absorbs, haAmount, haAmount < ha
+    end
+    function Calculator:GetIncomingHeals()
+        local all, mine, others, clamped = solve(self)
+        return m(all), m(mine), m(others), m(clamped)
+    end
+    function Calculator:GetDamageAbsorbs()
+        local _, _, _, _, absorb, clamped = solve(self)
+        return m(absorb), m(clamped)
+    end
+    function Calculator:GetHealAbsorbs()
+        local _, _, _, _, _, _, ha, clamped = solve(self)
+        return m(ha), m(clamped)
+    end
+    function Calculator:HasSecretValues() return predictionSecret() end
+    function Calculator:Reset() self.values = nil end
+    function Calculator:SetToDefaults()
+        self.modes = {}
+        for k, v in pairs(W.calculatorDefaults) do self.modes[k] = v end
+    end
+    _G.CreateUnitHealPredictionCalculator = function()
+        W.calculatorsMade = (W.calculatorsMade or 0) + 1
+        local c = setmetatable({ isCalculator = true }, Calculator)
+        c:SetToDefaults()
+        W.calculator = c
+        return c
+    end
+    _G.UnitGetDetailedHealPrediction = function(u, healer, calc)
+        noSecretArgs("UnitGetDetailedHealPrediction", u, healer)
+        if type(calc) ~= "table" or not calc.isCalculator then
+            error("UnitGetDetailedHealPrediction: bad argument #3 (UnitHealPredictionCalculator expected)", 2)
+        end
+        W.predictionCalls = W.predictionCalls + 1
+        local d = unit(u) or {}
+        calc.values = {
+            health = d.health or 0, maxHealth = d.maxHealth or 1, heals = d.heals or 0,
+            myHeals = healer ~= nil and (d.myHeals or 0) or 0, absorbs = d.absorbs or 0, healAbsorbs = d.healAbsorbs or 0,
+        }
+    end
     _G.CreateColor = function(r, g, b, a)
         return { r = r, g = g, b = b, a = a, GetRGBA = function(c) return c.r, c.g, c.b, c.a end, GetRGB = function(c) return c.r, c.g, c.b end }
     end
