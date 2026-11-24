@@ -298,6 +298,66 @@ T.eq(#T.world.secureCalls, 0, "no protected calls")
 T.leaveCombat()
 
 ---------------------------------------------------------------------------
+-- R3.4: no secret compared with nil, on a client that refuses it
+---------------------------------------------------------------------------
+
+-- The strict-nil hook has teeth: a file that compares a secret with nil
+-- raises, one that checks issecretvalue first doesn't.
+local strictPath = os.tmpname() .. "_strictnil.lua"
+local sf = assert(io.open(strictPath, "w"))
+sf:write("local bad, good = {}, {}\n",
+    "function bad.eq(v) return v == nil end\n",
+    "function bad.ne(v) return nil ~= v end\n",
+    "function good.eq(v)\n",
+    "    if issecretvalue(v) then return false end\n",
+    "    return v == nil\n",
+    "end\n",
+    "return bad, good\n")
+sf:close()
+local bad, good = assert(loadfile(strictPath))()
+local unhook = Secret.strictNil("_strictnil%.lua$")
+T.raises(function() return bad.eq(Secret.new(1)) end, "compare a secret value with nil", "strict: secret == nil raises")
+T.raises(function() return bad.ne(Secret.new(false)) end, "compare a secret value with nil", "strict: nil ~= secret raises")
+T.eq(bad.eq(nil), true, "strict: a plain nil still compares")
+T.eq(good.eq(Secret.new(1)), false, "strict: checked first, no error")
+unhook()
+os.remove(strictPath)
+T.eq(bad.eq(Secret.new(1)), false, "the hook removed: Lua 5.1 compares a secret with nil quietly")
+
+-- Fettle's own checks, with the hook on.
+unhook = Secret.strictNil("UnitBars%.lua$")
+T.eq(UnitBars.Readable(Secret.new(1)), false, "Readable: a secret number is not readable, and no error")
+T.eq(UnitBars.Readable(Secret.new(false)), false, "nor a secret boolean")
+T.eq(UnitBars.Readable(nil), false, "nil is not readable")
+T.eq(UnitBars.Readable(0), true, "a plain number is")
+T.eq(UnitBars.IsSecret(Secret.new(1)), true, "IsSecret: a secret")
+T.eq(UnitBars.IsSecret(nil), false, "IsSecret: nil is not")
+-- In combat every amount and the glow's answer are secret.
+UnitBars.calculatorError, UnitBars.gettersError = nil, nil
+T.enterCombat()
+T.fire("UNIT_HEAL_PREDICTION", "party1")
+T.fire("UNIT_ABSORB_AMOUNT_CHANGED", "party1")
+T.fire("UNIT_HEAL_ABSORB_AMOUNT_CHANGED", "party1")
+T.fire("UNIT_HEALTH", "party1")
+local drew, drawErr = pcall(T.nextFrame)
+T.check(drew, "strict: a redraw in combat raises nothing (" .. T.show(drawErr) .. ")")
+T.eq(UnitBars.calculatorError, nil, "strict: the calculator's read never failed")
+T.eq(UnitBars.gettersError, nil, "and the getters were never needed")
+T.eq(UnitBars.calculatorFailures, 0, "no failed calls counted")
+l = visible(p.mine)
+_, r = visible(p.others)
+T.check(near(l, at(600)) and near(r, at(700)), "strict: split in combat by the calculator, 600 to 700")
+T.check(p.mine.secretAspects.BarValue and p.others.secretAspects.BarValue, "yours and others' given as secrets")
+T.check(p.glow.secretAspects.Alpha, "strict: the glow's secret answer goes straight to SetAlphaFromBoolean")
+T.eq(p.glow.alpha, 1, "which lights it")
+-- Directly, a full redraw.
+drew, drawErr = pcall(p.Update, p, "party1", db, true)
+T.check(drew, "strict: a full redraw in combat raises nothing (" .. T.show(drawErr) .. ")")
+T.eq(UnitBars.calculatorError, nil, "strict: still no failed read")
+T.leaveCombat()
+unhook()
+
+---------------------------------------------------------------------------
 -- Hidden buttons skip their events (3.2); OnShow catches up
 ---------------------------------------------------------------------------
 
@@ -673,14 +733,19 @@ l, r = visible(p.others)
 T.check(near(l, r), "nil heals draw nothing")
 T.world.units.party1.heals, T.world.units.party1.myHeals = 200, 50
 -- Secret amounts: no maths, all heals together, no glow, and no error
--- (the secrets raise on any maths or comparison).
+-- (the secrets raise on any maths or comparison, and the strict-nil hook
+-- on a comparison with nil: R3.4).
 T.world.healthReadable = false
+Fettle.UnitBars.gettersError = nil
+unhook = Secret.strictNil("UnitBars%.lua$")
 T.enterCombat()
 T.fire("UNIT_HEAL_PREDICTION", "party1")
 T.fire("UNIT_ABSORB_AMOUNT_CHANGED", "party1")
 T.fire("UNIT_HEAL_ABSORB_AMOUNT_CHANGED", "party1")
 T.fire("UNIT_HEALTH", "party1")
 T.nextFrame()
+unhook()
+T.eq(Fettle.UnitBars.gettersError, nil, "strict: the getters' secrets never compared with nil")
 l, r = visible(p.mine)
 T.check(near(l, r), "secret: no split, your bar empty")
 l, r = visible(p.others)
@@ -750,14 +815,14 @@ brokenCalculator("a calculator missing a method", { why = "no method GetHealAbso
 end })
 T.eq(T.world.calculatorsMade, 1, "made once, not again for every bar")
 T.eq(T.world.brokenReads, nil, "checked before use: never read")
-brokenCalculator("a calculator whose method errors", { why = "filling or reading it failed: ", calculator = function(make)
+brokenCalculator("a calculator whose method errors", { why = "paused after 5 failed calls in a row: ", calculator = function(make)
     return function()
         local c = make()
         c.GetDamageAbsorbs = boom
         return c
     end
 end })
-T.eq(T.world.calculatorsMade, 1, "dropped after its first error, not made again")
+T.eq(T.world.calculatorsMade, 1, "paused after its errors, not made again")
 brokenCalculator("a calculator that can't be made", { why = "making it failed: ", calculator = function() return boom end })
 brokenCalculator("a calculator whose setter errors", { why = "setting its modes failed: ", calculator = function(make)
     return function()
@@ -767,12 +832,154 @@ brokenCalculator("a calculator whose setter errors", { why = "setting its modes 
     end
 end })
 local errorsBefore
-brokenCalculator("UnitGetDetailedHealPrediction erroring", { why = "filling or reading it failed: ", detailed = function()
+brokenCalculator("UnitGetDetailedHealPrediction erroring", { why = "paused after 5 failed calls in a row: ", detailed = function()
     return function(...) T.world.detailedCalls = (T.world.detailedCalls or 0) + 1; error("boom") end
 end })
 errorsBefore = T.world.detailedCalls
 T.fire("UNIT_HEAL_PREDICTION", "party1")
 T.nextFrame()
-T.eq(T.world.detailedCalls, errorsBefore, "not asked again once it has failed")
+T.eq(T.world.detailedCalls, errorsBefore, "not asked again while paused")
+T.eq(Fettle.UnitBars.calculatorFailures, Fettle.UnitBars.CALCULATOR_FAILURE_LIMIT, "paused at the limit, not counting on")
+T.check(type(Fettle.UnitBars.calculatorError) == "string" and Fettle.UnitBars.calculatorError:find("boom", 1, true),
+    "the last error kept as it came, for the probe")
+T.check(Fettle.UnitBars.calculatorResumer.events.PLAYER_ENTERING_WORLD ~= nil, "paused: waits for the next loading screen")
+-- A loading screen tries it again: still failing, it pauses again after
+-- the same number of calls (the frames' own redraws on that event
+-- included); the getters draw meanwhile.
+T.fire("PLAYER_ENTERING_WORLD")
+for i = 1, Fettle.UnitBars.CALCULATOR_FAILURE_LIMIT + 2 do
+    T.world.units.party1.absorbs = 60 + i
+    T.fire("UNIT_ABSORB_AMOUNT_CHANGED", "party1")
+    T.nextFrame()
+end
+T.eq(T.world.detailedCalls, errorsBefore + Fettle.UnitBars.CALCULATOR_FAILURE_LIMIT,
+    "a loading screen: asked again, up to the limit")
+T.check((Fettle.UnitBars.calculatorDropped or ""):find("paused after", 1, true), "then paused again")
+T.check(Fettle.UnitBars.calculatorResumer.events.PLAYER_ENTERING_WORLD ~= nil, "waiting for the next one")
+T.eq(p.absorb.value, 60 + Fettle.UnitBars.CALCULATOR_FAILURE_LIMIT + 2, "the getters drew every update")
+
+---------------------------------------------------------------------------
+-- R3.4: one failed call is one update from the getters, not the session
+---------------------------------------------------------------------------
+
+-- UnitGetDetailedHealPrediction refuses the units in T.world.refuse (say
+-- tokens the game refuses in an arena); the rest work.
+local function refusing(real)
+    return function(u, ...)
+        T.world.detailedCalls = (T.world.detailedCalls or 0) + 1
+        if T.world.refuse and T.world.refuse[u] then error("refused " .. u) end
+        return real(u, ...)
+    end
+end
+T.reset()
+setup({ detailed = refusing })
+F = T.loadAddon("Fettle", { modulesOn = true })
+T.login()
+ns = T.world.addons.Fettle_Group.ns
+db = ns.host:GetDB()
+local UB = Fettle.UnitBars
+db.splitHeals = true
+T.world.units.party1 = { name = "Tankard", class = "WARRIOR", isPlayer = true, health = 600, maxHealth = 1000,
+    power = 20, maxPower = 100, powerType = 1, level = 60, role = "TANK",
+    heals = 200, myHeals = 50, absorbs = 300, healAbsorbs = 100 }
+T.world.units.party2 = { name = "Mender", class = "DRUID", isPlayer = true, health = 500, maxHealth = 1000,
+    power = 20, maxPower = 100, powerType = 0, level = 60, role = "HEALER",
+    heals = 100, myHeals = 0, absorbs = 0, healAbsorbs = 0 }
+T.world.groupSize = 3
+ns.Apply(); T.runStateDrivers()
+T.fire("GROUP_ROSTER_UPDATE")
+T.runStateDrivers()
+tank = buttonFor("party1")
+p, health = tank.predict, tank.health
+W = db.party.width - 2
+T.eq(UB.calculatorDropped, nil, "the calculator in use")
+-- One failed call, in combat: that update from the getters (secret, so
+-- all heals in one), and the next from the calculator again (split).
+T.enterCombat()
+T.world.refuse = { party1 = true }
+T.fire("UNIT_HEAL_PREDICTION", "party1")
+T.nextFrame()
+T.eq(UB.calculatorFailures, 1, "one failed call counted")
+T.check(type(UB.calculatorError) == "string" and UB.calculatorError:find("refused party1", 1, true),
+    "its error kept for the probe")
+T.eq(UB.calculatorDropped, nil, "one failed call doesn't drop the calculator")
+l, r = visible(p.mine)
+T.check(near(l, r), "that update from the getters: secret, so no split")
+l, r = visible(p.others)
+T.check(near(l, at(600)) and near(r, at(800)), "all heals in one from the getters, 600 to 800")
+T.world.refuse = nil
+T.fire("UNIT_HEAL_PREDICTION", "party1")
+T.nextFrame()
+T.eq(UB.calculatorFailures, 0, "a success clears the count")
+l = visible(p.mine)
+_, r = visible(p.others)
+T.check(near(l, at(600)) and near(r, at(700)), "the next update from the calculator: split in combat, 600 to 700")
+T.check(p.mine.secretAspects.BarValue, "yours given its own secret amount")
+-- One unit refused all the time, the others fine: never paused, as each
+-- success between clears the count.
+T.world.refuse = { party1 = true }
+for _ = 1, UB.CALCULATOR_FAILURE_LIMIT * 2 do
+    T.fire("UNIT_HEAL_PREDICTION", "party1")
+    T.fire("UNIT_HEAL_PREDICTION", "party2")
+    T.nextFrame()
+end
+T.eq(UB.calculatorDropped, nil, "a refused unit among working ones never pauses it")
+T.check(UB.PredictionCalculator() ~= nil, "still in use for the others")
+-- Every call failing pauses it at the limit.
+T.world.refuse = { party1 = true, party2 = true, player = true }
+for _ = 1, UB.CALCULATOR_FAILURE_LIMIT do
+    T.fire("UNIT_HEAL_PREDICTION", "party1")
+    T.nextFrame()
+end
+T.check((UB.calculatorDropped or ""):find("paused after 5 failed calls in a row: ", 1, true),
+    "every call failing: paused (" .. tostring(UB.calculatorDropped) .. ")")
+T.eq(UB.PredictionCalculator(), nil, "not used while paused")
+-- The next loading screen: tried again, and working, it stays.
+T.world.refuse = nil
+T.fire("PLAYER_ENTERING_WORLD")
+T.fire("UNIT_HEAL_PREDICTION", "party1")
+T.nextFrame()
+T.eq(UB.calculatorDropped, nil, "after a loading screen: in use again")
+T.check(UB.calculatorResumer.events.PLAYER_ENTERING_WORLD == nil, "the event let go once in use")
+T.check(UB.PredictionCalculator() ~= nil, "the calculator back")
+l = visible(p.mine)
+_, r = visible(p.others)
+T.check(near(l, at(600)) and near(r, at(700)), "split again in combat")
+T.eq(T.world.calculatorsMade, 1, "never made twice")
+T.leaveCombat()
+
+---------------------------------------------------------------------------
+-- R3.4: the getters guarded too
+---------------------------------------------------------------------------
+
+-- The calculator and the getters both refuse the unit: no error, the
+-- overlays hidden rather than stale, the rest of the frame drawn.
+local realAbsorbs = _G.UnitGetTotalAbsorbs
+_G.UnitGetTotalAbsorbs = function(u, ...)
+    if T.world.refuseGetters and T.world.refuseGetters[u] then error("getter refused " .. u) end
+    return realAbsorbs(u, ...)
+end
+T.world.refuse = { party1 = true }
+T.world.refuseGetters = { party1 = true }
+T.world.units.party1.power = 40
+T.fire("UNIT_HEAL_PREDICTION", "party1")
+T.fire("UNIT_POWER_FREQUENT", "party1")
+local ran, runErr = pcall(T.nextFrame)
+T.check(ran, "both failing raises nothing (" .. T.show(runErr) .. ")")
+T.check(type(UB.gettersError) == "string" and UB.gettersError:find("getter refused party1", 1, true),
+    "the getters' error kept for the probe")
+T.check(not p.mine:IsShown() and not p.others:IsShown() and not p.absorb:IsShown() and not p.healAbsorb:IsShown(),
+    "the overlays hidden, nothing stale")
+T.eq(tank.power.value, 40, "the power bar still drawn")
+ran, runErr = pcall(tank.UpdatePrediction, tank, true)
+T.check(ran, "a full redraw outside the flush raises nothing too (" .. T.show(runErr) .. ")")
+-- The getters back: shown again.
+T.world.refuseGetters = nil
+T.fire("UNIT_HEAL_PREDICTION", "party1")
+T.nextFrame()
+T.check(p.others:IsShown() and p.absorb:IsShown(), "the getters back: the overlays show again")
+T.eq(p.absorb.value, 300, "with the getters' absorb")
+T.world.refuse = nil
+_G.UnitGetTotalAbsorbs = realAbsorbs
 
 T.done("healpredict")

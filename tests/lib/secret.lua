@@ -20,6 +20,15 @@
 -- check. T.reset installs Secret.type as the global type.
 --
 -- Test helpers print secrets with T.show(), which never calls tostring.
+--
+-- secret == nil: whether the client lets addon code compare a secret with
+-- nil is not known yet (the probe's "secret == nil" line, roadmap 1.4b,
+-- answers it). Lua 5.1 never runs __eq against nil, so Secret.strictNil
+-- models the stricter answer with a line hook instead: before each line of
+-- a matching source file runs, it raises if a local or parameter that holds
+-- a secret is compared with nil on that line (`v == nil`, `nil ~= v`).
+-- Line-level: keep the issecretvalue check on an earlier line than the
+-- comparison it guards, so the hook sees only comparisons that run.
 
 local Secret = {}
 local rawtype = type
@@ -71,6 +80,48 @@ end
 function Secret.reveal(v)
     if Secret.is(v) then return real[v] end
     return v
+end
+
+-- Install the strict-nil hook for source files whose chunk name matches
+-- the Lua pattern `filePattern` (for example "UnitBars%.lua$"). Returns a
+-- function that removes it. Slow (a hook on every line): scope it to the
+-- checks that need it.
+local sources = {}
+local function sourceLines(source)
+    local lines = sources[source]
+    if lines then return lines end
+    lines = {}
+    local f = source:sub(1, 1) == "@" and io.open(source:sub(2), "r")
+    if f then
+        for line in f:lines() do lines[#lines + 1] = (line:gsub("%-%-.*$", "")) end
+        f:close()
+    end
+    sources[source] = lines
+    return lines
+end
+local function comparedWithNil(code, name)
+    local n = name:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0")
+    return code:find("%f[%w_]" .. n .. "%s*[=~]=%s*nil%f[^%w_]") ~= nil
+        or code:find("%f[%w_]nil%s*[=~]=%s*" .. n .. "%f[^%w_]") ~= nil
+end
+function Secret.strictNil(filePattern)
+    local previous = { debug.gethook() }
+    debug.sethook(function(_, line)
+        local info = debug.getinfo(2, "S")
+        if not info or not info.source:find(filePattern) then return end
+        local code = sourceLines(info.source)[line]
+        if not code or not code:find("nil", 1, true) then return end
+        local i = 1
+        while true do
+            local name, value = debug.getlocal(2, i)
+            if not name then break end
+            if Secret.is(value) and comparedWithNil(code, name) then
+                error("attempt to compare a secret value with nil (" .. info.short_src .. ":" .. line .. ")", 2)
+            end
+            i = i + 1
+        end
+    end, "l")
+    return function() debug.sethook(unpack(previous)) end
 end
 
 -- Returns v as a secret when `secret` is true, else v itself.
