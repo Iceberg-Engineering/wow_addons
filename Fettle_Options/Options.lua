@@ -198,9 +198,14 @@ local function generalEntries()
         { type = "toggle", label = "Minimap button (all characters)",
             get = function() return F.MinimapButton.IsShown() end,
             set = function(on)
+                local had = F.MinimapButton.AnyWayBack()
                 F.MinimapButton.SetShown(on)
                 -- Where Fettle is still reached (roadmap R4.3).
-                if on then F.MinimapButton.SayWayBack() else F.MinimapButton.SayHidden() end
+                if on then
+                    F.MinimapButton.SayIfUnseen()
+                elseif had then
+                    F.MinimapButton.SayHidden()
+                end
             end },
         { type = "text", text = "", refresh = function(w)
             w:SetText(("Profile: %s. Pick and manage profiles on the Profiles page."):format(F.DB.activeName or F.DB.ActiveProfileName()))

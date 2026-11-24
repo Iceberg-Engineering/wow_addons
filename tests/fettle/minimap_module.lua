@@ -653,6 +653,13 @@ for _, e in ipairs(F.settingsPages.Minimap.options) do if e.label == "Addon menu
 compartmentEntry.set("none")
 T.eq(#W.printed, said + 1, "hidden from the page: one line")
 T.check(W.printed[#W.printed]:find("/fettle opens the settings", 1, true), "naming /fettle")
+-- Already no way back: hiding the map as well says nothing again.
+local mapWas = ns.Which("map")
+said = #W.printed
+ns.SetWhich("map", "none")
+compartmentEntry.set("none")
+T.eq(#W.printed, said, "no way before, none after: no line")
+ns.SetWhich("map", mapWas)
 SlashCmdList.FETTLE("minimap button on")
 -- /fettle minimap opens this page (roadmap R4.3).
 local realOpen, openedPage = F.Open, nil
