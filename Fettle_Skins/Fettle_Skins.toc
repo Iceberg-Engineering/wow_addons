@@ -1,0 +1,14 @@
+## Interface: 16001, 120105
+## Title: Fettle Skins
+## Notes: Gives the game's own panels Fettle's theme, starting with the quest tracker.
+## Author: lisberg
+## Version: 0.1.0
+## Dependencies: Fettle
+## LoadOnDemand: 1
+## Category: User Interface
+
+Setup.lua
+Style.lua
+Skins.lua
+Tracker.lua
+Page.lua

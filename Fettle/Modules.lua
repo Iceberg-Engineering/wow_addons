@@ -46,7 +46,8 @@ Modules.list = {
         optIn = L["restyles the game's tooltips in your theme and moves them to a spot you choose, with class colours, guild, target and other players' item level"] },
     { key = "DataBars", addon = "Fettle_DataBars", title = "XP and reputation bars", scope = "profile",
         optIn = "adds XP and reputation bars that move in Edit Mode and hides the game's status bars" },
-    { key = "Skins", addon = "Fettle_Skins", title = "Blizzard panel styling", scope = "profile" },
+    { key = "Skins", addon = "Fettle_Skins", title = "Skins", scope = "profile",
+        optIn = L["gives the game's own quest tracker your theme's colours and fonts, without moving it"] },
 }
 Modules.byKey = {}
 for i, m in ipairs(Modules.list) do

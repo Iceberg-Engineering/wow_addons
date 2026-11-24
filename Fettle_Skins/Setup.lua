@@ -1,0 +1,42 @@
+-- Fettle_Skins: gives the game's own panels Fettle's theme (roadmap 4.5 to
+-- 4.11). A skin never replaces, moves or scales a game frame: it restyles
+-- it in place, and switching it off brings the game's look back without a
+-- /reload (DESIGN.md, "Skins"). Each skin is on or off on its own;
+-- settings follow the active profile.
+--
+-- Files:
+--   Setup.lua    the host, the settings, small helpers
+--   Style.lua    the restyling kit every skin uses (fonts, colours, dimmed
+--                textures, backdrops, bars); it remembers what it changed,
+--                so the game's look can come back
+--   Skins.lua    the skin registry: on and off, load-on-demand targets,
+--                theme and profile changes, hooks
+--   Tracker.lua  the quest tracker skin (4.5)
+--   Page.lua     the settings page and the first refresh
+
+local _, ns = ...
+
+-- One table per skin, keyed by its id. A new skin adds its line here.
+ns.DEFAULTS = {
+    tracker = { enabled = true },
+}
+
+ns.host = Fettle.NewHost("Skins", { defaults = ns.DEFAULTS })
+ns.L = ns.host.L
+
+-- Not secret, and not nil.
+function ns.readable(v)
+    return v ~= nil and not (issecretvalue and issecretvalue(v)) -- secret-ok
+end
+
+-- Run fn(...) protected: an error goes to the error handler and nothing
+-- else stops. A skin's hooks run right after the game's own code, which
+-- must never see an error of ours.
+function ns.safe(fn, ...)
+    local ok, err = pcall(fn, ...)
+    if not ok then
+        local handler = geterrorhandler()
+        if handler then handler(err) end
+    end
+    return ok
+end
