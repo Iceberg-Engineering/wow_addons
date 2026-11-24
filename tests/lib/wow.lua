@@ -1011,7 +1011,8 @@ function Frame:IsProtected()
 end
 function Frame:IsForbidden() return false end
 -- Under the cursor: tests set f.mouseOver.
-function Frame:IsMouseOver() return self.mouseOver == true end
+-- A hidden frame is never under the pointer.
+function Frame:IsMouseOver() return self.mouseOver == true and self:IsVisible() end
 -- Regions keep their draw layer and sublevel (T.drawOrder compares them).
 -- A font string keeps its template (a font from it: text allowed).
 function Frame:CreateTexture(name, layer, _, sublevel)
@@ -1027,7 +1028,7 @@ end
 function Frame:SetDrawLayer(layer, sublevel) self.layer, self.sublevel = layer, sublevel end
 function Frame:CreateMaskTexture(name) return newObject("MaskTexture", name, self) end
 function Frame:CreateAnimationGroup() return newObject("AnimationGroup", nil, self) end
-function Frame:EnableMouse(on) self.mouse = on end
+function Frame:EnableMouse(on) guarded(self, "EnableMouse") self.mouse = on end
 function Frame:IsMouseEnabled() return self.mouse ~= false and self.mouse ~= nil end
 -- Clicks and motion apart, as the client: SetMouseClickEnabled and
 -- SetMouseMotionEnabled each override half of EnableMouse, and
@@ -2663,10 +2664,16 @@ end
 
 -- The value a macro-condition state driver gives now, for the conditions
 -- Fettle uses: group, group:party, group:raid, nogroup, nogroup:raid,
--- nogroup:party, petbattle, combat, vehicleui, overridebar (W.petBattle,
--- W.vehicleUI, W.overrideBar).
+-- nogroup:party, petbattle, combat, vehicleui, overridebar, possessbar,
+-- harm (W.petBattle, W.vehicleUI, W.overrideBar, W.possessBar, W.harm), and
+-- exists for the clause's @unit (UnitExists; the target without one).
+local clauseUnit
 local function condition(c)
     local W = T.world
+    if c:sub(1, 1) == "@" then
+        clauseUnit = c:sub(2)
+        return true
+    end
     local negate = c:find("^no") ~= nil
     local name, arg = c:gsub("^no", ""):match("^([%a]+):?(.*)$")
     local on
@@ -2677,19 +2684,29 @@ local function condition(c)
     elseif name == "combat" then on = W.combat == true
     elseif name == "vehicleui" then on = W.vehicleUI == true
     elseif name == "overridebar" then on = W.overrideBar == true
+    elseif name == "possessbar" then on = W.possessBar == true
+    elseif name == "harm" then on = W.harm == true
+    elseif name == "exists" then on = _G.UnitExists(clauseUnit or "target") and true or false
     else error("mock state driver: unknown condition " .. c) end
     if negate then return not on end
     return on
 end
 function T.evalConditions(text)
     for clause in (text .. ";"):gmatch("%s*([^;]+);") do
-        local conds, value = clause:match("^%[(.-)%]%s*(.*)$")
-        if not conds then return (clause:gsub("%s+$", "")) end
-        local all = true
-        for c in conds:gmatch("[^,]+") do
-            if not condition(c) then all = false end
+        if clause:sub(1, 1) ~= "[" then return (clause:gsub("%s+$", "")) end
+        -- Groups of conditions one after another: any group matching will do.
+        local any, rest = false, clause
+        while rest:sub(1, 1) == "[" do
+            local conds, after = rest:match("^%[(.-)%]%s*(.*)$")
+            local all = true
+            clauseUnit = nil
+            for c in conds:gmatch("[^,]+") do
+                if not condition(c) then all = false end
+            end
+            if all then any = true end
+            rest = after
         end
-        if all then return (value:gsub("%s+$", "")) end
+        if any then return (rest:gsub("%s+$", "")) end
     end
 end
 

@@ -12,5 +12,6 @@ Button.lua
 PetStance.lua
 Keybind.lua
 Bar.lua
+Visibility.lua
 Hide.lua
 ActionBars.lua

@@ -208,6 +208,8 @@ Keybind.HookAll = hookAll
 local function showEmpty(on)
     ns.bindGrid = on -- empty buttons show, so they can get keys too
     for _, bar in pairs(ns.bars) do bar:Each("UpdateShown") end
+    -- Bars faded until pointed at show while the mode is on.
+    ns.UpdateFades()
 end
 
 function Keybind.Start()
