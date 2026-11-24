@@ -418,9 +418,8 @@ local function ensurePopup()
         self:RegisterEvent("PLAYER_REGEN_DISABLED")
         -- Keys only out of combat: the game lets addons choose whether a
         -- key goes on to the game only then, and every other key must.
-        if InCombatLockdown() then
-            self:EnableKeyboard(false)
-        else
+        -- (Combat start already turned keys off.)
+        if not InCombatLockdown() then
             self:SetPropagateKeyboardInput(true)
             self:EnableKeyboard(true)
         end
@@ -664,6 +663,7 @@ function Kit.button(parent, label, onClick, primary)
     b:setLabel(label)
     b:SetScript("OnClick", onClick)
     b:SetScript("OnEnter", function()
+        if not b:IsEnabled() then return end -- greyed out: only its tooltip
         bg:SetColorTexture(c(hover))
         if not primary then Kit.SetBorder(edge, "accent") end
     end)
