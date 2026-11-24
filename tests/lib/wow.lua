@@ -1620,17 +1620,58 @@ function T.runStateDrivers()
 end
 
 -- Open or close the bank, as the 12.x client does: BANKFRAME_OPENED and
--- the interaction manager's event with the banker type (CLOSED and HIDE).
+-- the interaction manager's event with the banker type (CLOSED and HIDE),
+-- then the game shows or hides its BankFrame (when there is one).
 function T.banker(open, kind)
+    if (open and true or false) == (T.world.bankOpen == true) then return end
     T.world.bankOpen = open and true or false
     kind = kind or 8
+    local frame = rawget(_G, "BankFrame")
     if open then
         T.fire("PLAYER_INTERACTION_MANAGER_FRAME_SHOW", kind)
         T.fire("BANKFRAME_OPENED")
+        if frame then frame:Show() end
     else
         T.fire("BANKFRAME_CLOSED")
         T.fire("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", kind)
+        if frame then frame:Hide() end
     end
+end
+
+-- The game's BankFrame, acting as the game's does where Fettle depends on
+-- it. Its OnShow opens the bags (OpenAllBags(self)) and its OnHide closes
+-- them and ends the talk with the banker; like the client, both run only
+-- when the frame really becomes visible or stops being visible, so not
+-- under a hidden parent, and moving it under a hidden parent while it
+-- shows runs its OnHide. W.bankFrameShows counts its visible OnShows,
+-- W.bankEndedByHide its OnHides that ended a banker talk.
+function T.gameBankFrame()
+    local W = T.world
+    W.bankFrameShows, W.bankEndedByHide = 0, 0
+    local f = newObject("Frame", "BankFrame", _G.UIParent)
+    f.shown = false
+    local function onHide(self)
+        if _G.CloseAllBags then _G.CloseAllBags(self) end
+        if W.bankOpen then
+            W.bankEndedByHide = W.bankEndedByHide + 1
+            T.banker(false)
+        end
+    end
+    f.scripts.OnShow = function(self)
+        if not self:IsVisible() then return end
+        W.bankFrameShows = W.bankFrameShows + 1
+        if _G.OpenAllBags then _G.OpenAllBags(self) end
+    end
+    f.scripts.OnHide = function(self)
+        if self.parent and self.parent.IsVisible and self.parent:IsVisible() then onHide(self) end
+    end
+    local setParent = f.SetParent
+    rawset(f, "SetParent", function(self, parent)
+        local was = self:IsVisible()
+        setParent(self, parent)
+        if was and not self:IsVisible() then onHide(self) end
+    end)
+    return f
 end
 
 -- Open or close a merchant (MERCHANT_SHOW, MERCHANT_CLOSED).

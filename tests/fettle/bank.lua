@@ -1,6 +1,7 @@
 -- Bags (roadmap 3.8): the bank window, sorting and categories, on a 12.x
 -- client with bank tabs and the warband bank, and on an older client with
--- the bank bags (-1 and 6 to 11) and no sorting or C_Bank.
+-- the bank (-1) and the bank bag slots after the bags (NUM_BANKBAGSLOTS),
+-- and no sorting or C_Bank.
 local T = dofile("tests/lib/wow.lua")
 
 local game
@@ -8,7 +9,7 @@ local function gameWorld()
     game = { open = false }
     _G.GameTooltip = T.newObject("GameTooltip", "GameTooltip")
     _G.MerchantFrame = T.newObject("Frame", "MerchantFrame", UIParent)
-    _G.BankFrame = T.newObject("Frame", "BankFrame", UIParent)
+    T.gameBankFrame()
     _G.ContainerFrameCombinedBags = T.newObject("Frame", "ContainerFrameCombinedBags", UIParent)
     for i = 1, 13 do T.newObject("Frame", "ContainerFrame" .. i, UIParent) end
     _G.OpenBackpack = function() end
@@ -114,7 +115,9 @@ local BAG_SLOTS = 16 + 10 + 8
 ---------------------------------------------------------------------------
 T.eq(BW.Frame(), nil, "no bank window before the bank first opens")
 T.eq(ns.Item.Count(), BAG_SLOTS, "only the bag window's buttons made at login")
-T.eq(ns.BankWhich(), "fettle", "Fettle's bank by default")
+T.eq(ns.BankWhich(), "both", "both banks by default (hiding the game's is not confirmed in game)")
+T.eq(BankFrame:GetParent(), UIParent, "the game's bank not hidden by default")
+ns.SetBankWhich("fettle")
 local hiddenParent = BankFrame:GetParent()
 T.check(hiddenParent ~= UIParent and not hiddenParent:IsShown(), "the game's bank is hidden at load")
 T.check(ContainerFrameCombinedBags:GetParent() == hiddenParent, "under the same hidden frame as the bags")
@@ -178,6 +181,11 @@ local made = ns.Item.Count()
 T.fire("BANKFRAME_OPENED")
 T.fire("PLAYER_INTERACTION_MANAGER_FRAME_SHOW", 8)
 T.eq(ns.Item.Count(), made, "the second event changes nothing")
+-- The second event finds the bank open already: it doesn't open again
+-- what you closed since.
+W.SetShown(false)
+T.fire("BANKFRAME_OPENED")
+T.check(not W.IsShown(), "bags closed at the bank stay closed on the second event")
 -- A merchant's interaction events are not the bank's.
 T.fire("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", 5)
 T.check(bwin:IsShown(), "a merchant closing leaves the bank open")
@@ -198,8 +206,17 @@ local deposit = findButton(bwin, "Deposit reagents")
 T.check(deposit and deposit:IsShown(), "Deposit reagents on a character tab")
 deposit:Click()
 T.eq(table.concat(T.world.deposits, ","), "0", "deposits into the character bank")
+local accent = { ns.host:Color("accent") }
+local text = { ns.host:Color("text") }
+local function lit(words)
+    local c = findButton(bwin, words).label.textColor
+    return c[1] == accent[1] and c[2] == accent[2] and c[3] == accent[3]
+end
+T.check(lit("Gear") and not lit("Warband tab 1"), "the picked tab is marked")
+T.check(accent[1] ~= text[1] or accent[2] ~= text[2] or accent[3] ~= text[3], "(in a colour of its own)")
 findButton(bwin, "Warband tab 1"):Click()
 T.eq(select(2, Bank.Current()), 3, "the warband tab picked")
+T.check(lit("Warband tab 1") and not lit("Gear"), "the mark follows the picked tab")
 T.check(BW.Button(12, 1) ~= nil, "its buttons made when first looked at")
 T.check(not BW.BagFrame(6):IsShown(), "the other tab's slots hidden")
 T.eq(BW.slots, 98, "one tab")
@@ -213,25 +230,49 @@ T.eq(#T.world.deposits, 2, "nothing deposited")
 T.leaveCombat()
 findButton(bwin, "Gear"):Click()
 T.check(BW.BagFrame(6):IsShown() and not BW.BagFrame(12):IsShown(), "back on the first tab")
--- Items moving in the bank redraw it (BAG_UPDATE_DELAYED).
-T.world.bags[6][1].stackCount = 13
-T.fire("BAG_UPDATE_DELAYED")
-T.eq(P[BW.Button(6, 1)].count.text, "13", "a bank item redraws")
--- Slot events come in bursts: one redraw.
+-- A tab picked in combat shows at once, with the buttons it has.
+T.enterCombat()
+findButton(bwin, "Tab 2"):Click()
+T.check(lit("Tab 2"), "picked in combat: marked")
+T.check(BW.BagFrame(6) and not BW.BagFrame(6):IsShown(), "the other tab hidden at once")
+T.check(printed():find("This bank tab shows its items when combat ends.", 1, true), "a tab never seen says so: " .. printed())
+T.eq(BW.Button(7, 1), nil, "its buttons wait for combat to end")
+T.eq(#T.world.secureCalls, 0, "no protected calls in combat")
+findButton(bwin, "Gear"):Click()
+T.check(BW.BagFrame(6):IsShown(), "a tab seen before shows at once in combat")
+findButton(bwin, "Tab 2"):Click()
+T.leaveCombat()
+T.check(BW.Button(7, 1) ~= nil and BW.Button(7, 1):IsShown(), "made when combat ends")
+T.eq(P[BW.Button(7, 1)].count.text, "4", "and drawn")
+findButton(bwin, "Gear"):Click()
+-- Items moving in the bank redraw it (BAG_UPDATE_DELAYED), after a short
+-- wait shared with the bank's own slot events: one redraw for both.
 local realRefresh, redraws = BW.Refresh, 0
 BW.Refresh = function(...) redraws = redraws + 1 return realRefresh(...) end
-for _ = 1, 5 do T.fire("PLAYERBANKSLOTS_CHANGED", 3) end
+T.world.bags[6][1].stackCount = 13
+T.fire("PLAYERBANKSLOTS_CHANGED", 1)
+T.fire("BAG_UPDATE_DELAYED")
 T.eq(redraws, 0, "not straight away")
 T.advance(Bank.THROTTLE)
-T.eq(redraws, 1, "once for a burst of five")
+T.eq(P[BW.Button(6, 1)].count.text, "13", "a bank item redraws")
+T.eq(redraws, 1, "once for the slot event and BAG_UPDATE_DELAYED together")
+-- Slot events come in bursts: one redraw.
+for _ = 1, 5 do T.fire("PLAYERBANKSLOTS_CHANGED", 3) end
+T.eq(redraws, 1, "not straight away")
+T.advance(Bank.THROTTLE)
+T.eq(redraws, 2, "once for a burst of five")
 BW.Refresh = realRefresh
--- A new tab bought shows up.
+-- A new tab bought shows up, before the warband tab you look at.
+findButton(bwin, "Warband tab 1"):Click()
 T.world.bags[8] = bag(98)
 T.fire("BANK_TABS_CHANGED")
 T.advance(Bank.THROTTLE)
 T.eq(#Bank.GetViews(), 4, "a new tab")
 T.check(findButton(bwin, "Tab 3") ~= nil, "with its own button")
-T.eq(Bank.Current().label, "Gear", "still on the tab you looked at")
+T.eq(Bank.Current().label, "Warband tab 1", "still on the tab you looked at")
+T.eq(select(2, Bank.Current()), 4, "now fourth")
+T.check(lit("Warband tab 1") and not lit("Tab 3"), "and still marked")
+findButton(bwin, "Gear"):Click()
 -- An item lock in the bank redraws its slot.
 T.world.bags[6][2].locked = true
 T.fire("ITEM_LOCK_CHANGED", 6, 2)
@@ -242,12 +283,28 @@ T.eq(BW.SetSearch("ore"), 1, "search finds bank items")
 BW.SetSearch("")
 -- Bank events while away from the bank do nothing.
 T.banker(false)
+T.check(not Bank.Deposit(), "no deposit away from the banker")
+T.eq(#T.world.deposits, 2, "nothing deposited")
 T.world.bags[6][1].stackCount = 1
 T.fire("BAG_UPDATE_DELAYED")
+T.advance(Bank.THROTTLE)
 T.eq(P[BW.Button(6, 1)].count.text, "13", "not redrawn away from the bank")
 T.check(BW.IsDirty(), "but redrawn on the next open")
 T.banker(true)
 T.eq(P[BW.Button(6, 1)].count.text, "", "redrawn on open")
+T.banker(false)
+
+-- The game's hidden bank is never closed with the bags: its OnHide would
+-- end the banker talk.
+T.banker(true)
+T.check(BankFrame:IsShown() and not BankFrame:IsVisible(), "the game's bank shown under the hidden frame")
+T.eq(T.world.bankFrameShows, 0, "its OnShow never ran (nor opened the bags)")
+ns.Hide.CloseHidden()
+T.check(BankFrame:IsShown(), "closing the game's hidden bags leaves the bank")
+W.SetShown(true)
+W.Frame().close:Click()
+T.check(BankFrame:IsShown(), "closing the bag window leaves the game's bank")
+T.check(T.world.bankOpen and Bank.atBanker and bwin:IsShown(), "and the bank open")
 T.banker(false)
 
 ---------------------------------------------------------------------------
@@ -267,13 +324,22 @@ T.eq(#T.world.printed, before, "no reload note")
 T.check(ContainerFrameCombinedBags:GetParent() ~= UIParent, "the bags' choice untouched")
 T.banker(true)
 T.check(not bwin:IsShown(), "Fettle's bank stays shut")
-T.check(not W.IsShown(), "and doesn't open the bags (the game's bank does)")
--- Switching at the banker opens Fettle's at once.
+T.check(T.world.bankFrameShows == 1 and W.IsShown(), "the game's bank shows and opens the bags itself")
+-- Switching at the banker opens Fettle's at once, but the game's bank,
+-- showing, is left until the banker closes: hiding it would end the talk.
 bankEntry.set("fettle")
 T.check(bwin:IsShown(), "picked at the banker: opens at once")
-T.check(BankFrame:GetParent() ~= UIParent, "and the game's hides")
+T.eq(BankFrame:GetParent(), UIParent, "the game's bank not moved while it shows")
+T.check(T.world.bankOpen and T.world.bankEndedByHide == 0, "so the banker talk goes on")
+T.check(printed():find("The game's bank hides when you leave the banker.", 1, true), "says so: " .. printed())
+T.check(Bank.IsHidePending(), "waiting")
+T.banker(false)
+T.check(BankFrame:GetParent() ~= UIParent, "hidden once the banker closed")
+T.check(not Bank.IsHidePending(), "done")
+T.banker(true)
 bankEntry.set("game")
 T.check(not bwin:IsShown(), "the game's again: Fettle's closes")
+T.eq(BankFrame:GetParent(), UIParent, "the game's comes back at once")
 T.check(T.world.bankOpen, "without ending the banker talk")
 T.banker(false)
 -- Both.
@@ -282,13 +348,15 @@ T.eq(BankFrame:GetParent(), UIParent, "both: the game's shows")
 T.banker(true)
 T.check(bwin:IsShown(), "and Fettle's")
 T.eq(bwin.points[1][4], Bank.BESIDE_GAME, "Fettle's starts clear of the game's")
-T.check(not W.IsShown(), "the game's bank opens the bags itself")
+T.check(W.IsShown(), "the bags open (by the game's bank)")
 T.banker(false)
+T.check(not W.IsShown(), "and close with it")
 -- Neither.
 bankEntry.set("none")
 T.check(BankFrame:GetParent() ~= UIParent, "neither: the game's hidden")
 T.banker(true)
 T.check(not bwin:IsShown(), "and Fettle's never opens")
+T.check(not W.IsShown(), "nor the bags")
 T.banker(false)
 -- In combat the game's bank waits to be hidden.
 bankEntry.set("game")
@@ -337,10 +405,19 @@ T.eq(#T.world.sorted, 1, "the bank isn't sorted in combat either")
 T.leaveCombat()
 BW.SortButton():Click()
 T.eq(T.world.sorted[2], "bank", "the character bank sorts with SortBankBags")
+T.check(BW.SortButton().tip:find("character bank", 1, true), "the tip says which bank: " .. BW.SortButton().tip)
 for i, view in ipairs(Bank.GetViews()) do if view.kind == "account" then Bank.ShowView(i) end end
 BW.SortButton():Click()
 T.eq(T.world.sorted[3], "account", "the warband bank with SortAccountBankBags")
+T.check(BW.SortButton().tip:find("warband bank", 1, true), "the tip says which bank: " .. BW.SortButton().tip)
+-- Newer clients sort a bank by its type.
+C_Container.SortBank = function(t) T.world.sorted[#T.world.sorted + 1] = "sortbank:" .. t end
+BW.SortButton():Click()
+T.eq(T.world.sorted[4], "sortbank:2", "the warband bank with SortBank(Account)")
 Bank.ShowView(1)
+BW.SortButton():Click()
+T.eq(T.world.sorted[5], "sortbank:0", "the character bank with SortBank(Character)")
+C_Container.SortBank = nil
 T.banker(false)
 W.SetShown(false)
 -- Sort direction: the game's own setting.
@@ -425,9 +502,48 @@ local heads = table.concat(W.Headings(), ",")
 T.eq(heads, "Other,Empty slots", "every secret item under Other: " .. heads)
 T.eq(C.Of(0, 3), "other", "a secret grey item is not junk")
 T.world.bagsSecret = false
-T.eq(C.Of(0, 3, { quality = T.Secret.new(0), itemID = 3300 }), "other", "a secret quality is never junk")
-T.eq(C.Of(0, 3, { quality = 1, itemID = T.Secret.new(3300) }), "other", "a secret item ID is Other")
-T.eq(C.Of(0, 3, { quality = 0, itemID = 3300 }), "junk", "and readable junk is junk")
+T.eq(C.FromInfo({ quality = T.Secret.new(0), itemID = 3300 }, 0, 3), "other", "a secret quality is never junk")
+T.eq(C.FromInfo({ quality = 1, itemID = T.Secret.new(3300) }, 0, 3), "other", "a secret item ID is Other")
+T.eq(C.FromInfo({ quality = 0, itemID = 3300 }, 0, 3), "junk", "and readable junk is junk")
+T.eq(C.FromInfo(nil, 0, 3), "empty", "no info: an empty slot")
+-- Lua can't make `secret == 0` fail, so the secrets lint covers the raw
+-- comparisons: each of these changes to Category.lua is flagged.
+do
+    local h = io.popen("mktemp -d")
+    local tmp = h:read("*l")
+    h:close()
+    os.execute("mkdir -p '" .. tmp .. "/Fettle_Bags'")
+    local f = io.open("Fettle_Bags/Category.lua")
+    local src = f:read("*a")
+    f:close()
+    local function lint(from, to)
+        local mutated = src
+        if from then
+            local a, b = src:find(from, 1, true)
+            assert(a, from)
+            mutated = src:sub(1, a - 1) .. to .. src:sub(b + 1)
+        end
+        local file = tmp .. "/Fettle_Bags/Category.lua"
+        local out = io.open(file, "w")
+        out:write(mutated)
+        out:close()
+        local p = io.popen("lua5.1 tools/check_secrets.lua '" .. file .. "' 2>&1; echo \"exit=$?\"")
+        local text = p:read("*a")
+        p:close()
+        return tonumber(text:match("exit=(%d+)")), text
+    end
+    T.eq((lint()), 0, "Category.lua passes the lint as it is")
+    for _, m in ipairs({
+        { "ns.plain(info.quality) == 0", "info.quality == 0", "quality" },
+        { "ns.plain(quest.isQuestItem) == true", "quest.isQuestItem == true", "quest flag" },
+        { "ns.plain(new) == true", "new == true", "new flag" },
+        { "local plainClass = ns.plain(classID)", "local plainClass = BY_CLASS[classID] and classID", "item class" },
+    }) do
+        local code, text = lint(m[1], m[2])
+        T.eq(code, 1, "the lint flags a raw " .. m[3] .. ": " .. text)
+    end
+    os.execute("rm -r '" .. tmp .. "'")
+end
 -- Larger text: the headings grow and the window with them.
 W.Layout()
 local h0 = wwin.height
@@ -495,22 +611,43 @@ T.check(BW.Button(6, 1) ~= nil and BW.Button(6, 1):IsShown(), "made when combat 
 T.banker(false)
 
 ---------------------------------------------------------------------------
--- No unused tabs, no warband bank, no tabs bought yet
+-- A bank this character can't use, no tabs bought yet
 ---------------------------------------------------------------------------
 F, ns = setup({ before = function()
     T.world.bankUnusable[2] = true
-    T.world.bags[7], T.world.bags[12] = { size = 0 }, { size = 0 }
+    T.world.bags[7] = { size = 0 }
 end })
 T.banker(true)
-T.eq(#ns.Bank.GetViews(), 1, "one tab, no warband bank")
+T.eq(#ns.Bank.GetViews(), 1, "the warband tab has slots, but the game says this character can't use it")
+T.eq(ns.Bank.GetViews()[1].kind, "character", "only the character tab")
 T.check(findButton(ns.BankWindow.Frame(), "Gear") == nil or not findButton(ns.BankWindow.Frame(), "Gear"):IsShown(),
     "no tab row for one tab")
 T.banker(false)
-T.world.bags[6] = { size = 0 }
+T.world.bankUnusable[2], T.world.bankUnusable[0] = nil, true
+T.banker(true)
+local only = ns.Bank.GetViews()
+T.check(#only == 1 and only[1].kind == "account", "the warband banker only: the warband tab alone")
+T.banker(false)
+T.world.bankUnusable[0] = nil
+T.world.bags[6], T.world.bags[12] = { size = 0 }, { size = 0 }
 T.banker(true)
 T.eq(#ns.Bank.GetViews(), 0, "no tabs bought")
-local note = findText(ns.BankWindow.Frame(), "You have no bank tabs yet. To buy one, pick the game's bank under Bags in /fettle.")
+local bankWin = ns.BankWindow.Frame()
+local note = findText(bankWin, "You have no bank tabs yet. To buy one, pick the game's bank under Bags in /fettle.")
 T.check(note and note:IsShown(), "the window says how to buy one")
+-- It fits at the largest text size: as wide as the window, the grid as
+-- tall as the note.
+ns.host:GetDB().bankColumns = 7 -- the narrowest window
+F.Kit.textScale = function() return 1.3 end
+F.Kit.Refont() -- (as a /reload with the new size does)
+F.bus.Fire("SIZES_CHANGED", 1)
+T.eq(note.width, bankWin.width - 20, "the note as wide as the window")
+local gridH = ns.BankWindow.Grid().height
+T.check(gridH >= note:GetStringHeight() + 8, ("the grid holds the note at 130%% (%d for %d)"):format(gridH, note:GetStringHeight()))
+T.check(gridH > 37, "more than one row of slots tall: " .. gridH)
+F.Kit.textScale = realScale
+F.Kit.Refont()
+F.bus.Fire("SIZES_CHANGED", 1)
 T.banker(false)
 
 ---------------------------------------------------------------------------
@@ -539,7 +676,8 @@ T.eq(ns.Item.Count(), BAG_SLOTS, "no bank buttons made")
 T.banker(false)
 
 ---------------------------------------------------------------------------
--- An older client: bank bags -1 and 6 to 11, no sorting, no C_Bank
+-- An older client: the bank (-1) and its bag slots after the bags, no
+-- sorting, no C_Bank
 ---------------------------------------------------------------------------
 local function classic()
     for i = 1, 6 do Enum.BagIndex["CharacterBankTab_" .. i] = nil end
@@ -547,7 +685,7 @@ local function classic()
     Enum.BagIndex.Bank = -1
     rawset(Enum, "BankType", nil)
     rawset(Enum, "PlayerInteractionType", nil)
-    _G.NUM_BANKBAGSLOTS = 6
+    _G.NUM_BANKBAGSLOTS = 7
     _G.C_Bank = nil
     _G.CloseBankFrame = function() if T.world.bankOpen then T.banker(false) end end
     C_Container.SortBags, C_Container.SortBankBags, C_Container.SortAccountBankBags = nil, nil, nil
@@ -566,7 +704,13 @@ bwin = BW.Frame()
 T.check(bwin and bwin:IsShown(), "the bank opens on BANKFRAME_OPENED")
 local v = Bank.GetViews()
 T.eq(#v, 1, "one view")
-T.eq(table.concat(v[1].bags, ","), "-1,6,7,8,9,10,11", "the bank and bank bags 6 to 11")
+T.eq(table.concat(v[1].bags, ","), "-1,6,7,8,9,10,11,12", "the bank and NUM_BANKBAGSLOTS bank bags after the five bags")
+-- Read from the client's globals: without a reagent bag (no
+-- NUM_TOTAL_EQUIPPED_BAG_SLOTS), after bag 4.
+local equipped, bankSlots = NUM_TOTAL_EQUIPPED_BAG_SLOTS, NUM_BANKBAGSLOTS
+_G.NUM_TOTAL_EQUIPPED_BAG_SLOTS, _G.NUM_BANKBAGSLOTS = nil, 6
+T.eq(table.concat(Bank.ClassicBags(), ","), "-1,5,6,7,8,9,10", "an older client's six bank bags after bag 4")
+_G.NUM_TOTAL_EQUIPPED_BAG_SLOTS, _G.NUM_BANKBAGSLOTS = equipped, bankSlots
 T.eq(BW.slots, 24 + 10, "every bank slot in one grid")
 T.eq(BW.Button(-1, 1):GetParent():GetID(), -1, "parent ID is the bank (-1)")
 T.eq(BW.Button(6, 1):GetParent():GetID(), 6, "and a bank bag")
