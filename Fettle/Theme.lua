@@ -277,10 +277,69 @@ ns.bus.On("PROFILE_CHANGED", function() Themes.Apply() end)
 -- module) draws with the active theme and restyles every widget it made on
 -- THEME_CHANGED, before any module's own handler runs.
 ns.bus.On("THEME_CHANGED", function() if ns.Kit then ns.Kit.Restyle() end end)
+-- Text size and window size (UX-08), account-wide: they're about your
+-- eyes and screen, not your spec. Choices are kept to sizes the windows are
+-- laid out for.
+Themes.TEXT_SIZES = { 0.9, 1, 1.1, 1.2, 1.3 }
+-- (At 125% the settings window still fits a 768-high screen.)
+Themes.WINDOW_SCALES = { 0.8, 0.9, 1, 1.1, 1.25 }
+local function nearest(list, v)
+    if type(v) ~= "number" or v ~= v then return 1 end
+    local best = list[1]
+    for _, x in ipairs(list) do
+        if math.abs(x - v) < math.abs(best - v) then best = x end
+    end
+    return best
+end
+Themes.Nearest = nearest
+
+-- The text size and window scale in use.
+function Themes.Sizes()
+    local a = ns.DB.account
+    if not a then return 1, 1 end
+    return nearest(Themes.TEXT_SIZES, a.textSize), nearest(Themes.WINDOW_SCALES, a.windowScale)
+end
+
+-- Set either (nil keeps it); the nearest allowed size is used. Fires
+-- SIZES_CHANGED, which resizes open windows at once.
+function Themes.SetSizes(text, window)
+    local a = ns.DB.account
+    if text ~= nil then a.textSize = nearest(Themes.TEXT_SIZES, text) end
+    if window ~= nil then a.windowScale = nearest(Themes.WINDOW_SCALES, window) end
+    ns.bus.Fire("SIZES_CHANGED", Themes.Sizes())
+end
+
 function Themes.WireKit(Kit)
     Kit.theme = function() return ns.theme or Themes.builtin.raidsage end
-    Kit.setFont = Themes.SetFont
+    Kit.setFont = function(fs, which, size, flags)
+        local text = Themes.Sizes()
+        Themes.SetFont(fs, which, math.floor((size or 12) * text + 0.5), flags)
+    end
+    Kit.windowScale = function() return select(2, Themes.Sizes()) end
 end
+
+ns.bus.On("SIZES_CHANGED", function() if ns.Kit then ns.Kit.Resize() end end)
+
+-- /fettle textsize <percent>, /fettle scale <percent>
+local function sizeCommand(which, list, arg)
+    local n = tonumber((arg or ""):match("^(%d+)%%?$"))
+    local words = {}
+    for _, x in ipairs(list) do words[#words + 1] = math.floor(x * 100 + 0.5) .. "%" end
+    if not n then
+        local text, window = Themes.Sizes()
+        local now = which == "text" and text or window
+        ns.Print(("%s size: %d%%. Choose %s."):format(which == "text" and "Text" or "Window",
+            math.floor(now * 100 + 0.5), table.concat(words, ", ")))
+        return
+    end
+    if which == "text" then Themes.SetSizes(n / 100, nil) else Themes.SetSizes(nil, n / 100) end
+    local text, window = Themes.Sizes()
+    ns.Print(("%s size set to %d%%."):format(which == "text" and "Text" or "Window",
+        math.floor((which == "text" and text or window) * 100 + 0.5)))
+end
+ns.commands = ns.commands or {}
+ns.commands.textsize = function(arg) sizeCommand("text", Themes.TEXT_SIZES, arg) end
+ns.commands.scale = function(arg) sizeCommand("window", Themes.WINDOW_SCALES, arg) end
 
 -- /fettle theme [name]: list themes, or use one in the active profile.
 ns.commands = ns.commands or {}

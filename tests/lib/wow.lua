@@ -203,7 +203,8 @@ function Frame:SetFormattedText(fmt, ...)
     self.secretAspects.Text = secret or nil
     self.text = fmt:format(unpack(args, 1, select("#", ...)))
 end
-function Frame:GetStringWidth() return #(tostring(self.text or "")) * 6 end
+-- About half the font size a character (6 px at 12).
+function Frame:GetStringWidth() return #(tostring(self.text or "")) * ((self.font and self.font[2] or 12) / 2) end
 -- Wrapped text: about 14 px a line at the width set (6 px a character).
 function Frame:GetStringHeight()
     local width = self.width

@@ -30,6 +30,7 @@ local FALLBACK = {
 Kit.FALLBACK = FALLBACK
 Kit.theme = function() return FALLBACK end
 Kit.setFont = function(fs, _, size) fs:SetFont(STANDARD_TEXT_FONT, size or 12, "") end
+Kit.windowScale = function() return 1 end
 -- Inside Fettle the core's theme drives the kit (Theme.lua loads first).
 if ns.Themes and ns.Themes.WireKit then ns.Themes.WireKit(Kit) end
 
@@ -81,6 +82,24 @@ function Kit.Restyle()
     for _, fn in pairs(styled) do fn() end
 end
 
+-- Windows, fonts and self-sizing buttons, so a text or window size change
+-- (UX-08) reaches the ones already built without touching colours.
+local windows, fonted, labelled = {}, {}, {}
+local function scaled(f)
+    windows[#windows + 1] = f
+    f:SetScale(Kit.windowScale())
+    return f
+end
+Kit.scaled = scaled
+
+-- New sizes: fonts set again, buttons measured again, windows rescaled.
+function Kit.Resize()
+    for _, fn in pairs(fonted) do fn() end
+    for _, b in ipairs(labelled) do b:SetLabel(b.label:GetText() or "") end
+    if Kit.Refont then Kit.Refont() end
+    for _, f in ipairs(windows) do f:SetScale(Kit.windowScale()) end
+end
+
 ---------------------------------------------------------------------------
 -- Basics
 ---------------------------------------------------------------------------
@@ -127,8 +146,9 @@ function Kit.Text(parent, which, size, token, justify)
     local fs = parent:CreateFontString(nil, "OVERLAY")
     fs:SetJustifyH(justify or "LEFT")
     fs.token = token or "text"
+    fonted[fs] = function() Kit.setFont(fs, which or "body", size or 12) end
     remember(fs, function()
-        Kit.setFont(fs, which or "body", size or 12)
+        fonted[fs]()
         fs:SetTextColor(c(fs.token))
     end)
     return fs
@@ -169,6 +189,7 @@ function Kit.Window(name, title, width, height)
     f.close = Kit.Button(f, "×", function() f:Hide() end, { width = 28, plain = true })
     f.close:SetPoint("TOPRIGHT", -1, -1)
     if name then table.insert(UISpecialFrames, name) end
+    scaled(f)
     f:Hide()
     return f
 end
@@ -248,6 +269,7 @@ function Kit.Button(parent, label, onClick, opts)
         self.label:SetText(words)
         if not opts.width then self:SetWidth(math.max(24, 24 + self.label:GetStringWidth())) end
     end
+    labelled[#labelled + 1] = b
     b:SetLabel(label)
     if opts.width then b:SetWidth(opts.width) end
     local function hover(on)
@@ -502,6 +524,7 @@ function Kit.Dropdown(parent, label, choices, get, set, width)
             set(value)
             f:Refresh()
         end
+        p:SetScale(Kit.windowScale())
         p:SetWidth(button:GetWidth())
         p:Fill()
         p:ClearAllPoints()
@@ -623,6 +646,7 @@ function Kit.window(name, width, height)
     f:SetScript("OnDragStart", f.StartMoving)
     f:SetScript("OnDragStop", f.StopMovingOrSizing)
     if name then table.insert(UISpecialFrames, name) end
+    scaled(f)
     f:Hide()
     return f
 end
