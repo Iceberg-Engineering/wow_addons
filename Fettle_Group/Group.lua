@@ -209,9 +209,10 @@ local GROWTH_CHOICES = {
     { value = "right", text = L["To the right"] },
     { value = "left", text = L["To the left"] },
 }
--- Heal prediction and absorbs (3.3): one set for party and raid, at the top of
--- the Healing tab, then click-casting (a seventh tab, or a longer name,
--- wraps the tab row at 130% text, and one Size tab for both is too tall).
+-- Heal prediction and absorbs (3.3): one set for party and raid, in the
+-- Healing section. Click-casting has a section of its own after it (R3.5:
+-- sections are listed in the settings window's side list, so a seventh one
+-- costs no room on the page).
 local HEALING = {
     { type = "header", text = L["Heals and absorbs"] },
     { type = "toggle", label = L["Incoming heals"], key = "heals",
@@ -222,7 +223,6 @@ local HEALING = {
         tip = L["Shields that soak up damage show after the health and incoming heals. A shield bigger than the missing health lights up the end of the bar."] },
     { type = "toggle", label = L["Heal absorbs"], key = "healAbsorbs",
         tip = L["Effects that soak up healing show over the end of the health, so you can see how much healing they will take."] },
-    { type = "header", text = L["Click-casting"] },
 }
 
 local SORT_CHOICES = {
@@ -302,6 +302,7 @@ local options = {
 }
 options[#options + 1] = { type = "tab", text = L["Healing"] }
 for _, e in ipairs(HEALING) do options[#options + 1] = e end
+options[#options + 1] = { type = "tab", text = L["Click-casting"] }
 options[#options + 1] = clickNote
 options[#options + 1] = { type = "text", text = L["Without a binding, left-click targets and right-click opens the unit menu. A click-casting binding on the same click takes its place."] }
 -- The button only where the game has Click Bindings.

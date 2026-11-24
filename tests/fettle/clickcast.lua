@@ -198,7 +198,7 @@ Options.Show("Group")
 local shown = Options.pages.Group
 local tabs = shown.controls.tabs
 local names = tabs.labels
-T.eq(names[#names], "Healing", "a Healing tab (heals and click-casting), last")
+T.eq(names[#names], "Click-casting", "a Click-casting section, last")
 Options.Show("Group", #names)
 local note, button
 for i, entry in ipairs(shown.entries) do
