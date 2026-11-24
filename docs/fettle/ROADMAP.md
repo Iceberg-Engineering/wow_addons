@@ -138,7 +138,7 @@ From the round 3 project review (2026-11-24, at `c0434f5`; reports in the projec
 
 | # | Item | Depends on | Status |
 | --- | --- | --- | --- |
-| R3.1 | Imported numbers can't cover the screen, even for one session: slider limits are registered before a module's first draw, and anything clamped is drawn again [R3-1] | R2.5 | Not started |
+| R3.1 | Imported numbers can't cover the screen, even for one session: slider limits are registered before a module's first draw, and anything clamped is drawn again [R3-1] | R2.5 | Merged |
 | R3.2 | The bank alone in Fettle's window stores items on right-click instead of using or equipping them (the game sets the bank type only in `BankFrame`'s `OnShow`, which never runs once it is hidden). Fix it, or stop offering "Fettle's alone" for the bank until it is confirmed in game [R3-2] | 3.8 | Merged |
 | R3.3 | Raid frames do nothing when nothing changed: `SetUnit` returns early for the same unit and GUID, and health and heal prediction redraw once per frame from one shared flush frame, as the game's own raid frames do [P3-01, P3-03] | 3.2 | Not started |
 | R3.4 | Heal prediction safe with secret values: no comparison of a value that may be secret, one failed call no longer drops the calculator for the session, the fallback guarded too; the probe gains a "secret == nil" line for 1.4b [R3-3, R3-4] | 3.3 | Not started |
