@@ -9,8 +9,9 @@
 --   - the side list holds every page, each title inside its entry, and
 --     scrolls to keep the open entry in view;
 --   - at 100% each section of a page with sections fits the smallest
---     window (550 px) without scrolling: sections stay short, and the
---     scrollbar is for bigger text and smaller screens.
+--     window (550 px) without scrolling, with 30 px to spare (real fonts
+--     are wider than the mock's): sections stay short, and the scrollbar
+--     is for bigger text and smaller screens.
 -- The window's height comes from the screen. A table of every section's
 -- height is printed.
 local T = dofile("tests/lib/wow.lua")
@@ -171,7 +172,7 @@ for _, text in ipairs({ 0.9, 1, 1.3 }) do
                 local h = checkPage(Options, page, name, text)
                 checkNav(Options, name, text)
                 if text == 1 then
-                    T.check(h <= SMALLEST_VIEW, ("%s fits the smallest window at 100%% (%d of %d px)"):format(name, h, SMALLEST_VIEW))
+                    T.check(h <= SMALLEST_VIEW - 30, ("%s fits the smallest window at 100%%, 30 px to spare (%d of %d px)"):format(name, h, SMALLEST_VIEW - 30))
                 end
             end
         else
@@ -214,6 +215,21 @@ T.eq(win:GetHeight(), 380, "a small screen: 95% of it (500 px at 125% is 400), s
 UIParent.height = 1000
 F.Themes.SetWindowScale(1)
 T.eq(win:GetHeight(), 720, "back to 100%: 720 again")
+-- A new UI scale or screen while the window is open: fitted again (the
+-- window's own events); while it is closed, at the next open.
+UIParent.height = 768
+T.fire("UI_SCALE_CHANGED")
+T.eq(win:GetHeight(), 652, "a new UI scale: fitted to the screen again")
+T.eq(units.frame:GetHeight(), Options.ViewHeight(), "the page with it")
+UIParent.height = 1080
+T.fire("DISPLAY_SIZE_CHANGED")
+T.eq(win:GetHeight(), 720, "a new screen size: fitted again")
+win:Hide()
+UIParent.height = 768
+T.fire("UI_SCALE_CHANGED")
+T.eq(win:GetHeight(), 720, "closed: nothing done")
+F.OpenOptions()
+T.eq(win:GetHeight(), 652, "until it opens")
 
 -- On a small screen at 130% the side list scrolls, and keeps the open page
 -- in view.
@@ -228,7 +244,38 @@ T.check(about.bottom <= navScroll:GetVerticalScroll() + Options.NavHeight(), "so
 Options.Show("general")
 T.eq(navScroll:GetVerticalScroll(), 0, "and back up for the first")
 navScroll.scripts.OnMouseWheel(navScroll, -1)
-T.check(navScroll:GetVerticalScroll() > 0, "the mouse wheel scrolls the side list")
+local wheeled = navScroll:GetVerticalScroll()
+T.check(wheeled > 0, "the mouse wheel scrolls the side list")
+-- A restyle leaves the side list where the player scrolled it.
+F.Themes.Set("neutral")
+T.eq(F.theme.key, "neutral", "a new theme")
+T.eq(navScroll:GetVerticalScroll(), wheeled, "the side list stays where it was scrolled")
+-- The open section's bar grows with the text (3 px at 100%).
+Options.Show("Units", 1)
+T.eq(Options.subButtons[1].mark:GetWidth(), F.Kit.px(3), "the open section's bar grows with the text")
+T.eq(F.Kit.px(3), 4, "4 px at 130%")
+-- An open drop-down list closes when the page under it scrolls (it would
+-- float over the title or the side list), not when the side list does.
+local units = Options.pages.Units
+T.check(units.frame.bar:IsShown(), "Player scrolls here")
+local drop
+for i, e in ipairs(units.entries) do
+    local w = units.controls[i]
+    if e.type == "dropdown" and w and w:IsVisible() and not drop then drop = w end
+end
+local list = F.Kit.DropdownPopup
+drop.button:Click()
+T.check(list() and list():IsShown(), "a list open on the page")
+navScroll.scripts.OnMouseWheel(navScroll, 1)
+T.check(list():IsShown(), "scrolling the side list leaves it open")
+units.frame.scripts.OnMouseWheel(units.frame, 1)
+T.check(list():IsShown(), "a wheel that moves nothing (already at the top) leaves it open")
+units.frame.scripts.OnMouseWheel(units.frame, -1)
+T.check(not list():IsShown(), "scrolling the page closes it")
+drop.button:Click()
+units.frame.bar:SetValue(0)
+units.frame.bar.scripts.OnValueChanged(units.frame.bar, 0)
+T.check(not list():IsShown(), "and so does dragging the page's bar")
 -- A long title wraps onto two lines and its entry grows to hold it.
 local group
 for _, b in ipairs(Options.navButtons) do if b.label.text == "Party and raid frames" then group = b end end
