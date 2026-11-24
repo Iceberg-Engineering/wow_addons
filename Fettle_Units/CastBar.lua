@@ -153,10 +153,16 @@ end
 function CastBar:OnEvent(event, eventUnit, castGUID, _, fourth)
     -- Another unit now (or a loading screen): an ending cast belonged to
     -- the old one.
-    if event == CHANGED[self.unit] or event == "PLAYER_ENTERING_WORLD" or VEHICLE_EVENT[event] then
+    if VEHICLE_EVENT[event] then
+        -- Only a real swap starts over (VEHICLE_UPDATE also comes on a
+        -- seat change that keeps the same frame).
+        local display = self:DisplayUnit()
+        if display == self.display then return end
+        self.ending, self.castGUID, self.display = false, nil, display
+        return self:Check()
+    elseif event == CHANGED[self.unit] or event == "PLAYER_ENTERING_WORLD" then
         self.ending, self.castGUID = false, nil
         self.display = self:DisplayUnit()
-        if VEHICLE_EVENT[event] then return self:Check() end
     elseif eventUnit ~= nil and eventUnit ~= self.display then
         return -- the player's casts while the vehicle's show, or the reverse
     end
