@@ -33,7 +33,7 @@ Goal: the core exists, the three addons we already have run as modules, existing
 | 1.12 | Chinwag as `Fettle_Chat` (on the shared widget kit); standalone Chinwag built from it with `ChinwagDB`/`ChinwagCharDB` kept | 1.10, R1.1, R1.11, Chinwag PR #12 merged | Merged |
 | 1.13 | Coexistence and takeover: detect enabled standalones, keep overlapping modules off, offer migration (copy settings, disable standalone, reload) | 1.11 (Chat joins with 1.12) | Merged |
 | 1.14 | `/fettle perf`: per-module memory and CPU readout | 1.5 | Merged |
-| 1.15 | Rename to the final name with `lua5.1 tools/rename.lua` (see [Renaming](DESIGN.md#renaming)), before the first public release; testers' settings move to the new names on their first login | **(Linus)** final name picked, R4.7 | Not started |
+| 1.15 | Rename to the final name with `lua5.1 tools/rename.lua` (see [Renaming](DESIGN.md#renaming)), before the first public release. Settings aren't kept by default (Linus is the only tester): with `--migrate` and the saved files copied to the new folder name by hand, they move to the new names at the first login | **(Linus)** final name picked, R4.7 | Not started |
 | 1.16 | Release 0.1.0 under the final name (CurseForge Beta: icon, description, screenshots). Folded into [Release 0.1.0 (Beta)](#release-010-beta) | 1.2 to 1.15 (not 1.4b), R1.1 to R1.10 | Folded |
 
 ## Round 1 review follow-ups
