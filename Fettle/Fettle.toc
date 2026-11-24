@@ -6,6 +6,10 @@
 ## SavedVariables: FettleDB
 ## SavedVariablesPerCharacter: FettleCharDB
 ## Category: User Interface
+## IconTexture: Interface\Icons\Trade_Engineering
+## AddonCompartmentFunc: Fettle_OnAddonCompartmentClick
+## AddonCompartmentFuncOnEnter: Fettle_OnAddonCompartmentEnter
+## AddonCompartmentFuncOnLeave: Fettle_OnAddonCompartmentLeave
 
 Init.lua
 DB.lua
@@ -19,6 +23,7 @@ Kit.lua
 EditMode.lua
 Share.lua
 Slash.lua
+Minimap.lua
 Perf.lua
 Takeover.lua
 Welcome.lua

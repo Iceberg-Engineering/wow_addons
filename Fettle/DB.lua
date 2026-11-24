@@ -25,6 +25,7 @@ DB.ACCOUNT = {
     welcomeBlocked = false, -- said once that Fettle_Options can't load for it
     modules = {},        -- [moduleKey] = true/false (account-wide on/off)
     windowScale = 1,     -- Fettle's windows, as a factor (Theme.lua, Themes.WindowScale)
+    minimap = { hide = false, angle = 225 }, -- the minimap button (Minimap.lua)
     global = {},         -- [moduleKey] = settings, for global-scope modules
     profiles = { ["?"] = { theme = "raidsage" } }, -- [profileName][moduleKey] = settings; .theme = theme name
     themes = { ["?"] = {} }, -- [custom theme name] = { base = "raidsage", <token> = value, ... }
@@ -183,7 +184,7 @@ end
 -- Saved sections that must be tables (or, for a few fields, a given type).
 -- A damaged file, a hand edit or a downgrade can leave something else there,
 -- and then the first read would stop Fettle loading in every session.
-local ACCOUNT_TABLES = { "modules", "global", "profiles", "themes", "layouts", "assign" }
+local ACCOUNT_TABLES = { "modules", "global", "profiles", "themes", "layouts", "assign", "minimap" }
 local ASSIGN_TABLES = { "role", "spec" }
 local CHAR_TABLES = { "modules", "char", "data", "migrated", "declined" }
 

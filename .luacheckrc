@@ -7,7 +7,7 @@ read_globals = {
     "InCombatLockdown", "UnitPowerMax", "C_UnitAuras", "IsXPUserDisabled", "GetMacroIndexByName", "GetMacroBody", "GetMacroInfo",
     "GetNumMacros", "CreateMacro", "EditMacro", "MacroFrame", "NUM_BAG_SLOTS",
     "NUM_TOTAL_EQUIPPED_BAG_SLOTS", "MAX_ACCOUNT_MACROS", "MAX_CHARACTER_MACROS",
-    "UIParent", "UISpecialFrames", "UnitClass", "GetSpecialization", "C_SpecializationInfo", "Settings", "SettingsPanel", "HideUIPanel", "GetSpecializationInfo",
+    "UIParent", "UISpecialFrames", "UnitClass", "GetSpecialization", "C_SpecializationInfo", "Settings", "SettingsPanel", "HideUIPanel", "ShowUIPanel", "GetSpecializationInfo",
     "GetTalentTabInfo", "GetNumTalentTabs", "IsResting", "UnitIsDeadOrGhost", "UnitOnTaxi", "GetProfessions", "GetProfessionInfo", "GetNumSkillLines", "GetSkillLineInfo", "issecretvalue", "C_Secrets", "GameTooltip", "ColorPickerFrame", "Minimap", "GetCursorPosition", "C_Map", "UnitBuff", "STANDARD_TEXT_FONT", "C_AddOns", "GetAddOnMetadata", "GetAddOnInfo", "GetRealZoneText",
 }
 files["Huddle/**"] = { globals = { "HuddleDB" } }
@@ -35,7 +35,7 @@ local FETTLE_API = {
     "UnitThreatSituation", "IsInInstance", "IsEncounterInProgress", "C_ChallengeMode", "issecrettable",
     "canaccesstable", "AbbreviateNumbers", "UnitHealthPercent", "CurveConstants", "GetUnitEmpowerHoldAtMaxTime", "GetUnitEmpowerStageDuration", "UnitGetDetailedHealPrediction",
 }
-files["Fettle/**"] = { globals = { "Fettle", "FettleDB", "FettleCharDB", "SlashCmdList", "SLASH_FETTLE1", "BINDING_HEADER_FETTLE", "BINDING_NAME_FETTLE_LFG_TOGGLE" }, read_globals = FETTLE_API }
+files["Fettle/**"] = { globals = { "Fettle", "FettleDB", "FettleCharDB", "SlashCmdList", "SLASH_FETTLE1", "BINDING_HEADER_FETTLE", "BINDING_NAME_FETTLE_LFG_TOGGLE", "Fettle_OnAddonCompartmentClick", "Fettle_OnAddonCompartmentEnter", "Fettle_OnAddonCompartmentLeave" }, read_globals = FETTLE_API }
 files["Fettle_*/**"] = { globals = { "SlashCmdList" }, read_globals = FETTLE_API }
 local LFG_API = {
         "C_LFGList", "C_ChatInfo", "C_PartyInfo", "C_Timer", "C_AddOns", "GetAddOnMetadata", "CreateFrame", "UIParent",

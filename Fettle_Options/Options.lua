@@ -186,6 +186,9 @@ local function generalEntries()
         { type = "dropdown", label = "Window and text size (all characters)", choices = sizeChoices,
             get = function() return F.Themes.WindowScale() end,
             set = function(v) F.Themes.SetWindowScale(v) end },
+        { type = "toggle", label = "Minimap button (all characters)",
+            get = function() return F.MinimapButton.IsShown() end,
+            set = function(on) F.MinimapButton.SetShown(on) end },
         { type = "text", text = "", refresh = function(w)
             w:SetText(("Profile: %s. Pick and manage profiles on the Profiles page."):format(F.DB.activeName or F.DB.ActiveProfileName()))
         end },
