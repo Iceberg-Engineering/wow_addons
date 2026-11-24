@@ -203,10 +203,8 @@ end
 -- Watches hooksecurefunc from now on (call it after T.reset, before the
 -- addon loads). Returns two tables, hooked[tbl][name] = true and
 -- hookCount[tbl][name] = how many hooks: the keys a secure hook may add to
--- the game's tables, and how often each was hooked. Like the client, each
--- hook runs as addon code even when the game's own secure code called the
--- hooked function (the mock's own hooksecurefunc would run it at the
--- caller's secure depth), so its protected calls in combat are recorded.
+-- the game's tables, and how often each was hooked. The hooks themselves
+-- run as the mock's hooksecurefunc runs them: as addon code (T.reset).
 function T.trackHooks()
     local hooked, hookCount = {}, {}
     local realHook = _G.hooksecurefunc
@@ -216,7 +214,7 @@ function T.trackHooks()
         hooked[tbl][name] = true
         hookCount[tbl] = hookCount[tbl] or {}
         hookCount[tbl][name] = (hookCount[tbl][name] or 0) + 1
-        return realHook(tbl, name, function(...) return T.insecure(fn, ...) end)
+        return realHook(tbl, name, fn)
     end
     return hooked, hookCount
 end
@@ -701,12 +699,15 @@ function T.reset()
         return ...
     end
     _G.securecallfunction = function(fn, ...) return passOn(pcall(fn, ...)) end
+    -- Like the client, a secure hook runs as addon code even when the
+    -- game's own secure code called the hooked function, so its protected
+    -- calls in combat are recorded (T.insecure).
     _G.hooksecurefunc = function(tbl, name, fn)
         if type(tbl) == "string" then tbl, name, fn = _G, tbl, name end
         local old = tbl[name] or function() end
         tbl[name] = function(...)
             local r = { old(...) }
-            fn(...)
+            T.insecure(fn, ...)
             return unpack(r)
         end
     end
