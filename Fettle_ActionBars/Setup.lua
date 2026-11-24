@@ -1,0 +1,50 @@
+-- Fettle_ActionBars: Fettle's own action bars (roadmap 2.5). Settings
+-- follow the active profile; positions follow the Edit Mode layout (core
+-- bridge). Pet and stance bars (2.6), range and usable colouring and
+-- cooldown text (2.7) and keybind mode (2.8) come later.
+
+local _, ns = ...
+
+-- The game's eight action bars: their first action slot, the key binding
+-- names their buttons answer to, the game's own bar and buttons, and the
+-- default position (Edit Mode moves it).
+-- Bar 1 pages (bar 1 to 6 with Shift+wheel, stance, form, possess); the
+-- others always show their own slots, as the game's do.
+ns.BARS = {
+    { key = "bar1", point = "BOTTOM", x = 0, y = 12, label = "Action bar 1", slot = 1, binding = "ACTIONBUTTON", paging = true,
+        game = { "MainActionBar", "MainMenuBar" }, gameButton = "ActionButton" },
+    { key = "bar2", point = "BOTTOM", x = 0, y = 54, label = "Action bar 2", slot = 61, binding = "MULTIACTIONBAR1BUTTON",
+        game = { "MultiBarBottomLeft" }, gameButton = "MultiBarBottomLeftButton" },
+    { key = "bar3", point = "BOTTOM", x = 0, y = 96, label = "Action bar 3", slot = 49, binding = "MULTIACTIONBAR2BUTTON",
+        game = { "MultiBarBottomRight" }, gameButton = "MultiBarBottomRightButton" },
+    { key = "bar4", point = "RIGHT", x = -8, y = 0, label = "Action bar 4", slot = 25, binding = "MULTIACTIONBAR3BUTTON",
+        game = { "MultiBarRight" }, gameButton = "MultiBarRightButton" },
+    { key = "bar5", point = "RIGHT", x = -50, y = 0, label = "Action bar 5", slot = 37, binding = "MULTIACTIONBAR4BUTTON",
+        game = { "MultiBarLeft" }, gameButton = "MultiBarLeftButton" },
+    { key = "bar6", point = "BOTTOM", x = 0, y = 138, label = "Action bar 6", slot = 145, binding = "MULTIACTIONBAR5BUTTON",
+        game = { "MultiBar5" }, gameButton = "MultiBar5Button" },
+    { key = "bar7", point = "BOTTOM", x = 0, y = 180, label = "Action bar 7", slot = 157, binding = "MULTIACTIONBAR6BUTTON",
+        game = { "MultiBar6" }, gameButton = "MultiBar6Button" },
+    { key = "bar8", point = "BOTTOM", x = 0, y = 222, label = "Action bar 8", slot = 169, binding = "MULTIACTIONBAR7BUTTON",
+        game = { "MultiBar7" }, gameButton = "MultiBar7Button" },
+}
+
+-- Per bar: enabled (Fettle's bar shows) and hideGame (the game's bar is
+-- hidden), the four-way choice every replaced frame has (DESIGN.md,
+-- "Hiding the Blizzard frames Fettle replaces"). Bars 1 to 5 are Fettle's
+-- by default; 6 to 8 stay the game's until the player picks.
+local function bar(on, perRow)
+    return {
+        enabled = on, hideGame = on, buttons = 12, perRow = perRow, size = 36, spacing = 4,
+        showHotkeys = true, showMacroText = true,
+    }
+end
+
+ns.DEFAULTS = {
+    bar1 = bar(true, 12), bar2 = bar(true, 12), bar3 = bar(true, 12),
+    bar4 = bar(true, 1), bar5 = bar(true, 1),
+    bar6 = bar(false, 12), bar7 = bar(false, 12), bar8 = bar(false, 12),
+    showEmpty = false, -- empty buttons stay visible (they always show while dragging)
+}
+
+ns.host = Fettle.NewHost("ActionBars", { defaults = ns.DEFAULTS })

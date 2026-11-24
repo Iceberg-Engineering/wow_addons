@@ -595,6 +595,39 @@ function T.reset()
         end,
     }
 
+    -- Action bars: W.actions[slot] = { texture=, count=, text=, consumable=,
+    -- current=, cooldown={start, duration} }; W.bindings[command] = { keys };
+    -- W.overrideBindings[key] = { owner=, click= }.
+    W.actions, W.bindings, W.overrideBindings, W.picked = {}, {}, {}, {}
+    local function action(slot) return W.actions[slot] end
+    _G.HasAction = function(slot) return action(slot) ~= nil end
+    _G.GetActionTexture = function(slot) return action(slot) and action(slot).texture end
+    _G.GetActionCount = function(slot) return action(slot) and action(slot).count or 0 end
+    _G.GetActionText = function(slot) return action(slot) and action(slot).text end
+    _G.IsConsumableAction = function(slot) return action(slot) ~= nil and action(slot).consumable == true end
+    _G.IsStackableAction = function() return false end
+    _G.IsCurrentAction = function(slot) return action(slot) ~= nil and action(slot).current == true end
+    _G.IsAutoRepeatAction = function() return false end
+    _G.GetActionCooldown = function(slot)
+        local cd = action(slot) and action(slot).cooldown
+        if cd then return cd[1], cd[2], 1, 1 end
+        return 0, 0, 1, 1
+    end
+    _G.GetBindingKey = function(command) return unpack(W.bindings[command] or {}) end
+    _G.SetOverrideBindingClick = function(owner, _, key, click)
+        if W.combat then W.secureCalls[#W.secureCalls + 1] = "SetOverrideBindingClick" end
+        W.overrideBindings[key] = { owner = owner, click = click }
+    end
+    _G.ClearOverrideBindings = function(owner)
+        if W.combat then W.secureCalls[#W.secureCalls + 1] = "ClearOverrideBindings" end
+        for key, b in pairs(W.overrideBindings) do
+            if b.owner == owner then W.overrideBindings[key] = nil end
+        end
+    end
+    _G.PickupAction = function(slot) W.picked[#W.picked + 1] = "pickup:" .. slot end
+    _G.PlaceAction = function(slot) W.picked[#W.picked + 1] = "place:" .. slot end
+    _G.IsModifiedClick = function() return false end
+
     _G.SlashCmdList = {}
     _G.GetCVar = function(k) return W.cvars[k] end
     _G.GetCVarBool = function(k) return W.cvars[k] == "1" or W.cvars[k] == true end

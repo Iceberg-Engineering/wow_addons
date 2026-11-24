@@ -1,0 +1,138 @@
+-- Fettle_ActionBars: builds the bars, follows profile and theme changes,
+-- updates the buttons from the game's events, and registers the settings
+-- page and Edit Mode movers.
+
+local _, ns = ...
+local host = ns.host
+
+local bars = {}
+ns.bars = bars
+
+local function apply()
+    local db = host:GetDB()
+    local hide = {}
+    for _, def in ipairs(ns.BARS) do
+        local bar = bars[def.key]
+        local s = db[def.key]
+        bar:Layout()
+        bar:Enable(s.enabled)
+        hide[def.key] = s.hideGame -- hidden with or without Fettle's
+    end
+    ns.Hide.Apply(hide)
+end
+ns.Apply = apply
+
+for _, def in ipairs(ns.BARS) do
+    local bar = ns.NewBar(def)
+    bars[def.key] = bar
+    host:AddMovable(bar.header, def.key, { label = def.label, point = def.point, x = def.x, y = def.y })
+end
+
+apply()
+host:On("PROFILE_CHANGED", apply)
+host:On("THEME_CHANGED", function()
+    for _, bar in pairs(bars) do bar:Style() end
+end)
+
+local function each(method)
+    for _, def in ipairs(ns.BARS) do bars[def.key]:Each(method) end
+end
+
+-- Which buttons show a slot: all the slots of a bar that doesn't page,
+-- and on bar 1 whatever its page is now.
+local function updateSlot(slot)
+    for _, def in ipairs(ns.BARS) do
+        local bar = bars[def.key]
+        if bar.on then
+            for _, btn in ipairs(bar.buttons) do
+                if btn.slot == slot then btn:Update() end
+            end
+        end
+    end
+end
+
+local events = CreateFrame("Frame")
+for _, e in ipairs({
+    "PLAYER_ENTERING_WORLD", "ACTIONBAR_SLOT_CHANGED", "ACTIONBAR_PAGE_CHANGED", "UPDATE_BONUS_ACTIONBAR",
+    "UPDATE_VEHICLE_ACTIONBAR", "UPDATE_OVERRIDE_ACTIONBAR", "UPDATE_SHAPESHIFT_FORM", "ACTIONBAR_UPDATE_COOLDOWN",
+    "ACTIONBAR_UPDATE_STATE", "ACTIONBAR_UPDATE_USABLE", "SPELL_UPDATE_CHARGES", "UPDATE_BINDINGS",
+    "ACTIONBAR_SHOWGRID", "ACTIONBAR_HIDEGRID", "CVAR_UPDATE", "START_AUTOREPEAT_SPELL", "STOP_AUTOREPEAT_SPELL",
+    "BAG_UPDATE_DELAYED",
+}) do pcall(events.RegisterEvent, events, e) end
+events:SetScript("OnEvent", function(_, event, arg1)
+    if event == "ACTIONBAR_SLOT_CHANGED" then
+        if arg1 and arg1 > 0 then updateSlot(arg1) else each("Update") end
+    elseif event == "ACTIONBAR_UPDATE_COOLDOWN" or event == "SPELL_UPDATE_CHARGES" then
+        each("UpdateCooldown")
+    elseif event == "ACTIONBAR_UPDATE_STATE" or event == "START_AUTOREPEAT_SPELL" or event == "STOP_AUTOREPEAT_SPELL" then
+        each("UpdateState")
+    elseif event == "UPDATE_BINDINGS" then
+        for _, bar in pairs(bars) do bar:Bind() end
+        each("UpdateHotkey")
+    elseif event == "ACTIONBAR_SHOWGRID" or event == "ACTIONBAR_HIDEGRID" then
+        ns.grid = event == "ACTIONBAR_SHOWGRID"
+        each("UpdateShown")
+    elseif event == "CVAR_UPDATE" then
+        -- "Cast on key down" changed: register clicks again.
+        for _, bar in pairs(bars) do bar:Layout() end
+    else
+        -- Pages, forms, vehicles, bags (item counts), entering the world.
+        each("Update")
+    end
+end)
+
+---------------------------------------------------------------------------
+-- Settings
+---------------------------------------------------------------------------
+
+-- Which bar shows: one choice over enabled and hideGame (roadmap 2.24's
+-- rule for every replaced frame).
+local WHICH = {
+    { value = "fettle", text = "Fettle's" },
+    { value = "game", text = "The game's" },
+    { value = "both", text = "Both" },
+    { value = "none", text = "Neither (hidden)" },
+}
+function ns.Which(key)
+    local s = host:GetDB()[key]
+    if s.enabled then return s.hideGame and "fettle" or "both" end
+    return s.hideGame and "none" or "game"
+end
+function ns.SetWhich(key, v)
+    local s = host:GetDB()[key]
+    local wasHidden = s.hideGame
+    s.enabled = v == "fettle" or v == "both"
+    s.hideGame = v == "fettle" or v == "none"
+    apply()
+    if wasHidden and not s.hideGame and ns.Hide.WasHidden(key) then
+        host:Print("The game's bar comes back after a /reload.")
+    end
+end
+
+local options = {
+    { type = "text", text = "Move the bars in Edit Mode (Esc > Edit Mode). Settings follow your profile. Your key bindings for the game's bars work on Fettle's." },
+    { type = "toggle", label = "Show empty buttons", key = "showEmpty",
+        tip = "Empty buttons always show while you drag a spell or item." },
+}
+for _, def in ipairs(ns.BARS) do
+    local key = def.key
+    for _, e in ipairs({
+        { type = "tab", text = def.label:gsub("Action bar ", "Bar ") },
+        { type = "dropdown", label = "Bar shown", choices = WHICH,
+            tip = "A game bar you hide comes back only after a reload. The game's vehicle and override bars always stay the game's.",
+            get = function() return ns.Which(key) end,
+            set = function(v) ns.SetWhich(key, v) end },
+        { type = "slider", label = "Buttons", key = key .. ".buttons", min = 1, max = 12, step = 1 },
+        { type = "slider", label = "Buttons per row", key = key .. ".perRow", min = 1, max = 12, step = 1 },
+        { type = "slider", label = "Button size", key = key .. ".size", min = 20, max = 64, step = 1 },
+        { type = "slider", label = "Spacing", key = key .. ".spacing", min = 0, max = 12, step = 1 },
+        { type = "toggle", label = "Key bindings", key = key .. ".showHotkeys" },
+        { type = "toggle", label = "Macro names", key = key .. ".showMacroText" },
+    }) do options[#options + 1] = e end
+end
+
+host:AddSettingsPage({
+    title = "Action bars",
+    options = options,
+    onChange = function() apply() end,
+})
