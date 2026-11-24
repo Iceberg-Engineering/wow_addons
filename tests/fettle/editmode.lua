@@ -43,6 +43,14 @@ p, x, y = pos(frame)
 T.check(p == "TOPLEFT" and x == 0 and y == 0, "snapped to the screen corner")
 T.check(rawget(FettleDB.layouts, "Mine") == nil or rawget(FettleDB.layouts.Mine, "Units.player") == nil, "pending until saved")
 
+-- The outline follows the frame's size while it shows (the party frames
+-- turned from a column to a row in Edit Mode).
+frame:SetSize(400, 30)
+T.eq(overlay.width, 400, "outline follows a new width")
+T.eq(overlay.height, 30, "outline follows a new height")
+frame:SetSize(200, 50)
+T.eq(overlay.width, 200, "outline follows back")
+
 -- Selecting loads the panel from Fettle_Options.
 overlay.scripts.OnMouseDown(overlay)
 T.check(T.world.loaded.Fettle_Options, "panel loads Fettle_Options")

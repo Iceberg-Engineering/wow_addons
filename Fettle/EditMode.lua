@@ -359,6 +359,12 @@ local function makeOverlay(m)
         local point, x, y = Edit.AnchorFor(left, bottom, w, h)
         Edit.Move(m.key, point, x, y)
     end)
+    -- The frame changes size on its own (the party frames turned from a
+    -- column to a row): the outline follows while it shows. Every movable
+    -- is a frame of Fettle's own, so the hook is on Fettle's frame.
+    m.frame:HookScript("OnSizeChanged", function()
+        if o:IsShown() then Edit.SyncOverlay(m) end
+    end)
     m.overlay = o
     return o
 end
