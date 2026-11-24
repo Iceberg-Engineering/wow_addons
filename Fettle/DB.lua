@@ -522,11 +522,26 @@ DB.MIGRATIONS[3] = {
     end,
 }
 
+-- The data bars' choice as schema 3 defaults it (Fettle_DataBars/Setup.lua
+-- holds the same; a test keeps them equal). Exports write it in full
+-- (Share.Export), so an older Fettle, whose default was "Fettle's", reads
+-- the choice that was made.
+DB.DATABARS_CHOICE = { enabled = true, hideGame = false }
+
+-- Strings exported before schema 3 carry no schema. They may be at schema
+-- 1 or 2, which can't be told apart, so they count as 2 and get only the
+-- profile steps from 3 on. That leaves a gap: step 2 (raid frames, 3.2)
+-- has no profile step, as running it on a schema 2 string would turn
+-- Fettle's raid frames off, so a string made before 3.2 imports its raid
+-- choice with today's meaning (Fettle's raid frames, where it had the
+-- game's or hidden).
+DB.UNMARKED_SCHEMA = 2
+
 -- Run the profile steps (MIGRATIONS[n].profile) a profile from schema
 -- `from` is missing, in place. For imported profiles; a step that errors
 -- is skipped (the import is checked against the defaults after).
 function DB.MigrateProfile(p, from)
-    from = (type(from) == "number" and from >= 1) and math.floor(from) or 1
+    from = (type(from) == "number" and from >= 1) and math.floor(from) or DB.UNMARKED_SCHEMA
     for n = from + 1, DB.SCHEMA do
         local step = DB.MIGRATIONS[n] and DB.MIGRATIONS[n].profile
         if step then pcall(step, p) end

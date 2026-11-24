@@ -272,6 +272,20 @@ function Share.Export(name, opts)
     -- Fettle runs the profile steps it is missing (DB.MigrateProfile).
     -- Older readers ignore it; v stays 1.
     local data = { v = 1, kind = "profile", name = name, profile = rawCopy(profile), schema = ns.DB.SCHEMA }
+    -- The data bars' choice in full (roadmap R4.3): its default changed in
+    -- schema 3, so a value left out would read as the old default
+    -- ("Fettle's", or hidden) in an older Fettle. Written into every
+    -- profile while the module is loaded, and otherwise into a profile
+    -- that holds data bar settings (one that holds none reads as the
+    -- reader's own default, as any untouched profile does).
+    local bars = data.profile.DataBars
+    if ns.DB.ACCOUNT.profiles["?"].DataBars or type(bars) == "table" then
+        bars = type(bars) == "table" and bars or {}
+        data.profile.DataBars = bars
+        for key, v in pairs(ns.DB.DATABARS_CHOICE) do
+            if bars[key] == nil then bars[key] = v end
+        end
+    end
     local themeKey = rawget(profile, "theme")
     local custom = type(themeKey) == "string" and rawget(ns.DB.account.themes, themeKey)
     if type(custom) == "table" then data.theme = rawCopy(custom) end

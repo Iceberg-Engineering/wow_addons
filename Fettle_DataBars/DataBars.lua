@@ -158,16 +158,21 @@ local function apply()
 end
 ns.Apply = apply
 
--- Where the bars go: side by side under action bar 1 by default (the
--- wizard's Damage layout; Fettle's bar 1 sits 12 px up and is 476 px
--- wide). The Healer and Tank layouts keep the lower middle for party and
--- unit frames, so the bars go to the top of the screen, one under the
--- other.
-ns.PRESETS = ns.PRESETS or {}
-ns.PRESETS.xp = { Healer = { "TOP", 0, -6 }, Tank = { "TOP", 0, -6 } }
-ns.PRESETS.rep = { Healer = { "TOP", 0, -20 }, Tank = { "TOP", 0, -20 } }
-host:AddMovable(xpBar.frame, "xp", { label = L["XP bar"], point = "BOTTOM", x = -120, y = 1, presets = ns.PRESETS.xp })
-host:AddMovable(repBar.frame, "rep", { label = L["Reputation bar"], point = "BOTTOM", x = 120, y = 1, presets = ns.PRESETS.rep })
+-- Where the bars go, in every layout: the top middle of the screen, XP
+-- above reputation (roadmap R4.3). The game's status bars stay by default
+-- ("both"), and they fill the bottom middle: StatusTrackingBarManager is
+-- 571 x 34 at BOTTOM, its two 17 px containers stacked inside it (live
+-- StatusTrackingBar.xml and EditModePresetLayouts.lua). Just above them
+-- sit the game's main action bar or Fettle's action bar 1 (BOTTOM, 12 px
+-- up), so the bottom middle has no free row; the top middle is where the
+-- Healer and Tank layouts already put the bars.
+ns.PLACES = { xp = { "TOP", 0, -6 }, rep = { "TOP", 0, -20 } }
+local function movable(bar, key, label)
+    local p = ns.PLACES[key]
+    host:AddMovable(bar.frame, key, { label = label, point = p[1], x = p[2], y = p[3] })
+end
+movable(xpBar, "xp", L["XP bar"])
+movable(repBar, "rep", L["Reputation bar"])
 
 apply()
 host:On("PROFILE_CHANGED", apply)
