@@ -53,7 +53,7 @@ end
 -- for every bar Fettle hides and every bar Fettle shows (Bar:Enable), so
 -- with "Both" the game's buttons hiding on their own count too.
 function Hide.Watch(def)
-    if def.kind then return end
+    if def.kind or not def.gameButton then return end
     for i = 1, 12 do
         local name = def.gameButton .. i
         local b = _G[name]
@@ -73,7 +73,7 @@ local function hideBar(def)
             if def.kind then quietBar(f) end
         end
     end
-    for i = 1, 12 do
+    for i = 1, def.gameButton and 12 or 0 do
         local name = def.gameButton .. i
         local b = _G[name]
         if b and not done[name] then

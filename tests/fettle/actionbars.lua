@@ -379,10 +379,10 @@ for _, e in ipairs(page.options) do
     if e.type == "tab" then tabs = tabs + 1 end
     if e.label == "Bar shown" then
         shown = shown + 1
-        T.eq(#e.choices, 4, "four choices")
+        T.eq(#e.choices, (shown == 9 or shown == 10) and 2 or 4, "four choices; bars 9 and 10, with no game bar: on or off")
     end
 end
-T.eq(tabs, 11, "a tab per bar, pet and stance too, and All bars")
+T.eq(tabs, 15, "a tab per bar, pet and stance too, and All bars; two each for bars 9 and 10")
 -- The choice reads and writes the active profile's settings, at use.
 local entry
 for _, e in ipairs(page.options) do if e.label == "Bar shown" and not entry then entry = e end end
@@ -394,7 +394,7 @@ T.eq(ns.host:GetDB().bar1.hideGame, false, "written to the profile in use")
 F.DB.char.override = nil
 F.SetProfileChanged()
 T.eq(entry.get(), "fettle", "and read from the profile in use")
-T.eq(shown, 10, "a choice per bar")
+T.eq(shown, 12, "a choice per bar")
 
 -- Edit Mode movers, at the default places.
 T.check(F.EditMode.Position("ActionBars.bar1") == "BOTTOM", "bar 1 movable, at the bottom")

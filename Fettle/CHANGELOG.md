@@ -96,6 +96,7 @@ Fettle's first release: a complete, lightweight replacement for the game's inter
 - The game's Press and Hold Casting setting now works on Fettle's action buttons: hold the key to keep casting.
 - Action buttons now show when your target is out of range (a red icon, or red key text if you prefer), turn grey when you can't use them and blue when you lack mana or another resource, and show the seconds left on cooldowns. Each can be changed or switched off in the new All bars section of the Action bars page.
 - Choose when each bar shows, on its tab of the Action bars page: always, only in combat, only out of combat, on mouseover (the bar is faded until you point at it), hidden, or your own macro conditions such as `[combat][harm] show; hide`. Conditions that aren't written as conditions followed by show or hide make the bar show always, and Fettle says so; a misspelt condition may simply never match. Every bar shows while Edit Mode is open, and vehicles and pet battles still hide the bars as before.
+- New action bars 9 and 10, off until you switch them on in the Action bars page, for action slots 97 to 120 that the game shows on no bar of its own. Move them in Edit Mode like the others, and set their keys in keybind mode or under Fettle in the game's Key Bindings. Druids: these slots are your Bear Form (bar 9) and Moonkin Form (bar 10) actions, so what you place there also shows on bar 1 in that form.
 
 ### Bags and bank
 

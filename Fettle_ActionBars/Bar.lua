@@ -53,7 +53,7 @@ local ON_CHILD_PAGE = [[
 ]]
 
 -- The header only: its buttons are made the first time the bar is switched
--- on (Bar:Build), so bars 6 to 8, off by default, cost nothing until a
+-- on (Bar:Build), so bars 6 to 10, off by default, cost nothing until a
 -- player picks them (R2.12). The header is the Edit Mode mover either way.
 function ns.NewBar(def)
     local header = CreateFrame("Frame", "FettleActionBars_" .. def.key, UIParent, "SecureHandlerStateTemplate")

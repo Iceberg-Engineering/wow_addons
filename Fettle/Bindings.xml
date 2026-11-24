@@ -5,4 +5,79 @@
 	<Binding name="FETTLE_LFG_TOGGLE" header="FETTLE" category="ADDONS">
 		if Fettle_LFG_Toggle then Fettle_LFG_Toggle() end
 	</Binding>
+	<!-- Action bars 9 and 10 (Fettle_ActionBars): the game has no bindings
+	     for these slots. While Fettle's bar is on, its override bindings
+	     click the button on these keys; otherwise they do nothing. -->
+	<Binding name="FETTLE_ACTIONBAR9BUTTON1" header="FETTLE_ACTIONBAR9" category="ADDONS">
+		-- Fettle_ActionBars clicks its button (an override binding)
+	</Binding>
+	<Binding name="FETTLE_ACTIONBAR9BUTTON2" category="ADDONS">
+		-- Fettle_ActionBars clicks its button (an override binding)
+	</Binding>
+	<Binding name="FETTLE_ACTIONBAR9BUTTON3" category="ADDONS">
+		-- Fettle_ActionBars clicks its button (an override binding)
+	</Binding>
+	<Binding name="FETTLE_ACTIONBAR9BUTTON4" category="ADDONS">
+		-- Fettle_ActionBars clicks its button (an override binding)
+	</Binding>
+	<Binding name="FETTLE_ACTIONBAR9BUTTON5" category="ADDONS">
+		-- Fettle_ActionBars clicks its button (an override binding)
+	</Binding>
+	<Binding name="FETTLE_ACTIONBAR9BUTTON6" category="ADDONS">
+		-- Fettle_ActionBars clicks its button (an override binding)
+	</Binding>
+	<Binding name="FETTLE_ACTIONBAR9BUTTON7" category="ADDONS">
+		-- Fettle_ActionBars clicks its button (an override binding)
+	</Binding>
+	<Binding name="FETTLE_ACTIONBAR9BUTTON8" category="ADDONS">
+		-- Fettle_ActionBars clicks its button (an override binding)
+	</Binding>
+	<Binding name="FETTLE_ACTIONBAR9BUTTON9" category="ADDONS">
+		-- Fettle_ActionBars clicks its button (an override binding)
+	</Binding>
+	<Binding name="FETTLE_ACTIONBAR9BUTTON10" category="ADDONS">
+		-- Fettle_ActionBars clicks its button (an override binding)
+	</Binding>
+	<Binding name="FETTLE_ACTIONBAR9BUTTON11" category="ADDONS">
+		-- Fettle_ActionBars clicks its button (an override binding)
+	</Binding>
+	<Binding name="FETTLE_ACTIONBAR9BUTTON12" category="ADDONS">
+		-- Fettle_ActionBars clicks its button (an override binding)
+	</Binding>
+	<Binding name="FETTLE_ACTIONBAR10BUTTON1" header="FETTLE_ACTIONBAR10" category="ADDONS">
+		-- Fettle_ActionBars clicks its button (an override binding)
+	</Binding>
+	<Binding name="FETTLE_ACTIONBAR10BUTTON2" category="ADDONS">
+		-- Fettle_ActionBars clicks its button (an override binding)
+	</Binding>
+	<Binding name="FETTLE_ACTIONBAR10BUTTON3" category="ADDONS">
+		-- Fettle_ActionBars clicks its button (an override binding)
+	</Binding>
+	<Binding name="FETTLE_ACTIONBAR10BUTTON4" category="ADDONS">
+		-- Fettle_ActionBars clicks its button (an override binding)
+	</Binding>
+	<Binding name="FETTLE_ACTIONBAR10BUTTON5" category="ADDONS">
+		-- Fettle_ActionBars clicks its button (an override binding)
+	</Binding>
+	<Binding name="FETTLE_ACTIONBAR10BUTTON6" category="ADDONS">
+		-- Fettle_ActionBars clicks its button (an override binding)
+	</Binding>
+	<Binding name="FETTLE_ACTIONBAR10BUTTON7" category="ADDONS">
+		-- Fettle_ActionBars clicks its button (an override binding)
+	</Binding>
+	<Binding name="FETTLE_ACTIONBAR10BUTTON8" category="ADDONS">
+		-- Fettle_ActionBars clicks its button (an override binding)
+	</Binding>
+	<Binding name="FETTLE_ACTIONBAR10BUTTON9" category="ADDONS">
+		-- Fettle_ActionBars clicks its button (an override binding)
+	</Binding>
+	<Binding name="FETTLE_ACTIONBAR10BUTTON10" category="ADDONS">
+		-- Fettle_ActionBars clicks its button (an override binding)
+	</Binding>
+	<Binding name="FETTLE_ACTIONBAR10BUTTON11" category="ADDONS">
+		-- Fettle_ActionBars clicks its button (an override binding)
+	</Binding>
+	<Binding name="FETTLE_ACTIONBAR10BUTTON12" category="ADDONS">
+		-- Fettle_ActionBars clicks its button (an override binding)
+	</Binding>
 </Bindings>
