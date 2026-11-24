@@ -20,7 +20,7 @@ Every frame Fettle can replace gives you one choice: **Fettle's**, **the game's*
 - **Minimap.** Square or round, any size, with clock, coordinates, zone, difficulty, calendar, tracking and mail, and a drawer for other addons' minimap buttons.
 - **Tooltips.** In your theme, with class colours, guild, target and a health bar, and other players' item level and spec (asked politely, never in combat).
 - **Data bars.** XP with rested XP, reputation with renown and paragon, and the game's own micro menu and bag buttons in bars you can size and fade.
-- **Skins.** The game's quest tracker (Questie-safe), world map (with coordinates and an always-windowed option), character panel, talent window and spellbook in your theme. Each one is a tick, and unticking it gives the game's look back with no reload.
+- **Skins.** The game's quest tracker (Questie-safe), world map (with coordinates and an always-windowed option), character panel, talent window, spellbook, and loot window and roll frames in your theme. Each one is a tick, and unticking it gives the game's look back with no reload.
 - **Chat, group finder and macros.** Chinwag's account-wide chat, Huddle's filterable Looking For Group list and Larder's three food and potion macros, built in. Already use the separate addons? Fettle offers to move your settings over.
 
 ![Raid frames with incoming heals and absorb shields](IMAGE_FETTLE_RAID_URL)
