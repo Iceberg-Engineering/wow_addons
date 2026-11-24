@@ -10,7 +10,7 @@ _G.Settings = {
 _G.GameTooltip = T.newObject("GameTooltip", "GameTooltip")
 
 T.addon("Fettle_Options")
-local F = T.loadAddon("Fettle")
+local F = T.loadAddon("Fettle", { modulesOn = true })
 T.login()
 T.eq(#registered, 1, "page added to the AddOns settings list")
 T.eq(registered[1].name, "Fettle", "page named after the addon")

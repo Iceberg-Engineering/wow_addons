@@ -11,3 +11,4 @@ Kit.lua
 Options.lua
 EditPanel.lua
 Takeover.lua
+Welcome.lua

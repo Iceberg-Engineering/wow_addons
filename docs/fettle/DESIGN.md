@@ -359,7 +359,7 @@ Part of `Fettle_Options`. Opens on first login (or `/fettle wizard`). Five short
 4. Layout preset: DPS, Healer (raid frames central, bigger), or Tank, and whether to set up spec or role profiles.
 5. Take over from Chinwag/Huddle/Larder if found (the migration above), then reload.
 
-Round 1 ships a minimal version of page 5 (the takeover prompt) on its own; the full wizard comes in round 2.
+Round 1 ships a minimal version of page 5 (the takeover prompt) on its own, plus a first-login welcome (`Fettle/Welcome.lua`, `Fettle_Options/Welcome.lua`): one line in chat pointing at `/fettle`, and a prompt with the **opt-in modules** unticked. A module marked `optIn` in `Modules.list` (LFG, Larder, Units: they change how the game behaves) starts off on a fresh install; a takeover switches its module on. The welcome waits for a login without a takeover offer, shows once per account (`FettleDB.welcomed`), and `/fettle welcome` shows it again. The full wizard comes in round 2 and replaces it.
 
 ## Testing
 

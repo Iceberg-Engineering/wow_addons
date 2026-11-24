@@ -13,7 +13,7 @@ os.execute("mkdir -p '" .. tmp .. "/Fettle_Bags'")
 h = io.open(tmp .. "/Fettle_Bags/Fettle_Bags.toc", "w"); h:write("## LoadOnDemand: 1\n## Dependencies: Fettle\n"); h:close()
 T.addon("Fettle_Bags", { folder = tmp .. "/Fettle_Bags" })
 T.world.sv = { FettleDB = { modules = { Bags = false } } }
-local F = T.loadAddon("Fettle")
+local F = T.loadAddon("Fettle", { modulesOn = true })
 T.login()
 local before = T.world.memoryUpdates or 0
 SlashCmdList.FETTLE("perf")

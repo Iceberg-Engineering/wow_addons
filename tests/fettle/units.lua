@@ -9,7 +9,7 @@ _G.PetFrame = T.newObject("Frame", "PetFrame", UIParent)
 T.world.units.player = { name = "Tester", class = "PRIEST", isPlayer = true, health = 800, maxHealth = 1000,
     power = 500, maxPower = 1000, powerType = 0, level = 60 }
 T.addon("Fettle_Units")
-local F = T.loadAddon("Fettle")
+local F = T.loadAddon("Fettle", { modulesOn = true })
 T.login()
 T.eq(F.Modules.state.Units.status, "loaded", "Units module loads")
 local ns = T.world.addons.Fettle_Units.ns

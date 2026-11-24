@@ -804,7 +804,9 @@ function T.doLoad(name)
 end
 
 -- Register and load a normal (not load-on-demand) addon at startup.
+-- opts.modulesOn: switch the opt-in modules on first (T.modulesOn).
 function T.loadAddon(name, opts)
+    if opts and opts.modulesOn then T.modulesOn() end
     local a = T.addon(name, opts)
     local ok, why = T.doLoad(name)
     assert(ok, "could not load " .. name .. ": " .. tostring(why))
@@ -812,6 +814,16 @@ function T.loadAddon(name, opts)
 end
 
 -- Fire the login sequence.
+-- Switch on the opt-in modules (they start off on a fresh install) in the
+-- saved variables Fettle will load.
+function T.modulesOn()
+    T.world.sv.FettleDB = T.world.sv.FettleDB or {}
+    T.world.sv.FettleDB.modules = T.world.sv.FettleDB.modules or {}
+    for _, key in ipairs({ "LFG", "Larder", "Units" }) do
+        if T.world.sv.FettleDB.modules[key] == nil then T.world.sv.FettleDB.modules[key] = true end
+    end
+end
+
 function T.login()
     T.world.loggedIn = true
     T.fire("PLAYER_LOGIN")
