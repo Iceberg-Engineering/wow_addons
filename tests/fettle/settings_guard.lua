@@ -185,12 +185,16 @@ T.eq(sdb.open.anything, "x", "an open table is free-form")
 line, count = printedMatching("damaged")
 T.eq(count, 1, "one line")
 T.check(line and line:find("and 1 more%.$"), "eight names and a count: " .. tostring(line))
+local listed = line and line:match("have been reset: (.-) and 1 more%.$") or ""
+local names = {}
+for name in listed:gmatch("[^,]+") do names[#names + 1] = name end
+T.eq(#names, 8, "exactly eight names before the count")
 
 ---------------------------------------------------------------------------
 -- R2-2: huge numbers in an import, the module loaded
 ---------------------------------------------------------------------------
 
-F = boot({}, true)
+F = boot({}, true, { "Fettle_DataBars" })
 enc = C_EncodingUtil
 d = assert(F.Share.Decode(make({ v = 1, kind = "profile", name = "Big", profile = {
     ActionBars = { bar1 = { size = 999999999, perRow = -999999999, buttons = 6 } },
@@ -203,7 +207,7 @@ T.eq(d.profile.ActionBars.bar1.buttons, 6, "an ordinary number untouched")
 T.eq(d.profile.Units.player.width, 400, "unit frame width clamped")
 T.eq(d.profile.Group.party.height, 20, "party frame height clamped")
 -- Every module's defaults sit inside its sliders' ranges.
-T.check(F.DB.limits.Units and F.DB.limits.ActionBars and F.DB.limits.Group, "limits from each module's sliders")
+T.check(F.DB.limits.Units and F.DB.limits.ActionBars and F.DB.limits.Group and F.DB.limits.DataBars, "limits from each module's sliders")
 for key, limits in pairs(F.DB.limits) do
     local defaults = F.DB.ACCOUNT.profiles["?"][key]
     for path, lim in pairs(limits) do
@@ -249,7 +253,13 @@ local realPack = enc.CompressString
 enc.CompressString = function(text) return "\6" .. text end -- block type 3: no deflate reading parses
 local realInflate2 = realInflate
 realInflate = function(text)
-    if text == "\6big" then return ("x"):rep(S.MAX_DATA + 1) end
+    -- Valid CBOR for a good profile, padded past 64 KB: only the size check
+    -- after inflating can refuse it.
+    if text == "\6big" then
+        local big = "CBOR" .. T.cbor({ v = 1, kind = "profile", name = "Big", profile = {}, pad = ("x"):rep(S.MAX_DATA) })
+        assert(#big > S.MAX_DATA and C_EncodingUtil.DeserializeCBOR(big).name == "Big")
+        return big
+    end
     if text:sub(1, 1) == "\6" then return text:sub(2) end
     return realInflate2(text)
 end
@@ -385,6 +395,42 @@ T.eq(got, ("L"):rep(46) .. " 2", "a number added to a long name still fits")
 T.check(F.Themes.CheckName(got) == got, "and follows the rules")
 
 ---------------------------------------------------------------------------
+-- An error while loading at startup is passed on with its stack, and a
+-- module loaded later still says what its check reset
+---------------------------------------------------------------------------
+
+T.reset()
+_G.GameTooltip = T.newObject("GameTooltip", "GameTooltip")
+T.world.units.player = { name = "Tester", class = "PRIEST", isPlayer = true, health = 10, maxHealth = 10 }
+T.world.sv = { FettleDB = { modules = { Units = false }, profiles = { Default = { Units = { player = 5 } } } } }
+T.addon("Fettle_Units")
+local fettle = T.addon("Fettle")
+local realLoad = fettle.load
+fettle.load = function()
+    realLoad()
+    local previous = fettle.ns.OnDBReady
+    fettle.ns.OnDBReady = function()
+        if previous then previous() end
+        error("startup boom")
+    end
+end
+local errors = {}
+local realHandler = _G.geterrorhandler
+_G.geterrorhandler = function() return function(e) errors[#errors + 1] = e end end
+assert(T.doLoad("Fettle"))
+_G.geterrorhandler = realHandler
+local thrown
+for _, e in ipairs(errors) do
+    if tostring(e):find("startup boom", 1, true) then thrown = tostring(e) end
+end
+T.check(thrown ~= nil, "the error is passed on to the error handler")
+T.check(thrown and thrown:find("stack traceback", 1, true), "with the stack where it happened")
+F = fettle.ns
+T.login()
+T.eq(F.Modules.SetEnabled("Units", true), "loaded", "a module switched on after the error loads")
+T.check(printedMatching("Units.player"), "and its repair is reported (the startup flag was reset)")
+
+---------------------------------------------------------------------------
 -- Valid data is left byte-identical
 ---------------------------------------------------------------------------
 
@@ -394,9 +440,12 @@ T.check(F.Themes.CheckName(got) == got, "and follows the rules")
 local VALID = {
     FettleDB = {
         version = 2,
-        modules = { Units = true, ActionBars = true, Group = true },
+        modules = { Units = true, ActionBars = true, Group = true, DataBars = true, LFG = true },
+        global = { LFG = { mode = "hide", sortKey = "name", sortDesc = true, categoryID = 2 } },
         profiles = {
             Default = { theme = "Mine",
+                DataBars = { enabled = false, xp = { width = 1200, height = 4, text = "full", rested = false, hideAtMax = false },
+                    rep = { show = false, width = 80, height = 30, text = "none", showName = false } },
                 Units = { player = { width = 300, healthText = "both" }, cast = { focus = { enabled = false } }, classColours = false },
                 ActionBars = { bar1 = { size = 40, perRow = 6 }, showEmpty = true },
                 Group = { party = { growth = "up", width = 150 },
@@ -410,20 +459,25 @@ local VALID = {
         },
         themes = { Mine = { base = "neutral", accent = { 1, 0.5, 0, 1 }, fonts = { head = MONO }, edge = 2 } },
         layouts = { Modern = { ["Units.player"] = { "TOPLEFT", 40, -60, 1.25 }, ["ActionBars.bar1"] = { "BOTTOM", 0, 20, 1 },
-            ["Group.raid"] = { "TOPLEFT", 20, -200, 1 } } },
+            ["Group.raid"] = { "TOPLEFT", 20, -200, 1 }, ["DataBars.xp"] = { "BOTTOM", 0, 2, 1 } } },
     },
 }
+local GUARDED = { "Fettle_DataBars", "Fettle_LFG" }
 local before = copy(VALID)
-F = boot(copy(VALID))
+F = boot(copy(VALID), nil, GUARDED)
 T.eq(F.DB.SCHEMA, VALID.FettleDB.version, "the fixture is at the current schema")
 T.eq(F.Modules.state.Units.status, "loaded", "the modules load")
 T.eq(F.Modules.state.Group.status, "loaded", "raid settings included")
+T.eq(F.Modules.state.DataBars.status, "loaded", "data bar settings included")
+T.eq(F.Modules.Load("LFG"), true, "Huddle's settings (its hide mode) included")
 T.check(printedMatching("damaged") == nil, "no line for good settings")
 T.eq(F.hosts.Group:GetDB().raid.groupsPerLine, 8, "raid settings at a slider's end are kept")
+T.eq(F.hosts.DataBars:GetDB().xp.width, 1200, "data bar settings at a slider's end are kept")
+T.eq(F.hosts.LFG:GetDB().mode, "hide", "Huddle's hide mode is kept")
 T.fire("PLAYER_LOGOUT")
 T.saveVariables("FettleDB")
 local saved = T.world.sv.FettleDB
-for _, key in ipairs({ "version", "profiles", "themes", "layouts", "modules" }) do
+for _, key in ipairs({ "version", "profiles", "themes", "layouts", "modules", "global" }) do
     T.check(same(saved[key], before.FettleDB[key]), key .. " saved exactly as they were")
 end
 
