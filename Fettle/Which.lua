@@ -1,0 +1,66 @@
+-- Fettle core: the "which shows" choice every frame Fettle replaces has
+-- (roadmap 2.24, 2.25): Fettle's, the game's, both, or neither. One choice
+-- over the two settings it stands for: enabled (Fettle's frame shows) and
+-- hideGame (the game's frame is hidden). Modules use this instead of their
+-- own copy: the choices, reading and writing the two settings, the
+-- settings entry and the reload note.
+
+local _, ns = ...
+local L = ns.L
+
+local Which = {}
+ns.Which = Which
+
+Which.CHOICES = {
+    { value = "fettle", text = L["Fettle's"] },
+    { value = "game", text = L["The game's"] },
+    { value = "both", text = L["Both"] },
+    { value = "none", text = L["Neither (hidden)"] },
+}
+-- For a frame whose game version can't be hidden on its own: on or off.
+Which.FETTLE_ONLY = { Which.CHOICES[1], { value = "none", text = L["Not shown"] } }
+
+-- s: the frame's settings table ({ enabled, hideGame }).
+function Which.Get(s)
+    if s.enabled then return s.hideGame and "fettle" or "both" end
+    return s.hideGame and "none" or "game"
+end
+
+-- Returns true when the game's frame was hidden and is now asked back.
+function Which.Set(s, v)
+    local wasHidden = s.hideGame
+    s.enabled = v == "fettle" or v == "both"
+    s.hideGame = v == "fettle" or v == "none"
+    return (wasHidden and not s.hideGame) and true or false
+end
+
+-- A settings entry (Kit.Render dropdown) for one frame:
+--   label, tip     what the entry says
+--   settings()     the frame's settings table, read at use (profiles change)
+--   apply()        run after a change
+--   wasHidden()    true when the game's frame was hidden this session
+--   host, noun     for the reload note: "The game's <noun> comes back after a /reload."
+--   fettleOnly     only Fettle's or nothing (the game's can't be hidden alone)
+function Which.Entry(o)
+    if o.fettleOnly then
+        return { type = "dropdown", label = o.label, choices = Which.FETTLE_ONLY, tip = o.tip,
+            get = function() return o.settings().enabled and "fettle" or "none" end,
+            set = function(v)
+                o.settings().enabled = v == "fettle"
+                o.apply()
+            end }
+    end
+    return { type = "dropdown", label = o.label, choices = Which.CHOICES, tip = o.tip,
+        get = function() return Which.Get(o.settings()) end,
+        set = function(v) Which.Change(o, v) end }
+end
+
+-- Make the change an entry makes (also for modules' own callers): set,
+-- apply, and say when a hidden game frame needs a reload to come back.
+function Which.Change(o, v)
+    local back = Which.Set(o.settings(), v)
+    o.apply()
+    if back and o.wasHidden() then
+        o.host:Print(L["The game's %s comes back after a /reload."]:format(o.noun))
+    end
+end

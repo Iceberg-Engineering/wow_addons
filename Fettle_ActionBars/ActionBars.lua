@@ -118,29 +118,17 @@ end)
 -- Settings
 ---------------------------------------------------------------------------
 
--- Which bar shows: one choice over enabled and hideGame (roadmap 2.24's
--- rule for every replaced frame).
-local WHICH = {
-    { value = "fettle", text = "Fettle's" },
-    { value = "game", text = "The game's" },
-    { value = "both", text = "Both" },
-    { value = "none", text = "Neither (hidden)" },
-}
-function ns.Which(key)
-    local s = host:GetDB()[key]
-    if s.enabled then return s.hideGame and "fettle" or "both" end
-    return s.hideGame and "none" or "game"
+-- Which bar shows: the core's choice (Fettle/Which.lua, roadmap 2.24's
+-- rule for every replaced frame) over enabled and hideGame.
+local Which = Fettle.Which
+local function which(key, label, tip)
+    return {
+        label = label, tip = tip, settings = function() return host:GetDB()[key] end, apply = apply,
+        wasHidden = function() return ns.Hide.WasHidden(key) end, host = host, noun = "bar",
+    }
 end
-function ns.SetWhich(key, v)
-    local s = host:GetDB()[key]
-    local wasHidden = s.hideGame
-    s.enabled = v == "fettle" or v == "both"
-    s.hideGame = v == "fettle" or v == "none"
-    apply()
-    if wasHidden and not s.hideGame and ns.Hide.WasHidden(key) then
-        host:Print("The game's bar comes back after a /reload.")
-    end
-end
+function ns.Which(key) return Which.Get(host:GetDB()[key]) end
+function ns.SetWhich(key, v) Which.Change(which(key), v) end
 
 local options = {
     { type = "text", text = "Move the bars in Edit Mode (Esc > Edit Mode). Settings follow your profile. Your key bindings for the game's bars work on Fettle's." },
@@ -152,10 +140,8 @@ for _, def in ipairs(ns.BARS) do
     local tab = def.label:gsub("Action bar ", "Bar ")
     for _, e in ipairs({
         { type = "tab", text = tab },
-        { type = "dropdown", label = "Bar shown", choices = WHICH,
-            tip = "A game bar you hide comes back only after a reload. With Neither, the bar's keys still work the game's hidden bar. The game's vehicle and override bars always stay the game's.",
-            get = function() return ns.Which(key) end,
-            set = function(v) ns.SetWhich(key, v) end },
+        Which.Entry(which(key, "Bar shown",
+            "A game bar you hide comes back only after a reload. With Neither, the bar's keys still work the game's hidden bar. The game's vehicle and override bars always stay the game's.")),
         { type = "slider", label = def.kind == "stance" and "Buttons (at most your number of forms)" or "Buttons", key = key .. ".buttons",
             min = 1, max = def.count or 12, step = 1 },
         { type = "slider", label = "Buttons per row", key = key .. ".perRow", min = 1, max = def.count or 12, step = 1 },
