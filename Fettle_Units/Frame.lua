@@ -91,19 +91,31 @@ function UnitFrame:Settings()
     return ns.host:GetDB()[self.key]
 end
 
+-- Bar heights from the settings (plain numbers): at least 4 px of health
+-- bar whatever the sliders say.
+function UnitFrame:PowerHeight()
+    local s = self:Settings()
+    local powerH = s.showPower and math.min(s.powerHeight, s.height - 3 * PAD - 4) or 0
+    return powerH < 1 and 0 or powerH
+end
+
+function UnitFrame:HealthHeight()
+    local s = self:Settings()
+    local powerH = self:PowerHeight()
+    return s.height - 2 * PAD - (powerH > 0 and powerH + PAD or 0)
+end
+
 -- Size and inner layout. Secure frame: out of combat only.
 function UnitFrame:Layout()
     local s = self:Settings()
     ns.host:RunOutOfCombat(function()
         local f = self.frame
         f:SetSize(s.width, s.height)
-        -- Keep at least 4 px of health bar whatever the sliders say.
-        local powerH = s.showPower and math.min(s.powerHeight, s.height - 3 * PAD - 4) or 0
-        if powerH < 1 then powerH = 0 end
+        local powerH = self:PowerHeight()
         self.health:ClearAllPoints()
         self.health:SetPoint("TOPLEFT", PAD, -PAD)
         self.health:SetPoint("TOPRIGHT", -PAD, -PAD)
-        self.health:SetHeight(s.height - 2 * PAD - (powerH > 0 and powerH + PAD or 0))
+        self.health:SetHeight(self:HealthHeight())
         self.power:ClearAllPoints()
         self.power:SetPoint("BOTTOMLEFT", PAD, PAD)
         self.power:SetPoint("BOTTOMRIGHT", -PAD, PAD)
@@ -141,10 +153,12 @@ function UnitFrame:Style()
     self.frame.bg:SetVertexColor(host:Color("line"))
     self.health.bg:SetVertexColor(host:Color("surface"))
     self.power.bg:SetVertexColor(host:Color("surface"))
-    host:SetFont(self.name, "bodyBold", 12, "OUTLINE")
-    host:SetFont(self.level, "body", 11, "OUTLINE")
-    host:SetFont(self.healthText, "body", 11, "OUTLINE")
-    host:SetFont(self.status, "bodyBold", 12, "OUTLINE")
+    -- Text never taller than the health bar it sits on (large text sizes).
+    local max = self:HealthHeight() - 2
+    host:SetFont(self.name, "bodyBold", 12, "OUTLINE", max)
+    host:SetFont(self.level, "body", 11, "OUTLINE", max)
+    host:SetFont(self.healthText, "body", 11, "OUTLINE", max)
+    host:SetFont(self.status, "bodyBold", 12, "OUTLINE", max)
     self.name:SetTextColor(host:Color("text"))
     self.level:SetTextColor(host:Color("text")) -- on the coloured bar now: muted would be hard to read
     self.healthText:SetTextColor(host:Color("text"))

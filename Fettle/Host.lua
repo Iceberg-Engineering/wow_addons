@@ -97,13 +97,23 @@ function Host:RunOutOfCombat(fn, key)
 end
 
 -- Set a font string's font from the theme ("body", "bodyBold", "head", "mono").
--- For text on frames in the world: the size follows the account's frame
--- text size (Themes.FrameText, roadmap 2.23). Kit windows scale as a whole
--- instead.
-function Host:SetFont(fs, which, size, flags) -- luacheck: ignore 212
+-- For text on frames in the world only (unit frames, cast bars; Kit
+-- windows scale as a whole instead): the size follows the account's frame
+-- text size (Themes.FrameText, roadmap 2.23). max: the most the text may
+-- grow to (the bar it sits on), so large sizes never spill out of a small
+-- frame.
+function Host:SetFont(fs, which, size, flags, max) -- luacheck: ignore 212
     local t = ns.theme or ns.Themes.builtin.raidsage
-    size = math.floor((size or t.fontSize) * ns.Themes.FrameText() + 0.5)
+    size = size or t.fontSize
+    local scale = ns.Themes.FrameText()
+    if scale ~= 1 then size = math.floor(size * scale + 0.5) end
+    if max and max > 0 and size > max then size = max end
     ns.Themes.SetFont(fs, which, size, flags)
+end
+
+-- The account's text size for frames in the world, as a factor.
+function Host:FrameTextScale() -- luacheck: ignore 212
+    return ns.Themes.FrameText()
 end
 
 function Host:Print(...) -- luacheck: ignore 212

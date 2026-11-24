@@ -54,6 +54,36 @@ Th.SetFrameText(1.4)
 T.eq(Th.FrameText(), 1.5, "the nearest offered size")
 Th.SetFrameText(1)
 
+-- Large text never spills out of small frames: target of target (24 px)
+-- and the focus cast bar (16 px).
+Th.SetFrameText(1.5)
+local tot = units.frames.targettarget
+T.check(tot.name.font[2] <= tot:HealthHeight() - 2, ("target-of-target name fits its bar (%d px)"):format(tot.name.font[2]))
+T.eq(player.name.font[2], 18, "on a big frame it grows in full")
+local fcb = units.casts.focus
+T.check(fcb.name.font[2] <= 16 - 4, "focus cast bar text fits its bar")
+local cpn = units.casts.player.name
+local right
+for _, pt in ipairs(cpn.points) do if pt[1] == "RIGHT" then right = pt end end
+T.eq(right[4], -60, "cast bar name leaves room for the bigger time text")
+Th.SetFrameText(1)
+T.eq(player.name.font[2], 12, "back to normal: no rounding of the asked size")
+
+-- In combat a change waits, and then everything changes together.
+T.enterCombat()
+Th.SetChosenFont("bodyBold", mono)
+Th.SetFrameText(1.25)
+T.eq(Th.FrameTextSetting(), 1.25, "saved at once")
+T.eq(Th.FrameText(), 1, "in use only after combat")
+player:Style()
+T.eq(player.name.font[1], Th.builtin.raidsage.fonts.bodyBold, "a restyle in combat keeps the font in use")
+T.eq(player.name.font[2], 12, "and the size")
+T.leaveCombat()
+T.eq(player.name.font[1], mono, "after combat: the new font")
+T.eq(player.name.font[2], 15, "and size")
+Th.ResetFonts()
+Th.SetFrameText(1)
+
 -- The settings page.
 SlashCmdList.FETTLE("")
 local Options = T.world.addons.Fettle_Options.ns.Options
@@ -74,8 +104,28 @@ T.eq(byLabel["Text"].get(), "", "unchosen shows From the theme")
 T.eq(byLabel["Text"].choices()[1].text, "From the theme", "first choice follows the theme")
 byLabel["Text on frames (unit frames, cast bars)"].set(0.9)
 T.eq(Th.FrameText(), 0.9, "the page sets the frame text size")
+byLabel["Bold text"].set(mono)
 byLabel["Use the theme's fonts"].onClick()
 T.eq(next(F.DB.account.fonts), nil, "reset clears every chosen font")
+T.eq(player.name.font[1], Th.builtin.raidsage.fonts.bodyBold, "and the frames go back to the theme's font")
+byLabel["Window size (windows and their text)"].set(1.1)
+T.eq(Th.WindowScale(), 1.1, "the page sets the window size")
+Th.SetWindowScale(1)
+-- Settings windows use the chosen fonts too.
+Th.SetChosenFont("head", mono)
+local headerFound
+local function findHeader(frame)
+    for _, child in ipairs(frame.children or {}) do
+        if child.font and child.font[1] == mono and child.text == "Fonts" then headerFound = true end
+        findHeader(child)
+    end
+    for _, r in ipairs(frame.regions or {}) do
+        if r.font and r.font[1] == mono and r.text == "Fonts" then headerFound = true end
+    end
+end
+findHeader(page.content)
+T.check(headerFound, "a settings page heading in the chosen heading font")
+Th.ResetFonts()
 local view = Options.HEIGHT - 29 - 8 - 36
 T.check(page.content.height <= view, ("page fits (%d of %d px)"):format(page.content.height, view))
 
@@ -94,4 +144,12 @@ F = T.loadAddon("Fettle")
 T.login()
 T.check(type(F.DB.account.fonts) == "table", "damaged fonts repaired")
 T.eq(F.Themes.FrameText(), 1, "damaged size back to normal")
+T.eq(rawget(F.DB.account, "frameText"), nil, "the damaged value is cleared")
+-- Defaults aren't saved.
+F.Themes.SetFrameText(1)
+F.Themes.ResetFonts()
+T.fire("PLAYER_LOGOUT")
+T.saveVariables("FettleDB", "FettleCharDB")
+T.eq(T.world.sv.FettleDB.frameText, nil, "normal size not saved")
+T.eq(T.world.sv.FettleDB.fonts, nil, "no chosen fonts: nothing saved")
 T.done("fonts")

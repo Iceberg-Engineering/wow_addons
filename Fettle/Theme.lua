@@ -159,7 +159,7 @@ function Themes.Apply(force)
         pendingForce = false
         local key = Themes.Find(ns.DB.ActiveProfile().theme) or "raidsage"
         if not forced and ns.theme and ns.theme.key == key then return end
-        ns.theme = Themes.Resolve(key)
+        ns.theme = Themes.Snapshot(Themes.Resolve(key))
         ns.bus.Fire("THEME_CHANGED", ns.theme)
     end, "theme")
 end
@@ -346,7 +346,7 @@ function ns.OnDBReady()
     warmFonts()
     -- Set at once, even in combat (a /reload in combat): nothing has
     -- styled anything yet, so there is nothing to restyle.
-    ns.theme = Themes.Resolve(Themes.Find(ns.DB.ActiveProfile().theme) or "raidsage")
+    ns.theme = Themes.Snapshot(Themes.Resolve(Themes.Find(ns.DB.ActiveProfile().theme) or "raidsage"))
     ns.bus.Fire("THEME_CHANGED", ns.theme)
 end
 
@@ -405,25 +405,40 @@ local function offered(file)
     end
 end
 
--- The font file in use for a role.
-function Themes.Font(which)
-    which = ROLE[which] and which or "body"
+-- The account's chosen fonts (offered files only), by role.
+local function chosenNow()
+    local out = {}
     local chosen = ns.DB.account and rawget(ns.DB.account, "fonts")
-    local file = type(chosen) == "table" and chosen[which]
-    if type(file) == "string" and offered(file) then return file end
-    local t = ns.theme or Themes.builtin.raidsage
-    return t.fonts[which] or t.fonts.body
+    if type(chosen) ~= "table" then return out end
+    for which in pairs(ROLE) do
+        local file = chosen[which]
+        if type(file) == "string" and offered(file) then out[which] = file end
+    end
+    return out
 end
 
--- The font chosen for a role, or nil when it follows the theme.
+-- The font file in use for a role. What is in use changes only when the
+-- theme is applied (out of combat), so every frame changes together: a
+-- choice made in combat waits, like a theme change.
+function Themes.Font(which)
+    which = ROLE[which] and which or "body"
+    local t = ns.theme or Themes.builtin.raidsage
+    local chosen = t.chosenFonts or chosenNow()
+    return chosen[which] or t.fonts[which] or t.fonts.body
+end
+
+-- The font chosen for a role (saved, even if not applied yet), or nil when
+-- it follows the theme.
 function Themes.ChosenFont(which)
-    local chosen = ns.DB.account.fonts
-    local file = ROLE[which] and type(chosen) == "table" and chosen[which]
-    return type(file) == "string" and offered(file) and file or nil
+    return ROLE[which] and chosenNow()[which] or nil
+end
+
+function Themes.AnyChosenFont()
+    return next(chosenNow()) ~= nil
 end
 
 -- Choose a font for a role (nil or "" follows the theme again). Every
--- window and frame restyles.
+-- window and frame restyles (after combat).
 function Themes.SetChosenFont(which, file)
     if not ROLE[which] then return false end
     if file == "" then file = nil end
@@ -442,14 +457,27 @@ end
 -- to come), apart from the window size: these frames are laid out around
 -- their text, so they need no reflow.
 Themes.FRAME_TEXT_SCALES = { 0.8, 0.9, 1, 1.1, 1.25, 1.5 }
-function Themes.FrameText()
+-- The saved size (what the settings page shows).
+function Themes.FrameTextSetting()
     local a = ns.DB.account
     return nearest(Themes.FRAME_TEXT_SCALES, a and a.frameText)
+end
+-- The size in use (changes when the theme is applied, as fonts do).
+function Themes.FrameText()
+    local t = ns.theme
+    return t and t.frameText or Themes.FrameTextSetting()
 end
 
 function Themes.SetFrameText(v)
     ns.DB.account.frameText = nearest(Themes.FRAME_TEXT_SCALES, v)
     Themes.Apply(true)
+end
+
+-- What is in use, taken with the theme when it is applied.
+function Themes.Snapshot(t)
+    t.chosenFonts = chosenNow()
+    t.frameText = Themes.FrameTextSetting()
+    return t
 end
 
 -- /fettle scale <percent>
