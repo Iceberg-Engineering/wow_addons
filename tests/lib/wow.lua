@@ -501,6 +501,14 @@ local function childrenOf(self, regions)
     return unpack(out)
 end
 function Frame:GetChildren() return childrenOf(self, false) end
+-- The animation groups made on it (CreateAnimationGroup or XML).
+function Frame:GetAnimationGroups()
+    local out = {}
+    for _, c in ipairs(self.children) do
+        if rawget(c, "kind") == "AnimationGroup" then out[#out + 1] = c end
+    end
+    return unpack(out)
+end
 function Frame:GetRegions() return childrenOf(self, true) end
 function Frame:GetNumChildren() return select("#", childrenOf(self, false)) end
 function Frame:GetDrawLayer() return self.layer, self.sublevel or 0 end

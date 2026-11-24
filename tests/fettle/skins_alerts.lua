@@ -511,7 +511,7 @@ T.enterCombat()
 t = A.loot("Hidden in combat", 12)
 T.leaveCombat()
 T.eq(t.alpha, 0, "faded in combat")
-T.eq(t.mouse, nil, "its mouse untouched while it holds a protected frame in combat")
+T.eq(t.mouse, true, "its mouse untouched while it holds a protected frame in combat")
 T.eq(#W.secureCalls, 0, "no protected calls")
 
 -- A raid warning frame that is explicitly protected: its lines left alone.
@@ -549,6 +549,136 @@ world({ none = true })
 T.check(not skin.active, "nothing to skin: inactive")
 ok, err = pcall(Themes.Set, "neutral")
 T.check(ok, "a theme change without the frames doesn't error: " .. tostring(err))
+
+---------------------------------------------------------------------------
+-- Hidden toasts and their animations (AlertFrameSystems.xml: animIn and
+-- waitAndAnimOut animate the toast itself, over its own alpha)
+---------------------------------------------------------------------------
+world()
+local function fromTo(a) local st = A.animState(a) return st.from .. ">" .. st.to end
+local function animsOf(t)
+    local out = {}
+    for _, g in ipairs({ t.animIn, t.waitAndAnimOut }) do
+        for _, a in ipairs({ g:GetAnimations() }) do out[#out + 1] = fromTo(a) end
+    end
+    return table.concat(out, " ")
+end
+local TEMPLATE = "1>0 0>1 1>0"
+local function drawnAt(t, times)
+    local out, last = {}, 0
+    for _, at in ipairs(times) do
+        T.advance(at - last)
+        last = at
+        out[#out + 1] = string.format("%.2f", A.drawnAlpha(t))
+    end
+    return table.concat(out, " ")
+end
+local TIMES = { 0, 0.1, 0.2, 1, 4.5, 5.2 }
+
+-- The game's: the mock's animations draw the toast in and out.
+choose("toasts", "game")
+local seen = A.achievement("Shown by the game")
+T.eq(drawnAt(seen, TIMES), "0.00 0.50 1.00 1.00 0.67 0.20", "the game's: the toast fades in, waits and fades out")
+T.advance(1)
+T.eq(seen.shown, false, "and hides itself at the end")
+
+-- Hidden: nothing shows at any point, and the toast still hides itself.
+choose("toasts", "none")
+local t = A.achievement("Never seen")
+T.eq(t, seen, "the same toast, from its pool")
+T.eq(drawnAt(t, TIMES), "0.00 0.00 0.00 0.00 0.00 0.00", "hidden: never drawn, through the fade in, the wait and the fade out")
+T.eq(animsOf(t), "0>0 0>0 0>0", "its own Alpha animations held at 0")
+T.eq(t.alpha .. "/" .. tostring(t.mouse), "0/false", "its alpha 0, its mouse off")
+T.eq(t.shown, true, "still shown while its animations play (never hidden by Fettle)")
+T.advance(1)
+T.eq(t.shown, false, "it hides itself when waitAndAnimOut finishes, so its queue moves on")
+local free = A.achievementSystem.alertFramePool.free
+T.eq(free[#free], t, "back in its pool")
+T.eq(fieldsWritten(), "", "no field written on a toast or its animations")
+noScriptHooks("hidden toasts")
+
+-- Hidden again: the template's values are not recorded as 0.
+t = A.achievement("Hidden twice")
+T.eq(animsOf(t), "0>0 0>0 0>0", "held at 0 again")
+T.advance(6)
+choose("toasts", "fettle")
+t = A.achievement("Shown again")
+T.eq(animsOf(t), TEMPLATE, "Fettle's: the template's from and to back exactly")
+T.eq(drawnAt(t, { 0, 0.1, 0.2 }), "0.00 0.50 1.00", "and the toast fades in again")
+T.eq(t.alpha .. "/" .. tostring(t.mouse), "1/true", "its alpha and mouse back")
+T.advance(6)
+
+-- A choice changed while a hidden toast is on screen.
+choose("toasts", "none")
+t = A.achievement("On screen")
+choose("toasts", "game")
+T.eq(animsOf(t), TEMPLATE, "the game's, picked while it shows: the template's values back at once")
+T.eq(t.alpha .. "/" .. tostring(t.mouse), "1/true", "and its alpha and mouse")
+choose("toasts", "none")
+T.eq(animsOf(t) .. " " .. t.alpha, "0>0 0>0 0>0 0", "hidden while it shows: held at 0 at once")
+T.advance(6)
+choose("toasts", "game")
+
+-- An Alpha on a part (by childKey, as in LootUpgradeFrameTemplate) is
+-- left alone: the part draws under the toast's alpha.
+world()
+local part = A.loot("A part animated")
+local partAlpha = A.addAlpha(part.animIn, { target = part.glow, from = 0, to = 1, duration = 0.2 })
+T.advance(6)
+choose("toasts", "none")
+part = A.loot("A part animated, hidden")
+T.eq(fromTo(partAlpha), "0>1", "an animation on a part keeps its values")
+T.eq(animsOf(part), "0>0 0>0 0>1 0>0", "the toast's own held at 0, the part's not")
+T.advance(6)
+
+-- The mouse: given back as it was, and never taken while the cursor is
+-- over the toast (the game waits for OnLeave to fade it out).
+world()
+local m = A.loot("Mouse off already")
+T.advance(6)
+m:EnableMouse(false) -- another addon's
+choose("toasts", "none")
+m = A.loot("Mouse off already, hidden")
+T.advance(6)
+choose("toasts", "fettle")
+m = A.loot("Mouse off already, shown")
+T.eq(m.mouse, false, "a toast whose mouse was off gets it back off")
+T.advance(6)
+m:EnableMouse(true)
+choose("toasts", "none")
+m.mouseOver = true
+m = A.loot("Under the cursor")
+T.eq(m.mouse, true, "under the cursor: its mouse is left on")
+T.eq(m.waitAndAnimOut:IsPlaying(), false, "the game holds its fade out")
+T.eq(A.drawnAlpha(m), 0, "still not drawn")
+T.advance(10)
+T.eq(m.shown, true, "still waiting for the cursor")
+A.leave(m)
+T.advance(3)
+T.eq(m.shown, false, "the cursor leaves: OnLeave fades it out and it hides itself")
+m.mouseOver = false
+m = A.loot("Mouse taken")
+T.eq(m.mouse, false, "away from the cursor: its mouse is taken")
+T.advance(6)
+
+-- Style:Font compares font files across spellings: the client reporting
+-- the same file with other slashes or case is not a new font.
+world()
+local st = ns.NewStyle("spelling", skin)
+local fs = T.newObject("FontString", nil, UIParent)
+fs:SetFont("Fonts\\FRIZQT__.TTF", 12, "")
+st:Font(fs, "body")
+local themed = fs.font[1]
+T.check(themed ~= "Fonts\\FRIZQT__.TTF", "themed")
+local calls = 0
+local setFont = fs.SetFont
+fs.SetFont = function(...) calls = calls + 1 return setFont(...) end
+fs.font[1] = themed:lower():gsub("\\", "/")
+st:Font(fs, "body")
+T.eq(calls, 0, "the same file in another spelling: nothing set again")
+T.eq(st.fonts[fs], "Fonts\\FRIZQT__.TTF", "and the game's font still the one recorded")
+st:RestoreAll()
+T.eq(fs.font[1], "Fonts\\FRIZQT__.TTF", "restore gives back the game's")
 
 ---------------------------------------------------------------------------
 -- The settings tab, at 100% and 130% text
