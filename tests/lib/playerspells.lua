@@ -69,7 +69,9 @@
 -- TitleContainer.TitleText, Inset, PlayerTalentFrameTab1 to 3);
 -- opts.vanilla: the oldest PlayerTalentFrame, drawn by fixed textures
 -- (PlayerTalentFrameTopLeft and the rest) with PlayerTalentFrameTitleText
--- and no NineSlice.
+-- and no NineSlice. opts.spellBook(window): a function that makes the
+-- spellbook page (a frame, returned) in place of the small one here, for
+-- the spellbook skin's suite (tests/lib/spellbook.lua).
 return function(T)
     local newObject = T.newObject
     local GAME_FONT = "Fonts\\FRIZQT__.TTF"
@@ -296,31 +298,38 @@ return function(T)
             made.applied = loadout
         end
 
-        local book = frame("Frame", f, 5100)
-        book.shown = false
-        book.PagedSpellsFrame = frame("Frame", book, 5101)
-        -- A spellbook item: a plain button (FlyoutButtonTemplate), not secure.
-        local item = frame("Button", book.PagedSpellsFrame, 5102)
-        item.Button = sealed(frame("Button", item, 5103))
-        sealed(item)
-        made.flyoutButton = item.Button
-        if opts.flyout then
-            -- The shared SpellFlyout (SecureFrameTemplate), attached to the
-            -- item when its flyout opened (SetParent, Show), then detached
-            -- (Hide only): it stays parented under the spellbook page.
-            local fly = _G.SpellFlyout or frame("Frame", nil, 5, "SpellFlyout")
-            fly.protected = true
-            fly.template = "SecureFrameTemplate"
-            sealed(fly)
-            T.secure(function()
-                fly:SetParent(item.Button)
-                item.Button.children[#item.Button.children + 1] = fly
-                fly:Show()
-                fly:Hide()
-            end)
-            made.flyout = fly
+        -- opts.spellBook(window): makes the spellbook page instead
+        -- (tests/lib/spellbook.lua builds the whole book on it).
+        local book
+        if opts.spellBook then
+            book = opts.spellBook(f)
+        else
+            book = frame("Frame", f, 5100)
+            book.shown = false
+            book.PagedSpellsFrame = frame("Frame", book, 5101)
+            -- A spellbook item: a plain button (FlyoutButtonTemplate), not secure.
+            local item = frame("Button", book.PagedSpellsFrame, 5102)
+            item.Button = sealed(frame("Button", item, 5103))
+            sealed(item)
+            made.flyoutButton = item.Button
+            if opts.flyout then
+                -- The shared SpellFlyout (SecureFrameTemplate), attached to the
+                -- item when its flyout opened (SetParent, Show), then detached
+                -- (Hide only): it stays parented under the spellbook page.
+                local fly = _G.SpellFlyout or frame("Frame", nil, 5, "SpellFlyout")
+                fly.protected = true
+                fly.template = "SecureFrameTemplate"
+                sealed(fly)
+                T.secure(function()
+                    fly:SetParent(item.Button)
+                    item.Button.children[#item.Button.children + 1] = fly
+                    fly:Show()
+                    fly:Hide()
+                end)
+                made.flyout = fly
+            end
+            sealed(book.PagedSpellsFrame)
         end
-        sealed(book.PagedSpellsFrame)
         sealed(book)
         f.SpecFrame, f.TalentsFrame, f.SpellBookFrame = spec, tree, book
         made.pages = { spec, tree, book }
