@@ -363,7 +363,7 @@ local function makeOverlay(m)
     -- column to a row): the outline follows while it shows. Every movable
     -- is a frame of Fettle's own, so the hook is on Fettle's frame.
     m.frame:HookScript("OnSizeChanged", function()
-        if o:IsShown() then Edit.SyncOverlay(m) end
+        if o:IsShown() and not o.dragging then Edit.SyncOverlay(m) end
     end)
     m.overlay = o
     return o

@@ -60,11 +60,11 @@ Fettle's first release: a complete, lightweight replacement for the game's inter
 - New starting places so nothing of Fettle's overlaps at a 768-tall widescreen UI, and none of it covers the game's own player and target frames: in the Damage and Tank layouts the unit frames, cast bars and class power sit together in the middle, between the game's two frames, with focus above the game's target frame; in the Healer layout they sit above the game's frames, and the party and raid frames start just above the pet and stance bars. The raid frames start higher, near the top left. Frames you have moved in Edit Mode stay where you put them.
 
 ### Party and raid frames
-- In Edit Mode, the party and raid frames' outline now changes shape when you change the way they line up.
 
 - Party frames: you and your party with health, power, name, class colours, role icons, raid markers, and who is offline, dead or a ghost. Set their size, the way they line up and whether you see yourself.
 - Raid frames for up to 40: health, a short name, class colours, role icons, raid markers, the leader's crown, and who is offline, dead or a ghost. Sort by raid group or by role, and set their size, spacing, direction and how many groups sit side by side. The game's raid tools (markers, ready check) stay unless you hide them too.
 - Someone who joins mid-fight gets a working frame.
+- In Edit Mode, the party and raid frames' outline now changes shape when you change the way they line up.
 - Click-casting on all of Fettle's unit, party and raid frames: the game's own Click Bindings work on them, and so does Clique. The Click-casting section says which one sets your clicks. Without a binding, left-click targets and right-click opens the menu.
 - Heal prediction and absorbs: incoming heals after the health, absorb shields after them (with a glow when a shield is bigger than the missing health), and heal absorbs over the end of the health. Your own heals can have their own colour. Built to work in combat; still to be confirmed in game.
 - Heal prediction keeps working after a hiccup. If the game refuses it once, only that one update is drawn the simpler way (all heals in one colour, no glow); it no longer stays that way until you /reload. If the game refuses it every time, it is tried again after your next loading screen. If the game refuses even the simpler way for someone, for example a player in an arena, their heal bars are hidden, with no error, until your next loading screen or a change in your group, or until you target someone else.
