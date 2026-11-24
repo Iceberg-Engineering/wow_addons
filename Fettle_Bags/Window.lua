@@ -16,6 +16,14 @@
 -- they hold; each redraw works out the groups from the item data it has
 -- just read, and items that changed group are placed again, out of combat
 -- only.
+--
+-- A bag event redraws only the bags it named (R3.10): BAG_UPDATE marks its
+-- bag (W.MarkBag), and W.OnBagsChanged, run once per frame (Bags.lua),
+-- redraws the marked bags in view and then, with categories on, lays the
+-- window out at most once for all of them, from the groups just read (no
+-- second redraw). A window that shows one view of its bags at a time (the
+-- bank's tabs, o.shared) keeps one set of buttons by position, moved under
+-- the bag in view when it is laid out (out of combat), not one set per bag.
 
 local _, ns = ...
 local host = ns.host
@@ -64,6 +72,8 @@ local function headingHeight() return Kit.px(18) + 4 end
 --                  its bags can only be read at a banker)
 --   deposit        its slots get a right-click catcher for the bank
 --                  (Deposit.lua; the bag window)
+--   shared         one set of buttons for every view (the bank's tabs):
+--                  button k is the k-th slot of whatever is in view
 -- The anchor points a saved position may name (R2.5).
 local POINTS = {
     CENTER = true, TOP = true, BOTTOM = true, LEFT = true, RIGHT = true,
@@ -84,13 +94,18 @@ function ns.NewWindow(o)
     local W = {}
     local win, grid, search, hint, money, free, sortButton
     local bagFrames = {}  -- [bag] = parent frame with SetID(bag)
-    local buttons = {}    -- [bag] = { [slot] = button }
+    local buttons = {}    -- [bag] = { [slot] = button } (shared: the bags in view only)
     local sizes = {}      -- [bag] = slots laid out
+    local all = {}        -- every button this window made
+    local pool = o.shared and {} or nil -- shared: [k] = the button of the k-th slot in view
+    local marked = {}     -- [bag] = true: redrawn by the next W.OnBagsChanged
+    local allMarked = false -- every bag in view is redrawn (an event that names none)
+    local newCheck = false  -- BAG_NEW_ITEMS_UPDATED: the bags whose new items changed are redrawn
     local headings = {}   -- category headings (font strings), reused
     local query = ""      -- search text, lower case
     local dirty = true    -- something changed while the window was closed
     local laidOut = false -- the slots were laid out at least once
-    local groupSig        -- the groups at the last layout (nil: categories off)
+    local catsLaidOut = false -- the last layout put the slots under headings
     local extraH = 0      -- height of the window's own row (anchorExtra)
     local stale = false   -- laid out again on the next open (settings, views)
 
@@ -200,10 +215,29 @@ function ns.NewWindow(o)
 
     local function categoriesOn() return o.categories ~= nil and o.categories() and true or false end
 
+    -- Draw one slot. With categories (cats), also its group from the data
+    -- just read; returns true when that differs from where it is placed.
+    local Category = ns.Category
+    local function draw(b, cats)
+        Item.Update(b, query)
+        if not cats then return false end
+        local p = Item.parts[b]
+        local key = Category.FromInfo(p.info, p.bag, p.slot, p.new)
+        if key == p.cat then return false end
+        p.cat = key
+        return true
+    end
+
+    local function clearMarks()
+        for bag in pairs(marked) do marked[bag] = nil end
+        allMarked, newCheck = false, false
+    end
+
     -- Lay the slots out: as many as each bag has, row by row (a bag marked
     -- rowStart on a row of its own), or under category headings. Out of
-    -- combat only: in combat it waits.
-    function W.Layout()
+    -- combat only: in combat it waits. drawn: a redraw has just drawn
+    -- every slot and read its group, so neither is done again here.
+    function W.Layout(drawn)
         if not win then build() end -- a plain frame: fine in combat
         if InCombatLockdown() then
             host:RunOutOfCombat(W.Layout, o.key)
@@ -211,6 +245,7 @@ function ns.NewWindow(o)
             return false
         end
         laidOut, stale = true, false
+        drawn = drawn == true
         local s = db()
         local cols = math.max(1, math.floor(tonumber(o.columns()) or 10))
         local size = math.max(16, tonumber(s.size) or 37)
@@ -219,7 +254,17 @@ function ns.NewWindow(o)
         local cats = categoriesOn()
         local ids, rowStart = o.bags()
         W.ShowViewBags()
-        local i, placed = 0, {}
+        if pool then
+            -- The shared buttons belong to the bags in view only: the
+            -- other bags' lists are emptied (their buttons move below).
+            for bag, list in pairs(buttons) do
+                if not W.InView(bag) then
+                    for slot in pairs(list) do list[slot] = nil end
+                    sizes[bag] = nil
+                end
+            end
+        end
+        local i, pos, placed = 0, 0, {}
         for _, bag in ipairs(ids) do
             local n = tonumber(C_Container.GetContainerNumSlots(bag)) or 0
             local parent = bagFrames[bag]
@@ -233,10 +278,25 @@ function ns.NewWindow(o)
             if not cats and rowStart and rowStart(bag) and n > 0 and i % cols ~= 0 then i = i + cols - i % cols end
             local list = buttons[bag]
             for slot = 1, n do
+                pos = pos + 1
                 local b = list[slot]
-                if not b then
+                if pool then
+                    -- The shared button for this position, moved under
+                    -- this bag's parent (Fettle's own frames, out of
+                    -- combat).
+                    b = pool[pos]
+                    if not b then
+                        b = Item.New(parent, o.deposit)
+                        pool[pos] = b
+                        all[#all + 1] = b
+                    elseif b:GetParent() ~= parent then
+                        b:SetParent(parent)
+                    end
+                    list[slot] = b
+                elseif not b then
                     b = Item.New(parent, o.deposit)
                     list[slot] = b
+                    all[#all + 1] = b
                 end
                 Item.Place(b, bag, slot)
                 b:ClearAllPoints()
@@ -249,20 +309,37 @@ function ns.NewWindow(o)
                 b:Show()
                 i = i + 1
             end
-            for slot = n + 1, #list do list[slot]:Hide() end
+            if pool then
+                for slot = n + 1, #list do list[slot] = nil end
+            else
+                for slot = n + 1, #list do list[slot]:Hide() end
+            end
             sizes[bag] = n
         end
+        if pool then
+            for j = pos + 1, #pool do pool[j]:Hide() end
+        end
+        local shown = win:IsShown()
         local gh
         if cats then
-            local groups, sig = {}, {}
-            for k, b in ipairs(placed) do
+            -- Each slot's group: as just drawn (drawn); else drawn now while
+            -- the window shows (so no second pass at the end), or read while
+            -- it is closed (drawn on the next open).
+            local groups = {}
+            for _, b in ipairs(placed) do
                 local p = Item.parts[b]
-                local key = ns.Category.FromInfo(C_Container.GetContainerItemInfo(p.bag, p.slot), p.bag, p.slot)
+                if not drawn then
+                    if shown then
+                        draw(b, true)
+                    else
+                        p.cat = Category.Of(p.bag, p.slot)
+                    end
+                end
+                local key = p.cat
                 groups[key] = groups[key] or {}
                 table.insert(groups[key], b)
-                sig[k] = key
             end
-            groupSig = table.concat(sig, ",")
+            catsLaidOut = true
             local y, h = 0, 0
             for _, c in ipairs(ns.Category.ORDER) do
                 local list = groups[c.key]
@@ -284,7 +361,7 @@ function ns.NewWindow(o)
             for k = h + 1, #headings do headings[k]:Hide() end
             gh = math.max(size, y - gap)
         else
-            groupSig = nil
+            catsLaidOut = false
             for _, fs in ipairs(headings) do fs:Hide() end
             local rows = math.max(1, math.ceil(i / cols))
             gh = rows * size + (rows - 1) * gap
@@ -300,7 +377,16 @@ function ns.NewWindow(o)
         anchorRows()
         win:SetSize(width, top + searchH + extraH + 4 + gh + 8 + footH)
         W.slots = i
-        W.Refresh()
+        if drawn then
+            return true -- (the redraw that asked updates the footer)
+        elseif cats and shown then
+            -- Every slot was drawn above.
+            clearMarks()
+            dirty = false
+            W.UpdateFooter()
+        else
+            W.Refresh()
+        end
         return true
     end
 
@@ -317,13 +403,19 @@ function ns.NewWindow(o)
     -- frames: fine in combat, so a tab picked in combat shows at once with
     -- whatever buttons it already has.
     function W.ShowViewBags()
-        local inView = {}
-        for _, bag in ipairs((o.bags())) do inView[bag] = true end
-        for bag, parent in pairs(bagFrames) do parent:SetShown(inView[bag] == true) end
+        for bag, parent in pairs(bagFrames) do parent:SetShown(W.InView(bag)) end
+    end
+
+    -- Is this bag one the window shows now? (A short list: no table made.)
+    function W.InView(bag)
+        for _, id in ipairs((o.bags())) do
+            if id == bag then return true end
+        end
+        return false
     end
 
     -- Categories switched on or off since the last layout?
-    local function categoriesSwitched() return categoriesOn() ~= (groupSig ~= nil) end
+    local function categoriesSwitched() return categoriesOn() ~= catsLaidOut end
 
     local function eachButton(fn)
         for _, bag in ipairs((o.bags())) do
@@ -347,6 +439,22 @@ function ns.NewWindow(o)
         if o.onFooter then o.onFooter() end
     end
 
+    -- An item changed group: placed again, once, out of combat (in combat
+    -- the slots stay where they are, drawn, until combat ends).
+    local function placeAgain()
+        if InCombatLockdown() then host:RunOutOfCombat(W.Layout, o.key) else W.Layout(true) end
+    end
+
+    -- Redraw one bag's slots; true when an item changed group.
+    local function drawBag(bag, cats)
+        local list, moved = buttons[bag], false
+        if not list then return false end
+        for slot = 1, sizes[bag] or 0 do
+            if draw(list[slot], cats) then moved = true end
+        end
+        return moved
+    end
+
     -- Redraw every slot (only while the window shows; otherwise later).
     function W.Refresh()
         if not win or not win:IsShown() then
@@ -354,23 +462,30 @@ function ns.NewWindow(o)
             return
         end
         dirty = false
-        local cats = groupSig ~= nil and categoriesOn()
-        local sig = cats and {} or nil
-        eachButton(function(b)
-            Item.Update(b, query)
-            -- With categories on, each item's group from the data just read.
-            if sig then
-                local p = Item.parts[b]
-                sig[#sig + 1] = ns.Category.FromInfo(p.info, p.bag, p.slot)
-            end
-        end)
-        W.UpdateFooter()
-        -- An item changed group: placed again, out of combat (in combat
-        -- the slots stay where they are, drawn, until combat ends).
-        if sig and table.concat(sig, ",") ~= groupSig then
-            if InCombatLockdown() then host:RunOutOfCombat(W.Layout, o.key) else W.Layout() end
+        clearMarks()
+        local cats, moved = catsLaidOut and categoriesOn(), false
+        for _, bag in ipairs((o.bags())) do
+            if drawBag(bag, cats) then moved = true end
         end
+        W.UpdateFooter()
+        if moved then placeAgain() end
     end
+
+    -- BAG_UPDATE named this bag (nil: none named, so every bag): redrawn
+    -- by the next W.OnBagsChanged. Closed: every bag on the next open.
+    function W.MarkBag(bag)
+        if not (win and win:IsShown()) then dirty = true end
+        if type(bag) == "number" then marked[bag] = true else allMarked = true end
+    end
+    -- An event that names no bag: every bag in view is redrawn.
+    function W.MarkAll()
+        if not (win and win:IsShown()) then dirty = true end
+        allMarked = true
+    end
+    -- New items changed (BAG_NEW_ITEMS_UPDATED, which names no bag): only
+    -- the bags with a slot whose new-item flag differs from its last draw
+    -- are redrawn.
+    function W.MarkNew() newCheck = true end
 
     -- Redraw one slot (a lock changed).
     function W.UpdateSlot(bag, slot)
@@ -420,22 +535,59 @@ function ns.NewWindow(o)
 
     function W.Toggle() W.SetShown(not W.IsShown()) end
 
-    -- A bag event: lay out again when a bag changed size; else redraw (now
-    -- if shown, otherwise on the next open), which places again an item
-    -- that changed group.
+    -- After bag events (once per frame, Bags.lua; the bank's throttle): lay
+    -- out again when a bag changed size; else redraw the marked bags (now
+    -- if shown; closed, every bag on the next open) and, with categories,
+    -- place the slots again once if an item changed group.
     function W.OnBagsChanged()
-        if not laidOut then return end -- not in use yet: laid out when first opened
-        if o.passive and not W.IsShown() then
+        if not laidOut then -- not in use yet: laid out when first opened
+            clearMarks()
+            return
+        end
+        local shown = W.IsShown()
+        if o.passive and not shown then
+            clearMarks()
             dirty = true
             return
         end
-        if W.SizesChanged() then W.Layout() else W.Refresh() end
+        if W.SizesChanged() then
+            clearMarks()
+            W.Layout()
+            return
+        end
+        if not shown then
+            clearMarks()
+            dirty = true
+            return
+        end
+        if allMarked then
+            W.Refresh()
+            return
+        end
+        local cats, moved, any = catsLaidOut and categoriesOn(), false, false
+        for _, bag in ipairs((o.bags())) do
+            local redraw = marked[bag]
+            local list = buttons[bag]
+            if not redraw and newCheck and list then
+                for slot = 1, sizes[bag] or 0 do
+                    if Item.NewChanged(list[slot]) then
+                        redraw = true
+                        break
+                    end
+                end
+            end
+            if redraw then
+                any = true
+                if drawBag(bag, cats) then moved = true end
+            end
+        end
+        clearMarks()
+        if any then W.UpdateFooter() end
+        if moved then placeAgain() end
     end
 
     function W.Restyle()
-        for _, list in pairs(buttons) do
-            for _, b in pairs(list) do Item.Style(b) end
-        end
+        for _, b in ipairs(all) do Item.Style(b) end
         if win and win:IsShown() then W.Refresh() end
     end
 

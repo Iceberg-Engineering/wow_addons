@@ -133,9 +133,24 @@ function ns.IsHooked() return hooked end
 -- Events
 ---------------------------------------------------------------------------
 
-local events = CreateFrame("Frame")
+-- Bag events are drawn once per frame (R3.10, the game's own pattern for
+-- its bags: BagUpdaterFrame:MarkBagUpdateDirty): BAG_UPDATE names its bag
+-- and only marks it; at the next frame an OnUpdate on this frame, set only
+-- while something is marked, redraws the marked bags once (Window.lua).
+-- BAG_UPDATE_DELAYED, which the game sends after a burst of BAG_UPDATEs,
+-- is not needed for that and not registered.
+local events = CreateFrame("Frame") -- (no parent: runs with the UI hidden too)
+local function flush(self)
+    self:SetScript("OnUpdate", nil)
+    Window.OnBagsChanged()
+end
+local function queue()
+    if not events:GetScript("OnUpdate") then events:SetScript("OnUpdate", flush) end
+end
+function ns.FlushPending() return events:GetScript("OnUpdate") ~= nil end
+
 for _, e in ipairs({
-    "BAG_UPDATE_DELAYED", "BAG_CONTAINER_UPDATE", "ITEM_LOCK_CHANGED", "BAG_UPDATE_COOLDOWN",
+    "BAG_UPDATE", "BAG_CONTAINER_UPDATE", "ITEM_LOCK_CHANGED", "BAG_UPDATE_COOLDOWN",
     "BAG_NEW_ITEMS_UPDATED", "PLAYER_MONEY", "MERCHANT_SHOW", "MERCHANT_CLOSED", "PLAYER_REGEN_DISABLED",
     "PLAYER_ENTERING_WORLD", "GET_ITEM_INFO_RECEIVED",
 }) do
@@ -144,7 +159,28 @@ for _, e in ipairs({
 end
 local infoPending = false
 events:SetScript("OnEvent", function(_, event, a1, a2)
-    if event == "ITEM_LOCK_CHANGED" then
+    if event == "BAG_UPDATE" then
+        -- Only the bag it names: the bag window's at the next frame, the
+        -- bank's (when that bag is the tab in view) with the bank's own
+        -- slot events (Bank.lua).
+        if Window.IsLaidOut() then -- (not in use: laid out and drawn when first opened)
+            Window.MarkBag(a1)
+            queue()
+        end
+        BankWindow.MarkBag(a1)
+        if BankWindow.IsShown() and (type(a1) ~= "number" or BankWindow.InView(a1)) then Bank.Changed() end
+    elseif event == "BAG_NEW_ITEMS_UPDATED" then
+        -- Names no bag: the slots whose new-item flag changed are found
+        -- then (one flag read each) and only their bags redrawn.
+        if Window.IsLaidOut() then
+            Window.MarkNew()
+            queue()
+        end
+        if BankWindow.IsShown() then
+            BankWindow.MarkNew()
+            Bank.Changed()
+        end
+    elseif event == "ITEM_LOCK_CHANGED" then
         if a2 then
             Window.UpdateSlot(a1, a2)
             BankWindow.UpdateSlot(a1, a2)
@@ -171,15 +207,15 @@ events:SetScript("OnEvent", function(_, event, a1, a2)
             end)
         end
     else
-        -- Items moved, bags swapped, new items, entering the world: a bag
-        -- that changed size (or, with categories, an item that changed
-        -- group) is laid out again (after combat), and the window redraws
-        -- (when it next opens, if it is closed). The game sends these once
-        -- per burst (BAG_UPDATE_DELAYED), so no throttle of Fettle's own.
-        -- Not laid out yet: laid out when first opened.
-        -- The bank's tabs send these too, with the bank's own slot events
-        -- (Bank.lua): one throttled redraw for both, not two.
-        Window.OnBagsChanged()
+        -- Bags swapped, entering the world: every bag. A bag that changed
+        -- size (or, with categories, an item that changed group) is laid
+        -- out again (after combat), and the window redraws (when it next
+        -- opens, if it is closed). Not laid out yet: laid out when first
+        -- opened. The bank too, with its own slot events (Bank.lua): one
+        -- throttled redraw for both, not two.
+        Window.MarkAll()
+        queue()
+        BankWindow.MarkAll()
         Bank.Changed()
     end
 end)
