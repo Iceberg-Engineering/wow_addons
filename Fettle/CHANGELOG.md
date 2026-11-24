@@ -51,6 +51,7 @@ Fettle's first release: a complete, lightweight replacement for the game's inter
 - Combo points, holy power, soul shards, chi, arcane charges and essence get their own small bar under the player frame.
 - Cast bars for you, your target and your focus: the spell icon, the time left, and a grey shield on casts you can't interrupt. An interrupted or failed cast stays up a moment in red with the word, and empowered spells (Evoker) mark each stage.
 - Heal prediction and absorbs on the player, target and focus frames (see Party and raid frames).
+- Point at a unit frame to see the unit's tooltip, as on the game's frames. With Fettle's tooltips on, it shows where you set them and follows their "In combat" choice.
 
 ### Party and raid frames
 
@@ -60,6 +61,9 @@ Fettle's first release: a complete, lightweight replacement for the game's inter
 - Click-casting on all of Fettle's unit, party and raid frames: the game's own Click Bindings work on them, and so does Clique. The Click-casting section says which one sets your clicks. Without a binding, left-click targets and right-click opens the menu.
 - Heal prediction and absorbs: incoming heals after the health, absorb shields after them (with a glow when a shield is bigger than the missing health), and heal absorbs over the end of the health. Your own heals can have their own colour. Built to work in combat; still to be confirmed in game.
 - Heal prediction keeps working after a hiccup. If the game refuses it once, only that one update is drawn the simpler way (all heals in one colour, no glow); it no longer stays that way until you /reload. If the game refuses it every time, it is tried again after your next loading screen. If the game refuses even the simpler way for someone, for example a player in an arena, their heal bars are hidden, with no error, until your next loading screen or a change in your group, or until you target someone else.
+- Point at a party or raid frame to see that player's tooltip. With Fettle's tooltips on, it shows where you set them and follows their "In combat" choice.
+- The Party and Raid sections say plainly what Fettle's frames don't have yet: range fading, debuffs, dispel highlights and status icons such as ready check, resurrect and summon. They come in a later version; until then the game's frames have them, and the note says how to keep those.
+- Preview your raid frames outside a raid: turn on "Preview the raid frames" in the Raid layout section to see 40 placeholders laid out as a full raid, and change the size, spacing and layout while you watch. It turns off when combat starts or you join a raid.
 - Raid and party frames do no work when nothing has changed. A name arriving for anyone (nameplates included) no longer redraws all 40 frames, in combat too. A roster update redraws only the frames whose person changed; in combat, where the game may hide who is who, a roster update still redraws each frame once. Health, heals and power are drawn at most once per frame, however many updates the game sends in that frame. The unit frames do the same for health, heals and power.
 
 ### Action bars
