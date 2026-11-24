@@ -18,6 +18,7 @@ Modules.lua
 Bus.lua
 Combat.lua
 Host.lua
+Hide.lua
 Profiles.lua
 Theme.lua
 ColourBlind.lua
