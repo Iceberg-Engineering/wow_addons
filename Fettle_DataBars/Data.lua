@@ -16,13 +16,16 @@ ns.Data = Data
 ---------------------------------------------------------------------------
 
 -- The highest level on this client: the game's own answer when it has
--- one (IsPlayerAtEffectiveMaxLevel), otherwise the level cap.
-function Data.AtMaxLevel(level)
-    local at = call(_G.IsPlayerAtEffectiveMaxLevel)
-    if readable(at) and type(at) == "boolean" then return at end
+-- one (IsPlayerAtEffectiveMaxLevel), otherwise the level cap. hinted: the
+-- level came from PLAYER_LEVEL_UP, which runs before the game's own
+-- answer (and UnitLevel) catch up, so reaching the cap counts then too.
+function Data.AtMaxLevel(level, hinted)
     local cap = number(call(_G.GetMaxLevelForPlayerExpansion)) or number(call(_G.GetMaxPlayerLevel))
         or number(_G.MAX_PLAYER_LEVEL)
-    return (cap and level and level >= cap) and true or false
+    local reached = (cap and level and level >= cap) and true or false
+    local at = call(_G.IsPlayerAtEffectiveMaxLevel)
+    if readable(at) and type(at) == "boolean" then return at or (hinted and reached) or false end
+    return reached
 end
 
 local xp = {}
@@ -36,7 +39,8 @@ Data.xp = xp
 function Data.XP(levelHint)
     local level = number(call(_G.UnitLevel, "player"))
     levelHint = number(levelHint)
-    if levelHint and (not level or levelHint > level) then level = levelHint end
+    local hinted = false
+    if levelHint and (not level or levelHint > level) then level, hinted = levelHint, true end
     xp.level = level
     local disabled = call(_G.IsXPUserDisabled)
     xp.disabled = readable(disabled) and disabled and true or false
@@ -46,7 +50,7 @@ function Data.XP(levelHint)
     local resting = call(_G.IsResting)
     xp.resting = readable(resting) and resting and true or false
     -- A level with nothing to fill counts as the last one.
-    xp.atMax = Data.AtMaxLevel(level) or (xp.max ~= nil and xp.max <= 0)
+    xp.atMax = Data.AtMaxLevel(level, hinted) or (xp.max ~= nil and xp.max <= 0)
     xp.earning = not xp.disabled and not xp.atMax and xp.cur ~= nil and xp.max ~= nil
     return xp
 end
@@ -91,6 +95,8 @@ Data.rep = rep
 -- The watched faction from C_Reputation.GetWatchedFactionData (modern) or
 -- GetWatchedFactionInfo (older clients): name, reaction, bottom and top of
 -- the standing, current value and faction ID; nil when none is watched.
+-- The older call answers only when the modern one is missing or errors:
+-- a modern answer of nil means nothing is watched, and is final.
 local function watched()
     local C = _G.C_Reputation
     if C and type(C.GetWatchedFactionData) == "function" then
@@ -149,7 +155,10 @@ function Data.Rep()
     rep.standing = Data.StandingLabel(reaction)
     rep.kind, rep.reward, rep.renownLevel, rep.full = "standing", false, nil, false
     rep.r, rep.g, rep.b = Data.StandingColour(reaction)
-    if low and high and value and high > low then
+    -- The top standing is capped even when the client still gives it a
+    -- range (42000 to 42999 on some): it shows the standing, full.
+    local top = number(_G.MAX_REPUTATION_REACTION) or 8
+    if low and high and value and high > low and reaction ~= top then
         rep.value, rep.max = math.max(0, math.min(value - low, high - low)), high - low
     else
         -- The top standing (or numbers the game didn't give): a full bar.
@@ -168,7 +177,7 @@ function Data.Rep()
         end
     end
     -- Paragon goes on past the top standing or renown.
-    if (rep.full or reaction == 8) then
+    if rep.full then
         local pv, pmax, reward = paragon(id)
         if pv then
             rep.kind, rep.value, rep.max, rep.full, rep.reward = "paragon", pv, pmax, false, reward

@@ -201,8 +201,31 @@ xp.body.scripts.OnLeave(xp.body)
 _G.IsPlayerAtEffectiveMaxLevel = function() return false end
 ns.Apply()
 T.eq(xp.text.text, "97% (25% rested)", "IsPlayerAtEffectiveMaxLevel: not at the cap")
-_G.IsPlayerAtEffectiveMaxLevel = nil
+-- On a client with that answer, PLAYER_LEVEL_UP still comes before it
+-- (and UnitLevel) catch up: the event's level reaching the cap counts.
+db.xp.hideAtMax = true
+W.player.level = 59
+T.fire("PLAYER_XP_UPDATE", "player")
+T.check(xp:IsShowing(), "level 59, the game's answer false: shows")
+T.fire("PLAYER_LEVEL_UP", 60)
+T.check(not xp:IsShowing(), "the level-up to the cap hides it before the game's answer catches up")
+T.fire("PLAYER_LEVEL_UP", 59)
+T.check(xp:IsShowing(), "a level-up below the cap: the game's answer stands")
+db.xp.hideAtMax = false
+_G.IsPlayerAtEffectiveMaxLevel = function() return true end
 W.player.level = 42
+ns.Apply()
+T.eq(xp.text.text, "Highest level", "the game's answer true: at the cap whatever the level")
+_G.IsPlayerAtEffectiveMaxLevel = nil
+W.player.level = 60
+W.player.level = 42
+-- A level with nothing to fill counts as the last one.
+W.xp.max = 0
+ns.Apply()
+T.eq(xp.text.text, "Highest level", "no XP to the next level: the highest level")
+W.xp.max = 4000
+T.eq(ns.Data.Percent(5, 0), 0, "a percent of nothing is 0, not an error")
+T.eq(ns.Data.Percent(5, -1), 0, "nor of less")
 db.xp.hideAtMax = true
 W.xp.cur = 2000
 -- XP gain off.
@@ -284,12 +307,64 @@ T.check(not rep:IsShowing(), "an empty answer is nothing watched too")
 W.watched = watched
 T.fire("UPDATE_FACTION")
 T.check(rep:IsShowing(), "back when one is")
+-- The bar hiding while pointed at takes its tooltip with it.
+T.hover(rep.body)
+T.eq(tip.owner, rep.body, "tooltip up")
+W.watched = nil
+T.fire("UPDATE_FACTION")
+T.eq(tip.owner, nil, "the bar hides while pointed at: the tooltip goes too")
+T.check(not rep.hovered, "and it is no longer counted as pointed at")
+W.watched = watched
+T.fire("UPDATE_FACTION")
+-- Progress beyond the standing's ends is kept inside the bar.
+W.watched = { name = "Stormwind", factionID = 72, reaction = 5, currentReactionThreshold = 3000,
+    nextReactionThreshold = 9000, currentStanding = 9500 }
+T.fire("UPDATE_FACTION")
+T.eq(rep.fill.value .. "/" .. rep.fill.max, "6000/6000", "past the top: full, not over")
+W.watched.currentStanding = 2000
+T.fire("UPDATE_FACTION")
+T.eq(rep.fill.value .. "/" .. rep.fill.max, "0/6000", "below the bottom: empty, not under")
+W.watched = watched
+T.fire("UPDATE_FACTION")
+-- The modern call saying nothing is watched is final: the older call is
+-- only for clients without the modern one (or when it errors).
+local realInfo = _G.GetWatchedFactionInfo
+_G.GetWatchedFactionInfo = function() return "Ironforge", 6, 9000, 21000, 12000, 47 end
+W.watched = nil
+T.fire("UPDATE_FACTION")
+T.check(not rep:IsShowing(), "a modern nil is nothing watched, not a reason to ask the older call")
+_G.GetWatchedFactionInfo = realInfo
+W.watched = watched
+T.fire("UPDATE_FACTION")
 -- Exalted, no paragon: a full bar naming the standing.
 W.watched = { name = "Darnassus", factionID = 69, reaction = 8, currentReactionThreshold = 42000,
     nextReactionThreshold = 42000, currentStanding = 42000 }
 T.fire("UPDATE_FACTION")
 T.eq(rep.text.text, "Darnassus: Exalted", "exalted: the standing")
 T.eq(rep.fill.value .. "/" .. rep.fill.max, "1/1", "a full bar")
+-- Exalted with a range left (42000 to 42999 on some clients): still the
+-- top standing, full.
+W.watched = { name = "Darnassus", factionID = 69, reaction = 8, currentReactionThreshold = 42000,
+    nextReactionThreshold = 42999, currentStanding = 42500 }
+T.fire("UPDATE_FACTION")
+T.eq(rep.text.text, "Darnassus: Exalted", "exalted with a range: the standing")
+T.eq(rep.fill.value .. "/" .. rep.fill.max, "1/1", "full")
+-- No faction ID (0): no paragon or renown is looked up for it.
+W.paragon[0] = { value = 500, threshold = 1000 }
+W.watched = { name = "Darnassus", factionID = 0, reaction = 8, currentReactionThreshold = 42000,
+    nextReactionThreshold = 42000, currentStanding = 42000 }
+T.fire("UPDATE_FACTION")
+T.eq(rep.text.text, "Darnassus: Exalted", "faction ID 0: no paragon looked up")
+W.paragon[0] = nil
+W.watched = { name = "Darnassus", factionID = 69, reaction = 8, currentReactionThreshold = 42000,
+    nextReactionThreshold = 42000, currentStanding = 42000 }
+-- Paragon that doesn't apply: a threshold of 0, or too low a level.
+W.paragon[69] = { value = 500, threshold = 0 }
+T.fire("UPDATE_FACTION")
+T.eq(rep.text.text, "Darnassus: Exalted", "a paragon threshold of 0: plain Exalted")
+W.paragon[69] = { value = 500, threshold = 1000, tooLow = true }
+T.fire("UPDATE_FACTION")
+T.eq(rep.text.text, "Darnassus: Exalted", "too low a level for paragon: plain Exalted")
 -- Paragon.
 W.paragon[69] = { value = 12500, threshold = 10000, rewardPending = false }
 T.fire("UPDATE_FACTION")
@@ -314,6 +389,13 @@ T.eq(rep.text.text, "Maruuk Centaur: 40%", "as a percent")
 T.hover(rep.body)
 T.check(tipHas("Renown 7"), "the renown level")
 rep.body.scripts.OnLeave(rep.body)
+-- A renown faction still levelling isn't paragon, even if the game has
+-- paragon numbers for it and calls its standing the top one.
+W.paragon[2503] = { value = 500, threshold = 1000 }
+T.fire("UPDATE_FACTION")
+T.eq(rep.fill.value .. "/" .. rep.fill.max, "1000/2500", "renown still levelling: renown, not paragon")
+T.eq(rep.text.text, "Maruuk Centaur: 40%", "its own progress")
+W.paragon[2503] = nil
 W.renown[2503].maxed = true
 T.fire("UPDATE_FACTION")
 T.eq(rep.text.text, "Maruuk Centaur: Renown 7", "the top renown: the level")
@@ -340,12 +422,31 @@ T.fire("UPDATE_FACTION")
 ---------------------------------------------------------------------------
 -- Pet battles, Edit Mode and presets
 ---------------------------------------------------------------------------
-W.petBattle = true
-T.runStateDrivers()
+T.fire("PET_BATTLE_OPENING_START")
 T.check(not xp.frame:IsShown() and not rep.frame:IsShown(), "hidden in a pet battle")
-W.petBattle = false
-T.runStateDrivers()
+T.fire("PET_BATTLE_CLOSE")
 T.check(xp.frame:IsShown() and rep.frame:IsShown(), "back after")
+-- Switched on during a pet battle (a profile switch): stays hidden.
+_G.C_PetBattles = { IsInBattle = function() return true end }
+ns.Apply()
+T.check(not xp.frame:IsShown(), "applied during a pet battle: hidden")
+T.fire("PET_BATTLE_CLOSE")
+_G.C_PetBattles = nil
+T.check(xp.frame:IsShown(), "shown when it ends")
+for _, f in ipairs(T.frames) do
+    T.check(not (f.stateDrivers and next(f.stateDrivers)), "no state drivers (protected in combat)")
+end
+-- Settings, the choice and profiles apply in combat: nothing protected.
+T.enterCombat()
+W.secureCalls = {}
+ns.Apply()
+ns.SetWhich("game")
+ns.SetWhich("fettle")
+T.fire("PET_BATTLE_OPENING_START")
+T.fire("PET_BATTLE_CLOSE")
+T.eq(table.concat(W.secureCalls, ", "), "", "no protected calls applying in combat")
+T.check(xp:IsShowing(), "and the bars still show")
+T.leaveCombat()
 
 local E = F.EditMode
 local function pos(key)
@@ -411,13 +512,14 @@ ns.SetWhich("fettle")
 local elsewhere = new("Frame", nil, UIParent)
 secondBars:SetParent(elsewhere)
 T.eq(secondBars:GetParent(), hidden, "a hidden frame the game moves stays hidden")
+local moved = new("Frame", nil, UIParent)
 T.enterCombat()
-secondBars:SetParent(UIParent)
-T.eq(secondBars:GetParent(), UIParent, "in combat the game's move stands")
+secondBars:SetParent(moved)
+T.eq(secondBars:GetParent(), moved, "in combat the game's move stands")
 T.leaveCombat()
 T.eq(secondBars:GetParent(), hidden, "hidden again after combat")
 ns.SetWhich("game")
-T.eq(secondBars:GetParent(), UIParent, "back where the game last put it")
+T.eq(secondBars:GetParent(), moved, "back where the game last put it, not where it first was")
 secondBars:SetParent(UIParent)
 ns.SetWhich("fettle")
 -- Fettle's bars off, the game's hidden: just the XP bar off.

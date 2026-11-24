@@ -534,13 +534,21 @@ function T.reset()
         end
         return f
     end
+    -- State drivers are set through the game's secure state driver
+    -- manager (a protected SetAttribute), so registering or unregistering
+    -- one from addon code in combat is refused whatever the frame.
+    local function driverCall(f, what)
+        if W.combat and secureDepth == 0 then
+            W.secureCalls[#W.secureCalls + 1] = what .. "(" .. tostring(rawget(f, "name")) .. ")"
+        end
+    end
     _G.RegisterStateDriver = function(f, state, value)
-        guarded(f, "RegisterStateDriver")
+        driverCall(f, "RegisterStateDriver")
         f.stateDrivers = f.stateDrivers or {}
         f.stateDrivers[state] = value
     end
     _G.UnregisterStateDriver = function(f, state)
-        guarded(f, "UnregisterStateDriver")
+        driverCall(f, "UnregisterStateDriver")
         if f.stateDrivers then f.stateDrivers[state] = nil end
     end
     _G.RegisterUnitWatch = function(f) guarded(f, "RegisterUnitWatch") f.unitWatch = true end
@@ -1742,7 +1750,7 @@ end
 -- (nil when none) as C_Reputation.GetWatchedFactionData gives it:
 -- { name, factionID, reaction, currentReactionThreshold,
 -- nextReactionThreshold, currentStanding }. T.world.paragon[factionID] =
--- { value, threshold, rewardPending } and T.world.renown[factionID] =
+-- { value, threshold, rewardPending, tooLow } and T.world.renown[factionID] =
 -- { renownLevel, renownReputationEarned, renownLevelThreshold, maxed }.
 -- opts.classic: no C_Reputation, only GetWatchedFactionInfo (older
 -- clients); opts.bare: none of the XP or reputation calls (not even
@@ -1772,7 +1780,7 @@ function T.installDataBars(opts)
         GetFactionParagonInfo = function(id)
             local p = W.paragon[id]
             if not p then return nil end
-            return p.value, p.threshold, 123, p.rewardPending, false
+            return p.value, p.threshold, 123, p.rewardPending, p.tooLow == true
         end,
         IsMajorFaction = function(id) return W.renown[id] ~= nil end,
     }
