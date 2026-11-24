@@ -162,24 +162,22 @@ page.frame.Update = realUpdate
 local tipText
 local realTip = Kit.ShowTip
 Kit.ShowTip = function(_, words) tipText = words end
-for _, child in pairs(page.controls) do
-    if type(child) == "table" and child.label and tostring(child.label.text):find("Hide the game's own player", 1, true) then
-        child.scripts.OnEnter(child)
+for i, e in ipairs(page.entries) do
+    if e.label == "Frame shown" and e.tip and e.tip:find("totem", 1, true) then
+        local w = page.controls[i]
+        if w.scripts.OnEnter then w.scripts.OnEnter(w) end
+        for _, h in ipairs((w.hooks or {}).OnEnter or {}) do h(w) end
     end
 end
 Kit.ShowTip = realTip
 T.check(tipText and tipText:find("totem", 1, true) and tipText:find("reload", 1, true), "hide switch tooltip: what else goes, and the reload")
--- Settings still work inside a tab.
-local function findToggle(frame, words)
-    for _, child in ipairs(frame.children) do
-        if rawget(child, "Refresh") and child.label and child.label.text == words and child:IsVisible() then return child end
-        local found = findToggle(child, words)
-        if found then return found end
+-- Settings still work inside a tab: class power's frame choice.
+tabs.buttons[9]:Click()
+for i, e in ipairs(page.entries) do
+    if e.label == "Bar shown" then
+        T.check(page.controls[i]:IsVisible(), "class power's choice visible in its tab")
+        e.set("none")
     end
 end
-tabs.buttons[9]:Click()
-local show = findToggle(page.content, "Show")
-T.check(show ~= nil, "class power's Show toggle visible in its tab")
-show:Click()
 T.eq(F.hosts.Units:GetDB().classPower.enabled, false, "and it changes the setting")
 T.done("tabs")

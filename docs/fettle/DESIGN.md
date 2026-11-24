@@ -228,6 +228,8 @@ Fettle frames move inside Blizzard's Edit Mode:
 
 ### Hiding the Blizzard frames Fettle replaces
 
+**Every frame can be replaced or just hidden** (Linus, 2026-11-24; roadmap 2.24). For each game frame Fettle covers, the player picks which shows: Fettle's, the game's, both, or neither. Hiding the game's frame never depends on Fettle's being on. Modules store it as two settings, `enabled` (Fettle's frame) and `hideGame` (the game's frame hidden), and show one choice for both in settings (the Units module's `ns.Which` and `ns.SetWhich`). Where a game frame can't be hidden on its own (the target of target goes with the game's target frame), the choice is Fettle's or hidden. Every module that replaces a frame (action bars, auras, group frames, bags, minimap, data bars) follows the same rule.
+
 This is the biggest taint risk in the project, so every replaced frame is listed with how and when it is hidden. All hiding happens out of combat at load or on `PLAYER_REGEN_ENABLED`, never by writing fields on Blizzard frames or replacing their functions. Each module PR confirms its rows in-game (Edit Mode open/close, combat, vehicle, pet battle, cinematic) and updates this table.
 
 | Blizzard frame | Replaced by | How it is hidden | Notes |

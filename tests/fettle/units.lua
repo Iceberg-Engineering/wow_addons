@@ -238,4 +238,33 @@ T.eq(pf.width, 220, "new profile's defaults applied")
 
 -- Settings page registered.
 T.check(F.settingsPages.Units ~= nil, "settings page")
+
+-- Each frame: Fettle's, the game's, both, or hidden (Linus, 2026-11-24).
+local db = ns.host:GetDB()
+db.focus.enabled, db.focus.hideGame = true, false
+T.eq(ns.Which("focus"), "both", "both shown")
+ns.SetWhich("focus", "game")
+T.check(not db.focus.enabled and not db.focus.hideGame, "the game's: Fettle's off, the game's kept")
+ns.SetWhich("focus", "none")
+T.check(not db.focus.enabled and db.focus.hideGame, "hidden: both off")
+T.check(_G.FocusFrame.parent ~= UIParent and not _G.FocusFrame:IsShown(), "the game's focus frame hidden without Fettle's")
+T.eq(ns.Which("focus"), "none", "and reads back as hidden")
+ns.SetWhich("focus", "fettle")
+T.check(db.focus.enabled and db.focus.hideGame, "Fettle's: on, the game's hidden")
+T.eq(ns.Which("focus"), "fettle", "reads back")
+-- Cast bars and class power the same way.
+ns.SetWhich("cast.focus", "none")
+T.check(not db.cast.focus.enabled and db.cast.focus.hideGame, "a cast bar can be just hidden")
+ns.SetWhich("classPower", "game")
+T.check(not db.classPower.enabled and not db.classPower.hideGame, "class power: the game's")
+-- The settings page offers the four, and two for target of target.
+local which, tot
+for _, e in ipairs(F.settingsPages.Units.options) do
+    if e.label == "Frame shown" and not which then which = e end
+end
+T.eq(#which.choices, 4, "four choices")
+for _, e in ipairs(F.settingsPages.Units.options) do
+    if e.label == "Frame shown" and #e.choices == 2 then tot = e end
+end
+T.check(tot ~= nil, "target of target: Fettle's or hidden (the game's goes with its target frame)")
 T.done("units")

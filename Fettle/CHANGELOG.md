@@ -10,6 +10,7 @@ All notable changes to Fettle (working name). Versions follow [Semantic Versioni
 - Share a profile: Export on the Profiles page gives a string to copy, with its theme and frame positions. Import shows what a pasted string holds before making it a new profile, so nothing of yours is overwritten.
 - Two looks to choose from, RaidSage and Neutral (`/fettle theme`), and your own: on the Themes page in `/fettle`, copy one and change its colours and fonts (or `/fettle theme copy <from> <name>`). Your themes are shared by all your characters.
 - Fonts and text: one page in `/fettle` to pick the fonts for all of Fettle (over any theme's) and how big the text on unit frames and cast bars is, apart from the window size. For all your characters.
+- Each unit frame, cast bar and the class power bar has one choice: Fettle's, the game's, both, or hidden, so you can also hide a game frame without using Fettle's.
 - Move Fettle's frames in the game's Edit Mode. Positions follow your Edit Mode layout, and Blizzard's Revert button undoes Fettle moves too.
 - A minimap button: left-click for settings, right-click for Edit Mode, drag it around the minimap. Hide it in `/fettle` or with `/fettle minimap off`; Fettle is also in the game's addon menu by the minimap. Left-click again closes the settings. Inside Fettle, Larder's own minimap button now starts hidden (turn it back on in Larder's options or with `/larder minimap on`).
 - `/fettle perf` shows how much memory and CPU each part uses.
