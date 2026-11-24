@@ -424,21 +424,35 @@ function T.reset()
         end,
     }
 
-    -- A character name enables or disables for that character only;
-    -- nil or "0" for every character. a.enabled then mirrors this
-    -- character's state (what the loader and IsAddOnLoadable read).
+    -- Per-character AddOns state, like the AddOns list. a.enabled is always
+    -- this character's state (the loader and IsAddOnLoadable read it, and
+    -- tests may set it directly). Other characters follow a.others (nil:
+    -- the same as this one) unless perChar names them. A character is its
+    -- bare name; "Name-Realm" is the same character.
+    local function bare(character) return (tostring(character):gsub("%-.*$", "")) end
+    local function stateFor(a, character)
+        if character == W.player.name then return a.enabled ~= false end
+        local on = a.perChar and a.perChar[character]
+        if on == nil then
+            if a.others ~= nil then on = a.others else on = a.enabled ~= false end
+        end
+        return on
+    end
     local function setEnabled(name, character, on)
         local a = W.addons[name]
         if not a then return end
-        if character and character ~= "0" then
-            a.perChar = a.perChar or {}
-            if a.everyone == nil then a.everyone = a.enabled ~= false end
-            a.perChar[character] = on
+        if character then
+            character = bare(character)
+            if character == W.player.name then
+                if a.others == nil then a.others = a.enabled ~= false end
+                a.enabled = on
+            else
+                a.perChar = a.perChar or {}
+                a.perChar[character] = on
+            end
             if on then a.enabledFor = character else a.disabledFor = character end
-            if character == W.player.name or character == W.player.name .. "-" .. W.player.realm then a.enabled = on end
         else
-            a.perChar, a.everyone = nil, nil
-            a.enabled = on
+            a.enabled, a.others, a.perChar = on, nil, nil
         end
     end
     _G.C_AddOns = {
@@ -451,35 +465,30 @@ function T.reset()
         end,
         IsAddOnLoaded = function(name) return W.loaded[name] == true, W.loaded[name] == true end,
         IsAddOnLoadOnDemand = function(name) local a = W.addons[name] return a and a.loadOnDemand or false end,
-        -- Like the client: with a character, 0 (off) or 2 (on) for that
-        -- character; without one, 0 (off for all), 1 (on for some) or 2
-        -- (on for all). EnableAddOn/DisableAddOn with a character change
-        -- only that character (a.perChar).
+        -- With a character: 0 (off) or 2 (on) for that character. Without
+        -- one: 0 (off for all), 1 (on for some) or 2 (on for all).
         GetAddOnEnableState = function(name, character)
             local a = W.addons[name]
             if not a then return 0 end
-            if character and character ~= "0" then
-                local on = a.perChar and a.perChar[character]
-                if on == nil then
-                    if a.everyone ~= nil then on = a.everyone else on = a.enabled ~= false end
-                end
-                return on and 2 or 0
-            end
-            local all
-            if a.everyone ~= nil then all = a.everyone else all = a.enabled ~= false end
+            if character then return stateFor(a, bare(character)) and 2 or 0 end
+            local here = a.enabled ~= false
+            local mixed = a.others ~= nil and a.others ~= here
             for _, on in pairs(a.perChar or {}) do
-                if on ~= all then return 1 end
+                if on ~= here then mixed = true end
             end
-            return all and 2 or 0
+            if mixed then return 1 end
+            return here and 2 or 0
         end,
         -- a.loadable = false (with a.why) models an addon that is enabled
         -- but can't load (out of date, missing dependency).
         -- Like the client: a load-on-demand addon that isn't loaded yet is
         -- "DEMAND_LOADED" unless demandLoaded (the third argument) is true.
-        IsAddOnLoadable = function(name, _, demandLoaded)
+        IsAddOnLoadable = function(name, character, demandLoaded)
             local a = W.addons[name]
             if not a then return false, "MISSING" end
-            if a.enabled == false then return false, "DISABLED" end
+            local on = a.enabled ~= false
+            if character then on = stateFor(a, bare(character)) end
+            if not on then return false, "DISABLED" end
             if a.loadable == false then return false, a.why or "INTERFACE_VERSION" end
             if a.loadOnDemand and not demandLoaded and not W.loaded[name] then return false, "DEMAND_LOADED" end
             return true
