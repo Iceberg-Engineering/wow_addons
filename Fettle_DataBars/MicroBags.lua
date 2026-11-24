@@ -132,25 +132,40 @@ end
 --   sizes it from the bag buttons' widths wherever they are, so with them
 --   in Fettle's bar it stays full size, empty, above the micro menu: a
 --   second "Bags" box in Edit Mode. So while the choice isn't the game's
---   it is held (Hide.lua: under a hidden frame of Fettle's), after its
---   buttons have left it. Safe: it isn't a managed frame (Edit Mode moves
---   it with SetPoint only, never SetParent), nothing of the game's is
---   anchored to it (its own buttons only), the game only reads its
---   orientation fields, and its OnHide (EditModeSystemMixin.OnSystemHide)
---   only clears an Edit Mode selection, through the game's secure
---   delegate. ContainerFrame_SetFullScreenFrame (ContainerFrame.lua)
---   reparents it: the hider's guard notes that and hides it again.
+--   and Edit Mode is open (the core's EDIT_MODE; Edit Mode can't open in
+--   combat), it is held (Hide.lua: under a hidden frame of Fettle's),
+--   after its buttons have left it; it is released when Edit Mode closes
+--   (after combat, if it closes in one). Only then, because the game
+--   parents more than its buttons to it: the housing tutorial's micro
+--   button help tip (Blizzard_HousingTutorialsMisc.lua) and BagsGlowFrame
+--   (Blizzard_CovenantSanctumUpgrades.lua) would be hidden with it. While
+--   held: it isn't a managed frame (Edit Mode moves it with SetPoint
+--   only, never SetParent), the game only reads its orientation fields,
+--   and its OnHide (EditModeSystemMixin.OnSystemHide) only clears an Edit
+--   Mode selection, through the game's secure delegate.
+--   ContainerFrame_SetFullScreenFrame (ContainerFrame.lua) reparents it:
+--   the hider's guard notes that and hides it again.
 --   MicroMenuContainer is the "Micro Menu" system, and is not held: the
 --   queue status eye (QueueStatusButton, QueueStatusFrame.xml) is its
---   child and must stay. Its Layout sizes it from MicroMenu (empty: about
---   1 px) and that eye, so its box is small and sits in the same corner
---   as Fettle's micro bar; MicroMenu stays in it for the vehicle bar and
---   pet battle frame to borrow.
+--   child and must stay, and MicroMenu stays in it for the vehicle bar
+--   and pet battle frame to borrow. Its Layout sizes it from MicroMenu and
+--   the eye, counted even while hidden (about 61 x 45 once the game lays
+--   the empty menu out again; until then it keeps its old size), and it
+--   stays at the game's default spot, the corner Fettle's micro bar
+--   starts in.
 local function bagBox() return _G.BagsBar end
+-- Edit Mode may already be open when this loads on demand.
+local editing = Fettle.EditMode and Fettle.EditMode.IsActive and Fettle.EditMode.IsActive() == true or false
+local function inEditMode() return editing end
 
 local micro = ns.NewButtonBar("micro", ns.MicroButtons, microHome, { petBattle = "empty" })
-local bags = ns.NewButtonBar("bags", ns.BagButtons, bagHome, { box = bagBox })
+local bags = ns.NewButtonBar("bags", ns.BagButtons, bagHome, { box = bagBox, boxWhen = inEditMode })
 ns.microBar, ns.bagBar = micro, bags
+-- Edit Mode opening or closing: one pass holds or releases BagsBar.
+host:On("EDIT_MODE", function(_, on)
+    editing = on == true
+    bags:Request()
+end)
 
 local menu = gridMenu()
 if menu then

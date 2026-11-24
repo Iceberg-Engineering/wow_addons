@@ -397,49 +397,80 @@ T.check(allIn(game.micro, micro.inner) and allIn(game.bags, bags.inner), "Fettle
 T.eq(W.taintedMenuLayouts, 0, "and through all of it, no game layout from Fettle's code")
 
 ---------------------------------------------------------------------------
--- The game's own bag bar in Edit Mode: held while it isn't the game's
--- (else its empty "Bags" box shows beside Fettle's bag bar)
+-- The game's own bag bar in Edit Mode: held while Edit Mode is open and
+-- the choice isn't the game's (else its empty "Bags" box shows beside
+-- Fettle's bag bar); never outside Edit Mode, since the game parents more
+-- than its buttons to it (a housing help tip, BagsGlowFrame)
 ---------------------------------------------------------------------------
 local Hide = ns.Hide
 local function bagsBarHeld()
     return Hide.IsHidden(BagsBar) and BagsBar:GetParent() == Hide.Parent() and not BagsBar:IsVisible()
 end
-T.check(bagsBarHeld(), "Fettle's: the game's empty BagsBar held, out of sight (and its Edit Mode box)")
-T.check(BagsBar:IsShown(), "only moved: BagsBar itself is never hidden or shown")
+local function bagsBarFree()
+    return not Hide.IsHidden(BagsBar) and BagsBar:GetParent() == UIParent and BagsBar:IsVisible()
+end
+local function editMode(on) EventRegistry:TriggerEvent(on and "EditMode.Enter" or "EditMode.Exit") end
+-- Every OnShow and OnHide of the game's bag buttons: holding or releasing
+-- BagsBar must change no button's visibility (held after they leave it,
+-- released before they return).
+local flips = 0
+for _, b in ipairs(game.bags) do
+    T.gameScript(b, "OnShow", function() flips = flips + 1 end)
+    T.gameScript(b, "OnHide", function() flips = flips + 1 end)
+end
+T.check(bagsBarFree(), "Fettle's, Edit Mode closed: the game's BagsBar left where it is")
 T.check(allIn(game.bags, bags.inner), "its buttons in Fettle's bar")
+editMode(true)
+T.check(bagsBarHeld(), "Edit Mode open: the game's empty BagsBar held, out of sight (and its Edit Mode box)")
+T.check(BagsBar:IsShown(), "only moved: BagsBar itself is never hidden or shown")
 ns.Apply()
 ns.Apply()
 T.check(bagsBarHeld(), "applied again: still held")
 T.eq(hookCount[BagsBar] and hookCount[BagsBar].SetParent, 1, "held once: one SetParent guard")
 ns.SetBagsWhich("game")
-T.check(not Hide.IsHidden(BagsBar) and BagsBar:GetParent() == UIParent and BagsBar:IsVisible(),
-    "the game's: BagsBar back under UIParent, shown, no reload")
+T.check(bagsBarFree(), "the game's: BagsBar back under UIParent, shown, no reload")
 T.check(allIn(game.bags, BagsBar), "with its buttons")
 ns.SetBagsWhich("none")
 T.check(bagsBarHeld(), "hidden: held again")
 T.check(allIn(game.bags, Hidden), "its buttons in Fettle's off-screen frame")
 ns.SetBagsWhich("game")
-T.check(not Hide.IsHidden(BagsBar) and BagsBar:GetParent() == UIParent, "and released again")
+T.check(bagsBarFree(), "and released again")
 ns.SetBagsWhich("fettle")
 T.check(bagsBarHeld(), "Fettle's: held")
 T.eq(hookCount[BagsBar].SetParent, 1, "still one guard after three holds")
 -- The game moves it (ContainerFrame_SetFullScreenFrame): hidden again.
 T.secure(function() BagsBar:SetParent(UIParent) end)
 T.check(bagsBarHeld(), "the game reparenting it: the guard puts it back")
--- In combat: the choice waits, BagsBar with it.
+editMode(false)
+T.check(bagsBarFree(), "Edit Mode closed: released")
+T.check(allIn(game.bags, bags.inner), "the buttons stay in Fettle's bar")
+ns.SetBagsWhich("none")
+T.check(bagsBarFree(), "hidden, Edit Mode closed: not held")
+ns.SetBagsWhich("fettle")
+-- In combat (Edit Mode can stay open): the change waits, BagsBar with it.
+editMode(true)
 T.enterCombat()
 ns.SetBagsWhich("game")
 T.check(bagsBarHeld(), "picked in combat: still held")
 T.leaveCombat()
-T.check(BagsBar:GetParent() == UIParent and allIn(game.bags, BagsBar), "after combat: the game's bar and buttons")
+T.check(bagsBarFree() and allIn(game.bags, BagsBar), "after combat: the game's bar and buttons")
 ns.SetBagsWhich("fettle")
 T.check(bagsBarHeld(), "and held again")
+T.enterCombat()
+editMode(false)
+T.check(bagsBarHeld(), "Edit Mode closed in combat: held until it ends")
+T.leaveCombat()
+T.check(bagsBarFree(), "then released")
+T.eq(flips, 0, "no bag button shown or hidden by holding or releasing BagsBar")
+for _, b in ipairs(game.bags) do b.scripts.OnShow, b.scripts.OnHide = nil, nil end
 -- The micro menu's container stays: the queue status eye is its child.
+editMode(true)
 for _, v in ipairs({ "fettle", "none", "game", "fettle" }) do
     ns.SetMicroWhich(v)
     T.check(not Hide.IsHidden(MicroMenuContainer) and MicroMenuContainer:GetParent() == UIParent
         and MicroMenuContainer:IsVisible(), v .. ": MicroMenuContainer never held")
 end
+editMode(false)
 T.check(QueueStatusButton:GetParent() == MicroMenuContainer, "so the queue eye stays where the game put it")
 T.secure(function() QueueStatusButton:Show() end)
 T.check(QueueStatusButton:IsVisible(), "and shows when the game shows it")
