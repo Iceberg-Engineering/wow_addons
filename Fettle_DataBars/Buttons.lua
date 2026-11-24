@@ -12,15 +12,23 @@
 --     ClearAllPoints, Show, Hide and SetShown; HookScript on OnEnter and
 --     OnLeave for the fade). Scale and fade go on Fettle's own frames,
 --     never on the buttons.
+--   * Never a change of visibility from Fettle's code. On 12.x every micro
+--     button's OnShow and OnHide runs MicroMenuContainer:Layout(), which
+--     would then run as Fettle's (tainted) code and write the game's layout
+--     fields. So Fettle's frame is shown before buttons move into it, the
+--     "hidden" frame is a shown frame off the screen at zero alpha, and a
+--     bar's frame is hidden only once it holds no buttons (the bag bar in a
+--     pet battle is the one exception: bag buttons don't lay anything out).
+--   * Hooks only record and ask for one pass (Soon), which runs on the
+--     next frame; a pass asked for while one runs waits for its end, so
+--     passes never nest.
 --   * When the game moves a button (its own layout code), the hooks note
---     where it put it (for giving it back later) and put it back in
---     Fettle's bar, after combat if need be.
---   * Lent, not fought over: when the game moves the buttons into its
---     vehicle bar (OverrideActionBar, or VehicleMenuBar on older clients)
---     or the pet battle frame, they stay there while that shows. Fettle
---     takes them back when the game puts them home again, or once that
---     frame has gone (its OnHide, PET_BATTLE_CLOSE or
---     ActionBarController_ResetToDefault).
+--     where it put it (for giving it back later) and the next pass puts it
+--     back in Fettle's bar, after combat if need be.
+--   * Lent, not fought over: the game's vehicle bar and pet battle frame
+--     borrow the micro buttons (see MicroBags.lua for how each client does
+--     it). While a borrowing frame has them they stay there; Fettle takes
+--     them back once the game puts them home or that frame has gone.
 --   * Picking the game's puts each button back under the parent the game
 --     last gave it, at the anchors the game last gave it, with no reload.
 
@@ -39,13 +47,20 @@ ns.ButtonBar = ButtonBar
 
 -- Set while Fettle itself moves a button, so its own hooks ignore it.
 local busy = false
+-- Bars that asked for a pass while one was running: run after it.
+local waiting = {}
 
 local hidden
--- The hidden frame the buttons go under when the choice is "hidden".
+-- Where the buttons go when the choice is "hidden": a frame that is shown
+-- (so moving a button there fires no OnHide) but off the screen at zero
+-- alpha, taking no mouse.
 function ButtonBar.Hidden()
     if not hidden then
-        hidden = CreateFrame("Frame", nil, UIParent)
-        hidden:Hide()
+        hidden = CreateFrame("Frame", "FettleDataBars_Hidden", UIParent)
+        hidden:SetSize(1, 1)
+        hidden:SetAlpha(0)
+        hidden:EnableMouse(false)
+        hidden:SetPoint("TOPRIGHT", UIParent, "TOPLEFT", -10000, 10000)
     end
     return hidden
 end
@@ -71,9 +86,12 @@ end
 
 -- key: "micro" or "bags" (the frame is FettleDataBars_<key>).
 -- list(): the game's buttons, in order (only those that exist).
--- home(): the game's usual parent for them, when it has one (used only to
--- give back a button Fettle first met in a vehicle or pet battle bar).
-function ns.NewButtonBar(key, list, home)
+-- home(): the game's usual parent for them (used only to give back a
+-- button Fettle first met lent to a vehicle or pet battle bar).
+-- opts.petBattle: "empty" hides the bar in a pet battle only while it
+-- holds no buttons (the micro menu: never leave the player without one);
+-- otherwise it hides in every pet battle.
+function ns.NewButtonBar(key, list, home, opts)
     local f = CreateFrame("Frame", "FettleDataBars_" .. key, UIParent)
     f:SetSize(40, 40)
     f:Hide()
@@ -83,12 +101,13 @@ function ns.NewButtonBar(key, list, home)
     inner:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
     inner:SetSize(40, 40)
     local self = setmetatable({
-        key = key, frame = f, inner = inner, list = list, home = home,
+        key = key, frame = f, inner = inner, list = list, home = home, opts = opts or {},
         mode = "game", hovered = false,
         held = {},   -- [button] = { parent = the game's parent, points = the game's anchors }
         lent = {},   -- [button] = true while the game's vehicle or pet battle bar has it
         hooked = {}, -- [button] = true once its hooks are in
         colW = {}, rowH = {}, shown = {},
+        passes = 0,  -- passes run (for tests)
     }, ButtonBar)
     self.events = CreateFrame("Frame", nil, UIParent)
     self.events:SetScript("OnEvent", function(_, event)
@@ -111,9 +130,38 @@ function ButtonBar:Target()
     return nil
 end
 
--- Bring the world in line with the choice: now, or once combat ends.
+-- Bring the world in line with the choice: now, or once combat ends (one
+-- queued pass per bar). Asked while a pass runs: after that pass.
+local function drain()
+    for _ = 1, 3 do
+        local bar = next(waiting)
+        if not bar then return end
+        waiting[bar] = nil
+        bar:Request()
+    end
+end
+
 function ButtonBar:Request()
-    host:RunOutOfCombat(function() self:Sync() end, "buttons." .. self.key)
+    if busy then
+        waiting[self] = true
+        return
+    end
+    host:RunOutOfCombat(function()
+        self:Sync()
+        -- Passes asked for while this one ran, one after the other.
+        if not busy then drain() end
+    end, "buttons." .. self.key)
+end
+
+-- From the hooks: one pass on the next frame, however many calls the game
+-- made meanwhile.
+function ButtonBar:Soon()
+    if self.soon then return end
+    self.soon = true
+    C_Timer.After(0, function()
+        self.soon = false
+        self:Request()
+    end)
 end
 
 -- After the borrowing frames may have gone: take back what they had.
@@ -133,7 +181,7 @@ end
 
 -- SetPoint's anchors as a record: an anchor point replaces the earlier
 -- anchor on the same point, as the client does.
-local function addPoint(points, ...)
+function ButtonBar.AddPoint(points, ...)
     local point = ...
     if type(point) == "string" then
         for i, p in ipairs(points) do
@@ -152,6 +200,13 @@ function ButtonBar:Hook(b)
     hooksecurefunc(b, "SetParent", function(_, parent)
         local rec = self.held[b]
         if busy or not rec then return end
+        if parent == nil then
+            -- The game took it out of every bar (a game rule): not ours,
+            -- and not to be given back anywhere.
+            self.held[b], self.lent[b] = nil, nil
+            self:Soon()
+            return
+        end
         if ButtonBar.Borrower(parent) then
             -- The game's vehicle or pet battle bar takes it for a while.
             self.lent[b] = true
@@ -160,24 +215,24 @@ function ButtonBar:Hook(b)
         self.lent[b] = nil
         if parent ~= self:Target() then
             rec.parent = parent -- where the game keeps it, for giving it back
-            self:Request()
+            self:Soon()
         end
     end)
     hooksecurefunc(b, "ClearAllPoints", function()
         if busy or not self:Holds(b) then return end
         self.held[b].points = {}
-        self:Request()
+        self:Soon()
     end)
     hooksecurefunc(b, "SetPoint", function(_, ...)
         if busy or not self:Holds(b) then return end
-        addPoint(self.held[b].points, ...)
-        self:Request()
+        ButtonBar.AddPoint(self.held[b].points, ...)
+        self:Soon()
     end)
     -- The game shows and hides some buttons (the shop, a bag slot when the
     -- bag bar is folded): the grid closes up.
     local function changed()
         if busy or not self:Holds(b) then return end
-        self:Request()
+        self:Soon()
     end
     hooksecurefunc(b, "Show", changed)
     hooksecurefunc(b, "Hide", changed)
@@ -190,28 +245,44 @@ function ButtonBar:Hook(b)
     end)
 end
 
--- The game's own layout calls (global functions and frame methods, where
--- the client has them): after one runs, put things right again. reclaim:
--- the call also means the borrowing frames are done with the buttons.
-function ButtonBar:HookGame(calls)
-    for _, c in ipairs(calls) do
-        local owner, name = c[1], c[2]
-        if owner == nil then owner = _G end
-        if type(owner) == "table" and type(owner[name]) == "function" then
-            if c.reclaim then
-                hooksecurefunc(owner, name, function() self:Reclaim() end)
-            else
-                hooksecurefunc(owner, name, function() self:Request() end)
-            end
-        end
-    end
-    -- A borrowing frame hiding gives the buttons back.
+-- The borrowing frames (vehicle bar, pet battle frame) hiding give the
+-- buttons back. (No hooks on the game's layout functions themselves: the
+-- per-button hooks and MicroMenu's SetParent hook see every move they
+-- make, and a function hook runs after the layout, too late to lend.)
+function ButtonBar:HookBorrowers()
     for _, name in ipairs(BORROWERS) do
         local b = _G[name]
         if type(b) == "table" and type(b.HookScript) == "function" then
             b:HookScript("OnHide", function() self:Reclaim() end)
         end
     end
+end
+
+-- Lend every button Fettle holds to the game's menu frame (12.x: the
+-- game moves its whole MicroMenu into the vehicle bar or pet battle frame
+-- and lays it out right after; buttons back in it are laid out with it).
+-- Out of combat only: in combat they stay in Fettle's bar, so the player
+-- still has them. Returns true when it lent them.
+function ButtonBar:Lend(menu)
+    if self.mode == "game" or InCombatLockdown() then return false end
+    local was = busy
+    busy = true
+    local ok, err = pcall(function()
+        for _, b in ipairs(self.list()) do
+            if self:Holds(b) then
+                b:SetParent(menu)
+                -- No anchors: the game's layout skips a menu whose buttons
+                -- haven't changed unless one has none, and Fettle's grid
+                -- anchors would otherwise stay.
+                b:ClearAllPoints()
+                self.lent[b] = true
+            end
+        end
+    end)
+    busy = was
+    if not ok then error(err, 0) end
+    self:Soon()
+    return true
 end
 
 ---------------------------------------------------------------------------
@@ -238,24 +309,42 @@ function ButtonBar:Release(b)
     end
 end
 
+-- Should Fettle's frame show now?
+function ButtonBar:ShouldShow()
+    if self.mode ~= "fettle" then return false end
+    if self.petBattle then
+        if self.opts.petBattle == "empty" then return self:Count() > 0 end
+        return false
+    end
+    return true
+end
+
 function ButtonBar:Sync()
     local reclaim = self.reclaim
     self.reclaim = nil
+    self.passes = self.passes + 1
     local target = self:Target()
+    local was = busy
     busy = true
     local ok, err = pcall(function()
+        -- Shown before any button moves in, so the move changes no
+        -- button's visibility (no OnShow or OnHide run from here).
+        if self.mode == "fettle" then self.frame:Show() end
         for _, b in ipairs(self.list()) do
             if not target then
                 if self.held[b] then self:Release(b) end
             else
-                self:Hook(b)
                 local p = b:GetParent()
                 local borrower = ButtonBar.Borrower(p)
                 if borrower and not (reclaim and not borrower:IsVisible()) then
                     -- Lent: the game's vehicle or pet battle bar shows it.
+                    self:Hook(b)
                     self.held[b] = self.held[b] or { parent = nil, points = {} }
                     self.lent[b] = true
-                else
+                elseif p ~= nil or self.held[b] then
+                    -- (A button with no parent is one the game never put
+                    -- in its bar: it is never taken.)
+                    self:Hook(b)
                     self.lent[b] = nil
                     if not self.held[b] then
                         self.held[b] = { parent = p, points = readPoints(b) }
@@ -266,10 +355,10 @@ function ButtonBar:Sync()
         end
         self:Layout()
     end)
-    busy = false
-    if not ok then error(err, 0) end
-    self.frame:SetShown(self.mode == "fettle" and not self.petBattle)
+    if self.frame:IsShown() ~= self:ShouldShow() then self.frame:SetShown(self:ShouldShow()) end
+    busy = was
     self:Fade()
+    if not ok then error(err, 0) end
 end
 
 -- The grid: perRow buttons to a row (1 makes a column), each column as
@@ -311,10 +400,15 @@ function ButtonBar:Layout()
     for r = 1, #rowH do h = h + rowH[r] end
     w = math.max(20, w + spacing * math.max(0, #colW - 1))
     h = math.max(20, h + spacing * math.max(0, #rowH - 1))
-    local scale = math.max(0.5, math.min(2, (tonumber(s.scale) or 100) / 100))
+    local scale = ButtonBar.Scale(s.scale)
     self.inner:SetScale(scale)
     self.inner:SetSize(w, h)
     self.frame:SetSize(w * scale, h * scale)
+end
+
+-- The size setting (percent) as a scale, kept between 0.5 and 2.
+function ButtonBar.Scale(percent)
+    return math.max(0.5, math.min(2, (tonumber(percent) or 100) / 100))
 end
 
 ---------------------------------------------------------------------------

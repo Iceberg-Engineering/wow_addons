@@ -1,20 +1,37 @@
 -- Fettle_DataBars: the micro menu bar and the bag bar (roadmap 4.4), each
 -- the game's own buttons in a bar of Fettle's (Buttons.lua), moved in Edit
--- Mode. Which buttons, in which order, by every name modern and
--- classic-style clients use; only those that exist are touched.
+-- Mode. Which buttons, in which order, and how the game borrows them, for
+-- 12.x (mainline, WoW Forever) and older classic-style clients; only what
+-- exists is touched.
+--
+-- 12.x (Blizzard_MicroMenu, MicroMenuContainer.lua): MicroMenu (a
+-- GridLayoutFrame in MicroMenuContainer) adds each micro button whose game
+-- rule allows it at load (InitializeButtons: SetParent(MicroMenu) and a
+-- layoutIndex). The vehicle bar (OverrideActionBar:UpdateMicroButtons) and
+-- the pet battle frame (its MicroButtonFrame's OnShow) borrow the whole
+-- menu with MicroMenu:OverrideMicroMenuPosition(parent, ...), which calls
+-- MicroMenu:SetParent(parent) and then lays the menu out; the vehicle bar
+-- gives it back with MicroMenu:ResetMicroMenuPosition(), which calls
+-- MicroMenu:SetParent(MicroMenuContainer). There is no MICRO_BUTTONS,
+-- UpdateMicroButtonsParent or MoveMicroButtons there.
+--
+-- Older clients move each button with UpdateMicroButtonsParent(parent) and
+-- MoveMicroButtons(...) and put them back with ResetMicroMenuPosition();
+-- the per-button SetParent hooks (Buttons.lua) follow those.
 
 local _, ns = ...
 local host = ns.host
 local L = ns.L
 
--- The micro buttons when the client has no MICRO_BUTTONS list, in the
--- game's order (modern names first; a client has one of each pair).
+-- The micro buttons on a client without a MicroMenu that lays them out,
+-- in the game's order (a client has one of each pair). LegacyMicroButton:
+-- where a client has one.
 ns.MICRO_NAMES = {
     "CharacterMicroButton", "ProfessionMicroButton", "PlayerSpellsMicroButton", "SpellbookMicroButton",
     "TalentMicroButton", "AchievementMicroButton", "QuestLogMicroButton", "HousingMicroButton",
     "GuildMicroButton", "SocialsMicroButton", "LFDMicroButton", "LFGMicroButton", "PVPMicroButton",
-    "CollectionsMicroButton", "EJMicroButton", "WorldMapMicroButton", "StoreMicroButton",
-    "MainMenuMicroButton", "HelpMicroButton",
+    "CollectionsMicroButton", "EJMicroButton", "WorldMapMicroButton", "LegacyMicroButton", "HelpMicroButton",
+    "StoreMicroButton", "MainMenuMicroButton",
 }
 
 -- The bag bar left to right, as the game shows it: the key ring (older
@@ -42,30 +59,64 @@ local function resolve(names, out)
     return out
 end
 
-local function children(frame, out)
-    if not (type(frame) == "table" and type(frame.GetChildren) == "function") then return out end
-    for _, c in ipairs({ frame:GetChildren() }) do
-        if isButton(c) then out[#out + 1] = c end
-    end
-    return out
-end
-
 local microList, bagList = {}, {}
+local menuButtons, menuKnown = {}, {} -- 12.x: buttons met in MicroMenu, in layoutIndex order
 
--- The game's micro buttons: its MICRO_BUTTONS list when it has one, else
--- the names above, else MicroMenu's children.
-function ns.MicroButtons()
-    local names = type(_G.MICRO_BUTTONS) == "table" and _G.MICRO_BUTTONS or ns.MICRO_NAMES
-    resolve(names, microList)
-    if #microList == 0 then children(_G.MicroMenu, microList) end
-    return microList
+local function byLayoutIndex(a, b)
+    return (ns.number(a.layoutIndex) or 0) < (ns.number(b.layoutIndex) or 0)
 end
 
--- The game's bag buttons: the names above, else BagsBar's children.
+-- 12.x: MicroMenu lays its buttons out (a GridLayoutFrame).
+local function gridMenu()
+    local m = _G.MicroMenu
+    return type(m) == "table" and type(m.OverrideMicroMenuPosition) == "function" and type(m.GetChildren) == "function"
+        and m or nil
+end
+ns.GridMenu = gridMenu
+
+-- The game's micro buttons.
+--   12.x: the buttons the game put in MicroMenu: its children with a
+--   layoutIndex, in that order, remembered once met (they leave MicroMenu
+--   for Fettle's bar). A button a game rule kept out (WoW Forever: the
+--   shop, housing, achievements and others) was never put there and is
+--   never touched.
+--   Older clients: the game's MICRO_BUTTONS list, else the names above;
+--   a button with no parent is left out (Buttons.lua never takes one).
+function ns.MicroButtons()
+    local menu = gridMenu()
+    if menu then
+        local added = false
+        for _, c in ipairs({ menu:GetChildren() }) do
+            if isButton(c) and not menuKnown[c] and ns.number(c.layoutIndex) then
+                menuKnown[c] = true
+                menuButtons[#menuButtons + 1] = c
+                added = true
+            end
+        end
+        if added then table.sort(menuButtons, byLayoutIndex) end
+        return menuButtons
+    end
+    local names = type(_G.MICRO_BUTTONS) == "table" and _G.MICRO_BUTTONS or ns.MICRO_NAMES
+    return resolve(names, microList)
+end
+
+-- True when the game has switched its bag bar off (a game rule: BagsBar
+-- hides itself at load, WoW Forever may).
+function ns.BagsUIDisabled()
+    local rules, enum = _G.C_GameRules, _G.Enum and _G.Enum.GameRule
+    local rule = enum and enum.BagsUIDisabled
+    if not (rules and rule ~= nil) then return false end
+    local v = ns.call(rules.IsGameRuleActive, rule)
+    return ns.readable(v) and v == true
+end
+
+-- The game's bag buttons (none while the game's bag bar is switched off).
 function ns.BagButtons()
-    resolve(ns.BAG_NAMES, bagList)
-    if #bagList == 0 then children(_G.BagsBar, bagList) end
-    return bagList
+    if ns.BagsUIDisabled() then
+        for i = #bagList, 1, -1 do bagList[i] = nil end
+        return bagList
+    end
+    return resolve(ns.BAG_NAMES, bagList)
 end
 
 local function microHome()
@@ -75,26 +126,29 @@ local function bagHome()
     return _G.BagsBar or _G.MainMenuBarArtFrame or UIParent
 end
 
-local micro = ns.NewButtonBar("micro", ns.MicroButtons, microHome)
+local micro = ns.NewButtonBar("micro", ns.MicroButtons, microHome, { petBattle = "empty" })
 local bags = ns.NewButtonBar("bags", ns.BagButtons, bagHome)
 ns.microBar, ns.bagBar = micro, bags
 
--- The game's calls that move or lay out the micro buttons: putting them in
--- its vehicle or pet battle bar (UpdateMicroButtonsParent, then
--- MoveMicroButtons) and back home (ResetMicroMenuPosition, or
--- ActionBarController_ResetToDefault as the vehicle bar goes), and its own
--- layout (MicroMenu:Layout). Each only where the client has it.
-micro:HookGame({
-    { nil, "UpdateMicroButtonsParent" },
-    { nil, "MoveMicroButtons" },
-    { nil, "ResetMicroMenuPosition", reclaim = true },
-    { nil, "ActionBarController_ResetToDefault", reclaim = true },
-    { _G.MicroMenu, "Layout" },
-    { _G.MicroMenu, "ResetMicroMenuPosition", reclaim = true },
-})
-bags:HookGame({
-    { _G.BagsBar, "Layout" },
-})
+local menu = gridMenu()
+if menu then
+    -- 12.x. MicroMenu:SetParent runs inside OverrideMicroMenuPosition just
+    -- before the game lays the menu out, so lending the buttons back into
+    -- MicroMenu there gets them laid out by the game's own code (Fettle
+    -- never calls the game's layout: from addon code it would write the
+    -- menu's layout fields tainted). Out of combat only; in combat they
+    -- stay in Fettle's bar. Back in MicroMenuContainer: take them back.
+    hooksecurefunc(menu, "SetParent", function(_, parent)
+        if parent == _G.MicroMenuContainer then
+            micro:Reclaim()
+        elseif ns.ButtonBar.Borrower(parent) then
+            micro:Lend(menu)
+        end
+    end)
+end
+-- Older clients move each button (UpdateMicroButtonsParent,
+-- MoveMicroButtons, ResetMicroMenuPosition): the per-button hooks follow.
+micro:HookBorrowers()
 
 -- Where the bars go: the bottom right corner, where the game keeps them,
 -- the bag bar over the micro menu. None of the wizard's layouts uses that
@@ -129,7 +183,7 @@ local function which(key, label, noun, tip)
     }
 end
 local MICRO = which("micro", L["Micro menu shown"], L["micro menu"],
-    L["Fettle's: the game's own micro menu buttons, moved into a bar you place in Edit Mode. The game's: left where the game puts them. Hidden: not shown. In a vehicle or a pet battle the game's own bar shows them, as it always does."])
+    L["Fettle's: the game's own micro menu buttons, moved into a bar you place in Edit Mode. The game's: left where the game puts them. Hidden: not shown. In a vehicle or a pet battle the game's own bar shows them, unless you got in during combat: then they stay in Fettle's bar."])
 local BAGS = which("bags", L["Bag bar shown"], L["bag bar"],
     L["Fettle's: the game's own backpack and bag buttons, moved into a bar you place in Edit Mode. The game's: left where the game puts them. Hidden: not shown."])
 
