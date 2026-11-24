@@ -25,6 +25,7 @@ DB.ACCOUNT = {
     welcomeBlocked = false, -- said once that Fettle_Options can't load for it
     modules = {},        -- [moduleKey] = true/false (account-wide on/off)
     windowScale = 1,     -- Fettle's windows, as a factor (Theme.lua, Themes.WindowScale)
+    minimap = { hide = false, angle = 235 }, -- the minimap button (MinimapButton.lua)
     global = {},         -- [moduleKey] = settings, for global-scope modules
     profiles = { ["?"] = { theme = "raidsage" } }, -- [profileName][moduleKey] = settings; .theme = theme name
     themes = { ["?"] = {} }, -- [custom theme name] = { base = "raidsage", <token> = value, ... }

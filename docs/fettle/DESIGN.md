@@ -85,7 +85,7 @@ The core stays small (target under 250 KB of memory). It owns:
 - **Edit Mode bridge** (`Fettle/EditMode.lua`).
 - **Callback bus**: a tiny publish/subscribe table (`ns.bus:Fire("PROFILE_CHANGED")`) so modules don't need each other.
 - **Combat queue**: actions that touch secure frames are queued while `InCombatLockdown()` and run on `PLAYER_REGEN_ENABLED`.
-- **Slash command** `/fettle` (loads `Fettle_Options` and opens settings), `/fettle modules`, `/fettle profile <name>`, `/fettle theme <name>`, `/fettle scale <percent>`, `/fettle perf`, `/fettle takeover`, `/fettle welcome` and `/fettle help`, plus a stub page in Blizzard's AddOns settings list that opens settings. `/fettle wizard` comes with the wizard (roadmap 2.12).
+- **Slash command** `/fettle` (loads `Fettle_Options` and opens settings), `/fettle modules`, `/fettle profile <name>`, `/fettle theme <name>`, `/fettle scale <percent>`, `/fettle minimap on|off`, `/fettle perf`, `/fettle takeover`, `/fettle welcome` and `/fettle help`, plus a stub page in Blizzard's AddOns settings list that opens settings. A **minimap button** (`MinimapButton.lua`, no libraries, named `FettleMinimapButton` so button collectors find it) opens and closes settings; it drags around the minimap edge, and its shown state and angle are account-wide (`FettleDB.minimap`). `/fettle wizard` comes with the wizard (roadmap 2.12).
 
 ### Host interface (one source, two builds)
 

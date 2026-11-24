@@ -10,6 +10,7 @@ All notable changes to Fettle (working name). Versions follow [Semantic Versioni
 - Two looks to choose from, RaidSage and Neutral (`/fettle theme`).
 - Move Fettle's frames in the game's Edit Mode. Positions follow your Edit Mode layout, and Blizzard's Revert button undoes Fettle moves too.
 - `/fettle perf` shows how much memory and CPU each part uses.
+- A minimap button: click it to open or close the settings, drag it around the minimap's edge. Hide it on the General page in `/fettle` or with `/fettle minimap off`; this applies to all your characters.
 - Larder and Huddle are built in. If you already use them, Fettle offers to move your settings over and switch the separate addons off for that character (`/fettle takeover` asks again). It only offers a part Fettle can actually load, so you're never left without both.
 - New player and target frames: health, power, name and level, in class or reaction colours, with health shown as percent, current health or both. They work with click-casting, you move them in Edit Mode, and you can hide the game's own frames. Turn them off or resize them under Unit frames in `/fettle`.
 - Target-of-target, focus and pet frames, each with its own size and texts. You can hide the game's focus and pet frames; the game's target-of-target goes with its target frame.

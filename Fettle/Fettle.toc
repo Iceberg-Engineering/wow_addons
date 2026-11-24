@@ -18,6 +18,7 @@ Theme.lua
 Kit.lua
 EditMode.lua
 Slash.lua
+MinimapButton.lua
 Perf.lua
 Takeover.lua
 Welcome.lua
