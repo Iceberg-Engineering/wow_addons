@@ -282,5 +282,26 @@ T.check(other:IsHeld(shared) and shared:GetParent() == cover, "released: another
 other:Forget(shared)
 hider:Hold(shared)
 T.check(hider:IsHeld(shared), "forgotten: so can the first again")
+-- Kill on a frame another hider holds is refused too, before anything is
+-- done to it: its events stay, it stays shown, and it is not marked killed.
+local shownBefore = shared:IsShown()
+local eventsBefore = 0
+shared:RegisterEvent("TEST_EVENT")
+for _ in pairs(shared.events or {}) do eventsBefore = eventsBefore + 1 end
+refused = {}
+_G.geterrorhandler = function() return function(e) refused[#refused + 1] = e end end
+other:Kill(shared)
+_G.geterrorhandler = realHandler2
+local eventsAfter = 0
+for _ in pairs(shared.events or {}) do eventsAfter = eventsAfter + 1 end
+T.eq(#refused, 1, "Kill by a second hider is refused, through the error handler")
+T.check(tostring(refused[1]):find("TestShared", 1, true) ~= nil, "naming the frame")
+T.check(eventsBefore > 0 and eventsAfter == eventsBefore, "its events are left registered")
+T.eq(shared:IsShown(), shownBefore, "its shown state is left alone")
+T.check(not other:WasKilled(shared) and not other:IsHeld(shared), "not killed or held by the second hider")
+T.check(hider:IsHeld(shared) and shared:GetParent() == hidden, "the first hider still holds it")
+-- Its own hider may kill it.
+hider:Kill(shared)
+T.check(hider:WasKilled(shared), "its own hider kills it")
 
 T.done("hide")

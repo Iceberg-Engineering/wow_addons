@@ -44,7 +44,9 @@
 --                               quiet f and f[child] for each key in
 --                               children, Hide it, and Hold it unless
 --                               keepParent (the frame must stay with its
---                               parent: only quieted and hidden)
+--                               parent: only quieted and hidden); a
+--                               frame another hider holds is refused
+--                               as Hold refuses it, and left as it is
 --   hider:IsHeld(f)             true while held
 --   hider:WasKilled(f)          true once killed this session
 --   hider:AnyKilled()           true once any frame was killed this session
@@ -129,13 +131,16 @@ function Hider:guard(f)
     end)
 end
 
+-- True (after an error through geterrorhandler) when another hider holds f.
+function Hider:taken(f)
+    if not owner[f] or owner[f] == self then return false end
+    geterrorhandler()("Fettle.HideGame: " .. tostring(f:GetName() or f)
+        .. " is already held by another module's hider")
+    return true
+end
+
 function Hider:hold(f)
-    if self.holding[f] then return end
-    if owner[f] and owner[f] ~= self then
-        geterrorhandler()("Fettle.HideGame: " .. tostring(f:GetName() or f)
-            .. " is already held by another module's hider")
-        return
-    end
+    if self.holding[f] or self:taken(f) then return end
     owner[f] = self
     -- The parent it has now, unless it is still under the hidden frame
     -- (held again after Forget): then the one noted before.
@@ -187,7 +192,8 @@ end
 function Hider:Kill(f, children, keepParent)
     if type(f) ~= "table" then return end
     return self:run(f, function()
-        if self.killed[f] then return end
+        -- Another hider's frame is left alone: not quieted, not hidden.
+        if self.killed[f] or self:taken(f) then return end
         HideGame.Quiet(f, children)
         f:Hide()
         if not keepParent then self:hold(f) end
