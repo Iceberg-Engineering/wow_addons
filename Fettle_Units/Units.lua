@@ -74,6 +74,7 @@ host:AddMovable(ns.classPower.frame, "classPower", { label = "Class power", poin
 
 apply()
 host:On("PROFILE_CHANGED", apply)
+host:On("LIMITS_CHANGED", apply) -- a limit clamped a setting (Host:SetLimits)
 host:On("THEME_CHANGED", function()
     for _, uf in pairs(frames) do uf:Style() end
     for _, cb in pairs(casts) do cb:Style() end

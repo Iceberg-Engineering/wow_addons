@@ -94,11 +94,12 @@ T.eq(F.hosts.ActionBars:GetDB().pet.buttons, 10, "the pet bar's buttons clamp to
 
 -- The same at login, the module already on: the first apply is clamped.
 F = boot({ FettleDB = { profiles = { Default = {
-    Group = { party = { width = 1e9 } }, ActionBars = { bar2 = { size = -1e9 } },
+    Group = { party = { width = 1e9 } }, ActionBars = { bar2 = { size = -1e9, perRow = 11.5, buttons = 11 } },
 } } } }, true, { "Fettle_Group", "Fettle_ActionBars" })
 T.eq(F.Modules.state.Group.status, "loaded", "Group loads at login")
 T.eq((size(_G.FettleGroup_PartyAnchor)), 300, "the party anchor is clamped at login")
 T.eq(select(2, size(_G.FettleActionBars_bar2)), 20, "a negative size is clamped to the bottom")
+T.eq(F.hosts.ActionBars:GetDB().bar2.perRow, 11, "a count is held to a whole number")
 
 ---------------------------------------------------------------------------
 -- Every module declares its limits up front, and every slider's range is
@@ -151,13 +152,14 @@ anchor = _G.FettleGroup_PartyAnchor
 G:GetDB().party.width = 120
 T.eq((size(anchor)), 120, "the party frames start at their default width")
 local others, redraws = 0, 0
-F.bus.On("PROFILE_CHANGED", function() others = others + 1 end, {})
-G:On("PROFILE_CHANGED", function() redraws = redraws + 1 end)
+F.bus.On("LIMITS_CHANGED", function() others = others + 1 end, {})
+F.bus.On("PROFILE_CHANGED", function() others = others + 1 end)
+G:On("LIMITS_CHANGED", function() redraws = redraws + 1 end)
 G:SetLimits({ ["party.width"] = { 60, 100 } })
 T.eq(G:GetDB().party.width, 100, "a tighter limit clamps the stored width")
 T.eq((size(anchor)), 100, "and the party frames are drawn again at once out of combat")
-T.eq(redraws, 1, "through the module's PROFILE_CHANGED handlers")
-T.eq(others, 0, "no other module redraws")
+T.eq(redraws, 1, "through the module's LIMITS_CHANGED handlers")
+T.eq(others, 0, "no other module redraws, and the profile hasn't changed")
 G:SetLimits({ ["party.width"] = { 60, 100 } })
 T.eq(redraws, 1, "a limit that changes nothing redraws nothing")
 T.eq(F.DB.limits.Group["party.height"][2], 100, "a limit added later keeps the declared ones")
@@ -206,10 +208,13 @@ T.eq(sdb.nested.width, 20, "nested paths too")
 T.eq(sdb.nested.keep, 3, "a limit whose min is above its max is ignored")
 T.eq(sdb.other, 1e9, "even a big one")
 local sredraws = 0
-shost:On("PROFILE_CHANGED", function() sredraws = sredraws + 1 end)
+shost:On("LIMITS_CHANGED", function() sredraws = sredraws + 1 end)
+shost:SetLimits({ other = { 0, 200 } })
 shost:SetLimits({ other = { 0, 100 } })
 T.eq(sdb.other, 100, "a later limit clamps")
-T.eq(sredraws, 1, "and redraws")
+T.eq(sredraws, 0, "before login the redraw waits for READY")
+T.login()
+T.eq(sredraws, 1, "and runs once at login, however many clamps came before")
 shost:SetLimits({ other = { 0, 100 } })
 T.eq(sredraws, 1, "a limit that changes nothing redraws nothing")
 T.world.combat = true
@@ -219,18 +224,30 @@ T.eq(sredraws, 1, "but the redraw waits")
 T.leaveCombat()
 T.eq(sredraws, 2, "for combat to end")
 
--- Chinwag's windows (both builds): a size within what the resize grip allows.
+-- Chinwag's windows (both builds): a saved size that isn't a number, or is
+-- outside 220..8192 by 90..8192, goes back to its default; other numbers
+-- are fixed, and the window count, tab count, text size and fading held.
 local cns = {}
 assert(loadfile("Fettle_Chat/Core.lua"))("Chinwag", cns)
 local Core = cns.Core
 local p = Core.DefaultProfile()
 p.windows[1].width, p.windows[1].height = 999999999, 0 / 0
+p.fontSize, p.fadeAfter = 0 / 0, 1e9
+p.windows[1].selected = 1.5
 p = Core.Sanitize(p)
-T.eq(p.windows[1].width, Core.MAX_SIZE[1], "a huge chat window is clamped")
-T.eq(p.windows[1].height, 190, "a size that isn't a number goes back to its default")
-p.windows[1].width, p.windows[1].height = 5, "300"
+T.eq(p.windows[1].width, 440, "a huge chat window width goes back to its default")
+T.eq(p.windows[1].height, 190, "a size that isn't a number too")
+T.eq(p.fontSize, 13, "a text size that isn't a number goes back to its default")
+T.eq(p.fadeAfter, 3600, "fading is held to an hour")
+T.eq(p.windows[1].selected, 1, "the picked tab is a whole number")
+p.windows[1].width, p.windows[1].height = 5, "4000"
 p = Core.Sanitize(p)
-T.eq(p.windows[1].width, 220, "a tiny one grows to the least")
-T.eq(p.windows[1].height, 300, "a good one stays")
+T.eq(p.windows[1].width, 440, "a width under the least goes back to its default")
+T.eq(p.windows[1].height, 4000, "a big window from a big screen stays")
+for i = 2, 30 do p.windows[i] = { tabs = { Core.NewTab("T" .. i) }, point = { "CENTER", "CENTER", 0, 0 } } end
+for i = 1, 70 do p.windows[2].tabs[i] = Core.NewTab("T" .. i) end
+p = Core.Sanitize(p)
+T.eq(#p.windows, Core.MAX_WINDOWS, "at most 20 windows")
+T.eq(#p.windows[2].tabs, Core.MAX_TABS, "at most 50 tabs in a window")
 
 T.done("limits")

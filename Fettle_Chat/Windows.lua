@@ -343,6 +343,24 @@ local function savePosition(f)
     w.width, w.height = math.floor(f:GetWidth() + 0.5), math.floor(f:GetHeight() + 0.5)
 end
 
+-- The screen in UI units (UIParent), never below a window's least size.
+local function screenSize()
+    local w, h = UIParent:GetWidth(), UIParent:GetHeight()
+    if type(w) ~= "number" or w ~= w or w <= 0 then w = Core.MAX_SIZE[1] end
+    if type(h) ~= "number" or h ~= h or h <= 0 then h = Core.MAX_SIZE[2] end
+    return math.max(w, Core.MIN_SIZE[1]), math.max(h, Core.MIN_SIZE[2])
+end
+
+-- A window no bigger than the screen, and its resize grip stopping there.
+-- The saved size is kept, so a window made on a bigger screen (or at a
+-- smaller UI scale) gets it back there.
+function Windows.FitScreen(f)
+    local sw, sh = screenSize()
+    if f.SetResizeBounds then f:SetResizeBounds(Core.MIN_SIZE[1], Core.MIN_SIZE[2], sw, sh) end
+    local w = profile and profile.windows[f.index]
+    if w then f:SetSize(math.min(w.width, sw), math.min(w.height, sh)) end
+end
+
 local function makeWindow(i)
     local f = CreateFrame("Frame", "ChinwagWindow" .. i, UIParent)
     f.index = i
@@ -353,9 +371,7 @@ local function makeWindow(i)
     f:SetClampedToScreen(true)
     -- Positions are Chinwag's (account-wide), not the game's per-character layout cache.
     if f.SetDontSavePosition then f:SetDontSavePosition(true) end
-    if f.SetResizeBounds then
-        f:SetResizeBounds(Core.MIN_SIZE[1], Core.MIN_SIZE[2], Core.MAX_SIZE[1], Core.MAX_SIZE[2])
-    end
+    Windows.FitScreen(f)
     f.bg = UI.fill(f, "BACKGROUND", UI.BG, 0.55)
     f.bg:SetAllPoints()
     f.borders = UI.border(f, UI.LINE)
@@ -523,7 +539,7 @@ function Windows.Build(p, onlyNew)
         f:ClearAllPoints()
         local pt = w.point
         f:SetPoint(pt[1], UIParent, pt[2], pt[3], pt[4])
-        f:SetSize(w.width, w.height)
+        Windows.FitScreen(f)
         f.close:SetShown(wi ~= 1)
         f.unread = {}
         for ti, tab in ipairs(w.tabs) do
@@ -577,6 +593,17 @@ function Windows.ResetPositions()
 end
 
 function Windows.Frame(wi) return frames[wi] end
+
+-- A new UI scale or screen size: every window fits the screen again.
+local screenEvents = CreateFrame("Frame")
+pcall(screenEvents.RegisterEvent, screenEvents, "UI_SCALE_CHANGED")
+pcall(screenEvents.RegisterEvent, screenEvents, "DISPLAY_SIZE_CHANGED")
+screenEvents:SetScript("OnEvent", function()
+    if not profile then return end
+    for wi = 1, #profile.windows do
+        if frames[wi] then Windows.FitScreen(frames[wi]) end
+    end
+end)
 
 ---------------------------------------------------------------------------
 -- The game's input box, under window 1

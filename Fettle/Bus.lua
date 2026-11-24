@@ -10,7 +10,8 @@
 -- subscribers removed during a Fire don't run in it.
 --
 -- Events modules may rely on (both hosts fire these, see DESIGN.md "Host
--- interface"): READY, PROFILE_CHANGED (name), THEME_CHANGED (theme).
+-- interface"): READY, PROFILE_CHANGED (name), THEME_CHANGED (theme), and
+-- LIMITS_CHANGED, fired to one module only (FireOwner; Host:SetLimits).
 -- Core-only: SETTINGS_PAGE_ADDED (key), MODULE_LOADED (key, status),
 -- EDIT_MODE (true/false), LAYOUT_CHANGED (layout name).
 
@@ -67,8 +68,8 @@ function bus.Fire(event, ...)
     fire(nil, event, ...)
 end
 
--- One owner's subscriptions only (a module's host: its redraw after a
--- limit clamped its settings, Host:SetLimits).
+-- One owner's subscriptions only (a module's host: LIMITS_CHANGED, its
+-- redraw after a limit clamped its settings, Host:SetLimits).
 function bus.FireOwner(owner, event, ...)
     assert(owner ~= nil, "bus.FireOwner needs an owner")
     fire(owner, event, ...)

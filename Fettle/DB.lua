@@ -232,7 +232,7 @@ local function conform(tbl, defaults, limits, path, name, profile)
                 else
                     local lim = limits and limits[here]
                     if lim then
-                        local c = math.min(math.max(v, lim[1]), lim[2])
+                        local c = DB.ClampTo(v, lim)
                         if c ~= v then
                             rawset(tbl, k, c)
                             DB.NoteRepair(label(name .. "." .. here, profile))
@@ -249,7 +249,29 @@ local function conform(tbl, defaults, limits, path, name, profile)
 end
 DB.Conform = conform
 
-DB.limits = {} -- [moduleKey] = { [dotted path] = { min, max } }
+DB.limits = {} -- [moduleKey] = { [dotted path] = { min, max, whole } }
+
+-- Number limits (roadmap R3.1): { [dotted path] = { min, max, whole } },
+-- the valid entries copied (finite, min not above max). whole: a count
+-- (buttons, slots per row), held to whole numbers.
+function DB.CopyLimits(limits)
+    local out = {}
+    for path, lim in pairs(type(limits) == "table" and limits or {}) do
+        if type(path) == "string" and type(lim) == "table" and finite(lim[1]) and finite(lim[2])
+            and lim[1] <= lim[2] then
+            out[path] = { lim[1], lim[2], lim[3] and true or nil }
+        end
+    end
+    return out
+end
+
+-- A number held to one limit; a count is rounded down (never below min,
+-- which is whole for a count).
+function DB.ClampTo(v, lim)
+    local c = math.min(math.max(v, lim[1]), lim[2])
+    if lim[3] then c = math.max(math.floor(c), lim[1]) end
+    return c
+end
 
 -- Check one module's stored settings (every profile, for a profile-scope
 -- module) and its character data against its defaults and limits. Runs

@@ -74,6 +74,7 @@ end
 
 -- Number limits: the ranges of the settings page's sliders (they take them
 -- from here), known before the window is first drawn (roadmap R3.1).
-ns.LIMITS = { columns = { 4, 24 }, size = { 24, 56 }, spacing = { 0, 10 }, bankColumns = { 7, 24 } }
+-- A third value true: a count, held to whole numbers.
+ns.LIMITS = { columns = { 4, 24, true }, size = { 24, 56 }, spacing = { 0, 10 }, bankColumns = { 7, 24, true } }
 
 ns.host = Fettle.NewHost("Bags", { defaults = ns.DEFAULTS, limits = ns.LIMITS })

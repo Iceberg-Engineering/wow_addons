@@ -171,6 +171,7 @@ host:AddMovable(repBar.frame, "rep", { label = L["Reputation bar"], point = "BOT
 
 apply()
 host:On("PROFILE_CHANGED", apply)
+host:On("LIMITS_CHANGED", apply) -- a limit clamped a setting (Host:SetLimits)
 host:On("THEME_CHANGED", function()
     xpBar:Style()
     repBar:Style()

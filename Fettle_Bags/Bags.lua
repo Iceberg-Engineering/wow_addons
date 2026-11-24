@@ -271,10 +271,7 @@ end
 
 findOverlap()
 apply()
--- Bags' settings are account-wide, so a profile switch changes nothing
--- here; the host also fires this as the redraw after a limit clamped a
--- stored setting (Host:SetLimits).
-host:On("PROFILE_CHANGED", apply)
+host:On("LIMITS_CHANGED", apply) -- a limit clamped a setting (Host:SetLimits)
 host:OnReady(function()
     findOverlap()
     if not ns.overlap then hookKeys() end

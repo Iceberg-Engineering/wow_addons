@@ -141,14 +141,30 @@ local function finite(v)
     return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
 end
 
--- A window's width and height stay within what its resize grip allows, so
--- a damaged or hand-edited file can't draw a window over the whole screen.
-Core.MIN_SIZE, Core.MAX_SIZE = { 220, 90 }, { 1600, 1000 }
+-- A number held to { min, max, whole } (whole: a count, rounded down).
+local function clampTo(v, lim)
+    local c = math.min(math.max(v, lim[1]), lim[2])
+    if lim[3] then c = math.max(math.floor(c), lim[1]) end
+    return c
+end
+Core.ClampTo = clampTo
+
+-- A saved window size is kept when it is a number from the resize grip's
+-- least (220 by 90) up to 8192, the most any screen gives in UI units;
+-- anything else goes back to the default. Windows.lua draws it no bigger
+-- than the screen (UIParent), and the grip stops there too.
+Core.MIN_SIZE, Core.MAX_SIZE = { 220, 90 }, { 8192, 8192 }
 local function windowSize(v, default, i)
     v = tonumber(v)
-    if not finite(v) then v = default end
-    return math.min(math.max(v, Core.MIN_SIZE[i]), Core.MAX_SIZE[i])
+    if not finite(v) or v < Core.MIN_SIZE[i] or v > Core.MAX_SIZE[i] then return default end
+    return v
 end
+
+-- At most this many windows, and tabs in one window (the game has 10
+-- chat windows; whisper windows add to them).
+Core.MAX_WINDOWS, Core.MAX_TABS = 20, 50
+-- Fading: lines fade after 5 seconds to an hour.
+Core.FADE_AFTER = { 5, 3600, true }
 
 -- Fills in anything missing (new settings in a later version, or a damaged
 -- saved file), so the rest of the code can trust the shape.
@@ -156,14 +172,14 @@ function Core.Sanitize(p)
     if type(p) ~= "table" then p = {} end
     local d = Core.DefaultProfile()
     for k, v in pairs(d) do
-        if p[k] == nil or type(p[k]) ~= type(v) then p[k] = v end
+        if p[k] == nil or type(p[k]) ~= type(v) or (type(v) == "number" and not finite(p[k])) then p[k] = v end
     end
     local windows = {}
     for _, w in ipairs(p.windows) do
-        if type(w) == "table" and type(w.tabs) == "table" then
+        if #windows < Core.MAX_WINDOWS and type(w) == "table" and type(w.tabs) == "table" then
             local tabs = {}
             for _, t in ipairs(w.tabs) do
-                if type(t) == "table" then
+                if #tabs < Core.MAX_TABS and type(t) == "table" then
                     if type(t.name) ~= "string" or t.name == "" then t.name = "Tab" end
                     if type(t.types) ~= "table" then t.types = {} end
                     if type(t.channels) ~= "table" then t.channels = {} end
@@ -180,15 +196,17 @@ function Core.Sanitize(p)
                 end
                 w.width = windowSize(w.width, 440, 1)
                 w.height = windowSize(w.height, 190, 2)
-                w.selected = math.min(math.max(tonumber(w.selected) or 1, 1), #tabs)
+                local selected = tonumber(w.selected)
+                w.selected = clampTo(finite(selected) and selected or 1, { 1, #tabs, true })
                 windows[#windows + 1] = w
             end
         end
     end
     if #windows == 0 then windows = Core.DefaultWindows() end
     p.windows = windows
-    p.fontSize = math.min(math.max(p.fontSize, 8), 24)
-    p.bgAlpha = math.min(math.max(p.bgAlpha, 0), 1)
+    p.fontSize = clampTo(p.fontSize, { 8, 24 })
+    p.bgAlpha = clampTo(p.bgAlpha, { 0, 1 })
+    p.fadeAfter = clampTo(p.fadeAfter, Core.FADE_AFTER)
     if p.timestamps ~= "none" and p.timestamps ~= "%H:%M" and p.timestamps ~= "%H:%M:%S" then p.timestamps = "none" end
     p.historyHours = Core.HistoryStep(p.historyHours, 0)
     if p.whisperWindows ~= "each" and p.whisperWindows ~= "combined" then p.whisperWindows = "off" end
