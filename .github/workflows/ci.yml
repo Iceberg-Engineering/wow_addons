@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+    # edited: fixing a release PR's title runs the version check again.
+    types: [opened, synchronize, reopened, edited]
 
 # Read-only token: CI never writes to the repository (releases are made by
 # release.yml).
@@ -48,8 +50,10 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           changed=$(git diff "$BASE"...HEAD -U0 -- '*.toc' | grep -E '^[+-]## Version:' || true)
-          if [ -n "$changed" ] && ! printf '%s' "$TITLE" | grep -Eq '^chore\([a-z]+\): release [0-9]+\.[0-9]+\.[0-9]+'; then
-            echo "A TOC version changed, but this is not a release PR (title \"chore(<addon>): release X.Y.Z\"):"
+          [ -z "$changed" ] && exit 0
+          version=$(printf '%s' "$TITLE" | sed -nE 's/^chore\([a-z]+\): release ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p')
+          if [ -z "$version" ] || ! printf '%s\n' "$changed" | grep -Eq "^\+## Version:[[:space:]]*${version//./\\.}[[:space:]]*$"; then
+            echo "A TOC version changed, but this is not a release PR for that version (title \"chore(<addon>): release X.Y.Z\"):"
             echo "$changed"
             exit 1
           fi
