@@ -606,7 +606,31 @@ local function load(global, which)
     return deepCopy(global), true
 end
 
+-- Names this addon had before (docs/fettle/DESIGN.md, "Renaming"), newest
+-- first. tools/rename.lua adds the old name here and the old saved variable
+-- names to the TOC, so the first login after a rename moves <Old>DB and
+-- <Old>CharDB into the new names. Nothing is ever overwritten: an old table
+-- is moved only while the new one is empty, and otherwise left as it is.
+DB.FORMER_NAMES = {} -- rename: keep
+
+-- The saved table for suffix ("DB" or "CharDB"): current, or else the first
+-- former name's table, moved (the old global is cleared, so it isn't saved
+-- twice; both live in the same saved file).
+function DB.Adopt(current, suffix)
+    if current ~= nil then return current end
+    for _, old in ipairs(DB.FORMER_NAMES) do
+        local key = old .. suffix
+        local t = rawget(_G, key)
+        if type(t) == "table" then
+            _G[key] = nil
+            return t
+        end
+    end
+end
+
 function DB.Init()
+    FettleDB = DB.Adopt(FettleDB, "DB")
+    FettleCharDB = DB.Adopt(FettleCharDB, "CharDB")
     if type(FettleDB) ~= "table" then FettleDB = {} end
     if type(FettleCharDB) ~= "table" then FettleCharDB = {} end
     local account, char

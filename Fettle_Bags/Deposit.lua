@@ -223,7 +223,7 @@ function Deposit.Click(owner)
     if IsModifiedClick() then return false end
     if not C_Container.GetContainerItemInfo(p.bag, p.slot) then return false end
     if InCombatLockdown() then
-        host:Print(L["Fettle doesn't move items into the bank in combat."])
+        host:Print(L["{name} doesn't move items into the bank in combat."])
         return false
     end
     -- (The banker closed since the catcher showed: nothing to store into.)

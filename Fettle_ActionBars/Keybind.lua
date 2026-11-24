@@ -167,7 +167,7 @@ local function makeDialog()
     dialog.text:SetPoint("TOPLEFT", 12, -10)
     dialog.text:SetPoint("TOPRIGHT", -12, -10)
     dialog.text:SetJustifyH("LEFT")
-    dialog.text:SetText(L["Keybind mode is on. Point at one of Fettle's buttons and press a key to use for it. Right-click a button to clear its keys. Press Escape or Done to end keybind mode."])
+    dialog.text:SetText(L["Keybind mode is on. Point at one of {name}'s buttons and press a key to use for it. Right-click a button to clear its keys. Press Escape or Done to end keybind mode."])
     dialog.done = Kit.Button(dialog, L["Done"], function() Keybind.Stop() end, { primary = true, width = 80 })
     dialog.done:SetPoint("BOTTOMRIGHT", -10, 10)
     -- Tall enough for the wrapped text and the Done button under it.

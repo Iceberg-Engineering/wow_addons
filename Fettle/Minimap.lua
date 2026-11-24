@@ -177,7 +177,7 @@ function Minimap_.AnyWayBack()
 end
 
 local function noWay()
-    ns.Print(ns.L["Fettle's minimap button and the game's addon menu are hidden. /fettle opens the settings, as does Esc, then Options, AddOns, Fettle."])
+    ns.Print(ns.L["{name}'s minimap button and the game's addon menu are hidden. /fettle opens the settings, as does Esc, then Options, AddOns, {name}."])
 end
 
 -- After a change that may have hidden the button or the addon menu: say
@@ -203,7 +203,7 @@ end
 function Minimap_.SayHidden()
     local _, menu = Minimap_.WaysBack()
     if menu then
-        ns.Print(ns.L["The game's addon menu by the minimap still lists Fettle, and /fettle opens the settings."])
+        ns.Print(ns.L["The game's addon menu by the minimap still lists {name}, and /fettle opens the settings."])
     else
         noWay()
     end
@@ -249,7 +249,7 @@ end
 -- type /fettle minimap on to get it back.
 local OLD = { on = true, off = true, show = true, hide = true }
 ns.AddCommand("minimap", "/fettle minimap [button on or off]",
-    "open the Minimap settings, or show or hide Fettle's minimap button", function(arg)
+    "open the Minimap settings, or show or hide {name}'s minimap button", function(arg)
     local words = ns.SplitWords((arg or ""):lower())
     if #words == 0 then return openPage() end
     if words[1] == "button" and #words <= 2 then return setButton(words[2] or "") end

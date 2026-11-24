@@ -49,7 +49,7 @@ local Which = Fettle.Which
 
 local WHICH = {
     label = L["Tooltip shown"], host = host, apply = apply, noun = L["tooltip"], noBoth = true,
-    tip = L["Fettle's: the game's tooltip in your theme, where you choose, with Fettle's extra lines. The game's: Fettle changes nothing. Hidden: tooltips for people and creatures don't show; item, spell and other tooltips still show as the game's, because you need them to play."],
+    tip = L["{name}'s: the game's tooltip in your theme, where you choose, with {name}'s extra lines. The game's: {name} changes nothing. Hidden: tooltips for people and creatures don't show; item, spell and other tooltips still show as the game's, because you need them to play."],
     settings = function() return host:GetDB() end,
     -- Fettle puts the game's look back without a reload.
     wasHidden = function() return false end,
@@ -62,12 +62,12 @@ function ns.SetWhich(v)
 end
 
 local options = {
-    { type = "text", text = L["Tooltips are the game's own, so Fettle restyles them rather than replacing them: Fettle's, the game's or hidden, but not both. Move Fettle's tooltip spot in Edit Mode (Esc, then Edit Mode). Settings follow your profile."] },
+    { type = "text", text = L["Tooltips are the game's own, so {name} restyles them rather than replacing them: {name}'s, the game's or hidden, but not both. Move {name}'s tooltip spot in Edit Mode (Esc, then Edit Mode). Settings follow your profile."] },
     { type = "tab", text = L["Look"] },
     CHOICE,
     { type = "dropdown", label = L["Where it shows"], key = "anchor",
-        choices = { { value = "mover", text = L["Fettle's spot"] }, { value = "cursor", text = L["The mouse pointer"] } },
-        tip = L["Tooltips for people and creatures, in the world and on unit frames, show at Fettle's spot, which you move in Edit Mode, or at the mouse pointer. Every other tooltip stays where the game puts it."] },
+        choices = { { value = "mover", text = L["{name}'s spot"] }, { value = "cursor", text = L["The mouse pointer"] } },
+        tip = L["Tooltips for people and creatures, in the world and on unit frames, show at {name}'s spot, which you move in Edit Mode, or at the mouse pointer. Every other tooltip stays where the game puts it."] },
     { type = "dropdown", label = L["In combat"], key = "combat",
         choices = { { value = "show", text = L["Shown"] }, { value = "hide", text = L["Hidden"] },
             { value = "shift", text = L["Shown while you hold Shift"] } },
@@ -85,7 +85,7 @@ local options = {
         tip = L["The level coloured by how hard the unit is for you, and the class in its colour."] },
     { type = "toggle", label = L["Who they are targeting"], key = "target" },
     { type = "toggle", label = L["Item level and specialization of other players"], key = "inspect",
-        tip = L["Fettle asks the game for them out of combat, one player at a time, and remembers each for five minutes. Nothing is asked while you fight or while the game's inspect window is open, so they can take a moment to show."] },
+        tip = L["{name} asks the game for them out of combat, one player at a time, and remembers each for five minutes. Nothing is asked while you fight or while the game's inspect window is open, so they can take a moment to show."] },
     { type = "tab", text = L["Items and spells"] },
     { type = "toggle", label = L["Item level on gear"], key = "itemLevel",
         tip = L["Added only when the game's tooltip doesn't already show it."] },

@@ -160,7 +160,7 @@ function Takeover.Offer(all)
         if ns.ShowTakeover then
             ns.ShowTakeover(list)
         else
-            ns.Print("can't show the takeover prompt: Fettle Options is switched off or missing in the AddOns list.")
+            ns.Print(ns.L["can't show the takeover prompt: {name} Options is switched off or missing in the AddOns list."])
         end
     end, "takeover")
     return true
@@ -172,7 +172,7 @@ ns.On("PLAYER_LOGIN", function()
     C_Timer.After(3, function() Takeover.Offer(false) end)
 end)
 
-ns.AddCommand("takeover", "/fettle takeover", "offer again to move standalone Chinwag, Huddle and Larder into Fettle", function()
+ns.AddCommand("takeover", "/fettle takeover", "offer again to move standalone Chinwag, Huddle and Larder into {name}", function()
     if not Takeover.Offer(true) then
         ns.Print("nothing to take over: standalone Chinwag, Huddle and Larder aren't running on this character.")
     end

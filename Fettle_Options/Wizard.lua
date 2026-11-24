@@ -75,9 +75,9 @@ end
 ---------------------------------------------------------------------------
 
 pages.welcome = {
-    title = L["Welcome to Fettle"],
+    title = L["Welcome to {name}"],
     build = function(p)
-        local _, y = text(p, L["Fettle replaces parts of the game's interface: chat, unit frames, action bars and more. You switch each part on or off. For every frame Fettle replaces you choose what shows: Fettle's frame, the game's, both or neither."], 0)
+        local _, y = text(p, L["{name} replaces parts of the game's interface: chat, unit frames, action bars and more. You switch each part on or off. For every frame {name} replaces you choose what shows: {name}'s frame, the game's, both or neither."], 0)
         _, y = text(p, L["The next steps pick a look, the parts you want and where the frames sit. Skip any step to leave it as it is. You can change all of it later with /fettle, and open this guide again with /fettle wizard."], y, 12.5, "muted")
         p.height = -y
     end,
@@ -86,7 +86,7 @@ pages.welcome = {
 pages.theme = {
     title = L["Pick a look"],
     build = function(p)
-        p.intro, p.top = text(p, L["The colours and fonts of every Fettle window and frame. This window changes as you pick, so you can see it."], 0)
+        p.intro, p.top = text(p, L["The colours and fonts of every {name} window and frame. This window changes as you pick, so you can see it."], 0)
         p.rows = {}
     end,
     enter = function(p)
@@ -125,13 +125,13 @@ end
 pages.text = {
     title = L["Pick a text size"],
     build = function(p)
-        p.intro, p.top = text(p, L["How big the text is on Fettle's frames: unit, party and raid frames, cast bars, action buttons, the XP and reputation bars and the minimap. Bars and buttons grow with their text. The new size is used when you press Finish."], 0)
+        p.intro, p.top = text(p, L["How big the text is on {name}'s frames: unit, party and raid frames, cast bars, action buttons, the XP and reputation bars and the minimap. Bars and buttons grow with their text. The new size is used when you press Finish."], 0)
         p.rows = {}
         p.sample = p:CreateFontString(nil, "OVERLAY")
         p.sample:SetJustifyH("LEFT")
         p.note = Kit.Text(p, "body", 12, "muted")
         p.note:SetJustifyH("LEFT")
-        p.note:SetText(L["Text in Fettle's windows has its own size, on the Fonts and text page of /fettle."])
+        p.note:SetText(L["Text in {name}'s windows has its own size, on the Fonts and text page of /fettle."])
     end,
     enter = function(p)
         local y = radios(p, p.rows, frameTextItems(), function() return choice.frameText end,
@@ -158,7 +158,7 @@ pages.text = {
 pages.modules = {
     title = L["Pick the parts you want"],
     build = function(p)
-        local _, y = text(p, L["Ticked parts are on, or are the ones Fettle suggests; untick any you don't want. Chat, Huddle and Larder change how you play the most, so you pick those. A part that would clash with another addon you run says so under it: you may want to leave it unticked."], 0)
+        local _, y = text(p, L["Ticked parts are on, or are the ones {name} suggests; untick any you don't want. Chat, Huddle and Larder change how you play the most, so you pick those. A part that would clash with another addon you run says so under it: you may want to leave it unticked."], 0)
         p.top = y
         p.scroll, p.list = Kit.Scroll(p)
         p.scroll:SetPoint("TOPLEFT", 0, y)
@@ -210,7 +210,7 @@ pages.modules = {
 pages.layout = {
     title = L["Where the frames sit"],
     build = function(p)
-        local _, y = text(p, L["Pick where Fettle's frames start in the Edit Mode layout you use now. Picking Damage, Healer or Tank resets the moves you made in that layout. You can move anything later in Edit Mode."], 0)
+        local _, y = text(p, L["Pick where {name}'s frames start in the Edit Mode layout you use now. Picking Damage, Healer or Tank resets the moves you made in that layout. You can move anything later in Edit Mode."], 0)
         p.top = y
         p.rows, p.helps = {}, {}
     end,
@@ -253,9 +253,9 @@ pages.layout = {
 }
 
 pages.takeover = {
-    title = L["Move your separate addons into Fettle"],
+    title = L["Move your separate addons into {name}"],
     build = function(p)
-        local _, y = text(p, L["Fettle has these built in. Move their settings into Fettle and switch the separate addon off for this character? Your other characters keep it until you say yes there too. This needs a reload. One you said to keep before starts unticked."], 0)
+        local _, y = text(p, L["{name} has these built in. Move their settings into {name} and switch the separate addon off for this character? Your other characters keep it until you say yes there too. This needs a reload. One you said to keep before starts unticked."], 0)
         p.top = y
         p.rows = {}
     end,
@@ -305,7 +305,7 @@ local function finish()
     -- Separate addons left unticked: the player keeps them; stop asking.
     if #kept > 0 then F.Takeover.Decline(kept) end
     if r.frameText then
-        F.Print(L["Text on Fettle's frames: %d%%."]:format(math.floor(r.frameText * 100 + 0.5)))
+        F.Print(L["Text on {name}'s frames: %d%%."]:format(math.floor(r.frameText * 100 + 0.5)))
     end
     if #r.loaded > 0 then F.Print(L["Switched on: %s."]:format(titles(r.loaded))) end
     if #r.later > 0 then F.Print(L["Switched on after combat: %s."]:format(titles(r.later))) end

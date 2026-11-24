@@ -136,7 +136,7 @@ function ns.Which(key) return Which.Get(host:GetDB()[key]) end
 function ns.SetWhich(key, v) Which.Change(which(key), v) end
 
 local options = {
-    { type = "text", text = "Move the bars in Edit Mode (Esc > Edit Mode). Settings follow your profile. Your key bindings for the game's bars work on Fettle's." },
+    { type = "text", text = host.L["Move the bars in Edit Mode (Esc > Edit Mode). Settings follow your profile. Your key bindings for the game's bars work on {name}'s."] },
     { type = "button", label = "Keybind mode", onClick = function() ns.Keybind.Toggle() end,
         tip = "Point at a button and press a key to bind it. Right-click a button to clear its keys. Escape ends the mode. Also /fettle bind." },
     { type = "toggle", label = "Show empty buttons", key = "showEmpty",
