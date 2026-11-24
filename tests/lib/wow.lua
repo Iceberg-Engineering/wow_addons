@@ -183,13 +183,15 @@ function Frame:Show()
     if self.shown then return end
     self.shown = true
     if rawget(self, "groupHeader") and self:IsVisible() then T.updateHeader(self) end
-    if self.scripts.OnShow then self.scripts.OnShow(self) end
+    -- Addon handlers run as addon code even when the game's secure code
+    -- showed the frame (a header's button, a state driver).
+    if self.scripts.OnShow then T.insecure(self.scripts.OnShow, self) end
 end
 function Frame:Hide()
     guarded(self, "Hide")
     if not self.shown then return end
     self.shown = false
-    if self.scripts.OnHide then self.scripts.OnHide(self) end
+    if self.scripts.OnHide then T.insecure(self.scripts.OnHide, self) end
 end
 function Frame:SetShown(on) if on then self:Show() else self:Hide() end end
 function Frame:IsShown() return self.shown end
@@ -1258,9 +1260,9 @@ end
 ---------------------------------------------------------------------------
 
 -- The units a party header shows, as the game's header works them out
--- (SecureGroupHeaders.lua): a raid only with showRaid; a party with
--- showParty (the player first with showPlayer); alone with showSolo (the
--- player). Index 0 is the player.
+-- (SecureGroupHeaders.lua, GetGroupHeaderType): a raid only with
+-- showRaid; a party with showParty; alone with showSolo. Party or alone,
+-- the player (index 0) is listed only with showPlayer.
 local function headerUnits(h)
     local W = T.world
     local a = h.attributes
@@ -1272,7 +1274,7 @@ local function headerUnits(h)
     local kind
     if _G.IsInGroup() and a.showParty then kind = "PARTY" elseif a.showSolo then kind = "SOLO" end
     if not kind then return list end
-    local start = (kind == "SOLO" or a.showPlayer) and 0 or 1
+    local start = a.showPlayer and 0 or 1
     for i = start, math.max(0, (W.groupSize or 0) - 1) do
         list[#list + 1] = i == 0 and "player" or ("party" .. i)
     end

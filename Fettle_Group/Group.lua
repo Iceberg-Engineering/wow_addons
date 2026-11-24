@@ -58,11 +58,13 @@ function header.InitButton(_, name)
 end
 
 -- Make all five buttons (out of combat, once), so nothing protected is
--- made in a fight: shown alone, a starting index of -3 asks for five.
+-- made in a fight: shown alone with you in it, a starting index of -3
+-- asks for five.
 local spawned = false
 local function spawn()
     spawned = true
     header:SetAttribute("showSolo", true)
+    header:SetAttribute("showPlayer", true)
     header:SetAttribute("startingIndex", 2 - MAX)
     header:Show()
     header:SetAttribute("startingIndex", 1)
@@ -79,7 +81,11 @@ local function configure()
     header:Hide()
     header:SetAttribute("showRaid", false)
     header:SetAttribute("showParty", true)
-    header:SetAttribute("showPlayer", s.showPlayer and true or false)
+    -- Alone, the game's header lists you only with showPlayer on, so
+    -- "show your frame when you are not in a group" shows you in your
+    -- party too while it is on (its tooltip says so).
+    local showPlayer = (s.showPlayer or s.showSolo) and true or false
+    header:SetAttribute("showPlayer", showPlayer)
     header:SetAttribute("showSolo", s.showSolo and true or false)
     header:SetAttribute("sortMethod", "INDEX")
     header:SetAttribute("groupBy", s.sortByRole and "ASSIGNEDROLE" or nil)
@@ -103,6 +109,7 @@ local function configure()
     if not spawned then
         spawn()
         header:SetAttribute("showSolo", s.showSolo and true or false)
+        header:SetAttribute("showPlayer", showPlayer)
     end
     if s.enabled then
         RegisterStateDriver(header, "visibility", s.showSolo and ns.VISIBILITY_SOLO or ns.VISIBILITY)
@@ -192,7 +199,7 @@ host:AddSettingsPage({
         Which.Entry(which("party", L["Party frames shown"])),
         { type = "toggle", label = L["Show yourself too"], key = "party.showPlayer" },
         { type = "toggle", label = L["Show your frame when you are not in a group"], key = "party.showSolo",
-            tip = L["Useful for setting the frames up."] },
+            tip = L["Useful for setting the frames up. While this is on, you also see yourself in your party frames."] },
         { type = "toggle", label = L["Tanks first, then healers, then damage"], key = "party.sortByRole" },
         { type = "dropdown", label = L["The frames line up"], key = "party.growth", choices = GROWTH_CHOICES },
         { type = "slider", label = L["Space between frames"], key = "party.spacing", min = 0, max = 20, step = 1 },
