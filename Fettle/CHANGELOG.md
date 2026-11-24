@@ -52,6 +52,7 @@ Fettle's first release: a complete, lightweight replacement for the game's inter
 - Someone who joins mid-fight gets a working frame.
 - Click-casting on all of Fettle's unit, party and raid frames: the game's own Click Bindings work on them, and so does Clique. The Healing tab says which one sets your clicks. Without a binding, left-click targets and right-click opens the menu.
 - Heal prediction and absorbs: incoming heals after the health, absorb shields after them (with a glow when a shield is bigger than the missing health), and heal absorbs over the end of the health. Your own heals can have their own colour. Built to work in combat; still to be confirmed in game.
+- Raid and party frames do no work when nothing has changed. A roster update, or a name arriving for anyone (nameplates included), no longer redraws all 40 frames: only a frame whose person changed is redrawn. Health, heals and power are drawn at most once per frame, however many updates the game sends in that frame. The unit frames do the same for health, heals and power.
 
 ### Action bars
 
