@@ -76,6 +76,13 @@ local function newRegion(b, layer, sub)
     return t
 end
 
+-- The game drops the "new" mark when the item is pointed at; follow it.
+-- (One function for every button.)
+local function onLeave(self)
+    local q = parts[self]
+    if q and q.bag then Item.UpdateNew(self) end
+end
+
 -- A new slot button under a bag's parent frame. Its global name carries a
 -- running number shared by the bag and bank windows (the template's
 -- children are named after it).
@@ -126,13 +133,10 @@ function Item.New(parent, deposit)
     p.level = over:CreateFontString(nil, "OVERLAY")
     p.level:SetPoint("TOPRIGHT", -2, -2)
     p.level:SetJustifyH("RIGHT")
+    p.deposit = deposit and true or nil -- (a bag window slot)
     if deposit then p.catch = ns.Deposit.NewCatcher(b) end
     Item.Style(b)
-    -- The game drops the "new" mark when the item is pointed at; follow it.
-    b:HookScript("OnLeave", function(self)
-        local q = parts[self]
-        if q and q.bag then Item.UpdateNew(self) end
-    end)
+    b:HookScript("OnLeave", onLeave)
     return b
 end
 
@@ -163,13 +167,30 @@ local function showBorder(p, on, r, g, b)
     end
 end
 
+-- Is the item in the slot new now (the game's flag, read through
+-- ns.plain)?
+local function isNew(p)
+    if not (C_NewItems and C_NewItems.IsNewItem) then return false end
+    return ns.plain(C_NewItems.IsNewItem(p.bag, p.slot)) == true
+end
+
+local function showNew(p, new)
+    p.glow:SetShown(new and p.hasItem and host:GetDB().showNew and true or false)
+end
+
+-- The new-item glow, read again (pointing at the item clears the flag).
+-- p.new keeps what the last full draw read, for the group.
 function Item.UpdateNew(b)
     local p = parts[b]
-    local on = false
-    if p.hasItem and host:GetDB().showNew and C_NewItems and C_NewItems.IsNewItem then
-        on = ns.plain(C_NewItems.IsNewItem(p.bag, p.slot)) and true or false
-    end
-    p.glow:SetShown(on)
+    showNew(p, p.hasItem and isNew(p))
+end
+
+-- Has the slot's new-item flag changed since it was last drawn? One read
+-- of a flag per slot (BAG_NEW_ITEMS_UPDATED names no bag).
+function Item.NewChanged(b)
+    local p = parts[b]
+    if not p.hasItem then return p.new == true end
+    return isNew(p) ~= (p.new == true)
 end
 
 function Item.UpdateCooldown(b)
@@ -212,6 +233,7 @@ function Item.Update(b, query)
     local info = C_Container.GetContainerItemInfo(p.bag, p.slot)
     p.info = info
     p.hasItem = info ~= nil
+    p.new = info ~= nil and isNew(p) or false
     if not info then
         p.icon:SetTexture(nil)
         p.count:SetText("")
@@ -241,7 +263,7 @@ function Item.Update(b, query)
     local border = s.showQuality and type(quality) == "number" and quality >= 2
     if border then showBorder(p, true, Item.QualityColor(quality)) else showBorder(p, false) end
     p.junk:SetShown(s.showJunk and Item.IsJunk(info) or false)
-    Item.UpdateNew(b)
+    showNew(p, p.new)
     Item.UpdateCooldown(b)
     Item.UpdateSearch(b, query)
 end

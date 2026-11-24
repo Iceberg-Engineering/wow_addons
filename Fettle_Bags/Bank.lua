@@ -31,8 +31,10 @@
 --
 -- The deposit buttons (C_Bank.AutoDepositItemsIntoBank, or the older
 -- DepositReagentBank) run only from a click, out of combat. The bank's
--- buttons are made the first time the bank opens, out of combat, and only
--- for the tab you look at.
+-- buttons are made the first time the bank opens, out of combat, and are
+-- shared by every tab (R3.10, as the game's own bank pools its buttons):
+-- one set, as many as the largest tab has slots, moved under the tab you
+-- pick when it is laid out, out of combat.
 
 local _, ns = ...
 local host = ns.host
@@ -286,6 +288,7 @@ BankWindow = ns.NewWindow({
     bags = currentBags,
     columns = function() return db().bankColumns end,
     passive = true,
+    shared = true,
     minWidth = 320,
     anchorExtra = anchorTabs,
     sort = function()
@@ -338,10 +341,10 @@ BankWindow = ns.NewWindow({
 })
 ns.BankWindow = BankWindow
 
--- Look at another view (a bank tab). Its buttons are made the first time,
--- out of combat. In combat the tab shows at once with the buttons it
--- already has (their parents are plain frames), and is laid out when
--- combat ends; a tab never looked at before says so.
+-- Look at another view (a bank tab). The shared buttons move to it, out
+-- of combat. In combat the tab shows at once only if the buttons are still
+-- under it (their parents are plain frames); any other tab shows them when
+-- combat ends, and says so.
 function Bank.ShowView(i)
     if not views[i] then return end
     current = i
@@ -461,9 +464,10 @@ local function isBanker(kind)
 end
 Bank.IsBanker = isBanker
 
--- Slot and tab events come in bursts, and an item moved into a bank tab
--- also sends BAG_UPDATE_DELAYED (Bags.lua passes it here): one redraw
--- after a short wait for all of them.
+-- Slot and tab events come in bursts, and an item moved into the bank tab
+-- in view also sends BAG_UPDATE for that tab (Bags.lua marks it and passes
+-- it here): one redraw after a short wait for all of them, of the bags
+-- marked (the bank's own events name no tab, so they mark the whole view).
 local pending = false
 local function changed()
     pending = false
@@ -503,6 +507,7 @@ events:SetScript("OnEvent", function(_, event, a1)
     elseif event == "PLAYER_INTERACTION_MANAGER_FRAME_HIDE" then
         if isBanker(a1) then Bank.OnClose() end
     else
+        BankWindow.MarkAll()
         Bank.Changed()
     end
 end)

@@ -61,10 +61,13 @@ end
 
 -- The group of an item from its GetContainerItemInfo table (nil: an empty
 -- slot), as already read for drawing it. bag, slot: where it is (for the
--- new-item and quest flags).
-function Category.FromInfo(info, bag, slot)
+-- new-item and quest flags). newFlag: the new-item flag as already read for
+-- drawing it (Item.Update, already plain), so it is not read twice; nil
+-- reads it.
+function Category.FromInfo(info, bag, slot, newFlag)
     if not info then return "empty" end
-    if isNew(bag, slot) then return "new" end
+    if newFlag == nil then newFlag = isNew(bag, slot) end
+    if newFlag then return "new" end
     if ns.plain(info.quality) == 0 then return "junk" end
     if isQuest(bag, slot) then return "quest" end
     local id = ns.plain(info.itemID)
