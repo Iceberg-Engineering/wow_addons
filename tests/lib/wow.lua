@@ -819,11 +819,12 @@ end
 function T.modulesOn()
     T.world.sv.FettleDB = T.world.sv.FettleDB or {}
     T.world.sv.FettleDB.modules = T.world.sv.FettleDB.modules or {}
-    -- The opt-in keys, read from Fettle's module list.
-    local src = assert(io.open("Fettle/Modules.lua")):read("*a")
+    -- The opt-in keys, from Fettle's module list (the file run on a stub).
+    local stub = { On = function() end }
+    assert(loadfile("Fettle/Modules.lua"))("Fettle", stub)
     local keys = {}
-    for entry in src:gmatch("{ key = (.-)}") do
-        if entry:find("optIn =", 1, true) then keys[#keys + 1] = entry:match('^"([%w_]+)"') end
+    for _, m in ipairs(stub.Modules.list) do
+        if m.optIn then keys[#keys + 1] = m.key end
     end
     assert(#keys > 0, "no opt-in modules found in Fettle/Modules.lua")
     for _, key in ipairs(keys) do

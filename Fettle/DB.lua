@@ -22,6 +22,7 @@ DB.ACCOUNT = {
     version = DB.SCHEMA,
     welcomed = false,    -- the first-login welcome was shown (Welcome.lua)
     welcomeOffered = {}, -- [moduleKey] = true once the welcome offered it
+    welcomeBlocked = false, -- said once that Fettle_Options can't load for it
     modules = {},        -- [moduleKey] = true/false (account-wide on/off)
     global = {},         -- [moduleKey] = settings, for global-scope modules
     profiles = { ["?"] = { theme = "raidsage" } }, -- [profileName][moduleKey] = settings; .theme = theme name
@@ -42,6 +43,7 @@ DB.CHARACTER = {
     data = {},           -- [moduleKey] = module data (history, caches), not settings
     migrated = {},       -- [standalone name] = true once Fettle took over its settings
     declined = {},       -- [standalone name] = true when the player said keep it
+    optInUpgraded = false, -- takeovers from before opt-in modules were kept on (Modules.lua)
 }
 
 -- Defaults tables may hold two wildcard entries:

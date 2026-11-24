@@ -58,7 +58,11 @@ end
 local function prompt(list)
     if not ns.ShowWelcome then C_AddOns.LoadAddOn("Fettle_Options") end
     if not ns.ShowWelcome then
-        ns.Print("can't show the welcome: Fettle Options is switched off or missing in the AddOns list.")
+        -- Said once per account; later logins try again quietly.
+        if not ns.DB.account.welcomeBlocked then
+            ns.Print("can't show the welcome: Fettle Options is switched off or missing in the AddOns list.")
+            ns.DB.account.welcomeBlocked = true
+        end
         return false
     end
     for _, m in ipairs(list) do ns.DB.account.welcomeOffered[m.key] = true end
@@ -69,8 +73,10 @@ end
 -- The welcome (also /fettle welcome): the chat line, then the prompt for
 -- whatever is still off. The welcome counts as done once the prompt opened
 -- (or there was nothing to offer).
-function Welcome.Show(list)
-    ns.Print("welcome! Type /fettle for settings, where you can switch each part on or off.")
+function Welcome.Show(list, quiet)
+    if not quiet then
+        ns.Print("welcome! Type /fettle for settings, where you can switch each part on or off.")
+    end
     list = list or Welcome.Offered()
     if #list == 0 then
         ns.DB.account.welcomed = true
@@ -87,7 +93,8 @@ end
 function Welcome.Maybe()
     if #ns.Takeover.Candidates(false) > 0 then return end -- next login
     if not ns.DB.account.welcomed then
-        Welcome.Show()
+        -- After a blocked prompt the welcome line was already said.
+        Welcome.Show(nil, ns.DB.account.welcomeBlocked)
         return
     end
     local new = Welcome.Offered(true)
