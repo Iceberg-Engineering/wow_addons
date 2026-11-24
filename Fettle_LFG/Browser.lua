@@ -194,6 +194,7 @@ local function optionsMenu(owner)
             replace = "Open Huddle instead",
             beside = "Open Huddle next to it",
             off = "Leave it alone",
+            hide = ns.host.L["Close it and open nothing"],
         }
         for _, mode in ipairs(ns.MODES) do
             root:CreateRadio(labels[mode], function() return db().mode == mode end, function()

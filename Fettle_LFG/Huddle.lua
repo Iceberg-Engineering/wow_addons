@@ -22,7 +22,9 @@ end
 --   replace: opening the panel opens Huddle instead (default)
 --   beside:  Huddle opens next to the panel
 --   off:     only /huddle, the key binding, or the Huddle flag on the game's browse tab
-ns.MODES = { "replace", "beside", "off" }
+--   hide:    opening the panel opens nothing (it closes again); /huddle, the
+--            key binding and /huddle blizzard still work (roadmap R2.4)
+ns.MODES = { "replace", "beside", "off", "hide" }
 
 local defaultFilters = ns.DefaultFilters
 local DEFAULTS = ns.DEFAULTS
@@ -127,7 +129,7 @@ function ns.OnBlizzardPanelShown()
     local d = ns.GetDB()
     if ns.showBlizzard or d.mode == "off" then return end
     -- Never in combat (panels are touchy then).
-    if d.mode == "replace" and InCombatLockdown() then return end
+    if (d.mode == "replace" or d.mode == "hide") and InCombatLockdown() then return end
     local wasOpen = ns.Browser.IsShown() and not ns.Browser.IsDocked()
     C_Timer.After(0, function()
         if ns.showBlizzard or d.mode == "off" or not LFGParentFrame:IsShown() then return end
@@ -139,6 +141,7 @@ function ns.OnBlizzardPanelShown()
         end
         if InCombatLockdown() then return end
         HideUIPanel(LFGParentFrame)
+        if d.mode == "hide" then return end
         if wasOpen then
             -- The panel's key or button pressed while Huddle was open: close it.
             ns.Browser.Hide()
@@ -228,6 +231,7 @@ local MODE_TEXT = {
     replace = "Huddle opens in place of the game's Looking For Group panel.",
     beside = "Huddle opens next to the game's Looking For Group panel.",
     off = "Huddle opens only with /huddle, its key binding or the Huddle flag on the game's browse tab.",
+    hide = ns.host.L["Opening the game's Looking For Group panel opens nothing. Huddle opens only with /huddle or its key binding."],
 }
 ns.MODE_TEXT = MODE_TEXT
 
@@ -238,7 +242,7 @@ end
 
 local HELP = {
     "/huddle - open or close the window",
-    "/huddle mode replace, beside or off - how Huddle meets the game's Looking For Group panel",
+    "/huddle mode replace, beside, off or hide - how Huddle meets the game's Looking For Group panel",
     "/huddle list - list yourself (or your group)",
     "/huddle blizzard - open the game's own panel",
     "/huddle clear - clear all filters",
@@ -258,9 +262,9 @@ SlashCmdList[PREFIX:upper()] = function(msg)
         else
             -- No value: say the mode; a wrong one: only the usage.
             if arg == "" then
-                ns.Print(MODE_TEXT[ns.GetDB().mode] .. " Change it with /huddle mode replace, beside or off.")
+                ns.Print(MODE_TEXT[ns.GetDB().mode] .. " Change it with /huddle mode replace, beside, off or hide.")
             else
-                ns.Print(ns.host.L["Usage: %s."]:format("/huddle mode replace, beside or off"))
+                ns.Print(ns.host.L["Usage: %s."]:format("/huddle mode replace, beside, off or hide"))
             end
         end
     elseif cmd == "list" then

@@ -33,6 +33,7 @@ By default, opening the game's Looking For Group panel (on any tab except the Wh
 | `replace` (default) | Huddle opens in place of the game's panel. |
 | `beside` | Huddle opens next to the game's panel, and closes with it. |
 | `off` | The game's panel is left alone. Open Huddle with `/huddle`, its key binding, or the Huddle flag next to the gear on the game's browse tab. |
+| `hide` | The game's panel closes as it opens, so its key opens nothing (the Who list from `/who` still shows). Open Huddle with `/huddle` or its key binding, and the game's panel with **Options > Open the game's panel** or `/huddle blizzard`. |
 
 **Options > Open the game's panel** shows the game's own panel. After that, it stays as it is until you close it; the next time you open it, Huddle takes over again.
 
@@ -45,7 +46,7 @@ In combat Huddle never closes the game's panel for you.
 | Command | Effect |
 | --- | --- |
 | `/huddle` | Open or close the window |
-| `/huddle mode replace` / `beside` / `off` | How Huddle meets the game's panel |
+| `/huddle mode replace` / `beside` / `off` / `hide` | How Huddle meets the game's panel |
 | `/huddle list` | List yourself (or your group) |
 | `/huddle blizzard` | Open the game's own panel |
 | `/huddle clear` | Clear all filters |
