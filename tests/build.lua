@@ -172,7 +172,7 @@ check(code ~= 0 and out:find("Fettle/media/font/ not found", 1, true), "a missin
 
 -- The real repo: every media file the standalones use at run time is in
 -- their zips (the fonts Standalone/Host.lua names, the logo and dot).
-local repoOut, repoCode = run("SOURCE_DATE_EPOCH=1700000000 lua5.1 tools/build.lua")
+local repoOut, repoCode = run("lua5.1 tools/build.lua")
 check(repoCode == 0, "the real repo builds: " .. repoOut)
 local hostSrc = io.open("Standalone/Host.lua"):read("*a")
 local fonts = {}
