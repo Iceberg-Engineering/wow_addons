@@ -414,10 +414,11 @@ local function textEntries()
         get = function() return T.FrameTextSetting() end,
         set = function(v) T.SetFrameText(v) end }
     entries[#entries + 1] = { type = "dropdown", label = "Text in windows", choices = windowTextChoices,
-        tip = "Only the text and the rows it sits in grow, not the whole window. Shows after a /reload.",
+        tip = F.L["Only the text and the rows it sits in grow, not the whole window. Takes effect after a /reload."],
         get = function() return T.WindowTextSetting() end,
         set = function(v)
             if T.SetWindowText(v) then F.Print(F.L["The new text size shows after a /reload."]) end
+            Options.Refresh() -- the reload bar
         end }
     entries[#entries + 1] = { type = "dropdown", label = "Window size (windows and their text)", choices = sizeChoices,
         get = function() return T.WindowScale() end,
@@ -517,12 +518,14 @@ local function refreshPage(page)
 end
 
 -- The reload bar shows while a loaded module is switched off (it unloads
--- only on /reload).
+-- only on /reload), and while a new text size in windows waits for one.
 local function updateReload()
     needsReload = false
     for _, m in ipairs(F.Modules.list) do
         if F.Modules.IsLoaded(m.key) and not F.Modules.IsEnabled(m.key) then needsReload = true end
     end
+    local T = F.Themes
+    if T.WindowTextSetting() ~= T.WindowText() then needsReload = true end
     if window and window.reloadBar then window.reloadBar:SetShown(needsReload) end
 end
 
@@ -561,7 +564,7 @@ function Options.LayoutNav()
             navButtons[i] = b
         end
         b:ClearAllPoints()
-        b:SetPoint("TOPLEFT", 8, -8 - (i - 1) * 28)
+        b:SetPoint("TOPLEFT", 8, -8 - (i - 1) * (Kit.px(24) + 4)) -- the button's height, 4 apart
         b:SetLabel(pages[key].title)
         -- The current page: an accent bar and border as well as the colour.
         if not b.mark then
@@ -680,9 +683,8 @@ local function textPanel()
     p.label:SetPoint("TOPLEFT", 12, -10)
     p.label:SetWidth(436)
     local well = CreateFrame("Frame", nil, p)
-    well:SetPoint("TOPLEFT", 12, -52)
-    well:SetPoint("BOTTOMRIGHT", -12, 76)
     well:SetClipsChildren(true)
+    p.well = well
     Kit.Fill(well, "surface"):SetAllPoints()
     Kit.Border(well, "control")
     -- The box scrolls inside the well (wheel, or the cursor moving).
@@ -708,7 +710,7 @@ local function textPanel()
         if y < top then scroll:SetVerticalScroll(y)
         elseif y + (h or 0) > top + height then scroll:SetVerticalScroll(y + (h or 0) - height) end
     end)
-    Kit.setFont(box, "mono", 10)
+    Kit.setFont(box, "mono", Kit.sized(10))
     box:SetTextColor(Kit.color("text"))
     box:SetScript("OnEscapePressed", function() p:Hide() end)
     box:SetScript("OnTextChanged", function(self, user)
@@ -719,15 +721,36 @@ local function textPanel()
     well:SetScript("OnMouseDown", function() box:SetFocus() end)
     p.box = box
     p.status = Kit.Text(p, "body", 12, "muted")
-    p.status:SetPoint("TOPLEFT", well, "BOTTOMLEFT", 0, -6)
     p.status:SetWidth(436)
     p.layout = Kit.Toggle(p, "Also use its frame positions (in your current Edit Mode layout)",
         function() return p.withLayout end, function(on) p.withLayout = on end, 436)
-    p.layout:SetPoint("BOTTOMLEFT", 12, 40)
     p.close = Kit.Button(p, "Close", function() p:Hide() end)
     p.close:SetPoint("BOTTOMRIGHT", -12, 8)
     p.go = Kit.Button(p, "Import", function() p:Go() end, { primary = true })
     p.go:SetPoint("RIGHT", p.close, "LEFT", -8, 0)
+    -- From the measured heights: the label on top, then the box, then the
+    -- status, the frame-positions switch and the buttons, each under the
+    -- last; the panel grows when the text needs more room.
+    p.WELL_MIN = 120
+    function p:Layout()
+        local top = 10 + math.ceil(self.label:GetStringHeight() or 16) + 8
+        local y = 8 + self.close:GetHeight() + 8 -- from the bottom
+        self.layout:ClearAllPoints()
+        if self.layout:IsShown() then
+            self.layout:SetPoint("BOTTOMLEFT", 12, y)
+            y = y + self.layout:GetHeight() + 6
+        end
+        local words = self.status:GetText()
+        local statusH = (words and words ~= "") and math.ceil(self.status:GetStringHeight() or 0) or 0
+        self.status:ClearAllPoints()
+        self.status:SetPoint("BOTTOMLEFT", 12, y)
+        if statusH > 0 then y = y + statusH + 6 end
+        self.well:ClearAllPoints()
+        self.well:SetPoint("TOPLEFT", 12, -top)
+        self.well:SetPoint("BOTTOMRIGHT", -12, y)
+        self:SetHeight(math.max(300, top + self.WELL_MIN + y))
+        self.wellTop, self.wellBottom = top, y -- (tests)
+    end
     function p:Status()
         local d = self.decoded
         if self.readOnly then
@@ -741,6 +764,7 @@ local function textPanel()
         self.layout:Refresh()
         self.go:SetShown(not self.readOnly)
         self.go:SetLabel(d and "Import" or "Check")
+        self:Layout()
     end
     function p:Go()
         if not self.decoded then

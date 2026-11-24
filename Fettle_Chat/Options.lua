@@ -163,6 +163,9 @@ local function relabel(chip, words)
     chip:SetWidth(math.max(20, 16 + chip.label:GetStringWidth()))
 end
 
+local SHARE_OWN = "This character uses its own tabs and settings."
+local SHARE_ALL = "Every character on this account shares these tabs and settings."
+
 local function refreshLeft()
     local p = Options.profile()
     for _, w in ipairs(leftWidgets) do if w.refresh then w.refresh() end end
@@ -171,8 +174,7 @@ local function refreshLeft()
     f.historyValue:SetText(Core.HistoryLabel(p.historyHours))
     f.historyValue:SetTextColor(UI.color(p.keepHistory and UI.INK or UI.DIM))
     local own = Options.charState()
-    f.shareNote:SetText(own and "This character uses its own tabs and settings."
-        or "Every character on this account shares these tabs and settings.")
+    f.shareNote:SetText(own and SHARE_OWN or SHARE_ALL)
     f.share:SetShown(own)
 end
 
@@ -315,8 +317,14 @@ local function build()
     place(h1, 4)
     f.shareNote = UI.text(left, "body", 12, UI.MUTED)
     f.shareNote:SetWidth(LEFT_W)
-    f.shareNote:SetHeight(32)
     f.shareNote:SetJustifyV("TOP")
+    -- As tall as the longer of its two texts (they wrap at big text sizes).
+    local noteH = 0
+    for _, words in ipairs({ SHARE_OWN, SHARE_ALL }) do
+        f.shareNote:SetText(words)
+        noteH = math.max(noteH, f.shareNote:GetStringHeight() or 0)
+    end
+    f.shareNote:SetHeight(math.max(UI.px(32), math.ceil(noteH)))
     place(f.shareNote, 4)
     local own = UI.toggle(left, "Own settings for this character", LEFT_W,
         function() return Options.charState() end,
@@ -452,9 +460,9 @@ local function build()
     toggle("Join my channels on every character", "autoJoin", function() end)
     local tip = UI.text(left, "body", 11, UI.DIM)
     tip:SetWidth(LEFT_W)
-    tip:SetHeight(44)
     tip:SetJustifyV("TOP")
     tip:SetText("Turn off the game's own chat timestamps (Options > Social) if you use Chinwag's, or lines show the time twice.")
+    tip:SetHeight(math.max(UI.px(44), math.ceil(tip:GetStringHeight() or 0)))
     place(tip)
     local reset = UI.button(left, "Reset window positions", function() ns.Windows.ResetPositions() end)
     place(reset)

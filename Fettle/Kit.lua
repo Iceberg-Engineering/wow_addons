@@ -706,27 +706,38 @@ Kit.WARN, Kit.BAD, Kit.GOOD = "warn", "bad", "good"
 
 -- Font key "player": the game's own font, for text players write (names,
 -- notes, search): it covers every script; the theme fonts cover Latin.
-local function setFontKey(fs, key, size)
+-- fixed: the size as given, not grown with the text size in windows (for
+-- frames in the world, which follow their own size).
+local function setFontKey(fs, key, size, exact)
+    local px = exact and (size or 12) or sized(size)
     if key == "player" then
-        fs:SetFont(STANDARD_TEXT_FONT, sized(size), "")
+        fs:SetFont(STANDARD_TEXT_FONT, px, "")
     else
-        Kit.setFont(fs, key or "body", sized(size))
+        Kit.setFont(fs, key or "body", px)
     end
 end
 Kit.setFontKey = setFontKey
 
 local texts = {} -- font strings, so Refont can set their text again
 
-function Kit.text(parent, key, size, colour, justify)
+-- opts.fixed: keep the size as given (see setFontKey).
+function Kit.text(parent, key, size, colour, justify, opts)
     local fs = parent:CreateFontString(nil, "OVERLAY")
     fs:SetJustifyH(justify or "LEFT")
     texts[#texts + 1] = fs
     fs.fontKey, fs.fontSize = key, size
+    fs.fixedSize = opts and opts.fixed and true or false
     remember(fs, function()
-        setFontKey(fs, key, size)
+        setFontKey(fs, key, size, fs.fixedSize)
         fs:SetTextColor(c(colour or "text"))
     end)
     return fs
+end
+
+-- Text on a frame in the world (not a window): the text size in windows
+-- leaves it alone.
+function Kit.rawText(parent, key, size, colour, justify)
+    return Kit.text(parent, key, size, colour, justify, { fixed = true })
 end
 
 -- The game loads a font file the first time it is used, and text set at
@@ -735,7 +746,7 @@ end
 local measured = {} -- buttons that size to their label
 function Kit.Refont()
     for _, fs in ipairs(texts) do
-        setFontKey(fs, fs.fontKey, fs.fontSize)
+        setFontKey(fs, fs.fontKey, fs.fontSize, fs.fixedSize)
         local words = fs:GetText()
         fs:SetText("")
         fs:SetText(words)

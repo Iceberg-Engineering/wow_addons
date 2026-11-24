@@ -197,11 +197,13 @@ local function Build()
     icon:SetPoint("LEFT", f, "LEFT", 9, 0)
     f.icon = icon
 
-    local text = UI.text(f, "bodyBold", 13, UI.INK)
+    -- A frame in the world, not a window: the text size in windows
+    -- doesn't apply (the reminder has its own size).
+    local text = UI.rawText(f, "bodyBold", 13, UI.INK)
     text:SetPoint("TOPLEFT", icon, "TOPRIGHT", 8, 0)
     text:SetText("No XP buff")
     f.text = text
-    local sub = UI.text(f, "body", 10.5, UI.MUTED)
+    local sub = UI.rawText(f, "body", 10.5, UI.MUTED)
     sub:SetPoint("BOTTOMLEFT", icon, "BOTTOMRIGHT", 8, 0)
     sub:SetText("Eat your Larder Buff food")
     f.sub = sub

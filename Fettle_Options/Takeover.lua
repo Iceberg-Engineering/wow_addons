@@ -22,12 +22,11 @@ local function build()
     window = Kit.Window("FettleTakeoverWindow", F.NAME, 440, 220)
     window.intro = Kit.Text(window, "body", 12.5, "text")
     window.intro:SetPoint("TOPLEFT", 16, -42)
-    window.intro:SetPoint("RIGHT", -16, 0)
+    window.intro:SetWidth(408) -- wraps; the rows go under it
     window.intro:SetText(F.NAME .. " has these built in. Move your settings into " .. F.NAME
         .. " and switch the separate addon off for this character? Your other characters keep it until you say yes there too.")
     window.note = Kit.Text(window, "body", 11, "muted")
-    window.note:SetPoint("BOTTOMLEFT", 16, 50)
-    window.note:SetPoint("RIGHT", -16, 0)
+    window.note:SetWidth(408)
     window.go = Kit.Button(window, "Move and reload", function()
         local list = selected()
         if #list == 0 then window:Hide() return end
@@ -39,6 +38,7 @@ local function build()
         window:Hide()
     end, { primary = true })
     window.go:SetPoint("BOTTOMRIGHT", -12, 12)
+    window.note:SetPoint("BOTTOMLEFT", 16, 12 + window.go:GetHeight() + 14)
     window.keep = Kit.Button(window, "Keep them", function()
         F.Takeover.Decline(offered)
         F.Print("keeping your separate addons. /fettle takeover asks again.")
@@ -54,6 +54,10 @@ function F.ShowTakeover(list)
     if not window then build() end
     window.note:SetText("Takes effect after a reload. /fettle takeover asks again.")
     offered = list
+    -- The first row under the intro, however many lines it wraps to.
+    local top = 42 + math.ceil(window.intro:GetStringHeight() or 42) + 14
+    local step = Kit.px(26)
+    window.rowTop, window.rowStep = top, step -- (tests)
     for _, r in ipairs(rows) do r:Hide() end
     for i, m in ipairs(list) do
         chosen[m.key] = true
@@ -68,10 +72,12 @@ function F.ShowTakeover(list)
         r.key = m.key
         r.label:SetText(m.title)
         r:ClearAllPoints()
-        r:SetPoint("TOPLEFT", 16, -104 - (i - 1) * 26)
+        r:SetPoint("TOPLEFT", 16, -top - (i - 1) * step)
         r:Refresh()
         r:Show()
     end
-    window:SetHeight(176 + #list * 26)
+    -- As tall as what it holds: the intro, the rows, the note and the buttons.
+    local noteH = math.ceil(window.note:GetStringHeight() or 14)
+    window:SetHeight(top + #list * step + 12 + noteH + 12 + window.go:GetHeight() + 14)
     window:Show()
 end
