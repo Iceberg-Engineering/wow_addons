@@ -1007,6 +1007,7 @@ function Frame:SetTimerDuration(d, interpolation, direction)
     if T.world and T.world.timerRefused then error("SetTimerDuration: refused", 2) end
     self.timerDuration, self.timerInterpolation, self.timerDirection = d, interpolation or 0, direction or 0
 end
+function Frame:GetTimerDuration() return self.timerDuration end
 function Frame:SetCooldownFromExpirationTime(expiration, duration)
     if Secret.is(expiration) or Secret.is(duration) then self.secretAspects.Cooldown = true end
     self.cooldown = { Secret.reveal(expiration) - Secret.reveal(duration), Secret.reveal(duration) }
@@ -1598,8 +1599,9 @@ function T.reset()
     -- Cast duration objects (12.x): only methods, no fields. Built from
     -- secret times the object is still a plain object that says so
     -- (HasSecretValues); W.castDurationSecret hands it out as a secret
-    -- itself, which SetTimerDuration then refuses.
-    local function castDuration(c, extraMs)
+    -- itself, which SetTimerDuration then refuses. UnitCastingDuration is
+    -- documented SecretReturns = true: its object is always a secret.
+    local function castDuration(c, extraMs, alwaysSecret)
         if not c then return nil end
         local secret = W.castsSecret
         local startMs, endMs = c.startMs, c.endMs + (extraMs or 0)
@@ -1610,11 +1612,11 @@ function T.reset()
             GetTotalDuration = function() return Secret.maybe(secret, (endMs - startMs) / 1000) end,
             GetRemainingDuration = function() return Secret.maybe(secret, endMs / 1000 - W.now) end,
         }, __newindex = function() error("duration objects are read-only", 2) end })
-        return Secret.maybe(W.castDurationSecret, d)
+        return Secret.maybe(alwaysSecret or W.castDurationSecret, d)
     end
     _G.UnitCastingDuration = function(u)
         local d = unit(u)
-        return castDuration(d and d.cast)
+        return castDuration(d and d.cast, nil, true)
     end
     _G.UnitChannelDuration = function(u)
         local d = unit(u)

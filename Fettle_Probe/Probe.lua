@@ -316,6 +316,33 @@ local function castChecks(unit)
         bar:SetValue(GetTime() * 1000)
         return "drawn"
     end)
+    -- Cast bars (Fettle_Units/CastBar.lua) assume: UnitCastingDuration
+    -- returns a secret (SecretReturns = true), SetTimerDuration raises an
+    -- error when it refuses, and SetMinMaxValues lets go of a running timer.
+    if UnitCastingDuration and issecretvalue then
+        try("UnitCastingDuration while casting", function()
+            if select(10, UnitCastingInfo(unit)) == nil then return "not casting" end
+            return UnitCastingDuration(unit) -- recorded as SECRET or table
+        end)
+        try("StatusBar:SetTimerDuration(UnitCastingDuration)", function()
+            if select(10, UnitCastingInfo(unit)) == nil then return "not casting" end
+            local bar = widget("StatusBar", "castTimer")
+            bar:SetTimerDuration(UnitCastingDuration(unit))
+            return "taken"
+        end)
+    end
+    if UnitChannelDuration and issecretvalue then
+        try("StatusBar:SetTimerDuration(UnitChannelDuration), then SetMinMaxValues", function()
+            if select(11, UnitChannelInfo(unit)) == nil then return "not channelling" end
+            local bar = widget("StatusBar", "channelTimer")
+            bar:SetTimerDuration(UnitChannelDuration(unit))
+            local before = bar.GetTimerDuration and bar:GetTimerDuration()
+            bar:SetMinMaxValues(0, 0)
+            local after = bar.GetTimerDuration and bar:GetTimerDuration()
+            -- Fettle wants: a duration object before, nil after.
+            return before, after
+        end)
+    end
 end
 
 local AURA_FIELDS = { "auraInstanceID", "spellId", "name", "icon", "duration", "expirationTime", "applications",

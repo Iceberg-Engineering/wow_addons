@@ -53,7 +53,7 @@ Fettle's first release: a complete, lightweight replacement for the game's inter
 - In a vehicle, the player frame shows the vehicle and the pet frame shows you, as the game's own frames do.
 - Combo points, holy power, soul shards, chi, arcane charges and essence get their own small bar under the player frame.
 - Cast bars for you, your target and your focus: the spell icon, the time left, and a grey shield on casts you can't interrupt. An interrupted or failed cast stays up a moment in red with the word, and empowered spells (Evoker) mark each stage.
-- Cast bars now move smoothly instead of in small jumps (worst when your computer had been on for days), and channels drain even on enemies whose cast times are hidden in combat.
+- Your cast bar, and any cast whose times the game shows, now move smoothly instead of in small jumps (worst when your computer had been on for days). Channels drain smoothly, even when their times are hidden in combat.
 - Heal prediction and absorbs on the player, target and focus frames (see Party and raid frames).
 - Point at a unit frame to see the unit's tooltip, as on the game's frames. With Fettle's tooltips on, it shows where you set them and follows their "In combat" choice.
 - The target and focus frames are drawn once when they appear, not twice.

@@ -16,69 +16,92 @@ T.check(not cb.frame:IsShown(), "hidden while not casting")
 T.check(_G.PlayerCastingBarFrame.parent ~= UIParent, "game cast bar hidden")
 T.check(type(cb.events.events.UNIT_SPELLCAST_START) == "table", "cast events per unit")
 
--- 12.x: the bar gets the cast's duration object and animates itself
--- (StatusBar:SetTimerDuration); the OnUpdate only does the text and the
--- "still casting?" check.
+-- Plain casts: UnitCastingDuration returns a secret (SecretReturns = true),
+-- which SetTimerDuration refuses from addon code, so readable times give
+-- values relative to the cast start, small enough for the bar's 32-bit
+-- floats (raw times are milliseconds since the computer started: 6e8
+-- after a week, which a float can only step in 64 ms). Uptime of a week.
 local ELAPSED, REMAINING = Enum.StatusBarTimerDirection.ElapsedTime, Enum.StatusBarTimerDirection.RemainingTime
-T.world.now = 100
-T.world.units.player.cast = { name = "Mind Blast", icon = 136224, startMs = 100000, endMs = 101500 }
+local WEEK = 7 * 86400
+T.world.now = WEEK
+T.world.units.player.cast = { name = "Mind Blast", icon = 136224, startMs = WEEK * 1000, endMs = WEEK * 1000 + 1500 }
 T.fire("UNIT_SPELLCAST_START", "player")
 T.check(cb.frame:IsShown(), "shown when casting")
-T.check(cb.bar.timerDuration ~= nil, "the cast's duration object drives the bar")
-T.eq(cb.bar.timerDirection, ELAPSED, "a cast fills")
-T.eq(cb.bar.timerInterpolation, Enum.StatusBarInterpolation.Immediate, "no easing")
-T.eq(cb.bar.min, nil, "no min/max set (that would clear the timer)")
+T.eq(cb.bar.timerDuration, nil, "a cast's (secret) duration object never reaches the bar")
+T.eq(cb.mode, "relative", "relative values")
+T.eq(cb.bar.min, 0, "min 0")
+T.eq(cb.bar.max, 1500, "max the cast's length")
+T.eq(cb.bar.value, 0, "value from the cast start")
 T.eq(cb.name.text, "Mind Blast", "spell name")
 T.eq(cb.time.text, "1.5", "time left")
-local setValues = 0
-local realSetValue = cb.bar.SetValue
-cb.bar.SetValue = function(...) setValues = setValues + 1 return realSetValue(...) end
-T.world.now = 100.5
+T.world.now = WEEK + 0.5
 cb.frame.scripts.OnUpdate(cb.frame, 0.5)
-T.eq(setValues, 0, "the OnUpdate never sets the value")
+T.eq(cb.bar.value, 500, "advances")
 T.eq(cb.time.text, "1.0", "time left updates")
-cb.bar.SetValue = nil
 T.world.units.player.cast = nil
 T.fire("UNIT_SPELLCAST_STOP", "player")
 T.check(not cb.frame:IsShown(), "hidden when the cast stops")
 T.check(cb.frame.scripts.OnUpdate == nil, "no OnUpdate after the cast")
 
--- Secret times: the duration object still drives the bar; no maths, no text.
+-- A secret cast: no maths, so the times go to the bar as they are and the
+-- value comes from the clock; no text.
 T.world.castsSecret = true
 T.world.now = 200
 T.world.units.player.cast = { name = "Shadow Word: Pain", startMs = 200000, endMs = 201000, notInterruptible = true }
 T.fire("UNIT_SPELLCAST_START", "player")
-T.check(cb.bar.timerDuration and cb.bar.timerDuration:HasSecretValues(), "secret duration handed to the bar")
+T.eq(cb.mode, "clock", "secret cast: clock mode")
+T.eq(cb.bar.timerDuration, nil, "no timer for a secret cast")
+T.check(cb.bar.secretAspects.BarValue, "secret times handed to the bar")
+T.eq(cb.bar.min, 200000, "secret start as the bar's min")
 T.eq(cb.time.text, "", "no time text with secret times")
 T.world.now = 200.4
 cb.frame.scripts.OnUpdate(cb.frame, 0.4)
+T.eq(cb.bar.value, 200400, "advances from the clock")
 T.check(cb.shield.secretAspects.Alpha, "shield driven by the secret flag")
 T.check(cb.name.secretAspects.Text and cb.name.text == "Shadow Word: Pain", "secret spell name handed to the text as is")
 T.world.units.player.cast = nil
+T.fire("UNIT_SPELLCAST_STOP", "player")
 
--- Channels drain (the duration's remaining time), secret times too.
+-- Channels: the duration object drives the bar (SetTimerDuration), which
+-- drains it, secret times too; the OnUpdate only does the text and the
+-- "still casting?" check.
 T.world.castsSecret = false
 T.world.now = 300
 T.world.units.player.channel = { name = "Mind Flay", startMs = 300000, endMs = 303000 }
 T.fire("UNIT_SPELLCAST_CHANNEL_START", "player")
+T.eq(cb.mode, "timer", "a channel runs on the timer")
+T.check(cb.bar.timerDuration ~= nil, "the channel's duration object drives the bar")
 T.eq(cb.bar.timerDirection, REMAINING, "readable channel drains")
+T.eq(cb.bar.timerInterpolation, Enum.StatusBarInterpolation.Immediate, "no easing")
 T.eq(cb.time.text, "3.0", "channel time left")
+local setValues = 0
+local realSetValue = cb.bar.SetValue
+cb.bar.SetValue = function(...) setValues = setValues + 1 return realSetValue(...) end
+cb.bar.SetMinMaxValues = function() error("SetMinMaxValues would clear the timer") end
+T.world.now = 300.5
+cb.frame.scripts.OnUpdate(cb.frame, 0.5)
+T.eq(setValues, 0, "the OnUpdate never sets the value")
+T.eq(cb.time.text, "2.5", "time left updates")
+cb.bar.SetValue, cb.bar.SetMinMaxValues = nil, nil
 T.world.castsSecret = true
 T.fire("UNIT_SPELLCAST_CHANNEL_UPDATE", "player")
 T.eq(cb.bar.timerDirection, REMAINING, "secret channel drains too")
-T.check(cb.bar.timerDuration:HasSecretValues(), "from the updated (secret) duration")
+T.check(cb.bar.timerDuration:HasSecretValues(), "from the updated duration (secret times inside)")
+T.eq(cb.time.text, "", "no time text with secret times")
 T.world.castsSecret = false
 T.world.units.player.channel = nil
 T.fire("UNIT_SPELLCAST_CHANNEL_STOP", "player")
 T.check(not cb.frame:IsShown(), "hidden after the channel")
+T.eq(cb.bar.timerDuration, nil, "Stop lets go of the duration object")
+T.eq(cb.bar.max, 0, "(with SetMinMaxValues(0, 0))")
 
--- A delayed cast hands the bar the new duration.
+-- A delayed cast moves the end.
 T.world.now = 400
 T.world.units.player.cast = { name = "Mind Blast", startMs = 400000, endMs = 401500 }
 T.fire("UNIT_SPELLCAST_START", "player")
 T.world.units.player.cast.endMs = 402000
 T.fire("UNIT_SPELLCAST_DELAYED", "player")
-T.eq(cb.bar.timerDuration:GetEndTime(), 402, "delay moves the end")
+T.eq(cb.bar.max, 2000, "delay moves the end")
 
 -- A missed stop event: the bar notices within a quarter second.
 T.world.units.player.cast = nil
@@ -88,10 +111,11 @@ cb.frame.scripts.OnUpdate(cb.frame, 0.2)
 T.check(not cb.frame:IsShown(), "hidden once the cast is gone, without a stop event")
 T.check(cb.frame.scripts.OnUpdate == nil, "and the OnUpdate is gone")
 
--- Empowered channels (Evoker) fill and include the hold-at-max time.
+-- Empowered channels (Evoker) fill on the timer and include the hold.
 T.world.now = 500
 T.world.units.player.channel = { name = "Fire Breath", startMs = 500000, endMs = 502000, empowered = true, stages = 3 }
 T.fire("UNIT_SPELLCAST_EMPOWER_START", "player")
+T.eq(cb.mode, "timer", "an empower runs on the timer")
 T.eq(cb.bar.timerDirection, ELAPSED, "empowered channel fills")
 T.eq(cb.bar.timerDuration:GetEndTime(), 502.5, "hold time included in the duration")
 T.world.now = 501
@@ -100,82 +124,62 @@ T.eq(cb.time.text, "1.5", "time left includes the hold")
 T.world.units.player.channel = nil
 T.fire("UNIT_SPELLCAST_EMPOWER_STOP", "player")
 
--- An interrupt after a timer: the full red bar takes over (SetMinMaxValues
+-- An interrupted channel: the full red bar takes over (SetMinMaxValues
 -- lets go of the timer).
-T.world.units.player.cast = { name = "Mind Blast", startMs = 500000, endMs = 501500 }
-T.fire("UNIT_SPELLCAST_START", "player")
-T.world.units.player.cast = nil
+T.world.units.player.channel = { name = "Mind Flay", startMs = 500000, endMs = 503000 }
+T.fire("UNIT_SPELLCAST_CHANNEL_START", "player")
+T.check(cb.bar.timerDuration ~= nil, "on the timer")
+T.world.units.player.channel = nil
 T.fire("UNIT_SPELLCAST_INTERRUPTED", "player")
 T.eq(cb.bar.timerDuration, nil, "timer let go")
 T.eq(cb.bar.value, 1, "full bar")
 cb.frame.scripts.OnUpdate(cb.frame, 1)
 T.check(not cb.frame:IsShown(), "faded")
 
--- A duration the bar refuses (or handed out as a secret itself): the
--- fallback below, with values relative to the cast start.
+-- A channel duration the bar refuses (an error), or one handed out as a
+-- secret itself (never passed on): relative values instead.
 T.world.timerRefused = true
 T.world.now = 600
-T.world.units.player.cast = { name = "Smite", startMs = 600000, endMs = 601000 }
-T.fire("UNIT_SPELLCAST_START", "player")
+T.world.units.player.channel = { name = "Mind Flay", startMs = 600000, endMs = 603000 }
+T.fire("UNIT_SPELLCAST_CHANNEL_START", "player")
 T.eq(cb.bar.timerDuration, nil, "refused: no timer")
-T.eq(cb.bar.max, 1000, "relative range instead")
+T.eq(cb.mode, "relative", "relative values instead")
+T.eq(cb.bar.max, 3000, "relative range")
+T.eq(cb.bar.value, 3000, "draining from full")
 T.world.timerRefused = false
 T.world.castDurationSecret = true
-T.fire("UNIT_SPELLCAST_DELAYED", "player")
-T.eq(cb.bar.timerDuration, nil, "a secret duration object is refused by the bar")
-T.eq(cb.bar.max, 1000, "relative range instead")
+local timerCalls = 0
+local realTimer = cb.bar.SetTimerDuration
+cb.bar.SetTimerDuration = function(...) timerCalls = timerCalls + 1 return realTimer(...) end
+T.fire("UNIT_SPELLCAST_CHANNEL_UPDATE", "player")
+T.eq(timerCalls, 0, "a secret duration object is never passed to the bar")
+T.eq(cb.mode, "relative", "relative values instead")
+cb.bar.SetTimerDuration = nil
 T.world.castDurationSecret = false
-T.world.units.player.cast = nil
-T.fire("UNIT_SPELLCAST_STOP", "player")
+T.world.units.player.channel = nil
+T.fire("UNIT_SPELLCAST_CHANNEL_STOP", "player")
 
--- Clients without the duration APIs: values relative to the cast start,
--- small enough for the bar's 32-bit floats (raw times are milliseconds
--- since the computer started: 6e8 after a week, which a float can only
--- step in 64 ms). Uptime of a week here.
+-- Clients without the duration APIs: channels on relative values too.
 local durationAPIs = { UnitCastingDuration = UnitCastingDuration, UnitChannelDuration = UnitChannelDuration,
     UnitEmpoweredChannelDuration = UnitEmpoweredChannelDuration }
 for k in pairs(durationAPIs) do _G[k] = nil end
-local WEEK = 7 * 86400
 T.world.now = WEEK
-T.world.units.player.cast = { name = "Mind Blast", startMs = WEEK * 1000, endMs = WEEK * 1000 + 1500 }
-T.fire("UNIT_SPELLCAST_START", "player")
-T.eq(cb.bar.timerDuration, nil, "no timer without the API")
-T.eq(cb.bar.min, 0, "fallback: min 0")
-T.eq(cb.bar.max, 1500, "fallback: max the cast's length")
-T.eq(cb.bar.value, 0, "value from the cast start")
-T.world.now = WEEK + 0.5
-cb.frame.scripts.OnUpdate(cb.frame, 0.5)
-T.eq(cb.bar.value, 500, "advances")
-T.eq(cb.time.text, "1.0", "time left updates")
-T.world.units.player.cast = nil
-T.fire("UNIT_SPELLCAST_STOP", "player")
--- Readable channels drain.
 T.world.units.player.channel = { name = "Mind Flay", startMs = WEEK * 1000, endMs = WEEK * 1000 + 3000 }
 T.fire("UNIT_SPELLCAST_CHANNEL_START", "player")
+T.eq(cb.bar.timerDuration, nil, "no timer without the API")
 T.world.now = WEEK + 1
 cb.frame.scripts.OnUpdate(cb.frame, 0.5)
 T.eq(cb.bar.max, 3000, "channel range relative")
 T.eq(cb.bar.value, 2000, "readable channel drains")
--- Secret times can't be subtracted: they go to the bar as they are and the
--- value comes from the clock (a channel then fills).
+-- Secret times can't be subtracted: the clock, and the channel fills.
 T.world.castsSecret = true
 T.fire("UNIT_SPELLCAST_CHANNEL_UPDATE", "player")
 cb.frame.scripts.OnUpdate(cb.frame, 0)
-T.check(cb.bar.secretAspects.BarValue, "secret times handed to the bar")
+T.eq(cb.mode, "clock", "secret channel without the API: clock")
 T.eq(cb.bar.value, (WEEK + 1) * 1000, "secret channel fills from the clock")
-T.eq(cb.time.text, "", "no time text with secret times")
 T.world.castsSecret = false
 T.world.units.player.channel = nil
 T.fire("UNIT_SPELLCAST_CHANNEL_STOP", "player")
--- A delay moves the end.
-T.world.now = 400
-T.world.units.player.cast = { name = "Mind Blast", startMs = 400000, endMs = 401500 }
-T.fire("UNIT_SPELLCAST_START", "player")
-T.world.units.player.cast.endMs = 402000
-T.fire("UNIT_SPELLCAST_DELAYED", "player")
-T.eq(cb.bar.max, 2000, "delay moves the end")
-T.world.units.player.cast = nil
-T.fire("UNIT_SPELLCAST_STOP", "player")
 -- Empowered: fills, hold included.
 T.world.now = 500
 T.world.units.player.channel = { name = "Fire Breath", startMs = 500000, endMs = 502000, empowered = true, stages = 3 }
