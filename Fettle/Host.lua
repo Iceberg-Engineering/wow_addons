@@ -97,7 +97,12 @@ function Host:RunOutOfCombat(fn, key)
 end
 
 -- Set a font string's font from the theme ("body", "bodyBold", "head", "mono").
+-- For text on frames in the world: the size follows the account's frame
+-- text size (Themes.FrameText, roadmap 2.23). Kit windows scale as a whole
+-- instead.
 function Host:SetFont(fs, which, size, flags) -- luacheck: ignore 212
+    local t = ns.theme or ns.Themes.builtin.raidsage
+    size = math.floor((size or t.fontSize) * ns.Themes.FrameText() + 0.5)
     ns.Themes.SetFont(fs, which, size, flags)
 end
 
