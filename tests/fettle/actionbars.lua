@@ -42,12 +42,54 @@ T.check(b1:GetAttribute("_childupdate-page"):find("CallMethod", 1, true), "butto
 T.eq(bar2.header.stateDrivers.page, nil, "bar 2 doesn't page")
 T.check(bar1.header.stateDrivers.visibility:find("[vehicleui] hide", 1, true), "hidden while the game's vehicle bar shows")
 T.check(bar1.header.stateDrivers.visibility:find("[petbattle] hide", 1, true), "and in pet battles")
--- The snippet's page arithmetic, run as plain Lua.
-b1:SetAttribute("action", (3 - 1) * 12 + b1:GetAttribute("index"))
-b1.Refresh()
-T.eq(bar1.buttons[1].slot, 25, "page 3: button 1 shows slot 25")
-b1:SetAttribute("action", 1)
-b1.Refresh()
+T.eq(bar1.header.stateDrivers.page, "[overridebar] possess; [vehicleui] possess; [possessbar] possess; [shapeshift] possess; "
+    .. "[bonusbar:5] 11; [bar:2] 2; [bar:3] 3; [bar:4] 4; [bar:5] 5; [bar:6] 6; "
+    .. "[bonusbar:1] 7; [bonusbar:2] 8; [bonusbar:3] 9; [bonusbar:4] 10; 1", "the whole page driver")
+T.eq(bar1.header.stateDrivers.visibility, "[petbattle] hide; [overridebar] hide; [vehicleui] hide; show", "the whole visibility driver")
+
+-- The secure snippets, run as plain Lua with the restricted calls stubbed.
+local special = {}
+local env = {
+    tonumber = tonumber,
+    HasVehicleActionBar = function() return special.vehicle end, GetVehicleBarIndex = function() return 16 end,
+    HasOverrideActionBar = function() return special.override end, GetOverrideBarIndex = function() return 18 end,
+    HasTempShapeshiftActionBar = function() return special.temp end, GetTempShapeshiftBarIndex = function() return 17 end,
+    HasBonusActionBar = function() return special.bonus end, GetBonusBarIndex = function() return 8 end,
+}
+local function onPage(newstate)
+    local updates = {}
+    env.self = bar1.header
+    env.newstate = newstate
+    env.control = { ChildUpdate = function(_, what, msg)
+        for _, btn in ipairs(bar1.buttons) do
+            local f = btn.frame
+            local child = setfenv(assert(loadstring(f:GetAttribute("_childupdate-" .. what))),
+                { self = f, message = msg })
+            child()
+        end
+        updates[#updates + 1] = msg
+    end }
+    setfenv(assert(loadstring(bar1.header:GetAttribute("_onstate-page"))), env)()
+    return bar1.header:GetAttribute("page"), updates
+end
+local page = onPage("3")
+T.eq(page, 3, "page 3")
+T.eq(b1:GetAttribute("action"), 25, "page 3: button 1 is slot 25")
+T.eq(bar1.buttons[12].frame:GetAttribute("action"), 36, "button 12 is slot 36")
+T.eq(bar1.buttons[1].slot, 25, "and the button redrew from the snippet")
+special.vehicle = true
+T.eq(onPage("possess"), 16, "possess with a vehicle bar: the vehicle page")
+special.vehicle, special.override = false, true
+T.eq(onPage("possess"), 18, "override page")
+special.override, special.temp = false, true
+T.eq(onPage("possess"), 17, "temporary shapeshift page")
+special.temp, special.bonus = false, true
+T.eq(onPage("possess"), 8, "bonus page")
+special.bonus = false
+T.eq(onPage("possess"), 12, "possess with nothing else: page 12")
+T.eq(onPage("11"), 11, "skyriding page")
+onPage("1")
+T.eq(b1:GetAttribute("action"), 1, "back to page 1")
 
 -- Display: icon, count for consumables, macro name, hotkey, empty buttons.
 T.eq(b1.icon.texture, 136207, "icon")
@@ -79,6 +121,35 @@ T.fire("ACTIONBAR_UPDATE_COOLDOWN")
 T.eq(b1.cooldown.cooldown[1], 50, "secret cooldown times never reach the widget")
 T.check(not b1.cooldown.secretAspects.Cooldown, "no secret given to the cooldown")
 
+-- Clients with duration objects: the cooldown comes from one; one that's
+-- refused (secret) leaves the swipe alone.
+local given
+_G.C_ActionBar = { GetActionCooldownDuration = function(slot) return slot == 1 and "dur1" or nil end }
+b1.cooldown.SetCooldownFromDurationObject = function(_, d) given = d end
+T.fire("ACTIONBAR_UPDATE_COOLDOWN")
+T.eq(given, "dur1", "cooldown from the duration object")
+b1.cooldown.SetCooldownFromDurationObject = function() error("secret") end
+T.fire("ACTIONBAR_UPDATE_COOLDOWN")
+T.check(true, "a refused duration object is no error")
+b1.cooldown.SetCooldownFromDurationObject = nil
+_G.C_ActionBar = nil
+
+-- Settings that change what shows.
+db = ns.host:GetDB()
+db.bar1.showHotkeys, db.bar1.showMacroText = false, false
+ns.Apply()
+bar1:Update()
+T.eq(b1.hotkey.text, "", "key bindings can be hidden")
+T.eq(b1.macro.text, "", "macro names can be hidden")
+db.bar1.showHotkeys, db.bar1.showMacroText = true, true
+db.showEmpty = true
+bar1:Update()
+T.eq(bar1.buttons[6].frame.alpha, 1, "empty buttons can stay visible")
+db.showEmpty = false
+bar1:Update()
+T.eq(ns.ShortKey("BACKSPACE"), "BS", "Backspace")
+T.eq(ns.ShortKey("CTRL-SHIFT-SPACE"), "CSSp", "modifiers")
+
 -- Key bindings: the game's bindings click Fettle's buttons.
 T.eq(T.world.overrideBindings["1"].click, b1:GetName(), "key 1 clicks Fettle's button 1")
 T.eq(T.world.overrideBindings["2"].click, bar1.buttons[2].frame:GetName(), "every key of a binding")
@@ -87,16 +158,21 @@ T.world.bindings.ACTIONBUTTON5 = { "5" }
 T.fire("UPDATE_BINDINGS")
 T.eq(T.world.overrideBindings["5"].click, bar1.buttons[5].frame:GetName(), "new binding picked up")
 T.eq(bar1.buttons[5].frame.hotkey.text, "5", "and shown")
--- Clicks follow "cast on key down".
+-- Clicks: down and up, always (the template reads "cast on key down").
 local clicks
 b1.RegisterForClicks = function(_, ...) clicks = table.concat({ ... }, ",") end
-T.world.cvars.ActionButtonUseKeyDown = "1"
-T.fire("CVAR_UPDATE")
-T.eq(clicks, "AnyDown", "cast on key down: clicks on down")
-T.world.cvars.ActionButtonUseKeyDown = "0"
-T.fire("CVAR_UPDATE")
-T.eq(clicks, "AnyUp", "otherwise on release")
+ns.Apply()
+T.eq(clicks, "AnyUp,AnyDown", "both clicks registered")
 b1.RegisterForClicks = nil
+
+-- Pet battles: the keys go back to the game for the battle.
+_G.C_PetBattles = { IsInBattle = function() return T.world.petBattle == true end }
+T.world.petBattle = true
+T.fire("PET_BATTLE_OPENING_START")
+T.eq(T.world.overrideBindings["1"], nil, "pet battle: key 1 is the game's")
+T.world.petBattle = false
+T.fire("PET_BATTLE_CLOSE")
+T.eq(T.world.overrideBindings["1"].click, b1:GetName(), "after it: Fettle's again")
 
 -- Dragging: out of combat only.
 b1.scripts.OnDragStart(b1)
@@ -114,13 +190,13 @@ T.world.cvars.lockActionBars = nil
 T.check(_G.MainActionBar.parent ~= UIParent, "game main bar hidden")
 T.check(not _G.ActionButton1:IsEventRegistered("ACTIONBAR_SLOT_CHANGED"), "its buttons stop listening")
 T.eq(_G.ActionButton1:GetAttribute("statehidden"), true, "and are marked hidden")
+T.check(not _G.ActionButton1:IsShown(), "game buttons hidden")
 T.check(_G.MultiBarBottomLeft.parent ~= UIParent, "game bar 2 hidden")
 T.check(_G.MultiBar5.parent == UIParent, "game bar 6 kept by default")
 T.check(not bar6.on, "Fettle's bar 6 off by default")
 T.eq(T.world.overrideBindings["MULTIBAR5"], nil, "no bindings taken for a bar that's off")
 
 -- The four-way choice.
-local db = ns.host:GetDB()
 T.eq(ns.Which("bar1"), "fettle", "bar 1: Fettle's")
 T.eq(ns.Which("bar6"), "game", "bar 6: the game's")
 ns.SetWhich("bar6", "both")
@@ -135,6 +211,14 @@ ns.host.Print = function(_, msg) printed = msg end
 ns.SetWhich("bar6", "game")
 T.check(printed and printed:find("/reload", 1, true), "asking a hidden game bar back: reload note")
 T.eq(ns.Which("bar6"), "game", "reads back")
+for _, v in ipairs({ "fettle", "both", "none", "game" }) do
+    ns.SetWhich("bar7", v)
+    T.eq(ns.Which("bar7"), v, "bar 7 reads back " .. v)
+end
+printed = nil
+ns.SetWhich("bar8", "both")
+ns.SetWhich("bar8", "game")
+T.eq(printed, nil, "no reload note when the game's bar was never hidden")
 ns.host.Print = realPrint
 -- Fettle's bar 2 off: its key bindings go back to the game.
 ns.SetWhich("bar2", "game")
@@ -169,6 +253,13 @@ T.leaveCombat()
 T.eq(b1.width, 40, "and happens after combat")
 db.bar1.size = 36
 ns.Apply()
+
+-- A profile switch applies that profile's bars.
+F.DB.char.override = "Second"
+F.SetProfileChanged()
+T.eq(b1.width, 36, "new profile's defaults")
+F.DB.char.override = nil
+F.SetProfileChanged()
 
 -- Theme change restyles.
 F.Themes.Set("neutral")

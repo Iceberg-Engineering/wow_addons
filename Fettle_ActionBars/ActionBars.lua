@@ -55,10 +55,16 @@ local events = CreateFrame("Frame")
 for _, e in ipairs({
     "PLAYER_ENTERING_WORLD", "ACTIONBAR_SLOT_CHANGED", "ACTIONBAR_PAGE_CHANGED", "UPDATE_BONUS_ACTIONBAR",
     "UPDATE_VEHICLE_ACTIONBAR", "UPDATE_OVERRIDE_ACTIONBAR", "UPDATE_SHAPESHIFT_FORM", "ACTIONBAR_UPDATE_COOLDOWN",
-    "ACTIONBAR_UPDATE_STATE", "ACTIONBAR_UPDATE_USABLE", "SPELL_UPDATE_CHARGES", "UPDATE_BINDINGS",
-    "ACTIONBAR_SHOWGRID", "ACTIONBAR_HIDEGRID", "CVAR_UPDATE", "START_AUTOREPEAT_SPELL", "STOP_AUTOREPEAT_SPELL",
-    "BAG_UPDATE_DELAYED",
-}) do pcall(events.RegisterEvent, events, e) end
+    "ACTIONBAR_UPDATE_STATE", "SPELL_UPDATE_CHARGES", "UPDATE_BINDINGS",
+    "ACTIONBAR_SHOWGRID", "ACTIONBAR_HIDEGRID", "START_AUTOREPEAT_SPELL", "STOP_AUTOREPEAT_SPELL",
+    "BAG_UPDATE_DELAYED", "PET_BATTLE_OPENING_START", "PET_BATTLE_CLOSE",
+}) do
+    -- An event this client doesn't have is skipped rather than an error.
+    pcall(events.RegisterEvent, events, e)
+end
+-- Events that only change what bar 1 shows (its page).
+local PAGE = { ACTIONBAR_PAGE_CHANGED = true, UPDATE_BONUS_ACTIONBAR = true, UPDATE_VEHICLE_ACTIONBAR = true,
+    UPDATE_OVERRIDE_ACTIONBAR = true, UPDATE_SHAPESHIFT_FORM = true }
 events:SetScript("OnEvent", function(_, event, arg1)
     if event == "ACTIONBAR_SLOT_CHANGED" then
         if arg1 and arg1 > 0 then updateSlot(arg1) else each("Update") end
@@ -66,17 +72,18 @@ events:SetScript("OnEvent", function(_, event, arg1)
         each("UpdateCooldown")
     elseif event == "ACTIONBAR_UPDATE_STATE" or event == "START_AUTOREPEAT_SPELL" or event == "STOP_AUTOREPEAT_SPELL" then
         each("UpdateState")
-    elseif event == "UPDATE_BINDINGS" then
+    elseif event == "UPDATE_BINDINGS" or event == "PET_BATTLE_OPENING_START" or event == "PET_BATTLE_CLOSE" then
+        -- In a pet battle the game's keys 1 to 6 drive the battle, so Fettle
+        -- gives them back for its length (Bar:Bind).
         for _, bar in pairs(bars) do bar:Bind() end
         each("UpdateHotkey")
+    elseif PAGE[event] then
+        bars.bar1:Update()
     elseif event == "ACTIONBAR_SHOWGRID" or event == "ACTIONBAR_HIDEGRID" then
         ns.grid = event == "ACTIONBAR_SHOWGRID"
         each("UpdateShown")
-    elseif event == "CVAR_UPDATE" then
-        -- "Cast on key down" changed: register clicks again.
-        for _, bar in pairs(bars) do bar:Layout() end
     else
-        -- Pages, forms, vehicles, bags (item counts), entering the world.
+        -- Bags (item counts), entering the world.
         each("Update")
     end
 end)
@@ -119,7 +126,7 @@ for _, def in ipairs(ns.BARS) do
     for _, e in ipairs({
         { type = "tab", text = def.label:gsub("Action bar ", "Bar ") },
         { type = "dropdown", label = "Bar shown", choices = WHICH,
-            tip = "A game bar you hide comes back only after a reload. The game's vehicle and override bars always stay the game's.",
+            tip = "A game bar you hide comes back only after a reload. With Neither, the bar's keys still work the game's hidden bar. The game's vehicle and override bars always stay the game's.",
             get = function() return ns.Which(key) end,
             set = function(v) ns.SetWhich(key, v) end },
         { type = "slider", label = "Buttons", key = key .. ".buttons", min = 1, max = 12, step = 1 },

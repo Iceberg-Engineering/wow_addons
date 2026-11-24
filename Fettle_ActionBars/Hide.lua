@@ -1,8 +1,10 @@
 -- Fettle_ActionBars: hiding the game's action bars (DESIGN.md, "Hiding the
 -- Blizzard frames Fettle replaces"). Out of combat only: each bar is
--- reparented to a hidden frame, and its buttons stop listening for events
--- and are marked hidden for the game's own secure code ("statehidden"), as
--- other bar addons do. No fields are written on the frames and no functions
+-- reparented to a hidden frame, and its buttons are unregistered from their
+-- own events and marked hidden for the game's own secure code
+-- ("statehidden"), as other bar addons do. (On current clients the buttons
+-- are mostly driven by shared event frames, which are left alone so the
+-- extra action button keeps working; hidden buttons cost little.) No fields are written on the frames and no functions
 -- replaced. The game's override, vehicle and possess bars are never
 -- touched. Showing a hidden bar again needs a /reload.
 

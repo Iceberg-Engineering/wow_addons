@@ -54,10 +54,10 @@ files["Fettle_Options/**"] = { globals = { "SlashCmdList", "Fettle" }, read_glob
 local BARS_API = {
     "HasAction", "GetActionTexture", "GetActionCount", "GetActionText", "IsConsumableAction", "IsStackableAction",
     "IsCurrentAction", "IsAutoRepeatAction", "GetActionCooldown", "GetBindingKey", "SetOverrideBindingClick",
-    "ClearOverrideBindings", "PickupAction", "PlaceAction", "IsModifiedClick",
+    "ClearOverrideBindings", "PickupAction", "PlaceAction", "IsModifiedClick", "C_PetBattles",
 }
 for _, name in ipairs(FETTLE_API) do BARS_API[#BARS_API + 1] = name end
-files["Fettle_ActionBars/**"] = { globals = { "SlashCmdList" }, read_globals = BARS_API }
+files["Fettle_ActionBars/**"] = { read_globals = BARS_API }
 files["Fettle_Probe/**"] = { globals = { "FettleProbeDB", "SLASH_FETTLEPROBE1", "SlashCmdList" }, read_globals = FETTLE_API }
 files["tools/**"] = { globals = { "arg" } }
 files["Standalone/**"] = { read_globals = { "GetLocale", "geterrorhandler", "IsLoggedIn" } }

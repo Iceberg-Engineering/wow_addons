@@ -4,8 +4,9 @@
 -- drawn here only reads the slot and passes the game's values straight to
 -- widgets. Cooldown times can be secret in combat, and Cooldown setters
 -- refuse secrets from addon code (DESIGN.md, "Probe findings"), so a
--- cooldown is drawn from a duration object where the client has one and
--- skipped when its times are secret.
+-- cooldown is drawn from a duration object where the client has one (and
+-- left as it is if the client refuses it) and skipped when its times are
+-- secret. Until probe 1.4b says more, cooldowns may not draw in combat.
 
 local _, ns = ...
 
@@ -20,8 +21,8 @@ local SHORT = {
     { "ALT%-", "A" }, { "CTRL%-", "C" }, { "SHIFT%-", "S" }, { "META%-", "M" },
     { "MOUSEWHEELUP", "WU" }, { "MOUSEWHEELDOWN", "WD" }, { "MIDDLEBUTTON", "M3" },
     { "BUTTON", "M" }, { "NUMPAD", "N" }, { "PAGEUP", "PU" }, { "PAGEDOWN", "PD" },
-    { "SPACE", "Sp" }, { "INSERT", "Ins" }, { "DELETE", "Del" }, { "HOME", "Hm" }, { "END", "End" },
-    { "BACKSPACE", "BS" }, { "CAPSLOCK", "Caps" },
+    { "BACKSPACE", "BS" }, { "SPACE", "Sp" }, { "INSERT", "Ins" }, { "DELETE", "Del" }, { "HOME", "Hm" }, { "END", "End" },
+    { "CAPSLOCK", "Caps" },
 }
 function ns.ShortKey(key)
     if not key then return "" end
@@ -95,10 +96,11 @@ function ns.NewButton(bar, index)
     return self
 end
 
--- Clicks: on key down when the game's "cast on key down" option is on (key
--- bindings click these buttons, sending down and up), otherwise on release.
+-- Clicks: both down and up, as the game's own buttons. The secure template
+-- reads "cast on key down" itself, and needs the up click to release
+-- press-and-hold and empowered casts.
 function Button:RegisterClicks()
-    self.frame:RegisterForClicks(GetCVarBool("ActionButtonUseKeyDown") and "AnyDown" or "AnyUp")
+    self.frame:RegisterForClicks("AnyUp", "AnyDown")
 end
 
 function Button:Style()
@@ -119,7 +121,10 @@ end
 local function setCooldown(cd, slot)
     if C_ActionBar and C_ActionBar.GetActionCooldownDuration and cd.SetCooldownFromDurationObject then
         local d = C_ActionBar.GetActionCooldownDuration(slot)
-        if d then cd:SetCooldownFromDurationObject(d) else cd:Clear() end
+        if not d then cd:Clear() return end
+        -- A duration built from secret times may be refused (probe 1.4b
+        -- will tell): then the swipe is left as it is, as for secret times.
+        pcall(cd.SetCooldownFromDurationObject, cd, d)
         return
     end
     local start, duration
