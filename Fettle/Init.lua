@@ -47,7 +47,12 @@ local function named(text)
     return (text:gsub("{name}", function() return ns.NAME end))
 end
 ns.Named = named
-ns.L = setmetatable({}, { __index = function(_, k) return named(k) end })
+-- Each filled text is kept, so it is made once.
+ns.L = setmetatable({}, { __index = function(t, k)
+    local text = named(k)
+    if type(k) == "string" then rawset(t, k, text) end
+    return text
+end })
 
 -- A message starts with a capital, whatever the call site wrote, so every
 -- line reads "Fettle: Theme set to RaidSage." (one voice, 2.17).

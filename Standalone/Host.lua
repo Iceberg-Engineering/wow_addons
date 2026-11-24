@@ -62,9 +62,11 @@ Host.__index = Host
 
 -- Text a player reads, as Fettle's: L["English text"] (the English until a
 -- translation exists; roadmap 2.17), with "{name}" as this addon's name.
-local L = setmetatable({}, { __index = function(_, k)
-    if type(k) ~= "string" or not k:find("{name}", 1, true) then return k end
-    return (k:gsub("{name}", function() return addonName end))
+local L = setmetatable({}, { __index = function(t, k)
+    if type(k) ~= "string" then return k end
+    local text = k:find("{name}", 1, true) and (k:gsub("{name}", function() return addonName end)) or k
+    rawset(t, k, text) -- made once
+    return text
 end })
 
 local function fill(t, defaults)
