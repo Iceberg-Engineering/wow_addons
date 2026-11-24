@@ -181,7 +181,9 @@ local function showNew(p, new)
 end
 
 -- The new-item glow, read again (pointing at the item clears the flag).
--- p.new keeps what the last full draw read, for the group.
+-- p.new keeps what the last draw read, for the group: a new item pointed
+-- at stays under New until the next new-items check (Item.NewChanged
+-- finds the flag changed) or its bag's next redraw places it again.
 function Item.UpdateNew(b)
     local p = parts[b]
     showNew(p, p.hasItem and isNew(p))
