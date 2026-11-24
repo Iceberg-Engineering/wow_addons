@@ -649,6 +649,7 @@ function T.reset()
     _G.Screenshot = function() W.screenshots = (W.screenshots or 0) + 1 end
     _G.SetBinding = function(key, command)
         if W.combat then W.secureCalls[#W.secureCalls + 1] = "SetBinding" end
+        if W.bindFails then return false end -- the game refused the key
         for _, keys in pairs(W.bindings) do
             for i = #keys, 1, -1 do if keys[i] == key then table.remove(keys, i) end end
         end

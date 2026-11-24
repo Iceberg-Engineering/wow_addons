@@ -59,7 +59,7 @@ function Keybind.Bind(btn, key)
         return false
     end
     save()
-    local line = L["%s now works %s."]:format(keyText(key), buttonName(btn))
+    local line = L["%s now presses %s."]:format(keyText(key), buttonName(btn))
     if before ~= "" and before ~= cmd then
         line = line .. " " .. L["It was used for %s."]:format(GetBindingName and GetBindingName(before) or before)
     end
@@ -89,7 +89,8 @@ end
 local function onKey(key)
     if not target or MODIFIERS[key] then return end
     -- The screenshot key keeps taking screenshots, as in the game's window.
-    if key == "PRINTSCREEN" or (GetBindingAction and GetBindingAction(key) == "SCREENSHOT") then
+    if key == "PRINTSCREEN" or (GetBindingAction and (GetBindingAction(key) == "SCREENSHOT"
+        or GetBindingAction(Keybind.KeyName(key)) == "SCREENSHOT")) then
         if Screenshot then Screenshot() end
         return
     end
@@ -158,6 +159,9 @@ local function makeDialog()
     dialog.text:SetText(L["Keybind mode is on. Point at one of Fettle's buttons and press a key to use for it. Escape while pointing at a button clears its keys; Escape anywhere else, or Done, ends keybind mode."])
     dialog.done = Kit.Button(dialog, L["Done"], function() Keybind.Stop() end, { primary = true, width = 80 })
     dialog.done:SetPoint("BOTTOMRIGHT", -10, 10)
+    -- Tall enough for the wrapped text and the Done button under it.
+    dialog.text:SetWidth(376)
+    dialog:SetHeight(math.max(84, 10 + (dialog.text:GetStringHeight() or 0) + 8 + (dialog.done:GetHeight() or 24) + 10))
     -- Escape (with no button pointed at) closes it like any window.
     table.insert(UISpecialFrames, "FettleKeybindDialog")
     dialog:SetScript("OnHide", function() if Keybind.on then Keybind.Stop() end end)
