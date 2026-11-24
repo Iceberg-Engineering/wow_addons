@@ -4,3 +4,18 @@
 local _, ns = ...
 
 ns.host = Fettle.NewHost("Larder", { defaults = ns.DEFAULTS })
+
+-- A page in Fettle's settings window that points at Larder's own options
+-- window. They move onto a Fettle page with the restyle.
+ns.host:AddSettingsPage({
+    title = "Larder",
+    build = function(content, Kit)
+        local words = Kit.Text(content, "body", 12, "muted")
+        words:SetPoint("TOPLEFT", 12, -4)
+        words:SetWidth(content:GetWidth() - 24)
+        words:SetText("Larder's options are in its own window. /larder config or the minimap button opens it too.")
+        local open = Kit.Button(content, "Open Larder options", function() ns.ToggleConfig() end, { primary = true })
+        open:SetPoint("TOPLEFT", words, "BOTTOMLEFT", 0, -12)
+        return (words:GetStringHeight() or 32) + 50
+    end,
+})

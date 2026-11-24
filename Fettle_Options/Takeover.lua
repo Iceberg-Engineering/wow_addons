@@ -10,10 +10,6 @@ local window, rows = nil, {}
 local chosen = {}   -- [module key] = take over this one
 local offered = {}
 
-local WORDS = {
-    LFG = "Huddle (group finder)",
-    Larder = "Larder (food and potion macros)",
-}
 
 local function selected()
     local out = {}
@@ -37,7 +33,7 @@ local function build()
         local list = selected()
         if #list == 0 then window:Hide() return end
         if InCombatLockdown() then
-            window.note:SetText("Not in combat. Try again when combat ends.")
+            window.note:SetText("Can't do this in combat. Try again when combat ends.")
             return
         end
         if F.Takeover.Run(list) > 0 then ReloadUI() end
@@ -72,7 +68,7 @@ function F.ShowTakeover(list)
             rows[i] = r
         end
         r.key = m.key
-        r.label:SetText(WORDS[m.key] or m.standalone)
+        r.label:SetText(m.title)
         r:ClearAllPoints()
         r:SetPoint("TOPLEFT", 16, -104 - (i - 1) * 26)
         r:Refresh()

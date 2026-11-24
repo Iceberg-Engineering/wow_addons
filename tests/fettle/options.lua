@@ -10,6 +10,7 @@ _G.Settings = {
 _G.GameTooltip = T.newObject("GameTooltip", "GameTooltip")
 
 T.addon("Fettle_Options")
+T.addon("Fettle_Units", { enabled = false }) -- installed, never loaded here
 local F = T.loadAddon("Fettle", { modulesOn = true })
 T.login()
 T.eq(#registered, 1, "page added to the AddOns settings list")
@@ -53,6 +54,11 @@ local probe = opts.Kit.Fill(win, "accent")
 T.eq(probe.color[1], accent[1], "fill uses the theme colour")
 F.Themes.Set("raidsage")
 T.eq(probe.color[3], F.theme.accent[3], "fill restyled on theme change")
+
+-- Only installed modules get a switch; the rest are named on one line.
+T.check(findText(win, "Unit frames") ~= nil, "installed module listed")
+T.check(findText(win, "Coming in a later version: Chat,") ~= nil, "modules to come named")
+T.check(findText(win, "Action bars") and findText(win, "Action bars").text:find("Coming", 1, true), "no switch for a module that isn't installed")
 
 -- Module toggles: switching a loaded module off asks for a reload.
 local units = F.Modules.byKey.Units
@@ -213,5 +219,40 @@ local fill = kitNs.Kit.Fill(UIParent, "accent")
 T.eq(fill.color[1], 1, "kit works without a theme")
 local text = kitNs.Kit.Text(UIParent, "body", 12, "text")
 T.check(text.textColor[1] < 1, "fallback palette is dark-on-light text, not white-on-white")
+
+-- R1.4: the theme picker shows a change waiting for combat to end.
+F.OpenOptions("general")
+T.enterCombat()
+themeDrop.button:Click()
+findButton(UIParent, "Neutral"):Click()
+T.eq(F.theme.key, "raidsage", "theme waits for combat")
+T.eq(themeDrop.button.label.text, "Neutral", "picker shows the chosen theme in combat")
+T.check(findText(win, "Changes to Neutral when combat ends"), "says the change waits for combat")
+T.leaveCombat()
+T.eq(F.theme.key, "neutral", "theme changed after combat")
+local waiting = findText(win, "when combat ends")
+T.check(not waiting or not waiting.text:find("Changes to", 1, true), "note gone after combat")
+-- The current page is marked by more than colour; hover and selection
+-- borders use the theme tokens.
+local navButtons = {}
+for _, child in ipairs(win.children) do
+    for _, b in ipairs(child.children) do
+        if b.mark then navButtons[b.label.text] = b end
+    end
+end
+T.check(navButtons.General.mark:IsShown(), "current page has its bar")
+T.check(not navButtons.About.mark:IsShown(), "other pages have none")
+T.eq(navButtons.General.border.token, "accent", "current page has an accent border")
+navButtons.About.scripts.OnEnter(navButtons.About)
+T.eq(navButtons.About.border.token, "accent", "hover brightens the border")
+navButtons.About.scripts.OnLeave(navButtons.About)
+T.eq(navButtons.About.border.token, "control", "leaving puts the border back")
+navButtons.General.scripts.OnLeave(navButtons.General)
+T.eq(navButtons.General.border.token, "accent", "leaving the current page keeps its border")
+-- Status words never repeat themselves.
+F.Modules.state.Units = { status = "missing", reason = "not installed" }
+T.eq(F.Modules.StatusText("Units"), "not installed", "no doubled reason")
+F.Modules.state.Units = { status = "failed", reason = "out of date for this game version" }
+T.eq(F.Modules.StatusText("Units"), "can't load: out of date for this game version", "reason added when it says more")
 
 T.done("options")

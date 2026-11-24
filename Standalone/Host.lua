@@ -38,8 +38,8 @@ end
 local THEME = {
     key = "raidsage", name = "RaidSage",
     bg = hex("15100B", 0.92), surface = hex("1D1610"), surface2 = hex("251C14"),
-    line = hex("33281C"), line2 = hex("4A3A28"), tint = hex("3A2208"),
-    text = hex("F3E9D8"), muted = hex("BFAE94"), dim = hex("8C7F6B"),
+    line = hex("33281C"), line2 = hex("4A3A28"), control = hex("7D6A51"), tint = hex("3A2208"),
+    text = hex("F3E9D8"), muted = hex("BFAE94"), dim = hex("9A8C77"),
     accent = hex("FF8000"), accentHi = hex("FF9A33"), onAccent = hex("1A0D00"),
     warn = hex("E8C33D"), bad = hex("F26B63"), good = hex("7BC96F"),
     health = hex("5FAF5A"), mana = hex("3D7DD8"),

@@ -43,4 +43,4 @@ end
 
 -- Key binding labels (Bindings.xml).
 BINDING_HEADER_FETTLE = ns.NAME
-BINDING_NAME_FETTLE_LFG_TOGGLE = "Open or close the group finder (LFG module)"
+BINDING_NAME_FETTLE_LFG_TOGGLE = "Open or close Huddle (Looking For Group)"

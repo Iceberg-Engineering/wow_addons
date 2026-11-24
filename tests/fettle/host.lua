@@ -77,10 +77,16 @@ T.check(T.world.printed[#T.world.printed]:find("no profile called Nope", 1, true
 SlashCmdList.FETTLE("profile -")
 T.eq(changed, "Default", "clearing the override goes back")
 
--- /fettle modules lists every module; /fettle with no Options says so.
+-- /fettle modules: one line per installed module, then one line naming the
+-- modules still to come; /fettle with no Options says so.
+local installed = 0
+for _, m in ipairs(ns.Modules.list) do
+    if ns.Modules.IsInstalled(m) then installed = installed + 1 end
+end
 local before = #T.world.printed
 SlashCmdList.FETTLE("modules")
-T.eq(#T.world.printed - before, #ns.Modules.list, "one line per module")
+T.eq(#T.world.printed - before, installed + 1, "one line per installed module and one for the rest")
+T.check(T.world.printed[#T.world.printed]:find("coming in a later version: Chat,", 1, true), "modules to come named on one line")
 SlashCmdList.FETTLE("")
 T.check(T.world.printed[#T.world.printed]:find("isn't installed", 1, true), "missing options window reported")
 

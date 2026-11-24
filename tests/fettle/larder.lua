@@ -52,4 +52,23 @@ local computed = 0
 T.world.addons.Fettle_Larder.ns.Core.Compute = function() computed = computed + 1 return {} end
 T.advance(1)
 T.check(computed > 0, "macros updated without another loading screen")
+-- R1.4: a page in Fettle's settings window opens the module's own options.
+do
+    local page = F.settingsPages.Larder
+    T.eq(page and page.title, "Larder", "settings page named Larder")
+    local kitNs = {}
+    assert(loadfile("Fettle_Options/Kit.lua"))("Fettle_Options", kitNs)
+    local content = CreateFrame("Frame", nil, UIParent)
+    content:SetWidth(500)
+    T.check((page.build(content, kitNs.Kit) or 0) > 0, "page builds")
+    local mns = T.world.addons.Fettle_Larder.ns
+    local real, opened = mns.ToggleConfig, false
+    mns.ToggleConfig = function() opened = true end
+    for _, child in ipairs(content.children) do
+        if child.label and child.label.text == "Open Larder options" then child:Click() end
+    end
+    mns.ToggleConfig = real
+    T.check(opened, "Open Larder options button works")
+end
+
 T.done("larder")

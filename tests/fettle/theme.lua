@@ -15,6 +15,31 @@ for key, theme in pairs(ns.Themes.builtin) do
 end
 T.eq(rawget(FettleDB.profiles.Default, "theme"), nil, "default theme not stored")
 
+-- Contrast (WCAG): text tokens at least 4.5:1 and control edges at least
+-- 3:1 against the window and both raised surfaces, in every built-in.
+local function lum(col)
+    local sum = 0
+    for i, w in ipairs({ 0.2126, 0.7152, 0.0722 }) do
+        local x = col[i]
+        x = x <= 0.03928 and x / 12.92 or ((x + 0.055) / 1.055) ^ 2.4
+        sum = sum + w * x
+    end
+    return sum
+end
+local function contrast(a, b)
+    local la, lb = lum(a), lum(b)
+    if la < lb then la, lb = lb, la end
+    return (la + 0.05) / (lb + 0.05)
+end
+for key, theme in pairs(ns.Themes.builtin) do
+    for _, back in ipairs({ "bg", "surface", "surface2" }) do
+        for _, fore in ipairs({ "text", "muted", "dim" }) do
+            T.check(contrast(theme[fore], theme[back]) >= 4.5, ("%s %s on %s at least 4.5:1"):format(key, fore, back))
+        end
+        T.check(contrast(theme.control, theme[back]) >= 3, ("%s control on %s at least 3:1"):format(key, back))
+    end
+end
+
 -- Switching theme fires THEME_CHANGED and is stored in the profile.
 ns.Themes.Set("neutral")
 T.eq(ns.theme.key, "neutral", "switched to Neutral")
