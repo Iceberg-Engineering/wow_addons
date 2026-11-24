@@ -194,6 +194,7 @@ function Frame:Hide()
     self.shown = false
     if self.scripts.OnHide then T.insecure(self.scripts.OnHide, self) end
 end
+T.FrameHide = Frame.Hide -- (tests that count Hide calls wrap it)
 -- Like the client: SetShown changes the state itself (OnShow and OnHide
 -- run), without going through the Lua Show or Hide, so secure hooks on
 -- those don't see it.
@@ -402,6 +403,7 @@ function Frame:SetBackdropBorderColor(...) self.backdropBorderColor = { ... } en
 function Frame:SetStatusBarTexture(t) self.statusBarTexture = t end
 function Frame:GetStatusBarTexture() self.barTexture = self.barTexture or newObject("Texture", nil, self) return self.barTexture end
 function Frame:SetStatusBarColor(...) self.barColor = { ... } end
+function Frame:GetStatusBarColor() local c = self.barColor or { 1, 1, 1, 1 } return c[1], c[2], c[3], c[4] or 1 end
 -- Cooldown:Clear() empties it (and counts, for assertions).
 function Frame:Clear()
     self.cleared = (self.cleared or 0) + 1
@@ -1859,7 +1861,7 @@ end
 -- GetInspectSpecialization, C_PaperDollInfo.GetInspectItemLevel; asked
 -- units in W.inspects, W.inspectCleared counts ClearInspectPlayer).
 -- AddLine and AddDoubleLine refuse secret text from addon code.
---   T.tipUnit(unit, tip)          fill a tooltip for a unit as the game does
+--   T.tipUnit(unit, tip, opts)    fill a tooltip for a unit as the game does
 --                                 (name, guild, level line; secret with the
 --                                 unit's identity), run the post-calls, show
 --   T.tipItem(id, tip, opts)      an item (opts.levelLine: the game's own
@@ -1906,6 +1908,8 @@ function T.installGameTooltips()
             self:ClearLines()
         end
         tip.GetOwner = function(self) return self.owner end
+        -- Changes how the tooltip is anchored without clearing it.
+        tip.SetAnchorType = function(self, anchor) self.anchor = anchor end
         tip.ClearLines = function(self)
             for i = 1, self.numLines do
                 line(i, "Left"):SetText(nil)
@@ -1945,6 +1949,7 @@ function T.installGameTooltips()
     local bar = newObject("StatusBar", "GameTooltipStatusBar", game)
     game.StatusBar = bar
     bar:GetStatusBarTexture():SetTexture("Interface\\TargetingFrame\\UI-StatusBar")
+    bar:SetStatusBarColor(0, 1, 0)
     bar.scripts.OnValueChanged = function(self) self:SetStatusBarColor(0, 1, 0) end
     _G.GameTooltip_SetDefaultAnchor = function(tip, parent)
         tip:SetOwner(parent, "ANCHOR_NONE")
@@ -1971,15 +1976,19 @@ function T.installGameTooltips()
     end
     _G.LEVEL, _G.ITEM_LEVEL = "Level", "Item Level %d"
 
-    function T.tipUnit(u, tip)
+    -- opts.guildLine: the guild line's text as the game writes it (a realm
+    -- after a dash); opts.secretLines: the game's lines are secret though
+    -- the unit's identity isn't.
+    function T.tipUnit(u, tip, opts)
         tip = tip or game
+        opts = opts or {}
         tip:ClearLines()
         tip.unit = u
         local d = W.units[u] or (u == "player" and W.player)
-        local secret = W.identitySecret and u ~= "player"
+        local secret = (W.identitySecret and u ~= "player") or opts.secretLines
         local function s(v) return Secret.maybe(secret, v) end
         tip:gameLine(s(d.name))
-        if d.guild then tip:gameLine(s(d.guild)) end
+        if d.guild then tip:gameLine(s(opts.guildLine or d.guild)) end
         if _G.UnitIsPlayer(u) then
             tip:gameLine(s(("Level %d %s %s (Player)"):format(d.level or 60, d.race or "Human", d.className or d.class or "")))
         else

@@ -82,6 +82,7 @@ local TOOLTIP_API = {
     "ShoppingTooltip2", "NotifyInspect", "ClearInspectPlayer", "CanInspect", "InspectFrame", "GetInspectSpecialization",
     "GetSpecializationInfoByID", "C_PaperDollInfo", "GetInventoryItemLink", "GetGuildInfo", "GetCreatureDifficultyColor",
     "UnitCreatureType", "UnitClassification", "GetAverageItemLevel", "IsShiftKeyDown", "LEVEL", "ITEM_LEVEL",
+    "UnitTokenFromGUID", "GetCursorPosition",
 }
 for _, name in ipairs(FETTLE_API) do TOOLTIP_API[#TOOLTIP_API + 1] = name end
 files["Fettle_Tooltip/**"] = { read_globals = TOOLTIP_API }
