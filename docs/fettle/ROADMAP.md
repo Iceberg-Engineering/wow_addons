@@ -180,7 +180,7 @@ From the round 3 project review (2026-11-24, at `c0434f5`; reports in the projec
 | 4.6 | Skins: world map (theme, coordinates, windowed mode; no moving or scaling) | 4.5 | Merged |
 | 4.7 | Skins: character panel | 4.5 | Merged |
 | 4.8 | Skins: talent panel | 4.5 | Merged |
-| 4.9 | Skins: spellbook | 4.5 | Not started |
+| 4.9 | Skins: spellbook | 4.5 | Merged |
 | 4.10 | Skins: loot and group roll frames | 4.5 | Not started |
 | 4.11 | Skins: error and alert text | 4.5 | Not started |
 | 4.12 | Release 0.4.0 | 4.1 to 4.11 | Not started |
