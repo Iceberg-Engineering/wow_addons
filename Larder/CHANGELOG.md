@@ -4,6 +4,7 @@ All notable changes to Larder. Versions follow [Semantic Versioning](https://sem
 
 ## 0.2.2 (unreleased)
 
+- A damaged or hand-edited settings file no longer stops Larder loading: a setting of the wrong kind goes back to its default, a saved window position that doesn't make sense puts the window at its default place, and one line in chat names what was reset.
 - A mistyped command now says so ("Unknown command 'xyz'. Type /larder help.") instead of listing every command.
 - The "No XP buff" reminder and buff food choice now notice Well Fed in every game language, not only English. `/larder status` lists the buff names the reminder looks for.
 - Uses less memory and CPU: gear in your bags is no longer checked on every update, buff changes that only refresh a timer are ignored, and the XP reminder reads each buff's text once instead of on every spell the game loads.
