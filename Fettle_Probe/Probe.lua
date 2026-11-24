@@ -38,6 +38,8 @@ end
 
 -- A description of one value that never errors.
 local function describeOne(v)
+    -- nil first: issecretvalue's argument is Nilable = false.
+    if type(v) == "nil" then return "nil" end
     if issecretvalue and issecretvalue(v) then return "SECRET" end
     if type(v) == "table" then
         if issecrettable and issecrettable(v) then return "SECRET-TABLE" end
@@ -240,6 +242,7 @@ local CALCULATOR_ENUMS = {
 }
 -- A plain value as text: numbers and booleans as they are, else its kind.
 local function shown(v)
+    if type(v) == "nil" then return "nil" end
     if issecretvalue and issecretvalue(v) then return "SECRET" end
     if type(v) == "number" or type(v) == "boolean" then return tostring(v) end
     return describeOne(v)
@@ -385,27 +388,38 @@ end
 
 -- R3.4, for 1.4b: does the client let addon code compare a secret with
 -- nil? Lua itself would answer false; a client that refuses it raises.
--- Fettle checks issecretvalue first either way; this settles whether that
--- order matters. Recorded only when the value really is secret (in combat
--- health is); "not secret here" otherwise.
+-- Fettle checks for nil with type() and then issecretvalue either way;
+-- this settles whether that order matters. Getting the value runs under
+-- its own pcall ("setup failed: ..."), apart from the answer. Recorded
+-- only when the value really is secret (in combat health is); "not secret
+-- here" otherwise.
+local function errorText(err)
+    local msg = describeOne(err) == "string" and err:gsub("^.-:%d+: ", "") or "non-string error"
+    return msg:sub(1, 140)
+end
 local function secretNilCheck(label, get)
-    local ok, out = pcall(function()
-        local v = get()
-        if not (issecretvalue and issecretvalue(v)) then return "not secret here" end
-        local a = v == nil -- secret-ok: this comparison is what the probe tests
-        local b = v ~= nil -- secret-ok: likewise
+    local got, v = pcall(get)
+    if not got then return record(label, "setup failed: " .. errorText(v)) end
+    if type(v) == "nil" then return record(label, "not secret here (nil)") end
+    local known, secret = pcall(issecretvalue, v)
+    if not known then return record(label, "setup failed: issecretvalue: " .. errorText(secret)) end
+    if not secret then return record(label, "not secret here") end
+    local ok, out = pcall(function(x)
+        local a = x == nil -- secret-ok: this comparison is what the probe tests
+        local b = x ~= nil -- secret-ok: likewise
         return "allowed: == nil gives " .. shown(a) .. ", ~= nil gives " .. shown(b)
-    end)
-    if ok then
-        record(label, out)
-    else
-        local msg = describeOne(out) == "string" and out:gsub("^.-:%d+: ", "") or "non-string error"
-        record(label, "ERROR: " .. msg:sub(1, 140))
-    end
+    end, v)
+    record(label, ok and out or ("ERROR: " .. errorText(out)))
 end
 
 local function generalChecks()
-    secretNilCheck("secret == nil (number, UnitHealth(player))", function() return UnitHealth("player") end)
+    -- issecretvalue's argument is Nilable = false in the API docs: does
+    -- it raise on nil, or answer?
+    try("issecretvalue(nil)", issecretvalue, nil)
+    -- Health of several units, so at least one has a chance to be secret.
+    for _, unit in ipairs({ "player", "target", "party1" }) do
+        secretNilCheck("secret == nil (number, UnitHealth(" .. unit .. "))", function() return UnitHealth(unit) end)
+    end
     secretNilCheck("secret == nil (boolean, calculator clamped)", function()
         local calc = CreateUnitHealPredictionCalculator()
         UnitGetDetailedHealPrediction("player", "player", calc)
