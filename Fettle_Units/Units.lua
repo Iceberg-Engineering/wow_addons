@@ -121,7 +121,8 @@ for _, def in ipairs(CASTS) do
     for _, e in ipairs({
         { type = "tab", text = def.label },
         { type = "toggle", label = "Show", key = key .. ".enabled" },
-        { type = "toggle", label = "Hide the game's own cast bar", key = key .. ".hideGame" },
+        { type = "toggle", label = "Hide the game's own cast bar", key = key .. ".hideGame",
+            tip = "A game cast bar you hide comes back only after a reload." },
         { type = "slider", label = "Width", key = key .. ".width", min = 80, max = 400, step = 2 },
         { type = "slider", label = "Height", key = key .. ".height", min = 8, max = 40, step = 1 },
         { type = "toggle", label = "Spell icon", key = key .. ".showIcon" },
@@ -133,7 +134,8 @@ for _, e in ipairs({
     { type = "tab", text = "Class power" },
     { type = "text", text = "Combo points, holy power, soul shards, chi, arcane charges and essence, for the classes and specs that have them." },
     { type = "toggle", label = "Show", key = "classPower.enabled" },
-    { type = "toggle", label = "Hide the game's own class power bar", key = "classPower.hideGame" },
+    { type = "toggle", label = "Hide the game's own class power bar", key = "classPower.hideGame",
+        tip = "A game bar you hide comes back only after a reload." },
     { type = "slider", label = "Width", key = "classPower.width", min = 60, max = 400, step = 2 },
     { type = "slider", label = "Height", key = "classPower.height", min = 4, max = 30, step = 1 },
 }) do options[#options + 1] = e end

@@ -117,6 +117,14 @@ local narrow = CreateFrame("Frame", nil, UIParent)
 narrow:SetWidth(300)
 local _, c5 = Kit.Render(narrow, many, function() return db end)
 T.check(c5.tabs:GetHeight() > 26, "a long row wraps onto more lines")
+local lines, shown = c5.tabs:GetHeight() / 26, 0
+for n, r in ipairs(c5.tabs.rules) do
+    if r:IsShown() then
+        shown = shown + 1
+        T.eq(r.points[1][3], -(26 * n - 1), "rule " .. n .. " under its line")
+    end
+end
+T.eq(shown, lines, "a rule under each line")
 local last = c5.tabs.buttons[12].points[1]
 T.check(last[2] + c5.tabs.buttons[12]:GetWidth() <= 300 - 24 + 0.001, "and stays inside the page")
 

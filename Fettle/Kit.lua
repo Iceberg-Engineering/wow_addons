@@ -1036,6 +1036,7 @@ function Kit.Tabs(parent, labels, onSelect)
         if onSelect then onSelect(i) end
     end
     bar:Fit(math.huge)
+    bar.width = nil -- not fitted to a page yet: the first restyle has nothing to redo
     -- New fonts change the label widths. The fonts are set here first: the
     -- order restyles run in isn't fixed.
     remember(bar, function()
@@ -1048,7 +1049,6 @@ function Kit.Tabs(parent, labels, onSelect)
         local h = bar:Fit(bar.width)
         if h ~= before and bar.onRefit then bar.onRefit(h) end
     end)
-    bar.width = nil
     return bar
 end
 
