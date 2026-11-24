@@ -1,0 +1,485 @@
+-- Skins (roadmap 4.6): the world map skin, its coordinates readout and the
+-- windowed map. The mock map follows the live 12.x source
+-- (T.installWorldMap). Themed border, background and title; nothing
+-- moved, scaled or written on the game's frames and no hook on them;
+-- nothing protected called in combat; the game's look back without a
+-- reload; coordinates secret-safe, throttled, and stopped while the map
+-- is closed; the windowed map through the game's own setting; a
+-- load-on-demand map; and the settings tab at 100% and 130% text.
+local T = dofile("tests/lib/wow.lua")
+local W, F, ns, skin, style, host, Themes, Coords, map, page
+
+local GAME_FONT = "Fonts\\FRIZQT__.TTF"
+
+local function settingsStub()
+    _G.Settings = {
+        RegisterCanvasLayoutCategory = function(frame, name) return { frame = frame, name = name } end,
+        RegisterAddOnCategory = function() end,
+    }
+end
+
+-- Secure hooks may add to the game's tables; nothing else may.
+local hooked, hookCount
+local function trackHooks()
+    hooked, hookCount = {}, {}
+    local realHook = _G.hooksecurefunc
+    _G.hooksecurefunc = function(tbl, name, fn)
+        if type(tbl) == "string" then tbl, name, fn = _G, tbl, name end
+        hooked[tbl] = hooked[tbl] or {}
+        hooked[tbl][name] = true
+        hookCount[tbl] = hookCount[tbl] or {}
+        hookCount[tbl][name] = (hookCount[tbl][name] or 0) + 1
+        return realHook(tbl, name, fn)
+    end
+end
+
+-- The mock's own state on a widget (what the client keeps in C).
+local MOCK = {}
+for k in ([[shown parent points width height scale clicks scripts hooks events id attributes secretAspects
+    text font textColor color desaturated texture atlas texCoord alpha min max value vscroll level strata checked
+    enabled mouse statusBarTexture barTexture barColor layer children kind name protected template fontObject
+    mouseOver]]):gmatch("%S+") do
+    MOCK[k] = true
+end
+local function fieldsWritten()
+    local bad = {}
+    for _, f in ipairs(T.worldmap.frames) do
+        local keys = T.worldmap.keys[f]
+        if keys then
+            for k in pairs(f) do
+                if not keys[k] and not MOCK[k] and not (hooked[f] and hooked[f][k]) then
+                    bad[#bad + 1] = tostring(f.name or f.kind) .. "." .. tostring(k)
+                end
+            end
+        end
+    end
+    return table.concat(bad, ", ")
+end
+-- Script hooks on the game's frames.
+local function scriptHooks()
+    local n = 0
+    for _, f in ipairs(T.worldmap.frames) do
+        for _, list in pairs(rawget(f, "hooks") or {}) do n = n + #list end
+    end
+    return n
+end
+
+-- A fresh world: the map installed before Fettle loads (opts as for
+-- T.installWorldMap; opts.late installs it after; opts.settings: the
+-- worldmap settings to start with).
+local function world(opts)
+    opts = opts or {}
+    T.reset()
+    settingsStub()
+    T.installTooltip()
+    trackHooks()
+    W = T.world
+    -- Like the client: the map's secure pins make the canvas and the map
+    -- implicitly protected.
+    T.implicitProtection = true
+    W.mapID, W.mapPos = 1429, { 0.4231, 0.6512 }
+    if opts.sv then W.sv = opts.sv end
+    if opts.settings then
+        W.sv.FettleDB = { profiles = { Default = { Skins = { worldmap = opts.settings } } } }
+    end
+    if opts.cvar then W.cvars.miniWorldMap = opts.cvar end
+    if not opts.late then map = T.installWorldMap(opts) end
+    T.addon("Fettle_Options")
+    T.addon("Fettle_Skins")
+    F = T.loadAddon("Fettle", { modulesOn = true })
+    Themes = F.Themes
+    ns = W.addons.Fettle_Skins.ns
+    host = ns.host
+    T.login()
+    T.strictFrames = true
+    skin = ns.Skins.byId.worldmap
+    style = skin.style
+    Coords = ns.WorldMapCoords
+    page = F.settingsPages.Skins
+end
+
+local function set(key, value)
+    host:GetDB().worldmap[key] = value
+    page.onChange(host, "worldmap." .. key, value)
+end
+local function font(fs) return (fs:GetFont()) end
+local function rgb(c) return table.concat({ c[1], c[2], c[3] }, ",") end
+local function theme(token)
+    local r, g, b = host:Color(token)
+    return table.concat({ r, g, b }, ",")
+end
+local function tick(seconds) Coords.holder.scripts.OnUpdate(Coords.holder, seconds or 0.2) end
+local function readout() return Coords.box:IsShown() and Coords.box.text.text or "" end
+
+world()
+local border = map.BorderFrame
+local title = border.TitleContainer.TitleText
+local panel = T.worldmap.coordsPanel
+T.check(skin ~= nil and skin.active, "the world map skin is on by default and active")
+T.eq(skin.addon, "Blizzard_WorldMap", "it waits for Blizzard_WorldMap")
+local any, explicit = map:IsProtected()
+T.check(any and not explicit, "the map is implicitly protected by its secure pins, and themed all the same")
+
+---------------------------------------------------------------------------
+-- The theme
+---------------------------------------------------------------------------
+local pointsBefore, sizeBefore = #map.points, map.width .. "x" .. map.height
+for _, key in ipairs({ "NineSlice", "Bg", "InsetBorderTop", "PortraitContainer" }) do
+    T.eq(border[key].alpha, 0, "the game's " .. key .. " fades out")
+end
+T.eq(border.TopTileStreaks.alpha, 1, "art the game hides is left alone")
+T.eq(map.BlackoutFrame.Blackout.alpha, 1, "and so is the blackout behind the maximized map")
+local bd = style.backdrops[border]
+T.check(bd and bd:IsShown(), "a themed backdrop behind the map")
+T.eq(bd:GetParent(), map, "a child of the map")
+T.eq(bd:GetFrameLevel(), map:GetFrameLevel(), "at the map's own level, under the canvas")
+T.eq(bd.points[1][2], border, "anchored around the border frame")
+T.eq(rgb(bd.fill.color), theme("bg"), "in the theme's background colour")
+T.eq(font(title), Themes.Font("head"), "the title in the theme's heading face")
+T.eq(select(2, title:GetFont()), 12, "at the game's size")
+T.eq(rgb(title.textColor), theme("accent"), "in the accent colour")
+T.eq(font(_G.GameFontNormal), GAME_FONT, "the shared font object is never changed")
+T.eq(font(panel.CursorCoords.Label), Themes.Font("body"), "the game's coordinates panel in the body face")
+T.eq(font(_G.GameFontHighlightSmall), GAME_FONT, "its shared font object left alone")
+T.eq(#map.points, pointsBefore, "the map isn't moved")
+T.eq(map.width .. "x" .. map.height, sizeBefore, "or sized")
+T.eq(map.scale, nil, "or scaled")
+T.eq(map:GetParent(), UIParent, "or reparented")
+T.eq(map:GetFrameStrata(), "MEDIUM", "and keeps its strata")
+
+-- The game resizes the map with its own button: what the skin changed stays.
+ToggleWorldMap()
+T.check(map:IsShown() and map:IsMaximized(), "the map opens full screen, as the game's setting says")
+T.eq(T.worldmap.layout, "ButtonFrameTemplateNoPortraitMinimizable", "with its other border layout")
+T.eq(border.NineSlice.alpha, 0, "the border stays faded (SetBorder sets atlases, not the NineSlice's alpha)")
+T.eq(title.text, "World Map", "the game's title")
+T.eq(font(title), Themes.Font("head"), "in the theme's face still (SetTitle sets text, not a font)")
+border.MaximizeMinimizeFrame:Minimize()
+T.check(not map:IsMaximized(), "the game minimizes it")
+T.eq(border.NineSlice.alpha .. border.PortraitContainer.alpha, "00", "and the art stays faded")
+T.eq(title.text, "Map & Quest Log", "the game's other title")
+border.MaximizeMinimizeFrame:Maximize()
+T.check(bd:IsShown(), "the backdrop follows the map")
+ToggleWorldMap()
+-- No hook on the game's map at all.
+T.eq(hookCount[map], nil, "no secure hook on the map")
+T.eq(hookCount[border], nil, "or its border")
+T.eq(scriptHooks(), 0, "no script hooked on any of the game's frames")
+
+---------------------------------------------------------------------------
+-- Coordinates: only while the map is open
+---------------------------------------------------------------------------
+T.check(Coords.holder ~= nil and Coords.holder:GetParent() == map, "the readout is Fettle's own frame on the map")
+T.eq(Coords.holder.points[1][2], map.ScrollContainer, "at the bottom of the canvas")
+T.check(not Coords.Running(), "closed map: no OnUpdate")
+T.eq(Coords.holder.scripts.OnUpdate, nil, "none set at all")
+ToggleWorldMap()
+T.check(Coords.Running(), "the map opens: the readout updates")
+T.eq(readout(), "Player 42.3, 65.1", "the player's position on the best map")
+-- The cursor over the canvas: its position on the map shown.
+map.ScrollContainer.mouseOver = true
+W.cursorPos = { 350, 125 }
+tick()
+T.eq(readout(), "Player 42.3, 65.1    Cursor 50.0, 75.0", "and the cursor's while it is over the canvas")
+-- A zoomed canvas (its child scaled and moved).
+local child = T.worldmap.child
+child.scale, child.left, child.bottom, child.width, child.height = 2, -100, -200, 700, 500
+W.cursorPos = { 500, 0 } -- (250, 0) in the child's units
+tick()
+T.eq(readout(), "Player 42.3, 65.1    Cursor 50.0, 60.0", "worked out through the canvas's zoom")
+child.scale, child.left, child.bottom = nil, 0, 0
+W.cursorPos = { 900, 125 }
+tick()
+T.eq(readout(), "Player 42.3, 65.1", "a cursor off the map shows nothing")
+map.ScrollContainer.mouseOver = false
+
+-- Throttled: ten updates a second at most, and a text set only when it
+-- changes.
+W.mapPos = { 0.5, 0.5 }
+tick(0.04)
+T.eq(readout(), "Player 42.3, 65.1", "not before a tenth of a second")
+tick(0.04)
+T.eq(readout(), "Player 42.3, 65.1", "still not")
+tick(0.04)
+T.eq(readout(), "Player 50.0, 50.0", "then updated")
+local sets = 0
+local realSetText = Coords.box.text.SetText
+Coords.box.text.SetText = function(self, ...) sets = sets + 1 return realSetText(self, ...) end
+for _ = 1, 10 do tick() end
+T.eq(sets, 0, "standing still sets no text")
+Coords.box.text.SetText = nil
+
+-- Secret and restricted positions: nothing shown, nothing raised.
+local errors = {}
+local realHandler = _G.geterrorhandler
+_G.geterrorhandler = function() return function(e) errors[#errors + 1] = tostring(e) end end
+W.mapSecret = true
+tick()
+T.eq(readout(), "", "a secret position isn't shown")
+W.mapSecret = false
+W.mapID = T.Secret.new(1429)
+tick()
+T.eq(readout(), "", "nor is one on a secret map")
+W.mapID = 1429
+W.mapRestricted = true
+tick()
+T.eq(readout(), "", "nor one the game refuses")
+W.mapRestricted = false
+local realPosition = C_Map.GetPlayerMapPosition
+C_Map.GetPlayerMapPosition = function() return { GetXY = function() error("no position for addons") end } end
+tick()
+T.eq(readout(), "", "nor one whose GetXY raises")
+C_Map.GetPlayerMapPosition = realPosition
+local realCursor = _G.GetCursorPosition
+_G.GetCursorPosition = function() return T.Secret.new(350), T.Secret.new(125) end
+map.ScrollContainer.mouseOver = true
+tick()
+T.eq(readout(), "Player 50.0, 50.0", "a secret cursor position isn't shown")
+_G.GetCursorPosition = realCursor
+-- In a dungeon: no position for addons, and the readout hides, cursor
+-- and all.
+W.instance, W.mapPos = "party", nil
+W.cursorPos = { 350, 250 }
+tick()
+T.check(not Coords.box:IsShown(), "in an instance with no position, the readout hides")
+W.instance = nil
+tick()
+T.eq(readout(), "Cursor 50.0, 50.0", "outside one, a place with no position still shows the cursor")
+map.ScrollContainer.mouseOver = false
+W.mapPos = { 0.4231, 0.6512 }
+tick()
+T.eq(#errors, 0, "without an error")
+T.eq(Coords.Player(), 0.4231, "a plain position is read")
+_G.geterrorhandler = realHandler
+
+-- The map closes: the OnUpdate goes with it.
+ToggleWorldMap()
+T.check(not Coords.Running(), "the map closes: no more OnUpdate")
+T.eq(Coords.holder.scripts.OnUpdate, nil, "cleared, not just idle")
+W.mapPos = { 0.1, 0.1 }
+T.eq(readout(), "Player 42.3, 65.1", "nothing updates while it is closed")
+ToggleWorldMap()
+T.eq(readout(), "Player 10.0, 10.0", "and it is up to date the moment the map opens")
+ToggleWorldMap()
+
+---------------------------------------------------------------------------
+-- In combat: the game opens, resizes and closes the map; nothing of ours
+-- is protected or made inside the protected map
+---------------------------------------------------------------------------
+T.enterCombat()
+ToggleWorldMap()
+tick()
+border.MaximizeMinimizeFrame:Minimize()
+tick()
+border.MaximizeMinimizeFrame:Maximize()
+ToggleWorldMap()
+Themes.Set("neutral") -- (THEME_CHANGED waits for the end of combat in the registry)
+set("coords", false)
+T.check(Coords.holder:IsShown(), "a setting changed in combat waits")
+T.eq(#W.secureCalls, 0, "no protected calls in combat: " .. table.concat(W.secureCalls, ", "))
+T.leaveCombat()
+T.check(not Coords.holder:IsShown(), "and applies when combat ends")
+T.eq(rgb(style.backdrops[border].fill.color), theme("bg"), "the theme change too")
+Themes.Set("raidsage")
+set("coords", true)
+
+---------------------------------------------------------------------------
+-- The game's look, with no reload; coordinates on their own
+---------------------------------------------------------------------------
+set("enabled", false)
+T.check(not skin.active, "the theme switched off")
+for _, key in ipairs({ "NineSlice", "Bg", "InsetBorderTop", "PortraitContainer" }) do
+    T.eq(border[key].alpha, 1, "the game's " .. key .. " is back at the template's alpha")
+end
+T.check(not style.backdrops[border]:IsShown(), "Fettle's backdrop hidden")
+T.eq(title:GetFontObject(), _G.GameFontNormal, "the title follows its font object again")
+T.eq(font(title), GAME_FONT, "in the game's font")
+T.eq(rgb(title.textColor), "1,0.82,0", "and colour")
+T.eq(font(panel.PlayerCoords.Label), GAME_FONT, "the game's coordinates panel too")
+T.check(style:IsEmpty(), "nothing left restyled")
+-- Coordinates don't need the theme.
+ToggleWorldMap()
+T.check(Coords.Running(), "coordinates work with the theme off")
+-- Coordinates off, with the map open: gone at once.
+set("coords", false)
+T.check(not Coords.Running() and not Coords.box:IsShown(), "coordinates off: no readout, no OnUpdate")
+ToggleWorldMap()
+ToggleWorldMap()
+T.check(not Coords.Running(), "and none when the map opens again")
+set("coords", true)
+T.check(Coords.Running() and Coords.box:IsShown(), "on again, with the map open: at once")
+ToggleWorldMap()
+set("enabled", true)
+T.eq(border.NineSlice.alpha, 0, "the theme on again")
+T.check(style.backdrops[border]:IsShown(), "the backdrop reused")
+-- Art caught half faded (the map fades while you move): the alpha given
+-- back is the template's.
+set("enabled", false)
+border.Bg:SetAlpha(0.5)
+set("enabled", true)
+set("enabled", false)
+T.eq(border.Bg.alpha, 1, "the template's alpha comes back, not one read mid-fade")
+set("enabled", true)
+
+-- An error in the skin goes to the error handler, never to the game.
+errors = {}
+_G.geterrorhandler = function() return function(e) errors[#errors + 1] = tostring(e) end end
+local realFont = Themes.Font
+Themes.Font = function() error("skin trouble") end
+local ok = pcall(Themes.Set, "neutral")
+Themes.Font = realFont
+T.check(ok and #errors >= 1 and errors[1]:find("skin trouble"), "an error in the skin goes to the error handler")
+_G.geterrorhandler = realHandler
+Themes.Set("raidsage")
+
+T.eq(fieldsWritten(), "", "no fields written on the game's frames")
+T.eq(#W.secureCalls, 0, "no protected calls")
+
+---------------------------------------------------------------------------
+-- The windowed map: through the game's own setting
+---------------------------------------------------------------------------
+T.eq(W.cvars.miniWorldMap, "0", "the game's setting: maximized")
+ToggleWorldMap()
+T.check(map:IsMaximized(), "so the map opens full screen")
+local sizeOpen = map.width .. "x" .. map.height
+set("windowed", true)
+T.eq(W.cvars.miniWorldMap, "1", "ticked: the game's setting says windowed")
+T.check(map:IsMaximized(), "the open map isn't resized by Fettle")
+T.eq(map.width .. "x" .. map.height, sizeOpen, "not at all")
+ToggleWorldMap()
+ToggleWorldMap()
+T.check(not map:IsMaximized(), "it opens windowed next time (the game minimizes it)")
+border.MaximizeMinimizeFrame:Maximize()
+T.eq(W.cvars.miniWorldMap, "0", "the player maximizes it: the game's setting follows")
+ToggleWorldMap()
+T.eq(W.cvars.miniWorldMap, "1", "closed: windowed again for next time")
+ToggleWorldMap()
+T.check(not map:IsMaximized(), "and so it opens")
+-- Closed in combat: the setting waits for the end of combat.
+border.MaximizeMinimizeFrame:Maximize()
+T.enterCombat()
+ToggleWorldMap()
+T.eq(W.cvars.miniWorldMap, "0", "nothing changed in combat")
+T.eq(#W.secureCalls, 0, "no protected calls")
+T.leaveCombat()
+T.eq(W.cvars.miniWorldMap, "1", "set when combat ends")
+-- Unticked: the game's own value back.
+set("windowed", false)
+T.eq(W.cvars.miniWorldMap, "0", "unticked: the value the game had is back")
+T.eq(host:GetDB().worldmap.windowedWas, nil, "and forgotten")
+ToggleWorldMap()
+T.check(map:IsMaximized(), "the map opens full screen again")
+ToggleWorldMap()
+T.eq(W.cvars.miniWorldMap, "0", "and Fettle leaves the setting alone")
+-- Windowed on, coordinates off: Fettle's frame watches the map close,
+-- but runs no OnUpdate.
+set("coords", false)
+set("windowed", true)
+ToggleWorldMap()
+T.check(not Coords.Running() and not Coords.box:IsShown(), "coordinates off: no OnUpdate, even with Fettle's frame on the map")
+ToggleWorldMap()
+set("windowed", false)
+set("coords", true)
+-- Already windowed: nothing to remember, nothing to give back.
+W.cvars.miniWorldMap = "1"
+set("windowed", true)
+set("windowed", false)
+T.eq(W.cvars.miniWorldMap, "1", "a windowed map stays windowed when unticked")
+T.eq(fieldsWritten(), "", "no fields written on the game's frames")
+
+---------------------------------------------------------------------------
+-- The settings tab
+---------------------------------------------------------------------------
+local tabs, keys = {}, {}
+for _, e in ipairs(page.options) do
+    if e.type == "tab" then tabs[#tabs + 1] = e.text end
+    if e.key then keys[#keys + 1] = e.key end
+    if e.tip then T.check(e.tip:find("^%u") and e.tip:find("%.$"), "tip is a sentence: " .. e.tip) end
+    if e.type == "text" then T.check(e.text:find("^%u") and e.text:find("%.$"), "text is a sentence: " .. e.text) end
+end
+T.check(table.concat(tabs, ","):find("World map", 1, true), "a World map tab")
+T.check(table.concat(keys, ","):find("worldmap.enabled,worldmap.coords,worldmap.windowed", 1, true),
+    "with the theme switch, coordinates and the windowed map")
+local function fitsAll(label)
+    SlashCmdList.FETTLE("")
+    local Options = W.addons.Fettle_Options.ns.Options
+    Options.Show("Skins")
+    local shown = Options.pages.Skins
+    T.check(shown and shown.controls.tabs ~= nil, label .. ": page shown with tabs")
+    local view = Options.HEIGHT - 29 - 8 - 36
+    local found = false
+    for _, bt in ipairs(shown.controls.tabs.buttons) do
+        bt:Click()
+        if bt.label.text == "World map" then found = true end
+        T.check(shown.content.height <= view - 30,
+            ("%s: %s fits (%d of %d px)"):format(label, bt.label.text, shown.content.height, view))
+    end
+    T.check(found, label .. ": the World map tab is shown")
+end
+fitsAll("100% text")
+T.fire("PLAYER_LOGOUT")
+T.saveVariables("FettleDB")
+T.eq(W.sv.FettleDB.profiles.Default.Skins, nil, "defaults aren't saved")
+
+world({ sv = { FettleDB = { windowText = 1.3 } } })
+T.eq(F.Kit.textScale(), 1.3, "text in windows at 130%")
+fitsAll("130% text")
+
+---------------------------------------------------------------------------
+-- A load-on-demand map: the skin waits for its ADDON_LOADED.
+---------------------------------------------------------------------------
+world({ late = true })
+T.check(not skin.active, "no map yet: the skin waits")
+T.eq(Coords.holder, nil, "and makes nothing")
+T.strictFrames = false
+map = T.installWorldMap()
+T.strictFrames = true
+T.fire("ADDON_LOADED", "Blizzard_WorldMap")
+T.check(skin.active, "applied when the map's addon loads")
+T.eq(map.BorderFrame.NineSlice.alpha, 0, "themed")
+T.check(Coords.holder ~= nil, "with its readout")
+T.fire("ADDON_LOADED", "Blizzard_WorldMap")
+T.eq(fieldsWritten(), "", "loading twice changes nothing")
+-- Arriving in combat: the readout's frames wait (they go inside the
+-- protected map).
+world({ late = true })
+T.enterCombat()
+T.strictFrames = false
+map = T.installWorldMap()
+T.strictFrames = true
+T.fire("ADDON_LOADED", "Blizzard_WorldMap")
+T.check(not skin.active and Coords.holder == nil, "a map that loads in combat waits")
+T.eq(#W.secureCalls, 0, "nothing made inside it in combat")
+T.leaveCombat()
+T.check(skin.active and Coords.holder ~= nil, "and is styled after combat")
+
+-- Coordinates off at login: no frame of Fettle's on the map, until asked.
+world({ settings = { coords = false } })
+T.eq(Coords.holder, nil, "coordinates and the windowed map off: nothing of Fettle's on the map")
+T.enterCombat()
+set("coords", true)
+T.eq(Coords.holder, nil, "switched on in combat: made only when combat ends")
+T.leaveCombat()
+T.check(Coords.holder ~= nil, "made then")
+T.eq(#W.secureCalls, 0, "no protected calls")
+
+-- An explicitly protected map is left alone.
+world({ explicit = true })
+T.eq(map.BorderFrame.NineSlice.alpha, 1, "an explicitly protected map isn't themed")
+T.eq(Coords.holder, nil, "and nothing is put inside it")
+T.eq(W.cvars.miniWorldMap, "0", "its window setting untouched while unticked")
+
+-- A map with no maximize button (and no CVar): the windowed setting does
+-- nothing, without an error.
+world({ classic = true, settings = { windowed = true } })
+T.eq(W.cvars.miniWorldMap, nil, "no window setting to change")
+T.check(skin.active, "the theme still works")
+ToggleWorldMap()
+ToggleWorldMap()
+T.eq(W.cvars.miniWorldMap, nil, "nor after the map closes")
+
+-- A map with no coordinates panel of the game's.
+world({ noCoords = true })
+T.check(skin.active and map.BorderFrame.NineSlice.alpha == 0, "themed without the game's coordinates panel")
+
+T.done("skins_worldmap")

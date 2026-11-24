@@ -12,4 +12,5 @@ Style.lua
 Skins.lua
 Tracker.lua
 Talents.lua
+WorldMap.lua
 Page.lua

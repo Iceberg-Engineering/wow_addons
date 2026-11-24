@@ -15,6 +15,11 @@
 --                                          -- theme and profile changes
 --       Restore = function(skin, style) end, -- optional: anything style:RestoreAll
 --                                          -- doesn't undo (it runs after this)
+--       Sync = function(skin) end,         -- optional: settings of the skin's entry
+--                                          -- that work whether its theme is on or
+--                                          -- off (the world map's coordinates);
+--                                          -- runs after every refresh, out of
+--                                          -- combat, once the target is loaded
 --   })
 --
 -- The registry switches each skin on and off from its settings, waits for
@@ -58,15 +63,18 @@ end
 -- Bring one skin in line with its setting, now if out of combat, else when
 -- combat ends (one queued call per skin; it looks again when it runs).
 local function sync(skin)
+    local here = loaded(skin)
     if Skins.IsOn(skin) then
-        if not loaded(skin) then return end
-        skin.active = true
-        ns.safe(skin.Apply, skin, skin.style)
+        if here then
+            skin.active = true
+            ns.safe(skin.Apply, skin, skin.style)
+        end
     elseif skin.active then
         skin.active = false
         if skin.Restore then ns.safe(skin.Restore, skin, skin.style) end
         skin.style:RestoreAll()
     end
+    if skin.Sync and here then ns.safe(skin.Sync, skin) end
 end
 
 function Skins.Refresh(skin)

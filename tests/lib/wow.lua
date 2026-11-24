@@ -516,6 +516,8 @@ function Frame:IsProtected()
     return explicit or protectedAt(self), explicit
 end
 function Frame:IsForbidden() return false end
+-- Under the cursor: tests set f.mouseOver.
+function Frame:IsMouseOver() return self.mouseOver == true end
 function Frame:CreateTexture(name, layer) local t = newObject("Texture", name, self); t.layer = layer; return t end
 function Frame:CreateFontString(name, layer) local t = newObject("FontString", name, self); t.layer = layer; return t end
 function Frame:CreateMaskTexture(name) return newObject("MaskTexture", name, self) end
@@ -2969,6 +2971,236 @@ function T.installMicroBags(opts)
         end)
     end
     return { micro = micro, bags = bags, home = home, bagHome = bagHome, container = container }
+end
+
+-- The world map, as Blizzard_WorldMap builds it on live 12.x
+-- (Blizzard_WorldMap.xml, Blizzard_WorldMap.lua, QuestLogOwnerMixin.lua,
+-- PortraitFrameTemplateMinimizable in SharedUIPanelTemplates.xml):
+-- WorldMapFrame (hidden, MEDIUM strata) with ScrollContainer (the canvas;
+-- its Child holds the pins, one of them a secure pin, so with
+-- T.implicitProtection the canvas and the map are implicitly protected;
+-- opts.explicit makes the map itself explicitly protected), the
+-- BlackoutFrame (shown while maximized), TitleCanvasSpacerFrame, NavBar,
+-- the game's coordinates panel among overlayFrames (CursorCoords.Label and
+-- PlayerCoords.Label following GameFontHighlightSmall), and BorderFrame
+-- (HIGH strata): NineSlice with its eight pieces (atlases from the layout,
+-- set again by SetBorder), Bg (reparented to the map, as SetupTitle
+-- does), TopTileStreaks (hidden), InsetBorderTop, Underlay (hidden),
+-- PortraitContainer.portrait, TitleContainer.TitleText (following
+-- GameFontNormal), CloseButton, Tutorial and MaximizeMinimizeFrame
+-- (Minimize and Maximize call the map's HandleUserActionMinimizeSelf and
+-- HandleUserActionMaximizeSelf, which write the miniWorldMap CVar).
+-- The map's OnShow, as WorldMapMixin:OnShow, minimizes or maximizes it to
+-- match miniWorldMap. ToggleWorldMap shows and hides it as the game's UI
+-- panel code does (secure; OnShow and OnHide reach every shown frame
+-- inside it). The canvas's Child is 700 x 500 at (0, 0) to (700, 500) on
+-- screen at scale 1; the cursor is W.cursorPos, and the canvas is under
+-- it while canvas.mouseOver is true.
+--
+-- T.worldmap.frames lists what the game made and T.worldmap.keys[f] the
+-- fields it gave each one. opts.classic: a map with no
+-- maximize/minimize button and no miniWorldMap CVar. opts.noCoords: no
+-- coordinates panel.
+function T.installWorldMap(opts)
+    opts = opts or {}
+    local W = T.world
+    local GAME_FONT = "Fonts\\FRIZQT__.TTF"
+    local made = { frames = {}, keys = {} }
+    T.worldmap = made
+    local function game(f)
+        made.frames[#made.frames + 1] = f
+        return f
+    end
+    local function sealed(f)
+        local keys = {}
+        for k in pairs(f) do keys[k] = true end
+        made.keys[f] = keys
+        return f
+    end
+    local function fontObject(name, size)
+        local f = _G[name]
+        if type(f) == "table" then return f end
+        f = game(newObject("Font", name))
+        f.font = { GAME_FONT, size, "" }
+        return sealed(f)
+    end
+    local normal = fontObject("GameFontNormal", 12)
+    local small = fontObject("GameFontHighlightSmall", 10)
+    local function frame(kind, parent, name)
+        return game(newObject(kind, name, parent))
+    end
+    local function texture(parent, layer, atlas)
+        local t = game(newObject("Texture", nil, parent))
+        t.layer, t.atlas = layer, atlas
+        return sealed(t)
+    end
+    local function text(parent, object)
+        local fs = game(newObject("FontString", nil, parent))
+        fs.layer = "OVERLAY"
+        fs:SetFontObject(object)
+        return sealed(fs)
+    end
+    if not opts.classic then W.cvars.miniWorldMap = W.cvars.miniWorldMap or "0" end
+    W.cursorPos = W.cursorPos or { 0, 0 }
+    _G.GetCursorPosition = function() return W.cursorPos[1], W.cursorPos[2] end
+
+    local map = frame("Frame", UIParent, "WorldMapFrame")
+    map.shown, map.strata, map.level = false, "MEDIUM", 2
+    map.width, map.height = 702, 534
+    map.points = { { "TOPLEFT", UIParent, "TOPLEFT", 16, -116 } }
+    if opts.explicit then map.protected = true end
+    map.minimizedWidth, map.minimizedHeight = 702, 534
+    map.TitleCanvasSpacerFrame = sealed(frame("Frame", map))
+    local canvas = frame("ScrollFrame", map)
+    canvas.level = 3
+    local child = frame("Frame", canvas)
+    child.left, child.bottom, child.width, child.height = 0, 0, 700, 500
+    canvas.Child = sealed(child)
+    -- A secure pin on the canvas (12.x).
+    local pin = frame("Button", child)
+    pin.protected, pin.template = true, "MapCanvasSecurePinTemplate"
+    pin.points = { { "CENTER", child, "CENTER" } }
+    made.pin = sealed(pin)
+    map.ScrollContainer = sealed(canvas)
+    local blackout = frame("Frame", map)
+    blackout.shown, blackout.strata = false, "LOW"
+    blackout.Blackout = texture(blackout, "BACKGROUND")
+    map.BlackoutFrame = sealed(blackout)
+    map.NavBar = sealed(frame("Frame", map))
+    map.overlayFrames = { map.NavBar }
+    if not opts.noCoords then
+        local panel = frame("Frame", map)
+        for _, key in ipairs({ "CursorCoords", "PlayerCoords" }) do
+            local line = frame("Frame", panel)
+            line.Label = text(line, small)
+            panel[key] = sealed(line)
+        end
+        map.overlayFrames[#map.overlayFrames + 1] = sealed(panel)
+        made.coordsPanel = panel
+    end
+
+    local border = frame("Frame", map)
+    border.strata = "HIGH"
+    border.level = 2
+    local LAYOUTS = {
+        PortraitFrameTemplateMinimizable = "UI-Frame-PortraitMetal-CornerTopLeft",
+        ButtonFrameTemplateNoPortraitMinimizable = "UI-Frame-Metal-CornerTopLeft",
+    }
+    local PIECES = { "TopLeftCorner", "TopRightCorner", "BottomLeftCorner", "BottomRightCorner",
+        "TopEdge", "BottomEdge", "LeftEdge", "RightEdge" }
+    local nine = frame("Frame", border)
+    for _, key in ipairs(PIECES) do nine[key] = texture(nine, "OVERLAY", "_UI-Frame-Metal-" .. key) end
+    border.NineSlice = sealed(nine)
+    border.Bg = texture(map, "BACKGROUND", nil) -- SetupTitle: self.BorderFrame.Bg:SetParent(self)
+    border.Bg.texture = "Interface\\FrameGeneral\\UI-Background-Rock"
+    border.TopTileStreaks = texture(border, "BORDER")
+    border.TopTileStreaks.shown = false
+    border.InsetBorderTop = texture(border, "BACKGROUND", "_UI-Frame-InnerTopTile")
+    border.Underlay = texture(border, "ARTWORK")
+    border.Underlay.shown = false
+    local portrait = frame("Frame", border)
+    portrait.level = 400
+    portrait.portrait = texture(portrait, "OVERLAY")
+    portrait.portrait.texture = "Interface\\QuestFrame\\UI-QuestLog-BookIcon"
+    border.PortraitContainer = sealed(portrait)
+    local titles = frame("Frame", border)
+    titles.level = 510
+    titles.TitleText = text(titles, normal)
+    titles.TitleText.textColor = { 1, 0.82, 0, 1 }
+    border.TitleContainer = sealed(titles)
+    border.CloseButton = sealed(frame("Button", border))
+    border.Tutorial = sealed(frame("Button", border))
+    local maxmin = frame("Frame", border)
+    if not opts.classic then border.MaximizeMinimizeFrame = maxmin end
+    -- The game's own: PortraitFrameMixin:SetBorder and SetTitle.
+    border.SetBorder = function(self, layout)
+        made.layout = layout
+        self.NineSlice.TopLeftCorner:SetAtlas(LAYOUTS[layout])
+        for _, key in ipairs(PIECES) do self.NineSlice[key]:Show() end
+    end
+    border.SetTitle = function(self, words) self.TitleContainer.TitleText:SetText(words) end
+    border.SetPortraitShown = function(self, on) self.PortraitContainer.portrait:SetShown(on) end
+    map.BorderFrame = sealed(border)
+
+    -- WorldMapMixin and QuestLogOwnerMixin, as far as the skin meets them.
+    map.IsMaximized = function(self) return self.isMaximized == true end
+    map.SynchronizeDisplayState = function(self)
+        if self:IsMaximized() then
+            self.BorderFrame:SetTitle("World Map")
+            self.BlackoutFrame:Show()
+        else
+            self.BorderFrame:SetTitle("Map & Quest Log")
+            self.BlackoutFrame:Hide()
+        end
+    end
+    map.Minimize = function(self)
+        self.isMaximized = false
+        self:SetSize(self.minimizedWidth, self.minimizedHeight)
+        self.BorderFrame:SetBorder("PortraitFrameTemplateMinimizable")
+        self.BorderFrame:SetPortraitShown(true)
+        self:SynchronizeDisplayState()
+    end
+    map.Maximize = function(self)
+        self.isMaximized = true
+        self.BorderFrame:SetBorder("ButtonFrameTemplateNoPortraitMinimizable")
+        self.BorderFrame:SetPortraitShown(false)
+        self:SetSize(1424, 1060)
+        self:SynchronizeDisplayState()
+    end
+    map.HandleUserActionMinimizeSelf = function(self)
+        SetCVar("miniWorldMap", "1")
+        self:Minimize()
+    end
+    map.HandleUserActionMaximizeSelf = function(self)
+        SetCVar("miniWorldMap", "0")
+        self:Maximize()
+    end
+    maxmin.Minimize = function() T.secure(map.HandleUserActionMinimizeSelf, map) end
+    maxmin.Maximize = function() T.secure(map.HandleUserActionMaximizeSelf, map) end
+    sealed(maxmin)
+    map.isMaximized = false
+    map.BorderFrame:SetBorder("PortraitFrameTemplateMinimizable")
+    map.BorderFrame:SetTitle("Map & Quest Log")
+    map.scripts.OnShow = function(self)
+        if opts.classic then return end
+        local mini = GetCVarBool("miniWorldMap")
+        if mini == self:IsMaximized() then
+            if mini then self.BorderFrame.MaximizeMinimizeFrame:Minimize()
+            else self.BorderFrame.MaximizeMinimizeFrame:Maximize() end
+        end
+    end
+    sealed(map)
+
+    -- The UI panel code: secure; the frames inside that are shown get
+    -- OnShow and OnHide, as the client does.
+    local function each(f, script)
+        for _, c in ipairs(rawget(f, "children") or {}) do
+            if rawget(c, "shown") and rawget(c, "kind") ~= "Texture" and rawget(c, "kind") ~= "FontString" then
+                if c.scripts[script] then T.insecure(c.scripts[script], c) end
+                each(c, script)
+            end
+        end
+    end
+    made.show = function()
+        T.secure(function()
+            if map.shown then return end
+            map.shown = true
+            map.scripts.OnShow(map)
+            each(map, "OnShow")
+        end)
+    end
+    made.hide = function()
+        T.secure(function()
+            if not map.shown then return end
+            map.shown = false
+            each(map, "OnHide")
+        end)
+    end
+    _G.ToggleWorldMap = function()
+        if map.shown then made.hide() else made.show() end
+    end
+    made.map, made.border, made.canvas, made.child = map, border, canvas, child
+    return map
 end
 
 -- A MenuUtil that records each menu built, so tests can find entries and
