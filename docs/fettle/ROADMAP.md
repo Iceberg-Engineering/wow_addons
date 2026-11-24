@@ -54,7 +54,7 @@ Items in the first table block release 0.1.0 (1.16). The second table can follow
 | # | Item | Depends on | Status |
 | --- | --- | --- | --- |
 | R1.11 | One look everywhere. One widget kit shared by Options, Larder, LFG (and Chat next), following the theme in Huddle and Larder too, with a visible scrollbar, dropdowns with an arrow that Esc closes on their own, and button tooltips. Huddle and Larder windows get the `control` borders and accent hover that R1.4 gave the settings window [PERF-07, PERF-12, Q9, UX-05, UX-07, UX-15, UX-16, UX-19, UX-24] | R1.6 | Merged |
-| R1.12 | Text you can read. A text size and window scale setting [UX-08] | R1.11 | In review |
+| R1.12 | Text you can read. One window and text size setting that scales whole windows, so layouts keep their proportions; a separate text size is 2.20 [UX-08] | R1.11 | In review |
 | R1.13 | Larder uses less memory and time. Usable check only for consumables, aura events that only refresh a duration ignored, each buff's text read once, spell-data events filtered, item cache bounded [PERF-04 to PERF-08; one shared aura walk for Larder and its reminder moved to R1.15] | R1.5 | Merged |
 | R1.14 | The group finder costs nothing until you open it. LFG loads when first opened instead of at login [PERF-03] | R1.6, R1.11 | Not started |
 | R1.15 | Memory stays inside budget. **(Linus)** records `/fettle perf` in game; Larder (about 245 KB against 100 KB) and LFG (about 213 KB against 200 KB) are brought inside budget, or the budget in DESIGN.md is raised on purpose; if Larder's aura reads still show up, Larder and its reminder share one aura walk per change (rest of PERF-05); then a headless budget test per module [PERF-02] | R1.13, R1.14 | Not started |
@@ -85,6 +85,7 @@ Items in the first table block release 0.1.0 (1.16). The second table can follow
 | 2.17 | One voice in every part. A small string table (`ns.L`) in the core and the standalone host that new modules must use, with core, Options, LFG and Larder text moved over as each is next touched; whole-sentence messages in sentence case through `host:Print` ("Fettle: Theme set to RaidSage."); one slash-command pattern everywhere: "Unknown command 'xyz'. Type /<cmd> help.", one help line per command saying what it does, only the usage line for a known command with a bad value, and every `/fettle` command on the About page [UX-12, UX-20, UX-21] | 1.8 | Not started |
 | 2.18 | Your own look. A theme editor: copy a theme, change its colours and fonts, delete it (`/fettle theme copy <from> <name>` and a page in the settings window) [UX-03] | 1.8 | Not started |
 | 2.19 | One mock client for every suite. The Larder and Huddle suites move onto `tests/lib/wow.lua` (load lists from the real TOCs), so the standalone and Fettle builds of each module run the same cases; lockdown secrets for `GetActiveEntryInfo` and `GetApplicantInfo`, and a test for the flag tooltip on the game's panel [Q8, Q14] | R1.16 | Not started |
+| 2.20 | Text size on its own. Layouts that reflow (settings pages, Larder's toggles and About card, Huddle's chips and columns, tabs) so a text size from 90 to 130% can be set apart from the window size, including player names and text boxes [UX-08, from the R1.12 review] | R1.12 | Not started |
 
 ## Round 3: group frames and bags (Fettle 0.3.0)
 
