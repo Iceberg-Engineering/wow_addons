@@ -4,7 +4,7 @@
 
 local _, ns = ...
 local F = Fettle
-local Kit = ns.Kit
+local Kit = Fettle.Kit
 
 local window, rows = nil, {}
 local chosen = {}   -- [module key] = switch this one on
@@ -42,7 +42,6 @@ local function build()
     window.later = Kit.Button(window, "Not now", function() window:Hide() end,
         { tooltip = "Leave them off. /fettle welcome shows this again." })
     window.later:SetPoint("RIGHT", window.go, "LEFT", -8, 0)
-    F.bus.On("THEME_CHANGED", function() Kit.Restyle() end)
 end
 
 function F.ShowWelcome(list)

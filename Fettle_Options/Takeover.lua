@@ -4,7 +4,7 @@
 
 local _, ns = ...
 local F = Fettle
-local Kit = ns.Kit
+local Kit = Fettle.Kit
 
 local window, rows = nil, {}
 local chosen = {}   -- [module key] = take over this one
@@ -49,7 +49,6 @@ local function build()
     window.later = Kit.Button(window, "Not now", function() window:Hide() end,
         { tooltip = "Ask again after the next reload or login." })
     window.later:SetPoint("RIGHT", window.keep, "LEFT", -8, 0)
-    F.bus.On("THEME_CHANGED", function() Kit.Restyle() end)
 end
 
 function F.ShowTakeover(list)

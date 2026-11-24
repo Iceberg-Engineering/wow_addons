@@ -7,7 +7,6 @@
 ## LoadOnDemand: 1
 ## Category: User Interface
 
-Kit.lua
 Options.lua
 EditPanel.lua
 Takeover.lua

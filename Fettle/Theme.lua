@@ -273,6 +273,15 @@ end
 
 ns.bus.On("PROFILE_CHANGED", function() Themes.Apply() end)
 
+-- The widget kit (Kit.lua, the one kit for the settings window and every
+-- module) draws with the active theme and restyles every widget it made on
+-- THEME_CHANGED, before any module's own handler runs.
+ns.bus.On("THEME_CHANGED", function() if ns.Kit then ns.Kit.Restyle() end end)
+function Themes.WireKit(Kit)
+    Kit.theme = function() return ns.theme or Themes.builtin.raidsage end
+    Kit.setFont = Themes.SetFont
+end
+
 -- /fettle theme [name]: list themes, or use one in the active profile.
 ns.commands = ns.commands or {}
 ns.commands.theme = function(name)
