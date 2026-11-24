@@ -140,6 +140,10 @@ T.eq(F.Modules.state.Skins.status, "loaded", "Skins loads at login")
 T.eq(atPage, 110, "the error text's height is clamped before the settings page registers")
 T.eq(F.hosts.Skins:GetDB().alerts.errorsY, 110, "and stays clamped")
 T.eq(placed, -122 + 110, "the error text is first placed at the clamped height")
+-- A pixel offset: held to whole numbers.
+F = boot({ FettleDB = { profiles = { Default = { Skins = { alerts = { errorsY = -30.5 } } } } } }, true, { "Fettle_Skins" },
+    function() T.installAlerts() end)
+T.eq(F.hosts.Skins:GetDB().alerts.errorsY, -31, "the error text's height is held to a whole number")
 
 ---------------------------------------------------------------------------
 -- Every module declares its limits up front, and every slider's range is
