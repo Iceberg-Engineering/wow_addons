@@ -1,6 +1,7 @@
 -- Default places across modules (R4.10): at a 768-tall UI (16:9, so 1366
 -- wide), no two Fettle frames shown by default overlap, nor do they cover
--- the game's XP and reputation bars, in each of the wizard's three
+-- the game's XP and reputation bars or its player and target frames, in
+-- each of the wizard's three
 -- layouts (Damage, Healer, Tank): the bottom action bars, the side bars,
 -- the pet and stance bars, the unit frames, the cast bars, class power and
 -- the party or raid frames (never shown together). Action bars 6 to 8 are
@@ -49,9 +50,24 @@ local function rect(point, x, y, w, h)
 end
 local function meet(a, b) return a[1] < b[3] and b[1] < a[3] and a[2] < b[4] and b[2] < a[4] end
 
--- The game's status bars (StatusTrackingBarManager, 571 x 34 at BOTTOM),
--- which stay by default.
-local GAME = rect("BOTTOM", 0, 0, 571, 34)
+-- The game's frames that stay shown by default: its status bars
+-- (StatusTrackingBarManager, 571 x 34 at BOTTOM), and its player and
+-- target frames (hideGame false for both: they carry what Fettle's don't
+-- yet). Those two are anchored by their BOTTOMRIGHT and BOTTOMLEFT to the
+-- screen's BOTTOM at x -300 and 300, y 250 (live EditModePresetLayouts.lua,
+-- Modern), 232 x 100 (PlayerFrame.xml).
+local function at(point, rel, x, y, w, h)
+    local r = rect(rel, x, y, 0, 0)
+    local l = r[1] - ((point:find("LEFT") and 0) or (point:find("RIGHT") and w) or w / 2)
+    local b = r[2] - ((point:find("BOTTOM") and 0) or (point:find("TOP") and h) or h / 2)
+    return { l, b, l + w, b + h }
+end
+local GAME = {
+    ["the game's status bars"] = rect("BOTTOM", 0, 0, 571, 34),
+    ["the game's player frame"] = at("BOTTOMRIGHT", "BOTTOM", -300, 250, 232, 100),
+    ["the game's target frame"] = at("BOTTOMLEFT", "BOTTOM", 300, 250, 232, 100),
+}
+T.eq(table.concat(GAME["the game's player frame"], ","), "151,250,383,350", "the game's player frame left of centre")
 
 for _, preset in ipairs({ "DPS", "Healer", "Tank" }) do
     T.check(E.ApplyPreset(preset), preset .. " applies")
@@ -67,7 +83,9 @@ for _, preset in ipairs({ "DPS", "Healer", "Tank" }) do
     for i, a in ipairs(keys) do
         local r = rects[a]
         T.check(r[1] >= 0 and r[3] <= SW and r[2] >= 0 and r[4] <= SH, ("%s: %s on screen"):format(preset, a))
-        T.check(not meet(r, GAME), ("%s: %s clear of the game's status bars"):format(preset, a))
+        for name, g in pairs(GAME) do
+            T.check(not meet(r, g), ("%s: %s clear of %s"):format(preset, a, name))
+        end
         for j = i + 1, #keys do
             local b = keys[j]
             local together = not (a == "Group.party" and b == "Group.raid")

@@ -93,12 +93,12 @@ T.eq(F.DB.ActiveProfile().theme, other.key, "the picked theme kept")
 -- The preset placed the unit frames (they load before Finish places them).
 T.eq(F.EditMode.Preset(), "Healer", "the layout uses the Healer preset")
 local px, py = select(2, F.EditMode.Position("Units.player"))
-T.check(px == -340 and py == -120, "player frame at its Healer place")
+T.check(px == -340 and py == 8, "player frame at its Healer place")
 -- A moved frame keeps its move; Reset goes back to the preset place.
 F.EditMode.Move("Units.player", "CENTER", 10, 10)
 F.EditMode.Reset("Units.player")
 px, py = select(2, F.EditMode.Position("Units.player"))
-T.check(px == -340 and py == -120, "Reset goes to the preset place, not the old default")
+T.check(px == -340 and py == 8, "Reset goes to the preset place, not the old default")
 
 -- Role profiles: made from the active profile and used per role.
 for role, name in pairs(F.Wizard.ROLE_PROFILES) do
@@ -118,7 +118,7 @@ T.eq(F.DB.account.assign.role.HEALER, "Healer", "an empty role gets its profile"
 
 -- Presets and Edit Mode: a move saved under a preset, a new layout.
 EventRegistry:TriggerEvent("EditMode.Enter")
-F.EditMode.Move("Units.player", "CENTER", -340, -120)
+F.EditMode.Move("Units.player", "CENTER", -340, 8)
 EventRegistry:TriggerEvent("EditMode.Exit")
 T.eq(rawget(F.DB.account.layouts.Mine, "Units.player"), nil, "a frame left at its preset place stores nothing")
 EventRegistry:TriggerEvent("EditMode.Enter")
@@ -129,11 +129,11 @@ T.world.layoutName = "Other"
 F.EditMode.Refresh()
 T.eq(F.EditMode.Preset(), "Healer", "a new layout starts with the previous one's preset")
 px, py = select(2, F.EditMode.Position("Units.target"))
-T.check(px == 340 and py == -120, "so unmoved frames sit at their preset places there")
+T.check(px == 340 and py == 8, "so unmoved frames sit at their preset places there")
 F.EditMode.ApplyPreset("Tank")
 T.eq(rawget(F.DB.account.layouts.Other, "Units.player"), nil, "a preset wipes the moves saved in that layout")
 px = select(2, F.EditMode.Position("Units.player"))
-T.eq(px, -200, "and places the frame at the Tank place")
+T.eq(px, -160, "and places the frame at the Tank place")
 T.world.layoutName = "Mine"
 F.EditMode.Refresh()
 
@@ -162,7 +162,7 @@ end
 -- Back to the defaults: DPS drops the preset and saved moves.
 F.EditMode.ApplyPreset("DPS")
 px, py = select(2, F.EditMode.Position("Units.player"))
-T.check(px == -260 and py == -144, "DPS is where the frames start")
+T.check(px == -180 and py == -144, "DPS is where the frames start")
 T.eq(rawget(F.DB.account.presets, "Mine"), nil, "nothing stored for it")
 
 -- Switching parts off in the wizard: a loaded part goes after a reload.

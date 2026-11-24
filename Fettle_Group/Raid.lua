@@ -177,12 +177,12 @@ end)
 -- Where the raid frames go: top left by default (the wizard's Damage
 -- layout), right of the party frames and clear of the game's raid tools
 -- panel (top left, about 200 px wide when open), high enough that all
--- eight groups clear the player frame at a 768-tall UI (R4.10); low in the
+-- eight groups clear the game's player frame at a 768-tall UI (R4.10); low in the
 -- middle for healers (the middle the Healer layout leaves to group
 -- frames), just above the pet and stance bars; higher up at the top left
 -- for tanks, out of the way of the fight.
 ns.RAID_PRESETS = {
     Healer = { "BOTTOM", 0, 207 },
-    Tank = { "TOPLEFT", 240, -80 },
+    Tank = { "TOPLEFT", 240, -24 },
 }
-host:AddMovable(anchor, "raid", { label = L["Raid frames"], point = "TOPLEFT", x = 240, y = -120, presets = ns.RAID_PRESETS })
+host:AddMovable(anchor, "raid", { label = L["Raid frames"], point = "TOPLEFT", x = 240, y = -32, presets = ns.RAID_PRESETS })
