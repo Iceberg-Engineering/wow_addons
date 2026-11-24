@@ -1735,6 +1735,53 @@ function T.installMinimap()
     return m
 end
 
+-- XP and the watched faction (Fettle_DataBars). T.world.xp = { cur, max,
+-- rested (nil when none), maxLevel }; the player's level is
+-- T.world.player.level, XP gain off is T.world.xpDisabled and resting
+-- T.world.resting (as for Larder). T.world.watched is the watched faction
+-- (nil when none) as C_Reputation.GetWatchedFactionData gives it:
+-- { name, factionID, reaction, currentReactionThreshold,
+-- nextReactionThreshold, currentStanding }. T.world.paragon[factionID] =
+-- { value, threshold, rewardPending } and T.world.renown[factionID] =
+-- { renownLevel, renownReputationEarned, renownLevelThreshold, maxed }.
+-- opts.classic: no C_Reputation, only GetWatchedFactionInfo (older
+-- clients); opts.bare: none of the XP or reputation calls (not even
+-- IsXPUserDisabled or the level cap).
+function T.installDataBars(opts)
+    opts = opts or {}
+    local W = T.world
+    W.xp = { cur = 1200, max = 4000, rested = nil, maxLevel = 60 }
+    W.paragon, W.renown = {}, {}
+    if opts.bare then
+        _G.IsXPUserDisabled, _G.GetMaxLevelForPlayerExpansion, _G.IsResting = nil, nil, nil
+        return
+    end
+    _G.UnitXP = function(u) assert(u == "player") return W.xp.cur end
+    _G.UnitXPMax = function(u) assert(u == "player") return W.xp.max end
+    _G.GetXPExhaustion = function() return W.xp.rested end
+    _G.GetMaxLevelForPlayerExpansion = function() return W.xp.maxLevel end
+    _G.GetWatchedFactionInfo = function()
+        local f = W.watched
+        if not f then return nil end
+        return f.name, f.reaction, f.currentReactionThreshold, f.nextReactionThreshold, f.currentStanding, f.factionID
+    end
+    if opts.classic then return end
+    _G.C_Reputation = {
+        GetWatchedFactionData = function() return W.watched end,
+        IsFactionParagon = function(id) return W.paragon[id] ~= nil end,
+        GetFactionParagonInfo = function(id)
+            local p = W.paragon[id]
+            if not p then return nil end
+            return p.value, p.threshold, 123, p.rewardPending, false
+        end,
+        IsMajorFaction = function(id) return W.renown[id] ~= nil end,
+    }
+    _G.C_MajorFactions = {
+        GetMajorFactionData = function(id) return W.renown[id] end,
+        HasMaximumRenown = function(id) return W.renown[id] ~= nil and W.renown[id].maxed == true end,
+    }
+end
+
 -- A MenuUtil that records each menu built, so tests can find entries and
 -- click them: T.menu() is the last menu's entries; T.menuEntry(label)
 -- finds one by its text (colour codes ignored).

@@ -43,7 +43,8 @@ Modules.list = {
     { key = "Minimap", addon = "Fettle_Minimap", title = "Minimap", scope = "profile",
         optIn = L["moves the minimap into Fettle's frame, square or round, with a clock, coordinates and a drawer for addon buttons"] },
     { key = "Tooltip", addon = "Fettle_Tooltip", title = "Tooltips", scope = "profile" },
-    { key = "DataBars", addon = "Fettle_DataBars", title = "XP, reputation and menu bars", scope = "profile" },
+    { key = "DataBars", addon = "Fettle_DataBars", title = "XP and reputation bars", scope = "profile",
+        optIn = "adds XP and reputation bars that move in Edit Mode and hides the game's status bars" },
     { key = "Skins", addon = "Fettle_Skins", title = "Blizzard panel styling", scope = "profile" },
 }
 Modules.byKey = {}

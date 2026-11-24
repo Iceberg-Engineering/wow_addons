@@ -1,0 +1,166 @@
+-- Fettle_DataBars: one bar. A plain frame (never protected) that moves in
+-- Edit Mode, holding what shows: a background, a lighter bar behind the
+-- fill (rested XP), the fill, a 1px border and centred text. The frame
+-- itself stays put while there is nothing to show (so Edit Mode can still
+-- move it); only what it holds hides. It hides in pet battles with a
+-- state driver, as the game's bars do.
+
+local _, ns = ...
+local host = ns.host
+local Kit = host:Kit()
+
+local WHITE = "Interface\\Buttons\\WHITE8x8"
+local VISIBILITY = "[petbattle] hide; show"
+
+local Bar = {}
+Bar.__index = Bar
+ns.Bar = Bar
+
+function ns.NewBar(key)
+    local f = CreateFrame("Frame", "FettleDataBars_" .. key, UIParent)
+    f:SetFrameStrata("LOW")
+    local self = setmetatable({ key = key, frame = f, hovered = false }, Bar)
+    local body = CreateFrame("Frame", nil, f)
+    body:SetAllPoints(f)
+    body:EnableMouse(true)
+    body:Hide()
+    self.body = body
+    body.bg = body:CreateTexture(nil, "BACKGROUND")
+    body.bg:SetTexture(WHITE)
+    body.bg:SetAllPoints(body)
+    self.rested = CreateFrame("StatusBar", nil, body)
+    self.rested:SetStatusBarTexture(WHITE)
+    self.rested:SetPoint("TOPLEFT", body, "TOPLEFT", 1, -1)
+    self.rested:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", -1, 1)
+    self.rested:Hide()
+    self.fill = CreateFrame("StatusBar", nil, body)
+    self.fill:SetStatusBarTexture(WHITE)
+    self.fill:SetPoint("TOPLEFT", body, "TOPLEFT", 1, -1)
+    self.fill:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", -1, 1)
+    self.fill:SetFrameLevel(self.rested:GetFrameLevel() + 1)
+    self.edge = Kit.Border(body, "line2")
+    self.text = self.fill:CreateFontString(nil, "OVERLAY")
+    self.text:SetPoint("CENTER", body, "CENTER", 0, 0)
+    self.text:SetWordWrap(false)
+    body:SetScript("OnEnter", function()
+        self.hovered = true
+        self:ShowTip()
+    end)
+    body:SetScript("OnLeave", function()
+        self.hovered = false
+        GameTooltip:Hide()
+    end)
+    self.events = CreateFrame("Frame", nil, UIParent)
+    self.events:SetScript("OnEvent", function(_, event, ...)
+        if self.OnEvent then self:OnEvent(event, ...) end
+    end)
+    return self
+end
+
+-- s: this bar's settings (width, height).
+function Bar:Layout(s)
+    self.frame:SetSize(s.width, s.height)
+    self.settings = s
+    self:Style()
+end
+
+function Bar:Style()
+    local s = self.settings
+    self.body.bg:SetVertexColor(host:Color("surface"))
+    -- The text grows with the frame text size, but no taller than the bar
+    -- once that is past the size asked for.
+    host:SetFont(self.text, "body", 10, "OUTLINE", s and s.height or 10)
+    self.text:SetTextColor(host:Color("text"))
+    if self.colour then self:SetColour(self.colour) end
+    if self.restedColour then self.rested:SetStatusBarColor(host:Color(self.restedColour)) end
+    if self.restedAlpha then self.rested:SetAlpha(self.restedAlpha) end
+end
+
+-- token: a theme colour, or { r, g, b } for a fixed one.
+function Bar:SetColour(token)
+    self.colour = token
+    if type(token) == "table" then
+        self.fill:SetStatusBarColor(token[1], token[2], token[3])
+    else
+        self.fill:SetStatusBarColor(host:Color(token))
+    end
+end
+
+-- The fill: value out of max (numbers checked readable by the caller).
+function Bar:Set(value, max, text)
+    self.fill:SetMinMaxValues(0, max)
+    self.fill:SetValue(value)
+    self.text:SetText(text or "")
+end
+
+-- The lighter bar behind the fill (rested XP): up to value out of max, or
+-- none (nil).
+function Bar:SetRested(value, max, token, alpha)
+    if not value then
+        self.rested:Hide()
+        return
+    end
+    self.restedColour, self.restedAlpha = token, alpha
+    self.rested:SetStatusBarColor(host:Color(token))
+    self.rested:SetAlpha(alpha or 1)
+    self.rested:SetMinMaxValues(0, max)
+    self.rested:SetValue(value)
+    self.rested:Show()
+end
+
+-- What the bar holds shows (true) or not (false); the frame stays.
+function Bar:SetShown(on)
+    self.body:SetShown(on)
+    if not on and self.hovered then
+        self.hovered = false
+        GameTooltip:Hide()
+    end
+end
+
+function Bar:IsShowing()
+    return self.frame:IsShown() and self.body:IsShown()
+end
+
+-- On or off: the frame (with its pet battle driver) and its events. The
+-- frame isn't protected, so this may run in combat. events: a list of
+-- { name, unit } (unit for RegisterUnitEvent), registered only while on;
+-- an event the client doesn't know is skipped.
+function Bar:Enable(on, events)
+    local f, e = self.frame, self.events
+    e:UnregisterAllEvents()
+    if on then
+        f:Show()
+        RegisterStateDriver(f, "visibility", VISIBILITY)
+        for _, ev in ipairs(events) do
+            local valid = not (_G.C_EventUtils and _G.C_EventUtils.IsEventValid) or _G.C_EventUtils.IsEventValid(ev[1])
+            if valid then
+                if ev[2] then
+                    pcall(e.RegisterUnitEvent, e, ev[1], ev[2])
+                else
+                    pcall(e.RegisterEvent, e, ev[1])
+                end
+            end
+        end
+    else
+        UnregisterStateDriver(f, "visibility")
+        f:Hide()
+        self:SetShown(false)
+    end
+    self.on = on
+end
+
+-- The tooltip: self.Tip(tooltip) fills it (set by DataBars.lua). Above
+-- the bar in the lower half of the screen, below it in the upper half.
+function Bar:ShowTip()
+    if not self.Tip then return end
+    local _, y = self.frame:GetCenter()
+    local high = type(y) == "number" and y > (UIParent:GetHeight() or 0) / 2
+    GameTooltip:SetOwner(self.body, high and "ANCHOR_BOTTOM" or "ANCHOR_TOP")
+    self.Tip(GameTooltip)
+    GameTooltip:Show()
+end
+
+-- After an update: a tooltip that is open shows the new numbers.
+function Bar:RefreshTip()
+    if self.hovered and self.body:IsVisible() then self:ShowTip() end
+end

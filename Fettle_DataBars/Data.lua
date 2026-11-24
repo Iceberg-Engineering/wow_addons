@@ -1,0 +1,218 @@
+-- Fettle_DataBars: reading XP and the watched faction. Every game call is
+-- looked up when used and run through ns.call (missing on some clients, or
+-- erroring: nothing), and every value through ns.number or ns.readable
+-- (never compared or used in maths while secret). Each reader fills one
+-- table it keeps, so an update makes no garbage.
+
+local _, ns = ...
+local L = ns.L
+local call, number, readable = ns.call, ns.number, ns.readable
+
+local Data = {}
+ns.Data = Data
+
+---------------------------------------------------------------------------
+-- XP
+---------------------------------------------------------------------------
+
+-- The highest level on this client: the game's own answer when it has
+-- one (IsPlayerAtEffectiveMaxLevel), otherwise the level cap.
+function Data.AtMaxLevel(level)
+    local at = call(_G.IsPlayerAtEffectiveMaxLevel)
+    if readable(at) and type(at) == "boolean" then return at end
+    local cap = number(call(_G.GetMaxLevelForPlayerExpansion)) or number(call(_G.GetMaxPlayerLevel))
+        or number(_G.MAX_PLAYER_LEVEL)
+    return (cap and level and level >= cap) and true or false
+end
+
+local xp = {}
+Data.xp = xp
+
+-- levelHint: the new level from PLAYER_LEVEL_UP (UnitLevel can still say
+-- the old one while that event runs).
+--   level, cur, max, rested (0 when none), resting, disabled, atMax
+--   earning   true when there is XP to show (not at the cap, XP gain on,
+--             readable numbers)
+function Data.XP(levelHint)
+    local level = number(call(_G.UnitLevel, "player"))
+    levelHint = number(levelHint)
+    if levelHint and (not level or levelHint > level) then level = levelHint end
+    xp.level = level
+    local disabled = call(_G.IsXPUserDisabled)
+    xp.disabled = readable(disabled) and disabled and true or false
+    xp.cur = number(call(_G.UnitXP, "player"))
+    xp.max = number(call(_G.UnitXPMax, "player"))
+    xp.rested = number(call(_G.GetXPExhaustion)) or 0
+    local resting = call(_G.IsResting)
+    xp.resting = readable(resting) and resting and true or false
+    -- A level with nothing to fill counts as the last one.
+    xp.atMax = Data.AtMaxLevel(level) or (xp.max ~= nil and xp.max <= 0)
+    xp.earning = not xp.disabled and not xp.atMax and xp.cur ~= nil and xp.max ~= nil
+    return xp
+end
+
+---------------------------------------------------------------------------
+-- Reputation
+---------------------------------------------------------------------------
+
+-- The game's standing colours (FACTION_BAR_COLORS) when it has them,
+-- else these (the same values).
+local STANDING_COLOURS = {
+    { 0.80, 0.30, 0.22 }, { 0.80, 0.30, 0.22 }, { 0.75, 0.27, 0.00 }, { 0.90, 0.70, 0.00 },
+    { 0.00, 0.60, 0.10 }, { 0.00, 0.60, 0.10 }, { 0.00, 0.60, 0.10 }, { 0.00, 0.60, 0.10 },
+}
+local PARAGON_COLOUR = { 0.00, 0.60, 0.10 }
+local RENOWN_COLOUR = { 0.00, 0.74, 0.95 }
+local STANDING_WORDS = { "Hated", "Hostile", "Unfriendly", "Neutral", "Friendly", "Honored", "Revered", "Exalted" }
+
+-- r, g, b for a standing (1 Hated to 8 Exalted).
+function Data.StandingColour(reaction)
+    reaction = number(reaction)
+    local c = reaction and _G.FACTION_BAR_COLORS and _G.FACTION_BAR_COLORS[reaction]
+    if type(c) == "table" and number(c.r) and number(c.g) and number(c.b) then return c.r, c.g, c.b end
+    c = reaction and STANDING_COLOURS[reaction] or STANDING_COLOURS[4]
+    return c[1], c[2], c[3]
+end
+
+-- A standing in words: the game's own label (its language), else English
+-- through L.
+function Data.StandingLabel(reaction)
+    reaction = number(reaction)
+    if not reaction then return "" end
+    local game = _G["FACTION_STANDING_LABEL" .. reaction]
+    if type(game) == "string" and game ~= "" then return game end
+    local word = STANDING_WORDS[reaction]
+    return word and L[word] or ""
+end
+
+local rep = {}
+Data.rep = rep
+
+-- The watched faction from C_Reputation.GetWatchedFactionData (modern) or
+-- GetWatchedFactionInfo (older clients): name, reaction, bottom and top of
+-- the standing, current value and faction ID; nil when none is watched.
+local function watched()
+    local C = _G.C_Reputation
+    if C and type(C.GetWatchedFactionData) == "function" then
+        local ok, d = pcall(C.GetWatchedFactionData)
+        if ok then
+            if type(d) ~= "table" then return nil end
+            return d.name, d.reaction, d.currentReactionThreshold, d.nextReactionThreshold, d.currentStanding, d.factionID
+        end
+    end
+    return call(_G.GetWatchedFactionInfo)
+end
+
+-- Paragon progress past Exalted, where the client has it: value and top
+-- of the current round, and whether a reward waits.
+local function paragon(id)
+    local C = _G.C_Reputation
+    if not (C and id) then return nil end
+    local is = call(C.IsFactionParagon, id)
+    if not (readable(is) and is) then return nil end
+    local cur, threshold, _, pending, tooLow = call(C.GetFactionParagonInfo, id)
+    cur, threshold = number(cur), number(threshold)
+    if not cur or not threshold or threshold <= 0 or (readable(tooLow) and tooLow) then return nil end
+    local reward = readable(pending) and pending and true or false
+    -- With a reward waiting the round is full, as the game shows it.
+    return reward and threshold or (cur % threshold), threshold, reward
+end
+
+-- Renown (major factions), where the client has it: level, value and top
+-- of the level, and whether the top renown is reached.
+local function renown(id)
+    local C, M = _G.C_Reputation, _G.C_MajorFactions
+    if not (C and M and id) then return nil end
+    local is = call(C.IsMajorFaction, id)
+    if not (readable(is) and is) then return nil end
+    local d = call(M.GetMajorFactionData, id)
+    if type(d) ~= "table" then return nil end
+    local level = number(d.renownLevel)
+    if not level then return nil end
+    local maxed = call(M.HasMaximumRenown, id)
+    return level, number(d.renownReputationEarned), number(d.renownLevelThreshold), readable(maxed) and maxed and true or false
+end
+
+--   name, id, reaction, standing (words), kind ("standing", "paragon",
+--   "renown"), value and max (the bar: 0 to max), full (the top reached:
+--   no more to earn), reward (a paragon reward waits), renownLevel,
+--   r, g, b (the bar's colour)
+-- Returns nil when no faction is watched.
+function Data.Rep()
+    local name, reaction, low, high, value, id = watched()
+    if not (readable(name) and type(name) == "string" and name ~= "") then return nil end
+    id = number(id)
+    if id == 0 then id = nil end
+    reaction = number(reaction)
+    low, high, value = number(low), number(high), number(value)
+    rep.name, rep.id, rep.reaction = name, id, reaction
+    rep.standing = Data.StandingLabel(reaction)
+    rep.kind, rep.reward, rep.renownLevel, rep.full = "standing", false, nil, false
+    rep.r, rep.g, rep.b = Data.StandingColour(reaction)
+    if low and high and value and high > low then
+        rep.value, rep.max = math.max(0, math.min(value - low, high - low)), high - low
+    else
+        -- The top standing (or numbers the game didn't give): a full bar.
+        rep.value, rep.max, rep.full = 1, 1, true
+    end
+
+    local level, earned, threshold, maxed = renown(id)
+    if level then
+        rep.kind, rep.renownLevel = "renown", level
+        rep.standing = L["Renown %d"]:format(level)
+        rep.r, rep.g, rep.b = RENOWN_COLOUR[1], RENOWN_COLOUR[2], RENOWN_COLOUR[3]
+        if maxed or not (earned and threshold and threshold > 0) then
+            rep.value, rep.max, rep.full = 1, 1, true
+        else
+            rep.value, rep.max, rep.full = math.min(earned, threshold), threshold, false
+        end
+    end
+    -- Paragon goes on past the top standing or renown.
+    if (rep.full or reaction == 8) then
+        local pv, pmax, reward = paragon(id)
+        if pv then
+            rep.kind, rep.value, rep.max, rep.full, rep.reward = "paragon", pv, pmax, false, reward
+            rep.standing = L["Paragon"]
+            rep.r, rep.g, rep.b = PARAGON_COLOUR[1], PARAGON_COLOUR[2], PARAGON_COLOUR[3]
+        end
+    end
+    return rep
+end
+
+---------------------------------------------------------------------------
+-- Text
+---------------------------------------------------------------------------
+
+-- 12345 as "12,345": the game's BreakUpLargeNumbers when it has it.
+function Data.Number(n)
+    n = number(n)
+    if not n then return "" end
+    local game = call(_G.BreakUpLargeNumbers, n)
+    if type(game) == "string" then return game end
+    local s = tostring(math.floor(n + 0.5))
+    local sign, digits = s:match("^(%-?)(%d+)$")
+    if not digits then return s end
+    digits = digits:reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "")
+    return sign .. digits
+end
+
+-- Whole percent, rounded down (99% until the last point).
+function Data.Percent(cur, max)
+    cur, max = number(cur), number(max)
+    if not cur or not max or max <= 0 then return 0 end
+    return math.floor(cur / max * 100)
+end
+
+-- The text for a mode (see Setup.lua) from a value out of max.
+function Data.Text(mode, cur, max)
+    if mode == "percent" then
+        return L["%d%%"]:format(Data.Percent(cur, max))
+    elseif mode == "value" then
+        return L["%s / %s"]:format(Data.Number(cur), Data.Number(max))
+    elseif mode == "remaining" then
+        return L["%s to go"]:format(Data.Number(math.max(0, (number(max) or 0) - (number(cur) or 0))))
+    elseif mode == "full" then
+        return L["%s / %s (%d%%)"]:format(Data.Number(cur), Data.Number(max), Data.Percent(cur, max))
+    end
+    return ""
+end

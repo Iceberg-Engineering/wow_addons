@@ -1,0 +1,14 @@
+## Interface: 16001, 120105
+## Title: Fettle Data Bars
+## Notes: XP and reputation bars for Fettle.
+## Author: lisberg
+## Version: 0.1.0
+## Dependencies: Fettle
+## LoadOnDemand: 1
+## Category: User Interface
+
+Setup.lua
+Data.lua
+Hide.lua
+Bar.lua
+DataBars.lua
