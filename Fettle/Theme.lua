@@ -358,8 +358,8 @@ ns.bus.On("PROFILE_CHANGED", function() Themes.Apply() end)
 ns.bus.On("THEME_CHANGED", function() if ns.Kit then ns.Kit.Restyle() end end)
 -- Window size (UX-08), account-wide: it's about your eyes and screen, not
 -- your spec. It scales whole windows (text, controls and spacing
--- together), so every layout keeps its proportions; a separate text size
--- would need layouts that reflow, which none of the windows do yet.
+-- together), so every layout keeps its proportions. The text size in
+-- windows (below, roadmap 2.20) grows the text alone.
 -- (At 125% the settings window, 550 px, still fits a 768-high screen at UI
 -- scale 1.)
 Themes.WINDOW_SCALES = { 0.8, 0.9, 1, 1.1, 1.25 }
@@ -386,10 +386,36 @@ function Themes.SetWindowScale(v)
     ns.bus.Fire("SIZES_CHANGED", Themes.WindowScale())
 end
 
+-- Text size in windows (roadmap 2.20), apart from the window size and
+-- account-wide like it: the kit grows every font and the heights that hold
+-- text (Kit.px), and settings pages lay out around them. Layouts are
+-- worked out when a window is built, so the size in use is the one at
+-- login; a change shows after a /reload.
+Themes.WINDOW_TEXT_SCALES = { 0.9, 1, 1.1, 1.2, 1.3 }
+local textInUse
+function Themes.WindowTextSetting()
+    local a = ns.DB.account
+    return nearest(Themes.WINDOW_TEXT_SCALES, a and a.windowText)
+end
+function Themes.WindowText()
+    return textInUse or 1
+end
+-- Returns true when the new size waits for a /reload.
+function Themes.SetWindowText(v)
+    ns.DB.account.windowText = nearest(Themes.WINDOW_TEXT_SCALES, v)
+    return Themes.WindowTextSetting() ~= Themes.WindowText()
+end
+local beforeText = ns.OnDBReady
+function ns.OnDBReady()
+    textInUse = Themes.WindowTextSetting()
+    if beforeText then beforeText() end
+end
+
 function Themes.WireKit(Kit)
     Kit.theme = function() return ns.theme or Themes.builtin.raidsage end
     Kit.setFont = Themes.SetFont
     Kit.windowScale = Themes.WindowScale
+    Kit.textScale = Themes.WindowText
 end
 
 ns.bus.On("SIZES_CHANGED", function() if ns.Kit then ns.Kit.Resize() end end)

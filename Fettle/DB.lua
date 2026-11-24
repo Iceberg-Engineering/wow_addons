@@ -27,6 +27,7 @@ DB.ACCOUNT = {
     windowScale = 1,     -- Fettle's windows, as a factor (Theme.lua, Themes.WindowScale)
     fonts = {},          -- [body|bodyBold|head|mono] = font file over every theme's (Theme.lua, Themes.Font)
     frameText = 1,       -- text on Fettle's frames in the world, as a factor (Themes.FrameText)
+    windowText = 1,      -- text in Fettle's windows, as a factor (Themes.WindowText, from the next login)
     minimap = { hide = false, angle = 165 }, -- the minimap button (Minimap.lua; keep the angle in step)
     global = {},         -- [moduleKey] = settings, for global-scope modules
     profiles = { ["?"] = { theme = "raidsage" } }, -- [profileName][moduleKey] = settings; .theme = theme name
@@ -240,7 +241,7 @@ function DB.Repair(account, char)
         end
     end
     repairEntries(rawget(account, "themes"), "themes.", fixed)
-    for _, key in ipairs({ "windowScale", "frameText" }) do
+    for _, key in ipairs({ "windowScale", "frameText", "windowText" }) do
         local scale = rawget(account, key)
         if scale ~= nil and (type(scale) ~= "number" or scale ~= scale) then
             account[key] = nil
