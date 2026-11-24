@@ -29,6 +29,15 @@ ns.MODES = { "replace", "beside", "off", "hide" }
 local defaultFilters = ns.DefaultFilters
 local DEFAULTS = ns.DEFAULTS
 
+-- The anchor points a saved position may name.
+local POINTS = {
+    CENTER = true, TOP = true, BOTTOM = true, LEFT = true, RIGHT = true,
+    TOPLEFT = true, TOPRIGHT = true, BOTTOMLEFT = true, BOTTOMRIGHT = true,
+}
+local function finite(v)
+    return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
+end
+
 local db
 
 function ns.GetDB()
@@ -47,8 +56,8 @@ function ns.GetDB()
         local m = db.listMood
         if m ~= nil and not (type(m) == "number" and m >= 1 and m <= 4 and m % 1 == 0) then db.listMood = nil end
         local p = db.point
-        if p ~= nil and not (type(p) == "table" and type(p[1]) == "string" and type(p[2]) == "string"
-            and type(p[3]) == "number" and type(p[4]) == "number") then
+        if p ~= nil and not (type(p) == "table" and POINTS[p[1]] and POINTS[p[2]]
+            and finite(p[3]) and finite(p[4])) then
             db.point = nil
         end
         local f = type(db.filters) == "table" and db.filters or {}

@@ -102,8 +102,72 @@ function Themes.Find(name)
     end
 end
 
+-- Is v a colour, { r, g, b[, a] } with each part 0 to 1?
+local function isColour(c)
+    if type(c) ~= "table" then return false end
+    for i = 1, 4 do
+        local x = c[i]
+        if i <= 3 and type(x) ~= "number" then return false end
+        if x ~= nil and (type(x) ~= "number" or x ~= x or x < 0 or x > 1) then return false end
+    end
+    return true
+end
+Themes.IsColour = isColour
+
+-- Can a custom theme over `base` store v under key? Colour tokens must be
+-- colours, numbers (text size, edge) 1 to 32, switches booleans, the fonts
+-- a table of the base's font roles (each one checked by Resolve). Keys the
+-- base doesn't have, and the keys Resolve sets itself, never are.
+function Themes.ValidValue(base, key, v)
+    if DERIVED[key] then return false end
+    local want = base[key]
+    if want == nil then return false end
+    if key == "fonts" then return type(v) == "table" end
+    if type(want) == "table" then return isColour(v) end
+    if type(want) == "number" then
+        return type(v) == "number" and v == v and v >= 1 and v <= 32
+    end
+    return type(v) == type(want)
+end
+
+-- A font file a custom theme stores for a role: a string, for a role the
+-- base has.
+local function validFont(base, which, file)
+    return base.fonts[which] ~= nil and type(file) == "string" and #file > 0
+end
+
+-- Drop stored theme values that don't fit their base (DB.Repair, at
+-- login): a bad colour or font would stop windows and Edit Mode's
+-- overlays drawing. Adds what it removed to fixed.
+function Themes.Repair(themes, fixed)
+    for name, custom in pairs(themes) do
+        if type(custom) == "table" then
+            local b = rawget(custom, "base")
+            if b ~= nil and not Themes.builtin[b] then
+                custom.base = nil
+                fixed[#fixed + 1] = "themes." .. tostring(name) .. ".base"
+            end
+            local base = Themes.builtin[custom.base] or Themes.builtin.raidsage
+            for k, v in pairs(custom) do
+                if k ~= "base" and not Themes.ValidValue(base, k, v) then
+                    custom[k] = nil
+                    fixed[#fixed + 1] = "themes." .. tostring(name) .. "." .. tostring(k)
+                elseif k == "fonts" then
+                    for which, file in pairs(v) do
+                        if not validFont(base, which, file) then
+                            v[which] = nil
+                            fixed[#fixed + 1] = "themes." .. tostring(name) .. ".fonts." .. tostring(which)
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
 -- The full theme table for a name: a built-in, or a custom theme laid over
--- its base. Unknown names give RaidSage. Always a fresh copy.
+-- its base. Unknown names give RaidSage. Always a fresh copy. Stored values
+-- that don't fit the base (Themes.ValidValue) are passed over.
 function Themes.Resolve(name)
     local builtin = Themes.builtin[name]
     if builtin then
@@ -113,17 +177,20 @@ function Themes.Resolve(name)
     end
     local custom = ns.DB.account and rawget(ns.DB.account.themes, name)
     if type(custom) == "table" then
-        local t = copy(Themes.builtin[custom.base] or Themes.builtin.raidsage)
+        local base = Themes.builtin[custom.base] or Themes.builtin.raidsage
+        local t = copy(base)
         for k, v in pairs(custom) do
-            if not DERIVED[k] then
-                if k == "fonts" and type(v) == "table" then
+            if Themes.ValidValue(base, k, v) then
+                if k == "fonts" then
                     for which, file in pairs(v) do
-                        -- A bundled font saved on a Latin client is the
-                        -- game's font here when this client needs it.
-                        if NON_LATIN[GetLocale()] and type(file) == "string" and file:sub(1, #MEDIA) == MEDIA then
-                            file = STANDARD_TEXT_FONT
+                        if validFont(base, which, file) then
+                            -- A bundled font saved on a Latin client is the
+                            -- game's font here when this client needs it.
+                            if NON_LATIN[GetLocale()] and file:sub(1, #MEDIA) == MEDIA then
+                                file = STANDARD_TEXT_FONT
+                            end
+                            t.fonts[which] = file
                         end
-                        t.fonts[which] = file
                     end
                 else
                     t[k] = copy(v)
@@ -180,12 +247,22 @@ Themes.MAX_NAME = 48
 -- Words /fettle theme uses itself, so a theme can't be called that.
 local RESERVED = { help = true, list = true, copy = true, delete = true, edit = true }
 
-function Themes.Copy(from, newName)
+-- The naming rules for a custom theme (the theme editor, /fettle theme
+-- copy and imported themes): returns the name trimmed, or nil and a
+-- reason. Whether the name is taken is checked apart.
+function Themes.CheckName(newName)
     newName = type(newName) == "string" and strtrim(newName) or ""
     if newName == "" then return nil, "a theme needs a name" end
     if #newName > Themes.MAX_NAME then return nil, "that name is too long" end
     if RESERVED[newName:lower()] then return nil, "pick another name (" .. newName .. " is a command word)" end
     if newName:find("|", 1, true) then return nil, "a name can't have | in it" end
+    return newName
+end
+
+function Themes.Copy(from, newName)
+    local why
+    newName, why = Themes.CheckName(newName)
+    if not newName then return nil, why end
     -- Find matches built-ins in any case (their keys are their names).
     if Themes.Find(newName) then return nil, "a theme called " .. newName .. " already exists" end
     local source = Themes.Find(from)

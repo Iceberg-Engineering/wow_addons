@@ -55,7 +55,10 @@ T.check(point == "TOPLEFT" and x == 40, "positions written to the active layout"
 T.eq(select(2, S.Decode("hello")), "that isn't a Fettle profile string", "not ours")
 T.eq(select(2, S.Decode("!FTL1!Bnope")), "that string is damaged or incomplete", "damaged")
 T.eq(select(2, S.Decode("!FTL1!" .. ("A"):rep(70000))), "that string is too long", "capped before decoding")
-local function make(payload) return "!FTL1!B" .. "Z" .. "CBOR" .. T.cbor(payload) end
+local function make(payload)
+    local enc = C_EncodingUtil
+    return "!FTL1!" .. enc.EncodeBase64(enc.CompressString("CBOR" .. T.cbor(payload)))
+end
 T.eq(select(2, S.Decode(make({ v = 2, kind = "profile", profile = {} }))), "that string is from a newer Fettle, or isn't a profile", "newer version")
 -- Only known keys and types are kept.
 d = assert(S.Decode(make({ v = 1, kind = "profile", name = "Evil|cff", profile = {
@@ -95,7 +98,7 @@ d = assert(S.Decode(make({ v = 1, kind = "profile", name = "  ", profile = {
 }, layout = { far = { "TOP", 9000, 0 } } })))
 T.eq(d.profile.Units.player.hideGame, true, "a setting whose default is false comes through")
 T.eq(d.profile.Units.player.width, nil, "absurd numbers dropped")
-T.eq(d.profile.Units.player.height, -0.5, "ordinary ones kept")
+T.eq(d.profile.Units.player.height, 20, "ordinary ones kept, clamped to the slider's range")
 T.eq(d.profile.Units.player[5], nil, "number keys in a map dropped")
 T.eq(d.profile.Junk, nil, "unknown modules dropped")
 T.eq(d.profile.Larder, nil, "modules that don't keep settings in a profile dropped")

@@ -7,11 +7,14 @@
 -- positions of the active Edit Mode layout.
 --
 -- Importing never trusts the string: it is capped in size before anything
--- else, every step runs in pcall, and only known shapes are kept: module
--- settings are checked against the module's defaults when it is loaded
--- (and otherwise kept only as plain data), theme colours must be colours
--- and fonts one of the offered files, positions anchor points and numbers.
--- Nothing is written until Import is called with what Decode returned.
+-- else, its inflated size is worked out (and capped) before the game
+-- inflates it, every step runs in pcall, and only known shapes are kept:
+-- module settings are checked against the module's defaults and clamped to
+-- its limits when it is loaded (and otherwise kept only as plain data,
+-- checked when the module loads), theme colours must be colours and fonts
+-- one of the offered files, theme names follow the theme editor's rules,
+-- positions anchor points and numbers. Nothing is written until Import is
+-- called with what Decode returned.
 
 local _, ns = ...
 
@@ -22,7 +25,8 @@ Share.PREFIX = "!FTL1!"
 -- Real strings are a few KB at most; the caps are well above that and
 -- low enough that a hostile string can't make much work.
 Share.MAX_INPUT = 16 * 1024     -- the string as pasted
-Share.MAX_DATA = 64 * 1024      -- after decompressing
+Share.MAX_PACKED = 12 * 1024    -- after base64, before inflating
+Share.MAX_DATA = 64 * 1024      -- after inflating (checked before the game inflates it)
 Share.MAX_NODES = 5000          -- values in one payload
 local MAX_DEPTH = 8
 local MAX_STRING = 512
@@ -47,6 +51,208 @@ local function rawCopy(v, depth)
     local out = {}
     for k, x in next, v do out[k] = rawCopy(x, (depth or 0) + 1) end
     return out
+end
+
+---------------------------------------------------------------------------
+-- Inflated size (roadmap R2.5)
+---------------------------------------------------------------------------
+
+-- How many bytes a deflate stream (RFC 1951) inflates to, worked out by
+-- reading its codes without making the output, and stopping as soon as it
+-- passes `limit`. C_EncodingUtil.DecompressString has no size limit, so
+-- this runs first. Returns the size, or nil (too big, or not a stream).
+-- Plain arithmetic, no bit library, so it runs in the tests too.
+local LBASE = { 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258 }
+local LEXT = { 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0 }
+local DBASE = { 1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073,
+    4097, 6145, 8193, 12289, 16385, 24577 }
+local DEXT = { 0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13 }
+local CLORDER = { 16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15 }
+
+-- A canonical Huffman code from code lengths (lengths[0 .. n - 1]).
+local function huffman(lengths, n)
+    local count, offs, symbol = {}, {}, {}
+    for len = 0, 15 do count[len] = 0 end
+    for sym = 0, n - 1 do count[lengths[sym]] = count[lengths[sym]] + 1 end
+    local left = 1
+    for len = 1, 15 do
+        left = left * 2 - count[len]
+        if left < 0 then error("over-subscribed code") end
+    end
+    offs[1] = 0
+    for len = 1, 14 do offs[len + 1] = offs[len] + count[len] end
+    for sym = 0, n - 1 do
+        local len = lengths[sym]
+        if len ~= 0 then
+            symbol[offs[len]] = sym
+            offs[len] = offs[len] + 1
+        end
+    end
+    return { count = count, symbol = symbol }
+end
+
+local fixedLit, fixedDist
+local function fixedCodes()
+    if not fixedLit then
+        local l = {}
+        for i = 0, 143 do l[i] = 8 end
+        for i = 144, 255 do l[i] = 9 end
+        for i = 256, 279 do l[i] = 7 end
+        for i = 280, 287 do l[i] = 8 end
+        fixedLit = huffman(l, 288)
+        local d = {}
+        for i = 0, 29 do d[i] = 5 end
+        fixedDist = huffman(d, 30)
+    end
+    return fixedLit, fixedDist
+end
+
+local function inflatedSize(data, start, limit)
+    local pos, buf, nbits = start, 0, 0
+    local function bits(n)
+        while nbits < n do
+            local b = data:byte(pos)
+            if not b then error("out of input") end
+            pos = pos + 1
+            buf = buf + b * 2 ^ nbits
+            nbits = nbits + 8
+        end
+        local p = 2 ^ n
+        local v = buf % p
+        buf = (buf - v) / p
+        nbits = nbits - n
+        return v
+    end
+    local function decode(h)
+        local code, first, index = 0, 0, 0
+        for len = 1, 15 do
+            code = code + bits(1)
+            local count = h.count[len]
+            if code - count < first then return h.symbol[index + (code - first)] end
+            index = index + count
+            first = (first + count) * 2
+            code = code * 2
+        end
+        error("bad code")
+    end
+    local out = 0
+    repeat
+        local last = bits(1)
+        local kind = bits(2)
+        if kind == 0 then
+            buf, nbits = 0, 0 -- to the next byte
+            local a, b, c, d = data:byte(pos, pos + 3)
+            if not d then error("out of input") end
+            local len, nlen = a + b * 256, c + d * 256
+            if len + nlen ~= 65535 then error("bad stored block") end
+            if pos + 4 + len - 1 > #data then error("out of input") end
+            pos = pos + 4 + len
+            out = out + len
+        elseif kind == 3 then
+            error("bad block type")
+        else
+            local lit, dist
+            if kind == 1 then
+                lit, dist = fixedCodes()
+            else
+                local nlen, ndist, ncode = bits(5) + 257, bits(5) + 1, bits(4) + 4
+                if nlen > 286 or ndist > 30 then error("bad counts") end
+                local lengths = {}
+                for i = 0, 18 do lengths[i] = 0 end
+                for i = 1, ncode do lengths[CLORDER[i]] = bits(3) end
+                local lencode = huffman(lengths, 19)
+                lengths = {}
+                local i = 0
+                while i < nlen + ndist do
+                    local sym = decode(lencode)
+                    if sym < 16 then
+                        lengths[i] = sym
+                        i = i + 1
+                    else
+                        -- 16: the last length again; 17, 18: zeros.
+                        if sym == 16 and i == 0 then error("repeat with no length") end
+                        local len = sym == 16 and lengths[i - 1] or 0
+                        local rep
+                        if sym == 16 then
+                            rep = 3 + bits(2)
+                        elseif sym == 17 then
+                            rep = 3 + bits(3)
+                        else
+                            rep = 11 + bits(7)
+                        end
+                        if i + rep > nlen + ndist then error("too many lengths") end
+                        for _ = 1, rep do
+                            lengths[i] = len
+                            i = i + 1
+                        end
+                    end
+                end
+                if lengths[256] == 0 then error("no end code") end
+                local dl = {}
+                for j = 0, ndist - 1 do dl[j] = lengths[nlen + j] end
+                lit, dist = huffman(lengths, nlen), huffman(dl, ndist)
+            end
+            while true do
+                local sym = decode(lit)
+                if sym < 256 then
+                    out = out + 1
+                elseif sym == 256 then
+                    break
+                else
+                    sym = sym - 257
+                    if sym >= 29 then error("bad length") end
+                    local len = LBASE[sym + 1] + bits(LEXT[sym + 1])
+                    local dsym = decode(dist)
+                    if dsym >= 30 then error("bad distance") end
+                    local back = DBASE[dsym + 1] + bits(DEXT[dsym + 1])
+                    if back > out then error("distance too far back") end
+                    out = out + len
+                end
+                if out > limit then error("too big") end
+            end
+        end
+        if out > limit then error("too big") end
+    until last == 1
+    return out
+end
+
+-- Is `packed` a deflate stream that inflates to at most limit bytes? Read
+-- as raw deflate (Enum.CompressionMethod.Deflate) and, when it starts with
+-- one, behind a zlib or gzip header too: every reading that parses must be
+-- within the limit, and at least one must parse.
+function Share.InflatedSizeWithin(packed, limit)
+    if type(packed) ~= "string" then return false end
+    local starts = { 1 }
+    local b1, b2, b3, flags = packed:byte(1, 4)
+    if b1 and b2 and b1 % 16 == 8 and (b1 * 256 + b2) % 31 == 0 and math.floor(b2 / 32) % 2 == 0 then
+        starts[#starts + 1] = 3 -- zlib, no preset dictionary
+    end
+    if b1 == 31 and b2 == 139 and b3 == 8 and flags then
+        local at = 11
+        local function flag(n) return math.floor(flags / 2 ^ n) % 2 == 1 end
+        if flag(2) then
+            local x1, x2 = packed:byte(at, at + 1)
+            at = at + 2 + (x1 or 0) + (x2 or 0) * 256
+        end
+        for _, n in ipairs({ 3, 4 }) do
+            if flag(n) then
+                local zero = packed:find("\0", at, true)
+                at = zero and zero + 1 or #packed + 1
+            end
+        end
+        if flag(1) then at = at + 2 end
+        starts[#starts + 1] = at
+    end
+    local parsed = false
+    for _, at in ipairs(starts) do
+        local ok, size = pcall(inflatedSize, packed, at, limit)
+        if ok then
+            parsed = true
+        elseif type(size) == "string" and size:find("too big", 1, true) then
+            return false
+        end
+    end
+    return parsed
 end
 
 ---------------------------------------------------------------------------
@@ -109,8 +315,9 @@ local function isList(d)
     return type(d) == "table" and rawget(d, 1) ~= nil
 end
 
--- Keep the keys of v that the defaults know, with the defaults' types.
-local function againstDefaults(v, defaults, budget, depth)
+-- Keep the keys of v that the defaults know, with the defaults' types;
+-- numbers are clamped to the module's limits ([dotted path] = { min, max }).
+local function againstDefaults(v, defaults, budget, depth, limits, path)
     if type(v) ~= "table" or depth > MAX_DEPTH then return nil end
     local out = {}
     for k, x in pairs(v) do
@@ -124,14 +331,18 @@ local function againstDefaults(v, defaults, budget, depth)
             if d == nil then d = rawget(defaults, "?") end
         end
         if d ~= nil then
+            local here = path and (path .. "." .. k) or k
             if type(d) == "table" and type(x) == "table" then
                 if isList(d) or next(d) == nil then
                     out[k] = plain(x, budget, depth + 1) -- a list (or open table) is one value
                 else
-                    out[k] = againstDefaults(x, d, budget, depth + 1)
+                    out[k] = againstDefaults(x, d, budget, depth + 1, limits, here)
                 end
             elseif type(d) == type(x) then
-                out[k] = plain(x, budget, depth + 1)
+                local clean = plain(x, budget, depth + 1)
+                local lim = limits and limits[here]
+                if lim and type(clean) == "number" then clean = math.min(math.max(clean, lim[1]), lim[2]) end
+                out[k] = clean
             end
         end
     end
@@ -149,13 +360,14 @@ local function cleanProfile(p, budget)
     end
     for k, v in pairs(p) do
         if k == "theme" then
-            if type(v) == "string" and v:match("^[^|]+$") and #v <= 48 and v ~= "?" and v ~= "*" and strtrim(v) == v then
+            -- The theme editor's naming rules (and never a wildcard key).
+            if type(v) == "string" and ns.Themes.CheckName(v) == v and v ~= "?" and v ~= "*" then
                 out.theme = v
             end
         elseif profileModules[k] and type(v) == "table" then
             local defaults = rawget(known, k)
             local clean = type(defaults) == "table" and next(defaults) ~= nil
-                and againstDefaults(v, defaults, budget, 1) or plain(v, budget, 1)
+                and againstDefaults(v, defaults, budget, 1, ns.DB.limits[k]) or plain(v, budget, 1)
             if clean then
                 out[k] = clean
                 modules[#modules + 1] = k
@@ -166,22 +378,12 @@ local function cleanProfile(p, budget)
     return out, modules
 end
 
-local function isColour(c)
-    if type(c) ~= "table" then return false end
-    for i = 1, 4 do
-        local x = c[i]
-        if i <= 3 and type(x) ~= "number" then return false end
-        if x ~= nil and (type(x) ~= "number" or x ~= x or x < 0 or x > 1) then return false end
-    end
-    return true
-end
-
 local function cleanTheme(t)
     if type(t) ~= "table" then return nil end
     local Themes = ns.Themes
     local out = { base = Themes.builtin[t.base] and t.base or "raidsage" }
     for _, token in ipairs(Themes.TOKENS) do
-        if isColour(t[token]) then
+        if Themes.IsColour(t[token]) then
             local c = t[token]
             out[token] = { c[1], c[2], c[3], c[4] or 1 }
         end
@@ -202,17 +404,11 @@ local function cleanTheme(t)
     return out
 end
 
-local POINTS = {
-    CENTER = true, TOP = true, BOTTOM = true, LEFT = true, RIGHT = true,
-    TOPLEFT = true, TOPRIGHT = true, BOTTOMLEFT = true, BOTTOMRIGHT = true,
-}
 local function cleanLayout(l)
     if type(l) ~= "table" then return nil end
     local out, n = {}, 0
     for k, p in pairs(l) do
-        if type(k) == "string" and #k <= 64 and type(p) == "table" and POINTS[p[1]]
-            and type(p[2]) == "number" and type(p[3]) == "number"
-            and math.abs(p[2]) <= 5000 and math.abs(p[3]) <= 5000 then
+        if type(k) == "string" and #k <= 64 and ns.DB.ValidPosition(p) then
             local scale = type(p[4]) == "number" and ns.EditMode.ClampScale(p[4]) or 1
             out[k] = { p[1], p[2], p[3], scale }
             n = n + 1
@@ -233,7 +429,11 @@ function Share.Decode(text)
     local enc = E()
     local ok, data = pcall(function()
         local packed = enc.DecodeBase64(text:sub(#Share.PREFIX + 1))
-        if type(packed) ~= "string" then return nil end
+        -- The encoded size first, then the size it inflates to, worked out
+        -- without inflating it: the game's inflate has no limit, and a
+        -- small string can inflate a thousand times over.
+        if type(packed) ~= "string" or #packed > Share.MAX_PACKED then return nil end
+        if not Share.InflatedSizeWithin(packed, Share.MAX_DATA) then return nil end
         local cbor = enc.DecompressString(packed, deflate())
         if type(cbor) ~= "string" or #cbor > Share.MAX_DATA then return nil end
         return enc.DeserializeCBOR(cbor)
@@ -283,12 +483,16 @@ end
 -- Import
 ---------------------------------------------------------------------------
 
--- A theme name not taken yet, from the one asked for.
+-- A theme name not taken yet, from the one asked for, held to the theme
+-- editor's rules (a name that breaks them becomes "Imported"); a number
+-- added to make it free still fits the length limit.
 local function freeThemeName(name)
+    name = ns.Themes.CheckName(name) or "Imported"
     local try, n = name, 1
     while ns.Themes.Find(try) or ns.Themes.builtin[try:lower()] do
         n = n + 1
-        try = ("%s %d"):format(name, n)
+        local suffix = " " .. n
+        try = strtrim(name:sub(1, ns.Themes.MAX_NAME - #suffix)) .. suffix
     end
     return try
 end

@@ -13,7 +13,10 @@
 --   - Kit() is the same widget kit as Fettle's (copied in as Shared/Kit.lua)
 -- Saved settings keep the format the addon always had: missing keys are
 -- filled in from the defaults (tables as fresh copies), so existing players'
--- files load unchanged.
+-- files load unchanged. Once a session each table is first checked against
+-- its defaults' shape, as Fettle's core does (DB.Conform): a value of the
+-- wrong type, or a number that isn't finite, goes back to its default, and
+-- one line says what was reset.
 
 local addonName, ns = ...
 
@@ -63,6 +66,30 @@ local function fill(t, defaults)
         if t[k] == nil then t[k] = copy(v) end
     end
     return t
+end
+
+local function isList(d)
+    return type(d) == "table" and rawget(d, 1) ~= nil
+end
+
+-- Remove stored values whose type differs from their default's (and
+-- numbers that aren't finite), so fill puts the default back. Free-form
+-- maps (a default of {} or a list) are only checked for being tables; keys
+-- the defaults don't know are kept. Adds what it removed to fixed.
+local function conform(t, defaults, path, fixed)
+    if type(defaults) ~= "table" then return end
+    for k, v in pairs(t) do
+        local d = rawget(defaults, k)
+        if d ~= nil then
+            local here = path and (path .. "." .. tostring(k)) or tostring(k)
+            if type(v) ~= type(d) or (type(v) == "number" and (v ~= v or v == math.huge or v == -math.huge)) then
+                t[k] = nil
+                fixed[#fixed + 1] = here
+            elseif type(d) == "table" and not isList(d) and next(d) ~= nil then
+                conform(v, d, here, fixed)
+            end
+        end
+    end
 end
 
 local function savedTable(var)
@@ -120,11 +147,27 @@ function ns.NewStandaloneHost(opts)
     return host
 end
 
+-- Check a saved table once a session, and say what was reset (one line a
+-- session).
+function Host:Checked(t, defaults)
+    self.checked = self.checked or setmetatable({}, { __mode = "k" })
+    if self.checked[t] then return t end
+    self.checked[t] = true
+    local fixed = {}
+    conform(t, defaults, nil, fixed)
+    if #fixed > 0 and not self.reported then
+        self.reported = true
+        self:Print(L["Some saved settings were damaged and have been reset: %s."]:format(table.concat(fixed, ", ")))
+    end
+    return t
+end
+
 -- Settings: read the saved table each time (it only exists from the
 -- addon's ADDON_LOADED on).
 function Host:GetDB()
     local o = self.opts
-    return fill(savedTable(self.scope == "character" and o.charVar or o.savedVar), o.defaults)
+    local t = savedTable(self.scope == "character" and o.charVar or o.savedVar)
+    return fill(self:Checked(t, o.defaults), o.defaults)
 end
 
 -- Per-character data (history, caches): the sub-table "data" of the
@@ -133,10 +176,10 @@ end
 -- (Chinwag, whose ChinwagCharDB always held its data at the top).
 function Host:GetCharDB()
     local o = self.opts
-    if o.charRoot then return fill(savedTable(o.charVar), o.dataDefaults) end
+    if o.charRoot then return fill(self:Checked(savedTable(o.charVar), o.dataDefaults), o.dataDefaults) end
     local root = savedTable(o.charVar or o.savedVar)
     root.data = type(root.data) == "table" and root.data or {}
-    return fill(root.data, o.dataDefaults)
+    return fill(self:Checked(root.data, o.dataDefaults), o.dataDefaults)
 end
 
 function Host:Theme() -- luacheck: ignore 212
