@@ -41,6 +41,7 @@ local function apply()
     local cp = ns.classPower
     cp:Layout()
     cp:Enable(db.classPower.enabled)
+    shown.classPower = db.classPower.enabled and db.classPower.hideGame
     ns.Hide.Apply(shown)
 end
 ns.Apply = apply
@@ -101,7 +102,7 @@ end
 
 local options = {
     { type = "text", text = "Move the frames in Edit Mode (Esc > Edit Mode). Settings here follow your profile." },
-    { type = "text", text = "A game frame you hide comes back only after a reload. The game's player frame also carries your totem and pet bars, and its target frame the target's buffs and debuffs, cast bar and target of target; Fettle doesn't have all of those yet." },
+    { type = "text", text = "A game frame you hide comes back only after a reload. The game's player frame also carries your totem and pet bars, death knight runes and stagger, and its target frame the target's buffs and debuffs, cast bar and target of target; Fettle doesn't have all of those yet." },
     { type = "toggle", label = "Class and reaction colours", key = "classColours" },
 }
 for _, def in ipairs(LIST) do
@@ -124,6 +125,7 @@ for _, e in ipairs({
     { type = "header", text = "Class power" },
     { type = "text", text = "Combo points, holy power, soul shards, chi, arcane charges and essence, for the classes and specs that have them." },
     { type = "toggle", label = "Show", key = "classPower.enabled" },
+    { type = "toggle", label = "Hide the game's own class power bar", key = "classPower.hideGame" },
     { type = "slider", label = "Width", key = "classPower.width", min = 60, max = 400, step = 2 },
     { type = "slider", label = "Height", key = "classPower.height", min = 4, max = 30, step = 1 },
 }) do options[#options + 1] = e end

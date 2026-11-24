@@ -7,9 +7,9 @@ local _, ns = ...
 -- Per frame: size, which bars and texts show. Health text: "none",
 -- "percent", "current" (abbreviated) or "both".
 -- hideGame: hide the game's own frame for this unit. Off by default for
--- the player and target frames: the game's player frame carries the class
--- resource, totem and pet bars and its target frame the target's buffs and
--- debuffs, which Fettle doesn't replace yet (ROADMAP 2.4 and 2.14).
+-- the player and target frames: the game's player frame carries the totem
+-- bar, death knight runes and stagger, and its target frame the target's
+-- buffs and debuffs, which Fettle doesn't replace yet (ROADMAP 2.14).
 local function frameDefaults(width, healthText, hideGame, height, small)
     return {
         enabled = true, width = width, height = height or 40, powerHeight = small and 4 or 8,
@@ -32,7 +32,8 @@ ns.DEFAULTS = {
         focus = { enabled = true, width = 160, height = 16, showIcon = true, showTime = false, hideGame = true },
     },
     -- Class power (combo points, holy power, ...) under the player frame.
-    classPower = { enabled = true, width = 220, height = 10 },
+    -- hideGame: hide the game's own class power bar on the player frame.
+    classPower = { enabled = true, width = 220, height = 10, hideGame = true },
     classColours = true,    -- health in class colour (players) or reaction colour (NPCs)
 }
 
