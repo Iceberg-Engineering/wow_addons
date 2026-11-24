@@ -247,6 +247,12 @@ end
 local function calculatorChecks()
     record("CreateUnitHealPredictionCalculator exists", tostring(type(CreateUnitHealPredictionCalculator) == "function"))
     record("UnitGetDetailedHealPrediction exists", tostring(type(UnitGetDetailedHealPrediction) == "function"))
+    -- Whether Fettle dropped its calculator for the plain getters, and why.
+    local bars = Fettle and Fettle.UnitBars
+    if bars then
+        local why = bars.calculatorDropped
+        record("Fettle heal prediction calculator dropped", type(why) == "string" and why or "no")
+    end
     local ok, calc = try("CreateUnitHealPredictionCalculator()", CreateUnitHealPredictionCalculator)
     if not ok or calc == nil then return end
     for _, name in ipairs(CALCULATOR_METHODS) do

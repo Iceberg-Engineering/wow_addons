@@ -1183,7 +1183,7 @@ function T.reset()
     _G.Enum.UnitHealAbsorbMode = { ReducedByIncomingHeals = 0, Total = 1 }
     _G.Enum.UnitIncomingHealClampMode = { MissingHealth = 0, MaximumHealth = 1 }
     _G.Enum.UnitMaximumHealthMode = { Default = 0, WithAbsorbs = 1 }
-    W.calculatorDefaults = { damageAbsorbClamp = 2, healAbsorbClamp = 1, healAbsorbMode = 0, incomingHealClamp = 1,
+    W.calculatorDefaults = { damageAbsorbClamp = 2, healAbsorbClamp = 1, healAbsorbMode = 1, incomingHealClamp = 1,
         incomingHealOverflow = 1, maximumHealth = 0 }
     local Calculator = {}
     Calculator.__index = Calculator
@@ -1215,8 +1215,8 @@ function T.reset()
         if not v then return 0, 0, 0, false, 0, false, 0, false end
         local health, max = v.health, v.maxHealth
         local heals, ha = v.heals, v.healAbsorbs
-        if md.healAbsorbMode == 0 then -- reduced by incoming heals (and they by it)
-            heals, ha = math.max(0, v.heals - v.healAbsorbs), math.max(0, v.healAbsorbs - v.heals)
+        if md.healAbsorbMode == 0 then -- the heal absorb less incoming heals (the heals stay whole)
+            ha = math.max(0, v.healAbsorbs - v.heals)
         end
         local haLimit = md.healAbsorbClamp == 0 and health or max
         local haAmount = math.min(ha, haLimit)
