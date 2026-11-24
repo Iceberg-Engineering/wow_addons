@@ -638,6 +638,15 @@ local function suite(build)
         local radios = {}
         for _, e in ipairs(T.menu()) do if e.kind == "radio" then radios[#radios + 1] = e end end
         check(#radios >= 2, "panel modes offered")
+        -- R2.4: the hide mode is offered in Huddle's own window too.
+        local hideRadio = entry("Close it and open nothing")
+        check(hideRadio ~= nil and hideRadio.kind == "radio", "the hide mode offered in the Options menu")
+        local mode = ns.GetDB().mode
+        hideRadio.click()
+        eq(ns.GetDB().mode, "hide", "picking it sets the hide mode")
+        check(hideRadio.isOn(), "and shows as picked")
+        ns.GetDB().mode = mode
+        gear.scripts.OnClick(gear)
         local before = ns.GetDB().mode
         local other
         for _, r in ipairs(radios) do if not r.isOn() then other = r end end

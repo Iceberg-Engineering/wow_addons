@@ -228,9 +228,9 @@ end
 ---------------------------------------------------------------------------
 
 local MODE_TEXT = {
-    replace = "Huddle opens in place of the game's Looking For Group panel.",
-    beside = "Huddle opens next to the game's Looking For Group panel.",
-    off = "Huddle opens only with /huddle, its key binding or the Huddle flag on the game's browse tab.",
+    replace = ns.host.L["Huddle opens in place of the game's Looking For Group panel."],
+    beside = ns.host.L["Huddle opens next to the game's Looking For Group panel."],
+    off = ns.host.L["Huddle opens only with /huddle, its key binding or the Huddle flag on the game's browse tab."],
     hide = ns.host.L["Opening the game's Looking For Group panel opens nothing. Huddle opens only with /huddle or its key binding."],
 }
 ns.MODE_TEXT = MODE_TEXT
