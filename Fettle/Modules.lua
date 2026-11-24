@@ -324,10 +324,14 @@ end
 ns.On("ADDON_LOADED", function(_, name)
     if name ~= ns.ADDON then return end
     starting = true
-    local ok, err = pcall(function()
+    -- The error keeps the stack where it happened (passed on below).
+    local ok, err = xpcall(function()
         ns.DB.Init()
         if ns.OnDBReady then ns.OnDBReady() end
         Modules.LoadEnabled()
+    end, function(e)
+        local trace = debugstack and debugstack(2) or (debug and debug.traceback and debug.traceback("", 2)) or ""
+        return tostring(e) .. "\n" .. trace
     end)
     starting = false -- even after an error, so later loads still report
     -- What the files and the modules' checks reset, in one line.

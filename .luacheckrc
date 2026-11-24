@@ -30,7 +30,7 @@ local FETTLE_API = {
     "UnitIsEnemy", "UnitIsFriend", "UnitCanAttack", "UnitAffectingCombat", "UnitGUID", "UnitRace", "UnitSex",
     "GetSpecialization", "C_SpecializationInfo", "GetSpecializationInfo", "GetSpecializationRole", "IsInGroup", "IsInRaid",
     "GetNumGroupMembers", "wipe", "strsplit", "strtrim", "tinsert", "tremove", "date", "time", "securecallfunction",
-    "geterrorhandler", "CopyTable", "format", "C_ChatInfo", "C_CurveUtil", "ClickCastFrames", "CreateColor",
+    "geterrorhandler", "debugstack", "CopyTable", "format", "C_ChatInfo", "C_CurveUtil", "ClickCastFrames", "CreateColor",
     "CreateUnitHealPredictionCalculator", "UnitGetIncomingHeals", "UnitGetTotalAbsorbs", "UnitGetTotalHealAbsorbs",
     "UnitThreatSituation", "IsInInstance", "IsEncounterInProgress", "C_ChallengeMode", "issecrettable",
     "canaccesstable", "AbbreviateNumbers", "UnitHealthPercent", "CurveConstants", "GetUnitEmpowerHoldAtMaxTime", "GetUnitEmpowerStageDuration", "UnitGetDetailedHealPrediction",
