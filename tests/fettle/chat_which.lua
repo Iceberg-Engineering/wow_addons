@@ -35,6 +35,9 @@ end
 
 local cf1, cf2, menu = gameChat()
 local box = cf1.editBox
+-- The hooks Chinwag puts on the game's chat run as Fettle's code (the
+-- mock's hooksecurefunc); hookCount says which and how often.
+local _, hookCount = T.trackHooks()
 
 -- Saved: both (the game's chat kept beside Chinwag's), after an earlier
 -- session that had set whispers inline for Chinwag.
@@ -139,6 +142,30 @@ ns.SetWhich("fettle")
 T.check(win:IsShown() and box.parent == win, "Chinwag's window back, with the input box")
 T.check(ns.Windows._boxBackground(box).parent == win, "and its background")
 T.check(menu.parent == UIParent, "the game's chat buttons back by it")
+
+-- In combat (R4.10): the hooks on the game's chat window and input box
+-- run as Fettle's code and make no protected call.
+T.eq(hookCount[cf1] and hookCount[cf1].AddMessage, 1, "the game's window's AddMessage hooked once")
+T.eq(hookCount[cf1] and hookCount[cf1].AddMessageGroup, 1, "its message groups hooked once")
+T.eq(hookCount[box] and hookCount[box].SetPoint, 1, "the input box's SetPoint hooked once")
+T.eq(hookCount[box] and hookCount[box].Deactivate, 1, "and its Deactivate")
+do
+    local callsBefore = #T.world.secureCalls
+    T.enterCombat()
+    T.secure(function() -- the game's own chat code
+        cf1:AddMessage("In combat.", 1, 1, 0, 2)
+        cf1:AddMessageGroup("SAY")
+        box:SetPoint("CENTER", UIParent, "CENTER")
+        box:Deactivate()
+    end)
+    T.advance(0.1)
+    T.leaveCombat()
+    T.eq(#T.world.secureCalls, callsBefore, "no chat hook makes a protected call in combat")
+    T.check(ns.Windows.TabText(1, 1):find("In combat.", 1, true), "the line still reaches Chinwag's window")
+    T.check(not cf1:IsEventRegistered("CHAT_MSG_SAY"), "the hidden window silenced again")
+    T.check(box.points[1][2] == win, "the input box put back")
+    T.check(not box:IsShown(), "and hidden when the game closes it")
+end
 
 -- The game's: the module goes off, after a reload.
 printed = {}

@@ -13,6 +13,9 @@ _G.Settings = {
     RegisterAddOnCategory = function() end,
 }
 local tip = T.installGameTooltips()
+-- The hooks the module puts on the game's tooltips and functions run as
+-- Fettle's code (the mock's hooksecurefunc); hookCount says which.
+local _, hookCount = T.trackHooks()
 local bar = _G.GameTooltipStatusBar
 local itemRef = _G.ItemRefTooltip
 rawset(RAID_CLASS_COLORS, "MAGE", { r = 0.25, g = 0.78, b = 0.92, colorStr = "ff3fc7eb" })
@@ -627,6 +630,33 @@ F.DB.char.override = nil
 F.SetProfileChanged()
 T.check(skin:IsShown(), "and back")
 db = host:GetDB()
+
+---------------------------------------------------------------------------
+-- In combat (R4.10): every hook runs as Fettle's code and makes no
+-- protected call, even with a protected unit button owning the tooltip.
+---------------------------------------------------------------------------
+T.eq(hookCount[_G] and hookCount[_G].GameTooltip_SetDefaultAnchor, 1, "the game's default anchor hooked once")
+T.eq(hookCount[_G] and hookCount[_G].NotifyInspect, 1, "NotifyInspect hooked once")
+do
+    local button = T.newObject("Button", "FettleTestUnitButton", UIParent)
+    button.protected = true
+    button:SetAttribute("unit", "mouseover")
+    local callsBefore = #W.secureCalls
+    T.enterCombat()
+    for _, anchor in ipairs({ "mover", "cursor" }) do
+        db.anchor = anchor
+        T.secure(function() GameTooltip_SetDefaultAnchor(tip, button) end) -- the game's unit frame code
+        T.tipUnit("mouseover")
+        T.tipItem(19019)
+        T.tipSpell(589)
+        T.tipSpell(589, nil, true)
+        T.secure(function() NotifyInspect("target") end) -- the game's inspect window
+        tip:Hide()
+    end
+    T.leaveCombat()
+    T.eq(#W.secureCalls, callsBefore, "no hook makes a protected call in combat")
+    db.anchor = "mover"
+end
 
 ---------------------------------------------------------------------------
 -- Settings page
