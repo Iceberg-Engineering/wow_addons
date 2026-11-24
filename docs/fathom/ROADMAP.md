@@ -190,7 +190,7 @@ From the round 3 project review (2026-11-24, at `c0434f5`; reports in the projec
 | 3.2 | Raid frames 1 to 40 (pre-spawned), sorting by group or role | 3.1 | Merged |
 | 3.3 | Healer tools: heal prediction and absorbs | 3.2 | Merged |
 | 3.4 | Healer tools: dispel highlight by type. Needs aura data in combat, which addon code can't read on Forever (Probe findings); approach waits on Linus | 3.2, 1.4b | Replanning |
-| 3.5 | Healer tools: range fading (`FromBoolean` setters) and status icons; own-vs-others buffs go with 3.4 | 3.2 | Not started |
+| 3.5 | Healer tools: range fading (`FromBoolean` setters) and status icons; own-vs-others buffs go with 3.4 | 3.2 | Merged |
 | 3.6 | Click-casting: Blizzard Click Bindings check, `ClickCastFrames` and Clique header support | 3.1 | Merged |
 | 3.7 | `Fathom_Bags`: combined bag window, the game's own item buttons (right-click use in combat), search, quality and item level, sell junk, Bagnon detection | 1.8 | Merged |
 | 3.8 | Bags: bank window, sorting (`C_Container.SortBags`) and categories | 3.7 | Merged |

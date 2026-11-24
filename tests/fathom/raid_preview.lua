@@ -49,9 +49,12 @@ for _, name in ipairs({ "Party", "Raid" }) do
     local first = sections[name][1]
     T.eq(first.type, "text", name .. ": a note first")
     local text = first.text
-    for _, word in ipairs({ "range fading", "debuffs", "dispel", "status icons", "later version", "the game's frames have them" }) do
+    for _, word in ipairs({ "debuffs", "dispel", "later version", "the game's frames have them" }) do
         T.check(text:find(word, 1, true) ~= nil, name .. ": the note says " .. word)
     end
+    -- Range fading and status icons are there now (3.5).
+    T.check(not text:find("range fading", 1, true) and not text:find("status icons", 1, true),
+        name .. ": the note no longer says range fading or status icons are missing")
     T.check(text:match("^%u") and text:match("%.$"), name .. ": in whole sentences")
 end
 

@@ -109,7 +109,10 @@ local function configure()
 end
 
 -- Settings for party and raid alike that change only the buttons.
-local SHARED_KEYS = { classColours = true, heals = true, splitHeals = true, absorbs = true, healAbsorbs = true }
+local SHARED_KEYS = {
+    classColours = true, heals = true, splitHeals = true, absorbs = true, healAbsorbs = true,
+    rangeFade = true, rangeAlpha = true, readyCheck = true, statusIcons = true,
+}
 
 local function apply()
     local db = host:GetDB()
@@ -194,12 +197,78 @@ end)
 -- burst of roster events is one check): redrawn only when its unit's GUID
 -- differs from the one it drew, or either is secret or unknown. A roster
 -- event where nobody changed redraws nothing.
+--
+-- Range fading and status icons (3.5), as the game's CompactUnitFrame:
+-- each button listens for its own UNIT_IN_RANGE_UPDATE (Button.lua); here,
+-- a light range refresh on roster changes and when your target changes,
+-- and the group-wide events the game's frames take with RegisterEvent and
+-- match by unit: ready checks, incoming summons and resurrections. An
+-- event this client doesn't know is not registered (C_EventUtils), and
+-- one whose API is missing isn't either.
 local events = CreateFrame("Frame")
-for _, e in ipairs({ "GROUP_ROSTER_UPDATE", "PLAYER_ROLES_ASSIGNED", "RAID_TARGET_UPDATE", "PARTY_LEADER_CHANGED",
-    "PLAYER_ENTERING_WORLD" }) do
-    events:RegisterEvent(e)
+local function known(e)
+    local C = _G.C_EventUtils
+    if C and C.IsEventValid then return C.IsEventValid(e) and true or false end
+    return true
 end
-events:SetScript("OnEvent", function(_, event)
+local EVENTS = { "GROUP_ROSTER_UPDATE", "PLAYER_ROLES_ASSIGNED", "RAID_TARGET_UPDATE", "PARTY_LEADER_CHANGED",
+    "PLAYER_ENTERING_WORLD", "PLAYER_TARGET_CHANGED" }
+if _G.GetReadyCheckStatus then
+    for _, e in ipairs({ "READY_CHECK", "READY_CHECK_CONFIRM", "READY_CHECK_FINISHED" }) do EVENTS[#EVENTS + 1] = e end
+end
+if _G.UnitHasIncomingResurrection then EVENTS[#EVENTS + 1] = "INCOMING_RESURRECT_CHANGED" end
+if _G.C_IncomingSummon then EVENTS[#EVENTS + 1] = "INCOMING_SUMMON_CHANGED" end
+for _, e in ipairs(EVENTS) do
+    if known(e) then events:RegisterEvent(e) end
+end
+
+-- Events about one unit: only the button showing that token.
+local FOR_UNIT = {
+    READY_CHECK_CONFIRM = "UpdateReadyCheck",
+    INCOMING_RESURRECT_CHANGED = "MarkStatus",
+    INCOMING_SUMMON_CHANGED = "MarkStatus",
+}
+
+-- After a ready check ends, the answers stay for as long as the game's
+-- frames keep them (CUF_READY_CHECK_DECAY_TIME, 11 seconds), then go. A
+-- new check meanwhile starts afresh (the generation counter drops the
+-- old timer).
+ns.READY_CHECK_LINGER = 11
+local readyGen = 0
+local function readyCheckGone(gen)
+    if gen ~= readyGen then return end
+    ns.readyCheckOver = nil
+    for _, b in ipairs(ns.buttons) do
+        if b.ready then
+            b.ready = nil
+            b:UpdateReadyCheck()
+        end
+    end
+end
+
+events:SetScript("OnEvent", function(_, event, unit)
+    local method = FOR_UNIT[event]
+    if method then
+        if type(unit) ~= "string" then return end
+        for _, b in ipairs(ns.buttons) do
+            if b.unit == unit and b.frame:IsVisible() then b[method](b) end
+        end
+        return
+    end
+    if event == "READY_CHECK" then
+        readyGen = readyGen + 1
+        ns.readyCheckOver = nil
+    elseif event == "READY_CHECK_FINISHED" then
+        readyGen = readyGen + 1
+        ns.readyCheckOver = true
+        -- No answer is not ready, on hidden buttons too (they show it if
+        -- they appear during the linger).
+        for _, b in ipairs(ns.buttons) do
+            if b.ready == "waiting" then b.ready = "notready" end
+        end
+        local gen = readyGen
+        C_Timer.After(ns.READY_CHECK_LINGER, function() readyCheckGone(gen) end)
+    end
     for _, b in ipairs(ns.buttons) do
         if b.unit and b.frame:IsVisible() then
             if event == "GROUP_ROSTER_UPDATE" then
@@ -208,6 +277,12 @@ events:SetScript("OnEvent", function(_, event)
                 b:UpdateMarker()
             elseif event == "PARTY_LEADER_CHANGED" then
                 b:UpdateLeader()
+            elseif event == "PLAYER_TARGET_CHANGED" then
+                b:MarkRange()
+            elseif event == "READY_CHECK" then
+                b:UpdateReadyCheck()
+            elseif event == "READY_CHECK_FINISHED" then
+                b:FinishReadyCheck()
             else
                 b:Update()
             end
@@ -306,7 +381,21 @@ end
 -- What the party and raid frames don't do yet (R3.6, review finding
 -- R3UX-01), at the top of the Party and Raid sections, where the choice
 -- between Fathom's frames and the game's is made.
-local NOT_YET = { type = "text", text = L["Not there yet: range fading, debuffs, dispel highlights and status icons (ready check, resurrect, summon). They come in a later version, once they are tested in the game. Until then the game's frames have them: set \"Party frames shown\" or \"Raid frames shown\" to Both or The game's to keep them."] }
+local NOT_YET = { type = "text", text = L["Not there yet: debuffs and dispel highlights. They come in a later version, once they are tested in the game. Until then the game's frames have them: set \"Party frames shown\" or \"Raid frames shown\" to Both or The game's to keep them."] }
+
+-- Range fading and status icons (3.5): one set for party and raid.
+local RANGE = {
+    { type = "header", text = L["Out of range"] },
+    { type = "toggle", label = L["Fade people who are out of range"], key = "rangeFade",
+        tip = L["Party and raid members too far away for most healing spells (about 40 yards) fade, as on the game's raid frames. Your own frame never fades."] },
+    { type = "slider", label = L["How much they show when out of range"], key = "rangeAlpha", step = 5, format = "%d%%",
+        tip = L["Lower is fainter. At 40% they are easy to tell apart and still readable."] },
+    { type = "header", text = L["Status icons"] },
+    { type = "toggle", label = L["Ready check answers"], key = "readyCheck",
+        tip = L["During a ready check, a tick, a cross or a question mark in the middle of each frame. They stay a few seconds after the check ends."] },
+    { type = "toggle", label = L["Summons, resurrections and phasing"], key = "statusIcons",
+        tip = L["An icon in the middle of a frame when someone is being summoned or resurrected, or is nearby but in another phase. If the game keeps this hidden in a fight, no icon shows."] },
+}
 
 -- The raid frames' preview (Preview.lua): not a saved setting.
 local PREVIEW = { type = "toggle", label = L["Preview the raid frames"],
@@ -334,6 +423,7 @@ local options = {
     { type = "toggle", label = L["Name"], key = "party.showName" },
     { type = "toggle", label = L["Role icon"], key = "party.showRole" },
     { type = "toggle", label = L["Raid target marker"], key = "party.showRaidIcon" },
+    { type = "toggle", label = L["Party leader's crown"], key = "party.showLeader" },
     { type = "toggle", label = L["Health in class colours"], key = "classColours" },
     { type = "tab", text = L["Raid"] },
     NOT_YET,
@@ -343,7 +433,7 @@ local options = {
         tip = L["By raid group, each group has its own block. By role, the whole raid is sorted and filled into blocks of five."] },
     { type = "toggle", label = L["Role icon"], key = "raid.showRole" },
     { type = "toggle", label = L["Raid target marker"], key = "raid.showRaidIcon" },
-    { type = "toggle", label = L["Raid leader's crown"], key = "raid.showLeader" },
+    { type = "toggle", label = L["Raid leader's crown and assistants' flags"], key = "raid.showLeader" },
     { type = "tab", text = L["Raid layout"] },
     PREVIEW,
     { type = "dropdown", label = L["The frames in a group line up"], key = "raid.growth", choices = GROWTH_CHOICES },
@@ -362,6 +452,8 @@ local options = {
 }
 options[#options + 1] = { type = "tab", text = L["Healing"] }
 for _, e in ipairs(HEALING) do options[#options + 1] = e end
+options[#options + 1] = { type = "tab", text = L["Range and status"] }
+for _, e in ipairs(RANGE) do options[#options + 1] = e end
 options[#options + 1] = { type = "tab", text = L["Click-casting"] }
 options[#options + 1] = clickNote
 options[#options + 1] = { type = "text", text = L["Without a binding, left-click targets and right-click opens the unit menu. A click-casting binding on the same click takes its place."] }

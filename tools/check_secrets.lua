@@ -45,6 +45,12 @@ local SECRET_APIS = {
     ["C_LFGList.GetSearchResultInfo"] = "struct", ["C_LFGList.GetSearchResultPlayerInfo"] = "struct",
     ["C_LFGList.GetSearchResultLeaderInfo"] = "struct", ["C_LFGList.GetSearchResultMemberCounts"] = "struct",
     ["C_LFGList.GetActiveEntryInfo"] = "struct", ["C_LFGList.GetApplicantInfo"] = "struct",
+    -- Status icons (3.5): phasing is secret when unit identity is
+    -- restricted (API docs); the rest are treated the same, as the probe
+    -- hasn't seen them in a restricted fight.
+    UnitPhaseReason = true, GetReadyCheckStatus = true,
+    UnitHasIncomingResurrection = true, UnitDistanceSquared = true,
+    ["C_IncomingSummon.HasIncomingSummon"] = true, ["C_IncomingSummon.IncomingSummonStatus"] = true,
     -- The player's position can be restricted (instances).
     ["C_Map.GetPlayerMapPosition"] = true,
 }

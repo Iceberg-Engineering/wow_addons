@@ -983,7 +983,7 @@ for _, e in ipairs(page.options) do
     if e.label then byLabel[e.label] = e end
 end
 T.eq(page.title, "Party and raid frames", "one page for both")
-T.eq(table.concat(tabs, ","), "Party,Party size,Raid,Raid layout,Raid size,Healing,Click-casting", "party and raid tabs")
+T.eq(table.concat(tabs, ","), "Party,Party size,Raid,Raid layout,Raid size,Healing,Range and status,Click-casting", "party and raid tabs")
 local raidWhich, toolsWhich = byLabel["Raid frames shown"], byLabel["Raid tools shown"]
 T.eq(#raidWhich.choices, 4, "raid frames: Fathom's, the game's, both, neither")
 T.eq(raidWhich.get(), "fathom", "reads back")
@@ -997,7 +997,7 @@ T.eq(byLabel["Sort the raid"].key, "raid.sortBy", "sorting")
 T.eq(#byLabel["Sort the raid"].choices, 2, "by group or by role")
 T.eq(byLabel["Groups per line"].key, "raid.groupsPerLine", "groups per line")
 T.eq(byLabel["Letters of the name"].key, "raid.nameLength", "name length")
-T.eq(byLabel["Raid leader's crown"].key, "raid.showLeader", "leader crown")
+T.eq(byLabel["Raid leader's crown and assistants' flags"].key, "raid.showLeader", "leader crown")
 for _, e in ipairs(page.options) do
     for _, field in ipairs({ "text", "tip" }) do
         local s = e[field]

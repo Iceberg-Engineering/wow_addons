@@ -436,7 +436,7 @@ for _, e in ipairs(page.options) do
     if e.label == "Party frames shown" then partyWhich = e end
     if e.label == "Raid frames shown" then raidWhich = e end
 end
-T.eq(table.concat(tabs, ","), "Party,Party size,Raid,Raid layout,Raid size,Healing,Click-casting", "tabs")
+T.eq(table.concat(tabs, ","), "Party,Party size,Raid,Raid layout,Raid size,Healing,Range and status,Click-casting", "tabs")
 T.eq(#partyWhich.choices, 4, "party frames: four choices")
 T.eq(#raidWhich.choices, 4, "raid frames: four choices too, now Fathom has its own")
 partyWhich.set("both")

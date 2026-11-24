@@ -1450,6 +1450,7 @@ function T.reset()
         AddOnProfilerMetric = { SessionAverageTime = 0, RecentAverageTime = 1, EncounterAverageTime = 2, LastTime = 3, PeakTime = 4 },
         PowerType = { Mana = 0, Rage = 1, Energy = 3, ComboPoints = 4 },
         CompressionMethod = { Deflate = 0, Zlib = 1 },
+        SummonStatus = { None = 0, Pending = 1, Accepted = 2, Declined = 3 },
     }, { __index = function() return setmetatable({}, { __index = function() return 0 end }) end })
 
     _G.EventRegistry = {
@@ -1708,7 +1709,36 @@ function T.reset()
         return Secret.maybe(W.powerSecret, d and d.maxPower or 0)
     end
     _G.UnitPowerType = function(u) local d = unit(u) return d and d.powerType or 0, "MANA" end
-    _G.UnitInRange = function(u) local d = unit(u) return Secret.new(not d or d.inRange ~= false), Secret.new(true) end
+    -- Always two secrets, as measured on Forever: in range (d.inRange,
+    -- default true) and checked (d.rangeChecked, default true; the game
+    -- answers false, false for you).
+    _G.UnitInRange = function(u)
+        local d = unit(u)
+        if u == "player" then return Secret.new(false), Secret.new(false) end
+        return Secret.new(not d or d.inRange ~= false), Secret.new(not d or d.rangeChecked ~= false)
+    end
+    -- Ready checks (W.units[u].ready: "ready", "notready", "waiting"; nil
+    -- with no check).
+    _G.GetReadyCheckStatus = function(u) local d = unit(u) return d and d.ready or nil end
+    _G.GetReadyCheckTimeLeft = function() return W.readyCheckLeft or 0 end
+    -- A resurrection on its way (W.units[u].resurrect).
+    _G.UnitHasIncomingResurrection = function(u) local d = unit(u) return d and d.resurrect == true or false end
+    -- Summons (W.units[u].summon: 1 pending, 2 accepted, 3 declined).
+    _G.C_IncomingSummon = {
+        HasIncomingSummon = function(u) local d = unit(u) return d ~= nil and (d.summon or 0) > 0 end,
+        IncomingSummonStatus = function(u) local d = unit(u) return d and d.summon or 0 end,
+    }
+    -- Another phase (W.units[u].phase, an Enum.PhaseReason number), secret
+    -- when identity is; distance (W.units[u].distance squared, default 100).
+    _G.UnitPhaseReason = function(u)
+        local d = unit(u)
+        return Secret.maybe(W.identitySecret, d and d.phase or nil)
+    end
+    _G.UnitDistanceSquared = function(u)
+        local d = unit(u)
+        if not d then return 0, false end
+        return d.distance or 100, true
+    end
     _G.UnitIsDeadOrGhost = function(u) local d = unit(u) or (u == "player" and W.player) return d and (d.dead or d.ghost) or false end
     _G.UnitOnTaxi = function(u) return u == "player" and W.player.taxi == true end
     _G.UnitIsConnected = function(u) local d = unit(u) return not (d and d.offline) end
@@ -1794,7 +1824,11 @@ function T.reset()
         local d = unit(u)
         return Secret.maybe(W.identitySecret, d and d.leader == true or false)
     end
-    _G.UnitIsGroupAssistant = function() return false end
+    -- A raid assistant: W.units[u].assist, secret when identity is.
+    _G.UnitIsGroupAssistant = function(u)
+        local d = unit(u)
+        return Secret.maybe(W.identitySecret and u ~= "player", d and d.assist == true or false)
+    end
     _G.IsInRaid = function() return W.raid == true end
     _G.GetNumGroupMembers = function() return W.groupSize or 0 end
     _G.GetNumSubgroupMembers = function() return math.max(0, (W.groupSize or 0) - 1) end
