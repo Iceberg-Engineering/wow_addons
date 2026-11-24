@@ -648,6 +648,37 @@ function Kit.Input(parent, width, opts)
     return box
 end
 
+-- A labelled one-line text box for settings pages (Kit.Render's "input"):
+-- the label on the left, as a toggle's, and the box filling the rest of
+-- the row. set(text) on Enter or when focus leaves; Escape puts the text
+-- back. Greyed (Kit.SetEnabled), it takes no text: the box loses the mouse
+-- and a commit changes nothing.
+function Kit.Field(parent, label, get, set, width, opts)
+    opts = opts or {}
+    width = width or 300
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetSize(width, Kit.px(24))
+    f.label = Kit.Text(f, "body", 12.5, "text")
+    f.label:SetPoint("LEFT")
+    f.label:SetText(label)
+    local box = Kit.Input(f, math.max(80, width - (f.label:GetStringWidth() or 0) - 10), {
+        maxLetters = opts.maxLetters or 255, mono = opts.mono,
+        onCommit = function(text)
+            if f.off then f:Refresh() return end
+            if set then set(text) end
+        end })
+    box:SetPoint("LEFT", f.label, "RIGHT", 10, 0)
+    box:SetPoint("RIGHT", f, "RIGHT")
+    f.input = box
+    function f:Refresh()
+        if box:HasFocus() then return end
+        local v = get and get()
+        box:SetText(type(v) == "string" and v or "")
+    end
+    f:Refresh()
+    return f
+end
+
 -- A picker: a button with an arrow showing the current choice; clicking
 -- lists the choices. choices() -> { { value = v, text = "..." }, ... }.
 -- Esc closes the list only; a long list shows ten rows and scrolls.
@@ -819,6 +850,10 @@ function Kit.SetEnabled(w, on, why)
         if not on and w.button.unhover then w.button.unhover() end
     end
     if w.slider then w.slider:EnableMouse(on) end
+    if w.input then
+        w.input:EnableMouse(on)
+        if not on then w.input:ClearFocus() end
+    end
 end
 
 ---------------------------------------------------------------------------
@@ -1306,6 +1341,8 @@ function Kit.Render(parent, entries, db, changed, opts)
             local choices = type(e.choices) == "function" and protect(e.choices) or function() return e.choices end
             local safe = function() return choices() or {} end
             w, h = Kit.Dropdown(target, e.label, safe, get, set, math.min(width - indent, 260)), Kit.px(50)
+        elseif e.type == "input" then
+            w, h = Kit.Field(target, e.label, get, set, math.min(width - indent, 320), { maxLetters = e.maxLetters, mono = e.mono }), Kit.px(28)
         elseif e.type == "colour" then
             w, h = Kit.Swatch(target, e.label, get, set, { reset = protect(e.reset), bind = e.bind, locked = e.locked,
                 alpha = e.alpha, tip = e.tip, width = math.min(width - indent, 320) }), Kit.px(24)
@@ -1338,7 +1375,7 @@ function Kit.Render(parent, entries, db, changed, opts)
             -- not its (mouse-less) container; a slider's row and its bar.
             -- While greyed, the reason comes first.
             if (e.tip or when) and e.type ~= "colour" then
-                local hovers = { w.button or w }
+                local hovers = { w.button or w.input or w }
                 if w.slider then
                     w:EnableMouse(true)
                     hovers[2] = w.slider

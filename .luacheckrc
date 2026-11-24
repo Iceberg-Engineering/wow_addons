@@ -22,7 +22,7 @@ local FETTLE_API = {
     "issecretvalue", "InCombatLockdown", "IsLoggedIn", "GetTime", "GetBuildInfo", "GetLocale", "ReloadUI",
     "GetAddOnMemoryUsage", "UpdateAddOnMemoryUsage", "UISpecialFrames", "STANDARD_TEXT_FONT",
     "RAID_CLASS_COLORS", "GameTooltip", "PlaySound", "SOUNDKIT", "GetCVar", "GetCVarBool", "SetCVar",
-    "RegisterStateDriver", "UnregisterStateDriver", "RegisterUnitWatch", "UnregisterUnitWatch",
+    "RegisterStateDriver", "SecureCmdOptionParse", "UnregisterStateDriver", "RegisterUnitWatch", "UnregisterUnitWatch",
     "RegisterAttributeDriver", "SecureHandlerWrapScript", "SecureHandlerSetFrameRef",
     "UnitExists", "UnitName", "UnitFullName", "GetNormalizedRealmName", "UnitClass", "UnitLevel", "UnitHealth", "UnitHealthMax", "UnitPower",
     "UnitPowerMax", "UnitPowerType", "UnitInRange", "UnitIsDeadOrGhost", "UnitIsConnected", "UnitIsUnit", "UnitHasVehicleUI", "UnitHasVehiclePlayerFrameUI",

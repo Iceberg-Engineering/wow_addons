@@ -1,8 +1,8 @@
 -- Fettle_ActionBars: one bar (action, pet or stance). A secure state header holds the buttons:
 --   - visibility: hidden in pet battles and while the game shows its
---     override or vehicle bar (those stay the game's, DESIGN.md), else shown;
---     the pet bar only with a pet, the stance bar also with a possess bar
---     hidden (def.visibility)
+--     override or vehicle bar (those stay the game's, DESIGN.md); the pet
+--     bar only with a pet, the stance bar also with a possess bar hidden
+--     (def.hides); else the player's choice (Visibility.lua)
 --   - bar 1 only: a page driver, as the game's main bar pages: possess,
 --     vehicle and override pages, the skyriding bar, bars 2 to 6 picked with
 --     Shift+number or the page arrows, then stance and form pages
@@ -15,8 +15,6 @@ local host = ns.host
 local Bar = {}
 Bar.__index = Bar
 ns.Bar = Bar
-
-local VISIBILITY = "[petbattle] hide; [overridebar] hide; [vehicleui] hide; show"
 
 -- "possess" is resolved in the snippet to whichever special bar is up.
 ns.PAGING = "[overridebar] possess; [vehicleui] possess; [possessbar] possess; [shapeshift] possess; "
@@ -64,6 +62,7 @@ function ns.NewBar(def)
         header:SetAttribute("_onstate-page", ON_PAGE)
     end
     header:Hide()
+    self:HookFade(header)
     return self
 end
 
@@ -86,6 +85,7 @@ function Bar:Build()
         for i = 1, def.count or 12 do
             local btn = new(self, i)
             self.buttons[i] = btn
+            self:HookFade(btn.frame)
             if def.paging then
                 btn.frame:SetAttribute("_childupdate-page", ON_CHILD_PAGE)
                 if page then btn.frame:SetAttribute("action", (page - 1) * 12 + i) end
@@ -143,13 +143,14 @@ function Bar:Enable(on)
             -- when they hide: watched (Hide.Watch), out of combat, once.
             ns.Hide.Watch(self.def)
             if self.def.paging then RegisterStateDriver(self.header, "page", ns.PAGING) end
-            RegisterStateDriver(self.header, "visibility", self.def.visibility or VISIBILITY)
+            self:RegisterVisibility()
         else
             if self.def.paging then UnregisterStateDriver(self.header, "page") end
             UnregisterStateDriver(self.header, "visibility")
             self.header:Hide()
         end
     end, "enable." .. self.key)
+    self:UpdateFade()
     self:Bind()
     self:Redraw()
 end

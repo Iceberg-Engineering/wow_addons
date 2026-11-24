@@ -50,7 +50,7 @@ T.eq(T.world.autocastToggled[1], 4, "right-click toggles autocast")
 T.eq(#T.world.autocastToggled, 1, "once per click")
 p4.scripts.PostClick(p4, "LeftButton")
 T.eq(#T.world.autocastToggled, 1, "left-click doesn't")
-T.check(pet.header.stateDrivers.visibility:find("[@pet,exists] show", 1, true), "pet bar shows with a pet")
+T.check(pet.header.stateDrivers.visibility:find("[@pet,noexists] hide", 1, true), "pet bar shows with a pet")
 T.eq(T.world.overrideBindings["CTRL-F1"].click, p1:GetName(), "pet binding")
 T.world.petActions[2] = { name = "Follow", texture = 1002 }
 T.fire("PET_BAR_UPDATE")

@@ -20,6 +20,7 @@ local function apply()
         if s.enabled then bar:Build() end
         bar:Layout()
         bar:Enable(s.enabled)
+        bar.customSeen = s.visibilityCustom -- (the invalid-text note's last text)
         hide[def.key] = s.hideGame -- hidden with or without Fettle's
     end
     ns.Hide.Apply(hide)
@@ -313,6 +314,17 @@ local function settingChanged(_, key)
         bar:UpdateHotkeys()
     elseif field == "showMacroText" then
         bar:Update()
+    elseif field == "visibility" or field == "visibilityCustom" then
+        -- The driver out of combat, the fade at once. A custom string
+        -- that can't be used says so (the bar shows always meanwhile),
+        -- once per text written, not each time the box loses focus.
+        local s = bar:Settings()
+        local fresh = field == "visibility" or s.visibilityCustom ~= bar.customSeen
+        bar.customSeen = s.visibilityCustom
+        if fresh and s.visibility == "custom" and not ns.CheckVisibility(s.visibilityCustom) then
+            host:Print(host.L["%s shows always: its custom visibility is empty or not valid. Write conditions in brackets, each followed by show or hide, such as: [combat] show; hide"]:format(bar.def.label))
+        end
+        bar:ApplyVisibility()
     else
         apply()
     end
@@ -373,6 +385,17 @@ for _, def in ipairs(ns.BARS) do
         { type = "toggle", label = "Key bindings", key = key .. ".showHotkeys" },
         not def.kind and { type = "toggle", label = "Macro names", key = key .. ".showMacroText" } or nil,
     })) do options[#options + 1] = e end
+    -- When the bar shows (Visibility.lua). The custom conditions only
+    -- with Custom picked.
+    local shows = Which.Needs(bar, { type = "dropdown", label = "Shows", key = key .. ".visibility", choices = ns.VISIBILITY,
+        tip = "Faded bars come back when you point at them. Every bar shows while Edit Mode is open. Vehicles and pet battles still hide it. Keybind mode can't reach a hidden or combat-only bar: set its keys in the game's Key Bindings." })
+    local custom = Which.Needs(bar, { type = "input", label = "Custom conditions", key = key .. ".visibilityCustom",
+        tip = "Macro conditions, each followed by show or hide, such as: [combat][harm] show; hide. With no plain show or hide at the end, the bar shows when nothing matches. Empty or not valid: the bar shows always. A misspelt condition may just never match." })
+    local fettle, needsWhy = custom.enabledWhen, custom.whyNot
+    custom.enabledWhen = function() return fettle() and host:GetDB()[key].visibility == "custom" end
+    custom.whyNot = function() return fettle() and "Only while \"Shows\" is Custom." or needsWhy end
+    options[#options + 1] = shows
+    options[#options + 1] = custom
 end
 
 host:AddSettingsPage({

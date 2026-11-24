@@ -36,10 +36,10 @@ ns.BARS = {
     -- Pet and stance bars (2.6): ten buttons each, their own kind of button.
     { key = "pet", point = "BOTTOM", x = -170, y = 171, label = "Pet bar", kind = "pet", count = 10,
         binding = "BONUSACTIONBUTTON", game = { "PetActionBar", "PetActionBarFrame" }, gameButton = "PetActionButton",
-        visibility = "[petbattle] hide; [overridebar] hide; [vehicleui] hide; [possessbar] hide; [@pet,exists] show; hide" },
+        hides = "[petbattle] hide; [overridebar] hide; [vehicleui] hide; [possessbar] hide; [@pet,noexists] hide; " },
     { key = "stance", point = "BOTTOM", x = 170, y = 171, label = "Stance bar", kind = "stance", count = 10,
         binding = "SHAPESHIFTBUTTON", game = { "StanceBar", "StanceBarFrame" }, gameButton = "StanceButton",
-        visibility = "[petbattle] hide; [overridebar] hide; [vehicleui] hide; [possessbar] hide; show" },
+        hides = "[petbattle] hide; [overridebar] hide; [vehicleui] hide; [possessbar] hide; " },
 }
 
 -- Per bar: enabled (Fettle's bar shows) and hideGame (the game's bar is
@@ -51,6 +51,10 @@ local function bar(on, perRow, buttons, size)
     return {
         enabled = on, hideGame = on, buttons = buttons or 12, perRow = perRow, size = size or 36, spacing = 4,
         showHotkeys = true, showMacroText = true,
+        -- When the bar shows (Visibility.lua): "always", "combat",
+        -- "nocombat", "mouseover", "hidden" or "custom" (the macro
+        -- conditions in visibilityCustom).
+        visibility = "always", visibilityCustom = "",
     }
 end
 
