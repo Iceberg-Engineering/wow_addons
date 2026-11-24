@@ -664,6 +664,28 @@ T.check(not ns.bagBar.frame:IsShown() or ns.bagBar:Count() == 0, "Fettle's bag b
 T.eq(fieldsWritten(), "", "no fields written (Forever)")
 
 ---------------------------------------------------------------------------
+-- Loaded while Edit Mode is already open (on demand, after login): the
+-- game's empty BagsBar held at once, released when Edit Mode closes.
+---------------------------------------------------------------------------
+T.reset()
+world()
+T.strictFrames = true
+T.addon("Fettle_Options")
+T.addon("Fettle_DataBars")
+F = T.loadAddon("Fettle", { modulesOn = false })
+T.login()
+T.check(W.addons.Fettle_DataBars.ns.bagBar == nil, "the module not loaded at login")
+EventRegistry:TriggerEvent("EditMode.Enter")
+T.eq(F.Modules.Load("DataBars"), true, "loaded with Edit Mode open")
+ns = W.addons.Fettle_DataBars.ns
+T.check(allIn(game.bags, ns.bagBar.inner), "the bag buttons in Fettle's bar")
+T.check(ns.Hide.IsHidden(BagsBar) and BagsBar:GetParent() == ns.Hide.Parent() and not BagsBar:IsVisible(),
+    "BagsBar held at once")
+EventRegistry:TriggerEvent("EditMode.Exit")
+T.check(not ns.Hide.IsHidden(BagsBar) and BagsBar:GetParent() == UIParent and BagsBar:IsVisible(),
+    "and released when Edit Mode closes")
+
+---------------------------------------------------------------------------
 -- An older client: the buttons by name (no MICRO_BUTTONS), moved one by
 -- one by the game, the key ring, and VehicleMenuBar.
 ---------------------------------------------------------------------------
