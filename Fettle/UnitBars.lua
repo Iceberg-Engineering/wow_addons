@@ -11,9 +11,21 @@ ns.UnitBars = UnitBars
 
 UnitBars.WHITE = "Interface\\Buttons\\WHITE8x8"
 
--- True for a value addon code may compare or use as a key.
+-- True for a value that may be secret: the one test that comes before
+-- any other use of it, a comparison with nil included (R3.4: whether the
+-- client allows secret == nil from addon code is for the probe to say,
+-- so nothing here relies on it).
+local function isSecret(v)
+    return issecretvalue ~= nil and issecretvalue(v)
+end
+UnitBars.IsSecret = isSecret
+
+-- True for a value addon code may compare or use as a key. The secrecy
+-- check comes first, and only a value known not to be secret is compared
+-- with nil.
 local function readable(v)
-    return v ~= nil and not (issecretvalue and issecretvalue(v)) -- secret-ok
+    if isSecret(v) then return false end
+    return v ~= nil
 end
 UnitBars.Readable = readable
 
@@ -161,15 +173,22 @@ end
 -- maths, which addon code can't do on secrets. The calculator does the same
 -- sums inside the game, and its clamp modes are set to match those frames
 -- (see configure). It is used only once it proves itself: every method
--- this file calls must exist, and any error from it (making, filling or
--- reading) drops it for good, and the plain getters take over.
+-- this file calls must exist, and an error making it or setting its modes
+-- drops it for good. An error filling or reading it (for one unit, say a
+-- token the game refuses in an arena) only sends that one update to the
+-- plain getters; several in a row with no success between pause it until
+-- the next loading screen, which tries it again (R3.4).
 --
--- The plain getters (a client without the calculator, or one that failed):
+-- The plain getters (a client without the calculator, or a failed call):
 -- UnitGetIncomingHeals, UnitGetTotalAbsorbs and UnitGetTotalHealAbsorbs
 -- also go straight to the bars; only the parts that need maths (your heals
 -- apart from others', and the glow) are worked out, and only when every
 -- value involved is readable (issecretvalue). Otherwise all heals show as
--- one and the glow stays off.
+-- one and the glow stays off. They run under pcall too: if they fail as
+-- well, the overlays are hidden for that update.
+--
+-- Secrets (R3.4): every value that comes back from the game is tested with
+-- issecretvalue before anything else, a comparison with nil included.
 
 -- The unit events that change what the overlays show. Frames also redraw
 -- them on UNIT_MAXHEALTH and, while any overlay shows, on UNIT_HEALTH
@@ -224,15 +243,27 @@ end
 
 -- One calculator for every bar: each update fills it and reads it back at
 -- once, so it holds nothing between calls. Made when first needed; false
--- once it is missing or has failed (then the plain getters are used).
+-- once it is missing or broken (then the plain getters are used).
 local calculator
--- Why the calculator is not in use, set once when it is dropped (nil while
--- it is in use or not yet made); the probe records it. err: an error
--- message, or anything else (only a string is kept).
+-- Why the calculator is not in use (nil while it is in use or not yet
+-- made); the probe records it. Set for good by drop, or while paused.
 UnitBars.calculatorDropped = nil
+-- The last error from filling or reading it, as it came (the probe
+-- records it), and how many calls have failed in a row.
+UnitBars.calculatorError = nil
+UnitBars.calculatorFailures = 0
+-- Failed calls in a row, with no success between, that pause it.
+UnitBars.CALCULATOR_FAILURE_LIMIT = 5
+-- The last error from the plain getters, as it came (for the probe).
+UnitBars.gettersError = nil
+
+-- err: an error message, or anything else (only a plain string is kept).
+local function reason(why, err)
+    if not isSecret(err) and type(err) == "string" then why = why .. ": " .. err:sub(1, 120) end
+    return why
+end
 local function drop(why, err)
-    if type(err) == "string" then why = why .. ": " .. err:sub(1, 120) end
-    UnitBars.calculatorDropped = why
+    UnitBars.calculatorDropped = reason(why, err)
     return false
 end
 local function makeCalculator()
@@ -241,6 +272,7 @@ local function makeCalculator()
     end
     local ok, c = pcall(CreateUnitHealPredictionCalculator)
     if not ok then return drop("making it failed", c) end
+    if isSecret(c) then return drop("making it gave a secret") end
     if c == nil then return drop("making it gave nothing") end
     for _, name in ipairs(UnitBars.CALCULATOR_METHODS) do
         if not method(c, name) then return drop("no method " .. name) end
@@ -249,8 +281,33 @@ local function makeCalculator()
     if not set then return drop("setting its modes failed", err) end
     return c
 end
+
+-- Paused after too many failed calls in a row: the next loading screen
+-- (PLAYER_ENTERING_WORLD: leaving the arena or battleground, a new
+-- instance) tries it again. The event is registered only while paused.
+local paused = false
+local resumer = CreateFrame("Frame") -- no parent: runs with the UI hidden too
+resumer:SetScript("OnEvent", function(f)
+    f:UnregisterEvent("PLAYER_ENTERING_WORLD")
+    paused = false
+    UnitBars.calculatorFailures = 0
+    UnitBars.calculatorDropped = nil
+end)
+UnitBars.calculatorResumer = resumer
+local function failed(err)
+    UnitBars.calculatorError = err
+    local n = UnitBars.calculatorFailures + 1
+    UnitBars.calculatorFailures = n
+    if n >= UnitBars.CALCULATOR_FAILURE_LIMIT and not paused then
+        paused = true
+        UnitBars.calculatorDropped = reason("paused after " .. n .. " failed calls in a row", err)
+        resumer:RegisterEvent("PLAYER_ENTERING_WORLD")
+    end
+end
+
 local function getCalculator()
     if calculator == nil then calculator = makeCalculator() end
+    if paused then return nil end
     return calculator or nil
 end
 UnitBars.PredictionCalculator = getCalculator
@@ -339,9 +396,18 @@ function UnitBars.PredictionWanted(opts)
     return opts ~= nil and (opts.heals or opts.absorbs or opts.healAbsorbs) and true or false
 end
 
+-- v, or 0 for nil. A secret is passed on as it is, before any comparison.
 local function orZero(v)
-    if v == nil then return 0 end -- secret-ok (a nil check: a secret is never nil)
+    if isSecret(v) then return v end
+    if v == nil then return 0 end
     return v
+end
+
+-- True when v holds an amount, a secret one included (the getters give nil
+-- for yours when the split can't be worked out).
+local function hasAmount(v)
+    if isSecret(v) then return true end
+    return v ~= nil
 end
 
 -- fn(...) or 0, and 0 when the client has no fn.
@@ -361,9 +427,10 @@ local function fromCalculator(c, unit)
     return orZero(all), orZero(mine), orZero(others), orZero(absorb), clamped, orZero(healAbsorb)
 end
 
--- Older clients: the plain getters, with maths only on readable values.
--- mine and others are nil when the split can't be worked out, clamped is
--- nil when it isn't known.
+-- Older clients, or a failed calculator call: the plain getters, with
+-- maths only on readable values. mine and others are nil when the split
+-- can't be worked out, clamped is nil when it isn't known. Run under pcall
+-- (no closure: Update calls pcall(fromGetters, unit)).
 local function fromGetters(unit)
     local all = amount(UnitGetIncomingHeals, unit)
     local mine = amount(UnitGetIncomingHeals, unit, "player")
@@ -410,11 +477,21 @@ function Prediction:Update(unit, opts, full)
     local c = getCalculator()
     if c then
         ok, all, mine, others, absorb, clamped, healAbsorb = pcall(fromCalculator, c, unit)
-        -- A calculator that fails once is dropped for good.
-        if not ok then calculator = drop("filling or reading it failed", all) end
+        -- A failed call sends this update to the getters; a success
+        -- clears the count of failures in a row.
+        if ok then
+            UnitBars.calculatorFailures = 0
+        else
+            failed(all)
+        end
     end
     if not ok then
-        all, mine, others, absorb, clamped, healAbsorb = fromGetters(unit)
+        ok, all, mine, others, absorb, clamped, healAbsorb = pcall(fromGetters, unit)
+        -- The getters failed too: nothing shown rather than a stale amount.
+        if not ok then
+            UnitBars.gettersError = all
+            return self:Clear()
+        end
     end
     -- Incoming heals: split, yours then others'; otherwise all of them in
     -- one, on the others' bar (yours stays empty). Switched off, both stay
@@ -422,7 +499,7 @@ function Prediction:Update(unit, opts, full)
     if not opts.heals then
         self.mine:SetValue(0)
         self.others:SetValue(0)
-    elseif split and mine ~= nil then -- secret-ok (a nil check)
+    elseif split and hasAmount(mine) then
         self.mine:SetValue(mine)
         self.others:SetValue(others)
     else
@@ -433,12 +510,14 @@ function Prediction:Update(unit, opts, full)
     self.others:Show()
     if opts.absorbs then
         self.absorb:SetValue(absorb)
-        if clamped == nil then -- secret-ok (a nil check)
-            self.glow:SetAlpha(0)
-        elseif readable(clamped) then
-            self.glow:SetAlpha(clamped and 1 or 0) -- secret-ok (checked)
-        else
+        -- The secrecy check first: a secret goes straight to the widget;
+        -- otherwise clamped is true, false, or nil when it isn't known.
+        if isSecret(clamped) then
             self.glow:SetAlphaFromBoolean(clamped, 1, 0)
+        elseif clamped then -- secret-ok (checked just above)
+            self.glow:SetAlpha(1)
+        else
+            self.glow:SetAlpha(0)
         end
         self.absorb:Show()
     else
