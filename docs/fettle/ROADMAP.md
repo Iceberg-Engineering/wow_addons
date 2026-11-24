@@ -53,7 +53,7 @@ Items in the first table block release 0.1.0 (1.16). The second table can follow
 
 | # | Item | Depends on | Status |
 | --- | --- | --- | --- |
-| R1.11 | One look everywhere. One widget kit shared by Options, Larder, LFG (and Chat next), following the theme in Huddle and Larder too, with a visible scrollbar, dropdowns with an arrow that Esc closes on their own, and button tooltips. Huddle and Larder windows get the `control` borders and accent hover that R1.4 gave the settings window [PERF-07, PERF-12, Q9, UX-05, UX-07, UX-15, UX-16, UX-19, UX-24] | R1.6 | In review |
+| R1.11 | One look everywhere. One widget kit shared by Options, Larder, LFG (and Chat next), following the theme in Huddle and Larder too, with a visible scrollbar, dropdowns with an arrow that Esc closes on their own, and button tooltips. Huddle and Larder windows get the `control` borders and accent hover that R1.4 gave the settings window [PERF-07, PERF-12, Q9, UX-05, UX-07, UX-15, UX-16, UX-19, UX-24] | R1.6 | Merged |
 | R1.12 | Text you can read. A text size and window scale setting [UX-08] | R1.11 | Not started |
 | R1.13 | Larder uses less memory and time. Usable check only for consumables, aura events that only refresh a duration ignored, each buff's text read once, spell-data events filtered, item cache bounded [PERF-04 to PERF-08; one shared aura walk for Larder and its reminder moved to R1.15] | R1.5 | Merged |
 | R1.14 | The group finder costs nothing until you open it. LFG loads when first opened instead of at login [PERF-03] | R1.6, R1.11 | Not started |
