@@ -16,7 +16,7 @@
 -- can only step in 8-64 ms, and the bar jumps. With secret times there is
 -- no maths: the times go to the bar as they are (allowed with secrets) and
 -- it fills from the clock, as before (still choppy after long uptime).
-
+--
 -- Remaining-time text needs maths on the times, so it only shows when they
 -- are readable. "Is it casting?" is answered by castBarID, which is never
 -- secret. The OnUpdate, which exists only while a cast shows, does that
