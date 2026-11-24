@@ -21,7 +21,7 @@ Wizard.OVERLAPS = {
     Auras = { "ElvUI" },
     Bags = { "ElvUI", "Bagnon", "AdiBags", "ArkInventory", "BetterBags", "Baganator", "Combuctor", "LiteBag" },
     Minimap = { "ElvUI", "SexyMap", "BasicMinimap", "MinimapButtonButton", "MBB" },
-    Tooltip = { "ElvUI", "TipTac" },
+    Tooltip = { "ElvUI", "TipTac", "TinyTooltip", "Tooltipster" },
 }
 
 -- The first running addon that does this module's job, or nil.
