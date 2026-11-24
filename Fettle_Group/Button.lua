@@ -238,8 +238,9 @@ function Button:OnEvent(event)
         self:UpdatePrediction(true)
     elseif event == "UNIT_HEALTH" then
         self:UpdateHealth()
-        -- The over-absorb glow depends on health too.
-        if host:GetDB().absorbs then self:UpdatePrediction() end
+        -- The game clamps heals, absorbs and heal absorbs to the health
+        -- (and the glow depends on it), so they are worked out again.
+        if predictionWanted(host:GetDB()) then self:UpdatePrediction() end
     elseif event == "UNIT_POWER_FREQUENT" or event == "UNIT_MAXPOWER" then
         self:UpdatePower()
     elseif event == "UNIT_DISPLAYPOWER" then

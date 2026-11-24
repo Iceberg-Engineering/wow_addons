@@ -211,9 +211,9 @@ local GROWTH_CHOICES = {
     { value = "right", text = L["To the right"] },
     { value = "left", text = L["To the left"] },
 }
--- Heal prediction and absorbs (3.3): one set for party and raid, on the
--- Healing tab with click-casting (a seventh tab would wrap the tab row at
--- 130% text).
+-- Heal prediction and absorbs (3.3): one set for party and raid, at the top of
+-- the Healing tab, then click-casting (a seventh tab, or a longer name,
+-- wraps the tab row at 130% text, and one Size tab for both is too tall).
 local HEALING = {
     { type = "header", text = L["Heals and absorbs"] },
     { type = "toggle", label = L["Incoming heals"], key = "heals",

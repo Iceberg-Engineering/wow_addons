@@ -137,8 +137,9 @@ end
 -- one and the glow stays off.
 
 -- The unit events that change what the overlays show. Frames also redraw
--- them on UNIT_MAXHEALTH and, while absorbs show (the glow depends on
--- health), on UNIT_HEALTH, which every health bar listens for anyway.
+-- them on UNIT_MAXHEALTH and, while any overlay shows, on UNIT_HEALTH
+-- (the amounts are clamped to the health, and the glow depends on it),
+-- which every health bar listens for anyway.
 UnitBars.PREDICTION_EVENTS = { "UNIT_HEAL_PREDICTION", "UNIT_ABSORB_AMOUNT_CHANGED", "UNIT_HEAL_ABSORB_AMOUNT_CHANGED" }
 local IS_PREDICTION_EVENT = {}
 for _, e in ipairs(UnitBars.PREDICTION_EVENTS) do IS_PREDICTION_EVENT[e] = true end
@@ -158,14 +159,15 @@ UnitBars.CALCULATOR_METHODS = { "GetIncomingHeals", "GetDamageAbsorbs", "GetHeal
 -- The game's own unit frames (UnitFrameHealPredictionBars_Update in
 -- Blizzard_UnitFrame, 12.1.5) draw an absorb only in the health still
 -- missing after incoming heals, with the over-absorb glow for the rest; a
--- heal absorb only over the health there is; and heal absorbs and heals
--- each in full. The calculator's modes for the same, each set only when
+-- heal absorb only over the health there is, less incoming heals (hidden
+-- once the heals cover it); heals only up to the missing health. The
+-- calculator's modes for the same, each set only when
 -- the client has the setter and the enum value (the API docs give no
 -- defaults, so they are set rather than assumed; the probe records them).
 local MODES = {
     { "SetDamageAbsorbClampMode", "UnitDamageAbsorbClampMode", "MissingHealth" },
     { "SetHealAbsorbClampMode", "UnitHealAbsorbClampMode", "CurrentHealth" },
-    { "SetHealAbsorbMode", "UnitHealAbsorbMode", "Total" },
+    { "SetHealAbsorbMode", "UnitHealAbsorbMode", "ReducedByIncomingHeals" },
     { "SetIncomingHealClampMode", "UnitIncomingHealClampMode", "MissingHealth" },
 }
 UnitBars.CALCULATOR_MODES = MODES
@@ -189,16 +191,27 @@ end
 -- once, so it holds nothing between calls. Made when first needed; false
 -- once it is missing or has failed (then the plain getters are used).
 local calculator
+-- Why the calculator is not in use, set once when it is dropped (nil while
+-- it is in use or not yet made); the probe records it. err: an error
+-- message, or anything else (only a string is kept).
+UnitBars.calculatorDropped = nil
+local function drop(why, err)
+    if type(err) == "string" then why = why .. ": " .. err:sub(1, 120) end
+    UnitBars.calculatorDropped = why
+    return false
+end
 local function makeCalculator()
     if type(CreateUnitHealPredictionCalculator) ~= "function" or type(UnitGetDetailedHealPrediction) ~= "function" then
-        return false
+        return drop("not on this client")
     end
     local ok, c = pcall(CreateUnitHealPredictionCalculator)
-    if not ok or c == nil then return false end
+    if not ok then return drop("making it failed", c) end
+    if c == nil then return drop("making it gave nothing") end
     for _, name in ipairs(UnitBars.CALCULATOR_METHODS) do
-        if not method(c, name) then return false end
+        if not method(c, name) then return drop("no method " .. name) end
     end
-    if not pcall(configure, c) then return false end
+    local set, err = pcall(configure, c)
+    if not set then return drop("setting its modes failed", err) end
     return c
 end
 local function getCalculator()
@@ -363,7 +376,7 @@ function Prediction:Update(unit, opts, full)
     if c then
         ok, all, mine, others, absorb, clamped, healAbsorb = pcall(fromCalculator, c, unit)
         -- A calculator that fails once is dropped for good.
-        if not ok then calculator = false end
+        if not ok then calculator = drop("filling or reading it failed", all) end
     end
     if not ok then
         all, mine, others, absorb, clamped, healAbsorb = fromGetters(unit)

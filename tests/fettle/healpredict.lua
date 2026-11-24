@@ -125,13 +125,15 @@ for _, e in ipairs(UnitBars.PREDICTION_EVENTS) do
 end
 T.check(type(tank.events.events.UNIT_MAXHEALTH) == "table", "UNIT_MAXHEALTH too")
 T.eq(T.world.calculatorsMade, 1, "one calculator shared by every bar")
+T.eq(UnitBars.calculatorDropped, nil, "and in use: no reason to drop it")
 -- Its modes set to draw as the game's own frames do (the mock's defaults
 -- are the other choice each time).
 local calc = T.world.calculator
 T.eq(calc:GetDamageAbsorbClampMode(), Enum.UnitDamageAbsorbClampMode.MissingHealth,
     "absorbs clamped to the health missing after incoming heals")
 T.eq(calc:GetHealAbsorbClampMode(), Enum.UnitHealAbsorbClampMode.CurrentHealth, "heal absorbs to the health there is")
-T.eq(calc:GetHealAbsorbMode(), Enum.UnitHealAbsorbMode.Total, "heal absorbs in full, not less incoming heals")
+T.eq(calc:GetHealAbsorbMode(), Enum.UnitHealAbsorbMode.ReducedByIncomingHeals,
+    "heal absorbs less incoming heals (hidden once heals cover them)")
 T.eq(calc:GetIncomingHealClampMode(), Enum.UnitIncomingHealClampMode.MissingHealth, "heals clamped to the missing health")
 T.eq(calc:GetMaximumHealthMode(), T.world.calculatorDefaults.maximumHealth, "the maximum health mode left alone")
 
@@ -189,7 +191,7 @@ T.check(near(l, at(800)) and near(r, W), ("the absorb from 800, cut off at the b
 T.eq(p.absorb.value, 200, "the calculator gives only the 200 missing after heals (as the game's frames draw it)")
 T.eq(p.glow:GetAlpha(), 1, "the absorb doesn't fit: the glow lights up")
 l, r = visible(p.healAbsorb)
-T.check(near(l, at(500)) and near(r, at(600)), ("the heal absorb over the last 100 of the health (got %.1f to %.1f)"):format(l, r))
+T.check(near(l, r), ("200 of heals cover the heal absorb of 100: none drawn (got %.1f to %.1f)"):format(l, r))
 T.check(p.mine:IsShown() and p.others:IsShown() and p.absorb:IsShown() and p.healAbsorb:IsShown(), "all shown")
 
 -- Split on.
@@ -240,7 +242,13 @@ T.fire("UNIT_HEAL_PREDICTION", "party1")
 T.world.units.party1.healAbsorbs = 300
 T.fire("UNIT_HEAL_ABSORB_AMOUNT_CHANGED", "party1")
 l, r = visible(p.healAbsorb)
-T.check(near(l, at(300)) and near(r, at(600)), "heal absorb 300: 300 to 600")
+T.check(near(l, at(500)) and near(r, at(600)), "heal absorb 300 less 200 of heals: 500 to 600")
+T.world.units.party1.heals, T.world.units.party1.myHeals = 0, 0
+T.fire("UNIT_HEAL_PREDICTION", "party1")
+l, r = visible(p.healAbsorb)
+T.check(near(l, at(300)) and near(r, at(600)), "no heals coming: the whole 300, 300 to 600")
+T.world.units.party1.heals, T.world.units.party1.myHeals = 200, 50
+T.fire("UNIT_HEAL_PREDICTION", "party1")
 T.world.units.party1.healAbsorbs = 100
 T.fire("UNIT_HEAL_ABSORB_AMOUNT_CHANGED", "party1")
 
@@ -308,9 +316,22 @@ db.heals = true
 db.absorbs = false
 ns.Apply(); T.runStateDrivers()
 T.check(not p.absorb:IsShown(), "absorbs off: hidden, glow with them")
-calls = T.world.predictionCalls
+-- Heals are clamped to the missing health: a health change redraws them
+-- with absorbs off too.
+T.world.units.party1.health = 900
 T.fire("UNIT_HEALTH", "party1")
-T.eq(T.world.predictionCalls, calls, "without absorbs, a health change doesn't redraw the overlays")
+l = visible(p.mine)
+_, r = visible(p.others)
+T.check(near(l, at(900)) and near(r, W), ("at 900, 100 of the 200 heals fit (got %.1f to %.1f)"):format(l, r))
+T.eq(p.others.value, 50, "the game's answer worked out again: others' 50 of the 100 that fit")
+T.world.units.party1.health = 700
+T.fire("UNIT_HEALTH", "party1")
+l = visible(p.mine)
+_, r = visible(p.others)
+T.check(near(l, at(700)) and near(r, at(900)), ("damage to 700: the heal bar grows to all 200 (got %.1f to %.1f)"):format(l, r))
+T.eq(p.others.value, 150, "others' back to 150")
+T.world.units.party1.health = 600
+T.fire("UNIT_HEALTH", "party1")
 db.absorbs = true
 db.healAbsorbs = false
 ns.Apply(); T.runStateDrivers()
@@ -428,6 +449,16 @@ T.check(uns.frames.target.events.events.UNIT_HEAL_PREDICTION[1] == "target", "ta
 udb.absorbs = false
 uns.Apply()
 T.check(not pf.predict.absorb:IsShown(), "unit frames: absorbs off")
+-- Heals clamped to the missing health: with absorbs off, damage still
+-- redraws them.
+T.world.units.player.heals, T.world.units.player.health = 200, 900
+T.fire("UNIT_HEAL_PREDICTION", "player")
+T.eq(pf.predict.others.value, 100, "the player at 900: 100 of the 200 heals fit")
+T.world.units.player.health = 700
+T.fire("UNIT_HEALTH", "player")
+T.eq(pf.predict.others.value, 200, "damage to 700: the heal bar grows to all 200")
+T.world.units.player.heals, T.world.units.player.health = nil, 800
+T.fire("UNIT_HEALTH", "player")
 udb.heals, udb.healAbsorbs = false, false
 uns.Apply()
 T.check(pf.events.events.UNIT_HEAL_PREDICTION == nil, "everything off: no prediction events")
@@ -475,7 +506,7 @@ T.eq(tabKeys(upage.options, "Heals and absorbs"), "heals,splitHeals,absorbs,heal
 for _, file in ipairs({ "Fettle_Group/Group.lua", "Fettle_Units/Units.lua" }) do
     local src = assert(io.open(file)):read("*a")
     for line in src:gmatch("[^\n]+") do
-        if line:find("heals\"") or line:find("bsorbs\"") or line:find("Heals and absorbs") or line:find("Healing") then
+        if line:find("heals\"") or line:find("bsorbs\"") or line:find("Heals and absorbs") or line:find("Heals and clicks") then
             for field, str in line:gmatch("(%a+) = (\"[^\"]*\")") do
                 if field == "label" or field == "text" or field == "tip" then
                     T.check(false, file .. ": " .. field .. " " .. str .. " is not through L")
@@ -502,7 +533,13 @@ local function fits(pageKey, tabName, slack, label)
     T.check(shown.content.height <= view - slack, ("%s: %s fits (%d of %d px)"):format(label, tabName, shown.content.height, view - slack))
     return shown
 end
-local shown = fits("Group", "Healing", 30, "100%")
+-- Every tab of the party and raid page. (One Size tab for party and raid
+-- would be 666 px tall at 100%, and a seventh tab, or a longer name such
+-- as "Heals and clicks", wraps the tab row at 130%: so the size tabs stay
+-- apart and heal prediction shares the Healing tab with click-casting.)
+local GROUP_TABS = { "Party", "Party size", "Raid", "Raid layout", "Raid size", "Healing" }
+local shown
+for _, tab in ipairs(GROUP_TABS) do shown = fits("Group", tab, 30, "100%") end
 T.eq(shown.controls.tabs:GetHeight(), 26, "the party and raid tabs stay on one row")
 fits("Units", "Heals and absorbs", 30, "100%")
 -- Toggling from the page reaches the frames.
@@ -527,7 +564,8 @@ T.world.sv = sv
 F = T.loadAddon("Fettle", { modulesOn = true })
 T.login()
 T.eq(F.Kit.textScale(), 1.3, "130% text in windows")
-fits("Group", "Healing", 0, "130%")
+for _, tab in ipairs(GROUP_TABS) do shown = fits("Group", tab, 0, "130%") end
+T.check(shown.controls.tabs:GetHeight() < 40, ("on one row at 130%% too (%d px)"):format(shown.controls.tabs:GetHeight()))
 fits("Units", "Heals and absorbs", 0, "130%")
 
 ---------------------------------------------------------------------------
@@ -541,6 +579,7 @@ T.login()
 ns = T.world.addons.Fettle_Group.ns
 db = ns.host:GetDB()
 T.eq(Fettle.UnitBars.PredictionCalculator(), nil, "no calculator on this client")
+T.eq(Fettle.UnitBars.calculatorDropped, "not on this client", "and the probe is told why")
 T.world.healthReadable = true -- a client without secret health
 T.world.units.party1 = { name = "Tankard", class = "WARRIOR", isPlayer = true, health = 600, maxHealth = 1000,
     role = "TANK", heals = 200, myHeals = 50, absorbs = 300, healAbsorbs = 100 }
@@ -636,6 +675,9 @@ local function brokenCalculator(label, opts)
     p, health = tank.predict, tank.health
     W = db.party.width - 2
     T.eq(Fettle.UnitBars.PredictionCalculator(), nil, label .. ": the calculator is not used")
+    local why = Fettle.UnitBars.calculatorDropped
+    T.check(type(why) == "string" and why:find(opts.why, 1, true) ~= nil,
+        label .. ": the reason kept for the probe (" .. tostring(why) .. ")")
     l, r = visible(p.others)
     T.check(near(l, at(600)) and near(r, at(800)), label .. ": heals from the getters, 600 to 800")
     T.eq(p.absorb.value, 300, label .. ": the absorb from the getters")
@@ -648,7 +690,7 @@ local function brokenCalculator(label, opts)
     local pf = T.world.addons.Fettle_Units.ns.frames.player
     T.eq(pf.health.value, 800, label .. ": the player frame's health still drawn")
 end
-brokenCalculator("a calculator missing a method", { calculator = function()
+brokenCalculator("a calculator missing a method", { why = "no method GetHealAbsorbs", calculator = function()
     return function()
         T.world.calculatorsMade = (T.world.calculatorsMade or 0) + 1
         return { isCalculator = true,
@@ -658,7 +700,7 @@ brokenCalculator("a calculator missing a method", { calculator = function()
 end })
 T.eq(T.world.calculatorsMade, 1, "made once, not again for every bar")
 T.eq(T.world.brokenReads, nil, "checked before use: never read")
-brokenCalculator("a calculator whose method errors", { calculator = function(make)
+brokenCalculator("a calculator whose method errors", { why = "filling or reading it failed: ", calculator = function(make)
     return function()
         local c = make()
         c.GetDamageAbsorbs = boom
@@ -666,8 +708,8 @@ brokenCalculator("a calculator whose method errors", { calculator = function(mak
     end
 end })
 T.eq(T.world.calculatorsMade, 1, "dropped after its first error, not made again")
-brokenCalculator("a calculator that can't be made", { calculator = function() return boom end })
-brokenCalculator("a calculator whose setter errors", { calculator = function(make)
+brokenCalculator("a calculator that can't be made", { why = "making it failed: ", calculator = function() return boom end })
+brokenCalculator("a calculator whose setter errors", { why = "setting its modes failed: ", calculator = function(make)
     return function()
         local c = make()
         c.SetDamageAbsorbClampMode = boom
@@ -675,7 +717,7 @@ brokenCalculator("a calculator whose setter errors", { calculator = function(mak
     end
 end })
 local errorsBefore
-brokenCalculator("UnitGetDetailedHealPrediction erroring", { detailed = function()
+brokenCalculator("UnitGetDetailedHealPrediction erroring", { why = "filling or reading it failed: ", detailed = function()
     return function(...) T.world.detailedCalls = (T.world.detailedCalls or 0) + 1; error("boom") end
 end })
 errorsBefore = T.world.detailedCalls
