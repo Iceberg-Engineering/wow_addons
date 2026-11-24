@@ -193,7 +193,10 @@ function Frame:Hide()
     self.shown = false
     if self.scripts.OnHide then T.insecure(self.scripts.OnHide, self) end
 end
-function Frame:SetShown(on) if on then self:Show() else self:Hide() end end
+-- Like the client: SetShown changes the state itself (OnShow and OnHide
+-- run), without going through the Lua Show or Hide, so secure hooks on
+-- those don't see it.
+function Frame:SetShown(on) if on then Frame.Show(self) else Frame.Hide(self) end end
 function Frame:IsShown() return self.shown end
 function Frame:IsVisible()
     local f = self
