@@ -91,6 +91,9 @@ function Welcome.Show(quiet)
     ns.combat.Run(function()
         if not options("ShowWizard") then return end
         for _, m in ipairs(Welcome.Offered()) do ns.DB.account.welcomeOffered[m.key] = true end
+        -- The account's first run: the parts page ticks the recommended
+        -- parts until the wizard is finished (Wizard.FirstRun).
+        if not ns.DB.account.welcomed then ns.DB.account.wizardFirstRun = true end
         ns.DB.account.welcomed = true
         ns.ShowWizard()
     end, "welcome")

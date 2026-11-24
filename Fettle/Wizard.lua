@@ -37,11 +37,12 @@ end
 -- Each row: { module, on (now), recommend, overlap (addon name or nil),
 -- tick }. recommend: no running addon does its job and it isn't one the
 -- player should pick for themselves (notSuggested). tick: what the page
--- starts with (R3.8, UX R3UX-05): on now, or recommended and never
--- switched on or off, so a first run that is only Next, Next, Finish
--- switches the recommended parts on. A part unticked at Finish is
--- recorded off (Wizard.Finish, declined), so it isn't ticked again.
+-- starts with (R3.8, UX R3UX-05): on now, or, on the account's first run
+-- only, recommended and never switched on or off, so a first run that is
+-- only Next, Next, Finish switches the recommended parts on. Later runs
+-- (/fettle wizard to change the theme, say) start from what is on now.
 function Wizard.Modules()
+    local first = Wizard.FirstRun()
     local out = {}
     for _, m in ipairs(ns.Modules.list) do
         if ns.Modules.IsInstalled(m) and ns.Welcome.CanLoad(m) and not ns.Modules.IsStandaloneEnabled(m) then
@@ -51,11 +52,21 @@ function Wizard.Modules()
             out[#out + 1] = {
                 module = m, on = on,
                 recommend = recommend, overlap = overlap,
-                tick = on or (recommend and not ns.Modules.IsSwitched(m.key)),
+                tick = on or (first and recommend and not ns.Modules.IsSwitched(m.key)),
             }
         end
     end
     return out
+end
+
+-- The account's first run: the wizard opened on an account never welcomed
+-- (Welcome.Show sets wizardFirstRun) and hasn't been finished since. An
+-- account welcomed before R3.8 has no wizardFirstRun, so it counts as
+-- finished: its opt-in parts were never recorded off, and ticking them
+-- would switch every one on.
+function Wizard.FirstRun()
+    local a = ns.DB.account
+    return a.wizardFirstRun == true and a.wizardFinished ~= true
 end
 
 -- Layout presets: where Fettle's frames sit. DPS is where they start;
@@ -93,10 +104,9 @@ end
 
 -- Apply the wizard's choices:
 --   frameText the text size on Fettle's frames (Themes.SetFrameText, the
---             Fonts and text page's setting), or nil to leave it
+--             Fonts and text page's setting) the player picked, or nil to
+--             leave it (a size changed elsewhere meanwhile stays)
 --   modules   [key] = on, for the modules page (only changes are applied)
---   declined  keys of parts the page ticked that the player unticked:
---             recorded off, so the wizard doesn't tick them again
 --   preset    a Wizard.PRESETS key, or nil to leave the frames where they are
 --   roles     true: make and use a profile per role
 --   takeover  list of modules to take over from their standalone
@@ -124,11 +134,6 @@ function Wizard.Finish(choices)
             end
         end
     end
-    for _, key in ipairs(choices.declined or {}) do
-        if ns.Modules.byKey[key] and not ns.Modules.IsEnabled(key) and not ns.Modules.IsSwitched(key) then
-            ns.Modules.SetEnabled(key, false)
-        end
-    end
     r.loaded, r.later, r.failed = ns.Welcome.Apply(on)
     if choices.preset then
         if not ns.EditMode.ApplyPreset(choices.preset) then r.presetLater = true end
@@ -139,5 +144,6 @@ function Wizard.Finish(choices)
         if r.took > 0 then r.reload = true end
     end
     ns.DB.account.welcomed = true
+    ns.DB.account.wizardFinished = true -- no more ticking recommended parts
     return r
 end

@@ -2,8 +2,8 @@
 -- in Fettle/Wizard.lua). Opens on the first login on an account and with
 -- /fettle wizard. Each page can be skipped, which leaves that part as it
 -- is; nothing but the theme changes until Finish, and closing the wizard
--- puts the theme back too. The parts page starts with the recommended
--- parts ticked, and a text size step sets the text on Fettle's frames
+-- puts the theme back too. On the account's first run the parts page
+-- starts with the recommended parts ticked, and a text size step sets the text on Fettle's frames
 -- (R3.8, UX R3UX-05, R3UX-06).
 
 local F = Fettle
@@ -100,8 +100,9 @@ pages.theme = {
 }
 
 -- The text on Fettle's frames in the world: the Fonts and text page's
--- setting (Themes.FrameText, R4.4), not a second one. Used at Finish; the
--- sample line under the sizes shows the size picked.
+-- setting (Themes.FrameText, R4.4), not a second one. Used at Finish, and
+-- only when the player picked a size here, so a size changed elsewhere
+-- while the wizard is open stays. The sample line shows the size picked.
 local SAMPLE = 12 -- a unit frame's name at 100%
 local function frameTextItems()
     local out = {}
@@ -135,7 +136,7 @@ pages.text = {
     enter = function(p)
         local y = radios(p, p.rows, frameTextItems(), function() return choice.frameText end,
             function(v)
-                choice.frameText = v
+                choice.frameText, choice.framePicked = v, true
                 showSample(p)
             end, p.top)
         y = y - 6
@@ -151,13 +152,13 @@ pages.text = {
         y = y - math.ceil(p.note:GetStringHeight() or 16) - 6
         p.height = -y
     end,
-    skip = function() choice.frameText = F.Themes.FrameTextSetting() end,
+    skip = function() choice.frameText, choice.framePicked = F.Themes.FrameTextSetting(), false end,
 }
 
 pages.modules = {
     title = L["Pick the parts you want"],
     build = function(p)
-        local _, y = text(p, L["The ticked parts are the ones Fettle suggests; untick any you don't want. Chat, Huddle and Larder change how you play the most, so you pick those. A part that would clash with another addon you run says so and starts unticked."], 0)
+        local _, y = text(p, L["Ticked parts are on, or are the ones Fettle suggests; untick any you don't want. Chat, Huddle and Larder change how you play the most, so you pick those. A part that would clash with another addon you run says so under it: you may want to leave it unticked."], 0)
         p.top = y
         p.scroll, p.list = Kit.Scroll(p)
         p.scroll:SetPoint("TOPLEFT", 0, y)
@@ -172,11 +173,7 @@ pages.modules = {
         for i, row in ipairs(rows) do
             local m = row.module
             local r = toggleAt(p.rows, list, i, function(t) return choice.modules[t.key] end,
-                function(t, on)
-                    choice.modules[t.key] = on
-                    -- Unticking a part the page ticked: recorded at Finish.
-                    choice.declined[t.key] = (choice.suggested[t.key] and not on) or nil
-                end)
+                function(t, on) choice.modules[t.key] = on end)
             r.key = m.key
             r.label:SetText(m.title)
             r:ClearAllPoints()
@@ -207,7 +204,6 @@ pages.modules = {
     end,
     skip = function()
         for k in pairs(choice.modules) do choice.modules[k] = F.Modules.IsEnabled(k) end
-        wipe(choice.declined) -- skipped: nothing was said no to
     end,
 }
 
@@ -228,7 +224,7 @@ pages.layout = {
         for _, it in ipairs(items) do
             if it.help then words[#words + 1] = it.text .. ": " .. it.help end
         end
-        if not p.help then p.help = Kit.Text(p, "body", 11, "muted") end
+        if not p.help then p.help = Kit.Text(p, "body", 12, "muted") end
         p.help:ClearAllPoints()
         p.help:SetPoint("TOPLEFT", PAD + 38, y)
         p.help:SetPoint("TOPRIGHT", -PAD, y)
@@ -239,7 +235,7 @@ pages.layout = {
             p.roles = Kit.Toggle(p, L["Make a profile for each role (Tank, Healer, Damage)"], function()
                 return choice.roles
             end, function(on) choice.roles = on end, WIDTH - 2 * PAD)
-            p.rolesNote = Kit.Text(p, "body", 11, "muted")
+            p.rolesNote = Kit.Text(p, "body", 12, "muted")
             p.rolesNote:SetJustifyH("LEFT")
             p.rolesNote:SetText(L["Each is a copy of the profile you use now, and is used when your specialisation has that role. A role that already has a profile keeps it."])
         end
@@ -304,12 +300,7 @@ local function finish()
         window.note:SetText(L["Can't move addons in combat. Try again when combat ends."])
         return
     end
-    local declined = {}
-    for key in pairs(choice.declined) do
-        if choice.modules[key] == false then declined[#declined + 1] = key end
-    end
-    table.sort(declined)
-    local r = F.Wizard.Finish({ frameText = choice.frameText, modules = choice.modules, declined = declined,
+    local r = F.Wizard.Finish({ frameText = choice.framePicked and choice.frameText or nil, modules = choice.modules,
         preset = choice.preset, roles = choice.roles, takeover = list })
     -- Separate addons left unticked: the player keeps them; stop asking.
     if #kept > 0 then F.Takeover.Decline(kept) end
@@ -407,13 +398,10 @@ function F.ShowWizard()
     if not window then build() end
     if window:IsShown() then return end -- already open: keep its choices
     window.finished = false
-    choice = { theme = F.DB.ActiveProfile().theme, frameText = F.Themes.FrameTextSetting(),
-        modules = {}, suggested = {}, declined = {}, preset = nil, roles = false, takeover = {} }
-    -- The recommended parts start ticked (R3.8, UX R3UX-05).
-    for _, row in ipairs(F.Wizard.Modules()) do
-        choice.modules[row.module.key] = row.tick
-        if row.tick and not row.on then choice.suggested[row.module.key] = true end
-    end
+    choice = { theme = F.DB.ActiveProfile().theme, frameText = F.Themes.FrameTextSetting(), framePicked = false,
+        modules = {}, preset = nil, roles = false, takeover = {} }
+    -- On the first run the recommended parts start ticked (R3.8, UX R3UX-05).
+    for _, row in ipairs(F.Wizard.Modules()) do choice.modules[row.module.key] = row.tick end
     -- Every separate addon that is running; ones the player said to keep
     -- before start unticked.
     choice.candidates = F.Takeover.Candidates(true)
