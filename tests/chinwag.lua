@@ -546,10 +546,11 @@ do
     local seen = false
     for _, l in ipairs(general.lines) do if l.text:find("old channel line", 1, true) then seen = true end end
     check(seen, "restored channel line shown in a tab with that channel")
-    eventFrame.scripts.OnEvent(eventFrame, "PLAYER_LOGOUT")
+    -- Saved through the host's logout hook.
+    ns.hostFrame.scripts.OnEvent(ns.hostFrame, "PLAYER_LOGOUT")
     check(type(ChinwagCharDB.history) == "table" and #ChinwagCharDB.history > 0, "history saved per character on logout")
     profile.keepHistory = false
-    eventFrame.scripts.OnEvent(eventFrame, "PLAYER_LOGOUT")
+    ns.hostFrame.scripts.OnEvent(ns.hostFrame, "PLAYER_LOGOUT")
     eq(ChinwagCharDB.history, nil, "nothing saved when history is off")
     profile.keepHistory = true
 end

@@ -27,10 +27,36 @@ T.check(ns.UI.LOGO:find("Fettle_Chat\\media", 1, true), "logo from the module fo
 T.eq(ns.UI.hex("accent"), "ff8000", "colour codes from the theme")
 T.check(F.settingsPages.Chat ~= nil, "a page in Fettle's settings")
 
+-- A theme change builds the windows again with the new colours.
+local builds = 0
+local realBuild = ns.Windows.Build
+ns.Windows.Build = function(...) builds = builds + 1 return realBuild(...) end
+F.Themes.Set("neutral")
+T.check(builds > 0, "theme change redraws the chat windows")
+ns.Windows.Build = realBuild
+
 -- /chinwag off switches the module off (Fettle's switch), not a flag of its own.
 SlashCmdList.FETTLE_CHAT("off")
 T.check(not F.Modules.IsEnabled("Chat"), "/chinwag off switches the Chat module off")
 T.eq(rawget(FettleDB.global, "Chat").enabled, true, "its own flag left alone")
+-- /chinwag on switches it back on.
+SlashCmdList.FETTLE_CHAT("on")
+T.check(F.Modules.IsEnabled("Chat"), "/chinwag on switches the Chat module on")
+SlashCmdList.FETTLE_CHAT("off")
+
+-- Logout: history is saved before Fettle saves and prunes, and with Chat
+-- switched off the player's own whisper setting comes back.
+local chatDB = ns.host:GetDB()
+chatDB.oldWhisperMode = "popout"
+T.world.cvars.whisperMode = "inline"
+ns.Windows.ExportHistory = function() return { { "hello", 1, 1, 1, 0, { "SAY" } } } end
+T.fire("PLAYER_LOGOUT")
+T.saveVariables("FettleCharDB")
+local savedChar = T.world.sv.FettleCharDB
+T.check(savedChar.data and savedChar.data.Chat and savedChar.data.Chat.history
+    and savedChar.data.Chat.history[1][1] == "hello", "history survives logout in FettleCharDB")
+T.eq(T.world.cvars.whisperMode, "popout", "whisper setting given back when Chat is off")
+T.eq(chatDB.oldWhisperMode, nil, "and forgotten")
 
 -- Taking over from standalone Chinwag copies both its tables.
 T.reset()
@@ -44,4 +70,21 @@ T.check(F.Takeover.Copy(m), "copied")
 T.eq(rawget(F.DB.account.global, "Chat").profile.fontSize, 15, "account settings copied")
 T.eq(rawget(F.DB.char.data, "Chat").profile.fontSize, 11, "this character's own settings copied")
 T.eq(rawget(F.DB.char.data, "Chat").history[1], "hi", "and its history")
+-- Taken over again: what Fettle has for the character stays.
+_G.ChinwagCharDB.history = { "newer standalone" }
+F.Takeover.Copy(m)
+T.eq(rawget(F.DB.char.data, "Chat").history[1], "hi", "character data Fettle has is kept")
+
+-- A standalone the player had switched off: settings come along, the
+-- module stays off.
+T.reset()
+T.world.sv = { ChinwagDB = { enabled = false, profile = { fontSize = 15 } } }
+T.addon("Fettle_Chat", { enabled = false })
+T.world.addons.Chinwag = { meta = {}, enabled = true, loaded = true }
+_G.ChinwagDB = T.world.sv.ChinwagDB
+F = T.loadAddon("Fettle")
+T.login()
+T.eq(F.Takeover.Run({ F.Modules.byKey.Chat }), 1, "taken over")
+T.check(not F.Modules.IsEnabled("Chat"), "switched-off Chinwag: the module stays off")
+T.eq(rawget(F.DB.account.global, "Chat").profile.fontSize, 15, "its settings copied anyway")
 T.done("chat")

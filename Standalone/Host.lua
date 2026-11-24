@@ -79,14 +79,17 @@ function ns.NewStandaloneHost(opts)
     local host = setmetatable({
         key = opts.key, title = opts.title or addonName, scope = opts.scope or "global",
         prefix = addonName, isFettle = false, opts = opts,
-        subscribers = {}, ready = {}, queue = {}, byKey = {}, pages = {},
+        subscribers = {}, ready = {}, queue = {}, byKey = {}, pages = {}, logout = {},
     }, Host)
     ns.hostFrame = ns.hostFrame or CreateFrame("Frame")
     local frame = ns.hostFrame
     frame:RegisterEvent("PLAYER_LOGIN")
     frame:RegisterEvent("PLAYER_REGEN_ENABLED")
+    frame:RegisterEvent("PLAYER_LOGOUT")
     frame:SetScript("OnEvent", function(_, event)
-        if event == "PLAYER_LOGIN" then
+        if event == "PLAYER_LOGOUT" then
+            for _, fn in ipairs(host.logout) do host:Call(fn) end
+        elseif event == "PLAYER_LOGIN" then
             local list = host.ready
             host.ready = {}
             for _, fn in ipairs(list) do host:Call(fn) end
@@ -214,6 +217,11 @@ function Host:OnReady(fn)
     else
         self.ready[#self.ready + 1] = fn
     end
+end
+
+-- Save at logout, as in Fettle (there, before the core saves).
+function Host:OnLogout(fn)
+    self.logout[#self.logout + 1] = fn
 end
 
 -- The combat queue, as in Fettle: a repeated key replaces the queued call;

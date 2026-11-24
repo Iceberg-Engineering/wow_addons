@@ -101,8 +101,9 @@ host:AddSettingsPage(spec)   -- settings page as data ({ options = {...}, onChan
 host:On(event, fn)           -- fn(host, ...): READY, PROFILE_CHANGED (name), THEME_CHANGED (theme)
 host:Off(event)              -- drop this module's subscriptions to event
 host:OnReady(fn)             -- runs after login, or at once if already logged in
+host:OnLogout(fn)            -- save at logout (history, positions), before Fettle saves
 host:RunOutOfCombat(fn, key) -- combat queue; a repeated key replaces the queued call
-host:SetFont(fs, which, size, flags, max) -- for frames in the world: font in use ("body", "bodyBold", "head", "mono"), size times the frame text size, never above max (window text uses the kit, which scales with the window)
+host:SetFont(fs, which, size, flags, max) -- for frames in the world: font in use ("body", "bodyBold", "head", "mono"), size times the frame text size, growing no further than max but never below the size asked (window text uses the kit, which scales with the window)
 host:FrameTextScale()        -- the frame text size as a factor (1 in a standalone)
 host:Color(name)             -- theme colour as r, g, b, a
 host:AddMovable(frame, key, opts) -- Edit Mode: opts = { label, point, x, y, scale } default position
@@ -171,10 +172,10 @@ FettleCharDB = { version = 1, modules = nil, override = nil, larder = {...}, cha
 1. At the core's `ADDON_LOADED`, Fettle detects an enabled standalone with `C_AddOns.GetAddOnEnableState` and keeps the matching module off. (Huddle and Larder sort after Fettle and load later, so their saved variables don't exist yet at that point.)
 2. At `PLAYER_LOGIN`, when every saved variable is loaded, Fettle offers to take over ("Use Fettle's chat instead of Chinwag?").
 3. On yes it copies the standalone's settings (and its per-character data such as Chinwag's history and Larder's settings) into Fettle, calls `C_AddOns.DisableAddOn(standalone, playerName)` for **this character only**, enables the module and asks for a reload.
-   Account-wide settings (Huddle, Chinwag) are copied only when Fettle has none yet, so a second character's takeover never overwrites them. Per-character data the standalone host keeps under `data` (Larder) goes to the module's data table; account-wide `data` (Huddle) has no place in Fettle and is left behind (unused today). A module switched off by the player is offered too, and switched on by the takeover. Chat (1.12) will need a second saved variable (`ChinwagCharDB`) in its `Modules.list` entry.
+   Account-wide settings (Huddle, Chinwag) are copied only when Fettle has none yet, so a second character's takeover never overwrites them. Per-character data the standalone host keeps under `data` (Larder) goes to the module's data table; account-wide `data` (Huddle) has no place in Fettle and is left behind (unused today). A module switched off by the player is offered too, and switched on by the takeover, unless the standalone itself was switched off in its own settings (`enabled = false`, as `/chinwag off` sets): then its settings come along and the module stays off. A module with a separate character saved variable (`charVar`, Chat's `ChinwagCharDB`) has that table copied whole into the module's character data, again only when Fettle has none for this character yet. The standalone Chinwag reads that table at its top level through the standalone host's `charRoot` option, so existing files load unchanged.
 4. The standalone stays enabled on other characters, so each of them gets the same prompt, with its own per-character saved variables loaded, the next time it logs in. Fettle keeps a per-character "migrated" flag.
 
-"Keep them" stops the prompt on that character (`FettleCharDB.declined`); `/fettle takeover` offers it again. Code: `Fettle/Takeover.lua` (logic) and `Fettle_Options/Takeover.lua` (the prompt, loaded only when there is something to offer). Each module lists its standalone and saved variable in `Modules.list`; Chat adds `ChinwagDB` with 1.12.
+"Keep them" stops the prompt on that character (`FettleCharDB.declined`); `/fettle takeover` offers it again. Code: `Fettle/Takeover.lua` (logic) and `Fettle_Options/Takeover.lua` (the prompt, loaded only when there is something to offer). Each module lists its standalone and saved variables in `Modules.list` (`savedVar`, and `charVar` for Chat).
 
 This ships in round 1 with the coexistence checks, so 0.1.0 is useful to existing Chinwag, Huddle and Larder users from day one.
 
