@@ -2,9 +2,17 @@
 
 Working name, see [DESIGN.md](DESIGN.md). One PR per item. Each PR is peer-reviewed by an independent agent before it reaches Linus, records its in-game memory/CPU numbers (modules only), and adds a changelog entry when it is user-visible. After each round: a full project review by fresh agents (security, performance, reliability, code quality, accessibility/UX, cost, ops) feeds the next round.
 
-Status values: Not started, In progress, In review, Merged, Released. Items marked **(Linus)** need something from Linus.
+Status values: Not started, In progress, In review, Merged, Released, and Folded (the item's work moved into the item it names). Items marked **(Linus)** need something from Linus.
 
-## Round 1: foundation and ports (Fettle 0.1.0)
+## Release 0.1.0 (Beta)
+
+Fettle ships as one first release: **0.1.0, CurseForge release type Beta**, holding everything in rounds 1 to 4 (Linus, 2026-11-24). It replaces the four planned releases 1.16 (0.1.0), 2.13 (0.2.0), 3.9 (0.3.0) and 4.12 (0.4.0), which are kept below, marked Folded. Releases after it get their version when they are planned; until then the round headings carry no version.
+
+| # | Item | Depends on | Status |
+| --- | --- | --- | --- |
+| 0.1.0 | Release Fettle 0.1.0 under the final name, CurseForge release type Beta. A release commit `chore(fettle): release 0.1.0` dates the changelog heading (the TOCs already say 0.1.0), then **(Linus)** pushes the annotated tag `fettle-v0.1.0` on it, which builds `Fettle-0.1.0.zip` and a GitHub pre-release; CurseForge listing from `Fettle/CURSEFORGE.md` and `Fettle/DESCRIPTION.md`, with the icon and the screenshots listed there. Happens after Linus's in-game pass. Items that wait for the probe runs (1.4b: 2.7, 2.9, 2.14, 3.4, 3.5) are in it if they are merged by then; **(Linus)** decides whether the release waits for them | Rounds 1 to 4 (1.2 to 1.15, 2.1 to 2.25, 3.1 to 3.8, 4.1 to 4.11; the probe-bound items as above), every "Before the first release" follow-up (R1.1 to R1.10, R2.1 to R2.11, R3.1 to R3.13), and the in-game pass (R2.8, R3.12) | Not started |
+
+## Round 1: foundation and ports
 
 Goal: the core exists, the three addons we already have run as modules, existing users can switch over with their settings, and the standalone versions are built from the same source.
 
@@ -26,15 +34,15 @@ Goal: the core exists, the three addons we already have run as modules, existing
 | 1.13 | Coexistence and takeover: detect enabled standalones, keep overlapping modules off, offer migration (copy settings, disable standalone, reload) | 1.11 (Chat joins with 1.12) | Merged |
 | 1.14 | `/fettle perf`: per-module memory and CPU readout | 1.5 | Merged |
 | 1.15 | Rename to the final name (see [Renaming](DESIGN.md#renaming)), before the first public release so no player settings need migrating | **(Linus)** final name picked | Not started |
-| 1.16 | Release 0.1.0 under the final name (CurseForge Beta: icon, description, screenshots) | 1.2 to 1.15 (not 1.4b), R1.1 to R1.10 | Not started |
+| 1.16 | Release 0.1.0 under the final name (CurseForge Beta: icon, description, screenshots). Folded into [Release 0.1.0 (Beta)](#release-010-beta) | 1.2 to 1.15 (not 1.4b), R1.1 to R1.10 | Folded |
 
 ## Round 1 review follow-ups
 
 From the round 1 project review (2026-11-24; reports in the project files under `fettle/reviews/`: security and reliability, performance and cost, code quality and ops, accessibility and UX). Ids in brackets point into the reports. Each item opens with what players or Linus get; the technical list follows.
 
-Items in the first table block release 0.1.0 (1.16). The second table can follow the release; its items are tied to 1.12 or round 2. Low findings not listed here (SR-8, PERF-09, PERF-11, PERF-13, Q13) are deferred; SR-8 goes with 2.11.
+Items in the first table block the first release, [0.1.0](#release-010-beta). The second table can follow the release; its items are tied to 1.12 or round 2. Low findings not listed here (SR-8, PERF-09, PERF-11, PERF-13, Q13) are deferred; SR-8 goes with 2.11.
 
-**Before 0.1.0**
+**Before the first release**
 
 | # | Item | Depends on | Status |
 | --- | --- | --- | --- |
@@ -47,9 +55,9 @@ Items in the first table block release 0.1.0 (1.16). The second table can follow
 | R1.7 | The standalone Huddle and Larder can't drift from Fettle without a test failing. One host contract suite, run against both the Fettle and the standalone hosts, including theme token and combat queue parity [Q1, Q9 tests] | | Merged |
 | R1.8 | Releases are one step and always match their changelog. A tag builds a GitHub Release with the zip after checking that tag, TOC version and changelog heading agree; Larder tags `larder-v0.1.0` to `larder-v0.2.0` backfilled (Linus, release commits listed in the project files' `fettle/TAGS.md`); unreleased changelog headings say "(unreleased)"; version numbers only change in release commits; CI permissions narrowed [Q2, Q3, SR-9] | R1.5 | Merged |
 | R1.9 | The docs promise only what ships. Changelog pass, DESIGN host interface and status tables, README, probe status (1.4 needs Linus's in-game runs), string table plan moved to round 2, with consistent slash-command help and chat message style planned for that string pass [UX-03, Q4, Q5, Q6, UX-12, UX-20, UX-21] | R1.1 to R1.8 | Merged |
-| R1.10 | **(Linus)** Larder screenshots for its CurseForge page (with the Fettle screenshots in 1.16) [UX-13] | | Not started |
+| R1.10 | **(Linus)** Larder screenshots for its CurseForge page (with the Fettle screenshots in [the 0.1.0 release](#release-010-beta)) [UX-13] | | Not started |
 
-**After 0.1.0**
+**After the first release**
 
 | # | Item | Depends on | Status |
 | --- | --- | --- | --- |
@@ -62,7 +70,7 @@ Items in the first table block release 0.1.0 (1.16). The second table can follow
 | R1.17 | Saved settings can change shape safely. A schema migration hook in `DB.Init` (needed before 2.10 changes the saved layout) [SR-6] | R1.1 | Merged |
 | R1.18 | Smaller, repeatable downloads. Reproducible zips without unused files; CI tools pinned [Q11, Q12, Q15] | R1.8 | Merged |
 
-## Round 2: unit frames, action bars, auras, profiles (Fettle 0.2.0)
+## Round 2: unit frames, action bars, auras, profiles
 
 | # | Item | Depends on | Status |
 | --- | --- | --- | --- |
@@ -78,7 +86,7 @@ Items in the first table block release 0.1.0 (1.16). The second table can follow
 | 2.10 | Profiles: per-character override, per-spec and opt-in per-role switching; new, copy, rename and delete [UX-22] | 1.8, R1.17 | Merged |
 | 2.11 | Profiles: import/export strings with preview, validation and size cap | 2.10 | Merged |
 | 2.12 | Full first-run wizard (theme, modules, layout preset, profiles, takeover) | 1.13, 2.10 | Merged |
-| 2.13 | Release 0.2.0 | 2.1 to 2.12, 2.14, 2.15, 2.17 | Not started |
+| 2.13 | Release 0.2.0. Folded into [Release 0.1.0 (Beta)](#release-010-beta): round 2 ships in the first release | 2.1 to 2.12, 2.14, 2.15, 2.17 | Folded |
 | 2.14 | Units: target and focus buffs and debuffs (display-only in combat); then hiding the game's player and target frames can default to on | 2.1, 2.4, 1.4b | Not started |
 | 2.15 | Units: vehicle swap (player frame shows the vehicle, `toggleForVehicle`), pet frame follows vehicle changes | 2.2 | Merged |
 | 2.16 | Cast bars: "Interrupted" and "Failed" with a short fade, empower stage markers | 2.3 | Merged |
@@ -100,7 +108,7 @@ From the round 2 project review (2026-11-24, at `b28d4a1`; reports in the projec
 
 | # | Item | Depends on | Status |
 | --- | --- | --- | --- |
-| R2.1 | Decide what Fettle's first release is, and make the docs match it. Fettle's `0.1.0 (unreleased)` changelog already holds all of round 2, while this roadmap still says round 1 is 0.1.0 and round 2 is 0.2.0; 1.16 and 2.13 are planned again (one release, or the heading split) so the release checks allow it. README (its install line still says to copy the Chinwag, Huddle or Larder folders, which are build inputs now) and DESIGN brought in step with the code [quality H1, M5] | | Not started |
+| R2.1 | Decide what Fettle's first release is, and make the docs match it. Fettle's `0.1.0 (unreleased)` changelog already holds all of round 2, while this roadmap still says round 1 is 0.1.0 and round 2 is 0.2.0; 1.16 and 2.13 are planned again (one release, or the heading split) so the release checks allow it. README (its install line still says to copy the Chinwag, Huddle or Larder folders, which are build inputs now) and DESIGN brought in step with the code [quality H1, M5]. Done as one release, [0.1.0 (Beta)](#release-010-beta), holding rounds 1 to 4 | | Merged |
 | R2.2 | Keybind mode's Escape ends the mode instead of clearing the button under the pointer (clearing moves to right-click, with a line in chat) [UX High] | 2.8 | Merged |
 | R2.3 | Chinwag's settings fit the screen at every window size, text size and the game's largest UI scale (tabs, height from the content) [UX High] | 2.22 | Merged |
 | R2.4 | The four-choice rule everywhere (Linus, 2026-11-24: every frame can be hidden as well as replaced, which goes further than the review's suggestion to explain the missing choices). The game's pet frame, class power bar and target and focus cast bars get their own choice instead of going with their parent frame; Chat offers both and neither, with a plain warning that neither hides every chat message; Huddle's modes, four with the new hide mode, live in Fettle's settings too [UX Medium] | 2.25 | Merged |
@@ -142,7 +150,7 @@ From the round 3 project review (2026-11-24, at `c0434f5`; reports in the projec
 | R3.10 | Bags redraw only the bags an update names; with categories on, one layout per update; bank buttons shared across bank tabs instead of one set per tab [P3-04, P3-05] | 3.8 | Not started |
 | R3.11 | Memory back inside budget: heal prediction (`UnitBars`) and click-casting (`ClickCast`) move out of the core into the modules that use them; Minimap back under its budget. Joins R2.7 and its CI budget test [P3-02] | R2.7 | Not started |
 | R3.12 | **(Linus)** The R2.8 in-game pass also covers: the micro menu with its hook (R3-6), the minimap's secure buttons on the game's `Minimap` (R3-7), `ClickCast.OpenGame` (R3-8), whether the `HasAction`, `GetActionTexture` and `GetActionCooldown` globals still exist next to `C_ActionBar`, and the game's party member frames after Group hides them (P3-06) | R2.8 | Not started |
-| R3.13 | Release copy that matches the addon: README features and Larder's three macros, a Fettle CurseForge description with screenshots planned, Chinwag's placeholders filled. Joins R2.1 [UX R3UX-13; quality] | R2.1 | Not started |
+| R3.13 | Release copy that matches the addon: README features and Larder's three macros, a Fettle CurseForge description with screenshots planned, Chinwag's placeholders filled. Joins R2.1. The screenshots themselves are **(Linus)**, listed in `Fettle/CURSEFORGE.md` and `Chinwag/CURSEFORGE.md` [UX R3UX-13; quality] | R2.1 | Merged |
 
 **After the first release**
 
@@ -154,7 +162,7 @@ From the round 3 project review (2026-11-24, at `c0434f5`; reports in the projec
 | R3.17 | The mock split by area, strict frames by default, and a drift check against the live UI source; Chat moves onto it with R2.6 [quality] | R2.6 | Not started |
 | R3.18 | Smaller things: the schema 2 migration for Group switched on per character (R3-9); unused layout keys pruned on import (R3-10); `CompactPartyFrame`'s parent in the mock (R3-11); settings looked up once per event and party power off `UNIT_POWER_FREQUENT` (P3-10); minimap coordinates' poll (P3-11); bank timer, drawer layout and tracker walks (P3-12); CI toolchain cache and the `sleep` in `tests/build.lua` (P3-13); kit names that differ only in case; DESIGN split into files; dead functions [Low findings] | | Not started |
 
-## Round 3: group frames and bags (Fettle 0.3.0)
+## Round 3: group frames and bags
 
 | # | Item | Depends on | Status |
 | --- | --- | --- | --- |
@@ -166,9 +174,9 @@ From the round 3 project review (2026-11-24, at `c0434f5`; reports in the projec
 | 3.6 | Click-casting: Blizzard Click Bindings check, `ClickCastFrames` and Clique header support | 3.1 | Merged |
 | 3.7 | `Fettle_Bags`: combined bag window, the game's own item buttons (right-click use in combat), search, quality and item level, sell junk, Bagnon detection | 1.8 | Merged |
 | 3.8 | Bags: bank window, sorting (`C_Container.SortBags`) and categories | 3.7 | Merged |
-| 3.9 | Release 0.3.0 | 3.1 to 3.8 | Not started |
+| 3.9 | Release 0.3.0. Folded into [Release 0.1.0 (Beta)](#release-010-beta): round 3 ships in the first release | 3.1 to 3.8 | Folded |
 
-## Round 4: everything else (Fettle 0.4.0)
+## Round 4: everything else
 
 | # | Item | Depends on | Status |
 | --- | --- | --- | --- |
@@ -183,7 +191,7 @@ From the round 3 project review (2026-11-24, at `c0434f5`; reports in the projec
 | 4.9 | Skins: spellbook | 4.5 | Merged |
 | 4.10 | Skins: loot and group roll frames | 4.5 | Not started |
 | 4.11 | Skins: error and alert text | 4.5 | Not started |
-| 4.12 | Release 0.4.0 | 4.1 to 4.11 | Not started |
+| 4.12 | Release 0.4.0. Folded into [Release 0.1.0 (Beta)](#release-010-beta): round 4 ships in the first release | 4.1 to 4.11 | Folded |
 
 ## Round 5: towards 1.0
 
