@@ -200,6 +200,26 @@ function T.insecure(fn, ...)
     secureDepth = depth
     if not ok then error(err, 0) end
 end
+-- Watches hooksecurefunc from now on (call it after T.reset, before the
+-- addon loads). Returns two tables, hooked[tbl][name] = true and
+-- hookCount[tbl][name] = how many hooks: the keys a secure hook may add to
+-- the game's tables, and how often each was hooked. Like the client, each
+-- hook runs as addon code even when the game's own secure code called the
+-- hooked function (the mock's own hooksecurefunc would run it at the
+-- caller's secure depth), so its protected calls in combat are recorded.
+function T.trackHooks()
+    local hooked, hookCount = {}, {}
+    local realHook = _G.hooksecurefunc
+    _G.hooksecurefunc = function(tbl, name, fn)
+        if type(tbl) == "string" then tbl, name, fn = _G, tbl, name end
+        hooked[tbl] = hooked[tbl] or {}
+        hooked[tbl][name] = true
+        hookCount[tbl] = hookCount[tbl] or {}
+        hookCount[tbl][name] = (hookCount[tbl][name] or 0) + 1
+        return realHook(tbl, name, function(...) return T.insecure(fn, ...) end)
+    end
+    return hooked, hookCount
+end
 -- Implicit protection (T.implicitProtection = true, for suites that model
 -- it): like the client, a frame that holds a protected frame (at any depth)
 -- or has one anchored to it is protected too, though not explicitly.

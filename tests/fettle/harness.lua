@@ -205,6 +205,34 @@ loose:Hide(); loose:Show()
 T.eq(#loose.hooks.OnShow, 1, "a hook is listed")
 T.eq(table.concat(order, ","), "script,hook", "and runs after the script")
 
+-- T.trackHooks: like the client, a secure hook runs as addon code even when
+-- the game's secure code called the hooked function, so a protected call it
+-- makes in combat is recorded. The mock's own hooksecurefunc runs it at the
+-- caller's secure depth and records nothing (why the skin suites use this).
+local function hookedShow(tracked)
+    T.reset()
+    local hooked, hookCount = {}, {}
+    if tracked then hooked, hookCount = T.trackHooks() end
+    local secureBtn = CreateFrame("Button", "FettleTestSecure", UIParent, "SecureUnitButtonTemplate")
+    secureBtn:Hide()
+    local game = { Update = function() end }
+    _G.FettleTestUpdate = function() end
+    hooksecurefunc(game, "Update", function() secureBtn:Show() end)
+    hooksecurefunc(game, "Update", function() end)
+    hooksecurefunc("FettleTestUpdate", function() end)
+    T.world.combat = true
+    T.secure(game.Update)
+    T.world.combat = false
+    return #T.world.secureCalls, hooked, hookCount, game
+end
+T.eq((hookedShow(false)), 0, "untracked: a hook run from the game's secure code records nothing")
+local n, hooked, hookCount, game = hookedShow(true)
+T.eq(n, 1, "tracked: the hook's protected call in combat is recorded")
+T.check(hooked[game] and hooked[game].Update, "the hooked table and key are listed")
+T.eq(hookCount[game].Update, 2, "each hook is counted")
+T.check(hooked[_G].FettleTestUpdate, "a global hooked by name is listed under _G")
+T.reset()
+
 -- Macros can't be written in combat.
 T.world.combat = true
 T.raises(function() CreateMacro("M", 134400, "/dance", true) end, "ADDON_ACTION_BLOCKED", "CreateMacro refused in combat")
