@@ -12,7 +12,8 @@
 --
 -- The world (T.world) holds what the game would: units, auras, bags and
 -- macros, Looking For Group results and your listing, and so on (see
--- T.reset). T.installTooltip, T.installMinimap and T.recordMenus add game
+-- T.reset). T.installTooltip, T.installGameTooltips, T.installMinimap and
+-- T.recordMenus add game
 -- frames only some suites want.
 --
 -- Frames are permissive: any method the mock doesn't know is a no-op that
@@ -853,8 +854,24 @@ function T.reset()
         local d = unit(u) or (u == "player" and W.player)
         if not d then return nil end
         local secret = W.identitySecret and u ~= "player"
-        return Secret.maybe(secret, d.class), Secret.maybe(secret, d.class), 1
+        return Secret.maybe(secret, d.className or d.class), Secret.maybe(secret, d.class), 1
     end
+    -- d.race, d.guild and d.guildRank (players); d.creatureType and
+    -- d.classification ("elite", "rare", ...) for creatures. Secret with
+    -- the rest of a unit's identity.
+    _G.UnitRace = function(u)
+        local d = unit(u) or (u == "player" and W.player)
+        if not d or not d.race then return nil end
+        return Secret.maybe(W.identitySecret and u ~= "player", d.race), d.race
+    end
+    _G.GetGuildInfo = function(u)
+        local d = unit(u) or (u == "player" and W.player)
+        if not d or not d.guild then return nil end
+        local secret = W.identitySecret and u ~= "player"
+        return Secret.maybe(secret, d.guild), Secret.maybe(secret, d.guildRank or "Member"), 1
+    end
+    _G.UnitCreatureType = function(u) local d = unit(u) return d and d.creatureType end
+    _G.UnitClassification = function(u) local d = unit(u) return d and d.classification or "normal" end
     _G.UnitLevel = function(u) local d = unit(u) or (u == "player" and W.player) return d and d.level or 0 end
     _G.UnitHealth = function(u) local d = unit(u) return Secret.new(d and d.health or 0) end
     -- 0..1, or 0..100 with CurveConstants.ScaleTo100; always secret.
@@ -886,7 +903,13 @@ function T.reset()
     _G.UnitIsDeadOrGhost = function(u) local d = unit(u) or (u == "player" and W.player) return d and (d.dead or d.ghost) or false end
     _G.UnitOnTaxi = function(u) return u == "player" and W.player.taxi == true end
     _G.UnitIsConnected = function(u) local d = unit(u) return not (d and d.offline) end
-    _G.UnitIsUnit = function(a, b) return Secret.maybe(W.identitySecret and a ~= b, a == b) end
+    -- d.is names another unit this one also is (a "mouseovertarget" that
+    -- is the "player").
+    _G.UnitIsUnit = function(a, b)
+        local da, db = unit(a), unit(b)
+        local same = a == b or (da ~= nil and da.is == b) or (db ~= nil and db.is == a)
+        return Secret.maybe(W.identitySecret and a ~= b, same)
+    end
     _G.UnitIsPlayer = function(u) return u == "player" or (unit(u) and unit(u).isPlayer) or false end
     _G.UnitGroupRolesAssigned = function(u)
         local d = unit(u) or (u == "player" and W.player)
@@ -1823,6 +1846,183 @@ function T.installTooltip()
     tip.Text = function(self) return table.concat(self.lines, "\n") end
     T.tooltip = tip
     return tip
+end
+
+-- The game's tooltips as the modern client has them (for Fettle_Tooltip):
+-- GameTooltip, ItemRefTooltip, ShoppingTooltip1 and 2, each with lines as
+-- font strings named like the game's (GameTooltipTextLeft1, ...Right1),
+-- its border (tip.NineSlice), and GetUnit, GetItem and GetSpell; the
+-- health bar GameTooltipStatusBar (tip.StatusBar), whose own
+-- OnValueChanged colours it green as the game's does;
+-- GameTooltip_SetDefaultAnchor; TooltipDataProcessor with its post-calls
+-- (Enum.TooltipDataType); and inspecting (NotifyInspect, CanInspect,
+-- GetInspectSpecialization, C_PaperDollInfo.GetInspectItemLevel; asked
+-- units in W.inspects, W.inspectCleared counts ClearInspectPlayer).
+-- AddLine and AddDoubleLine refuse secret text from addon code.
+--   T.tipUnit(unit, tip)          fill a tooltip for a unit as the game does
+--                                 (name, guild, level line; secret with the
+--                                 unit's identity), run the post-calls, show
+--   T.tipItem(id, tip, opts)      an item (opts.levelLine: the game's own
+--                                 "Item Level" line; opts.secret: a secret
+--                                 ID), post-calls, show
+--   T.tipSpell(id, tip, aura)     a spell, or (aura) an aura's spell
+--   T.tipLines(tip)               every line ("left | right"), "\n" between
+--   T.tipLine(tip, i)             line i's left font string
+--   T.inspectReady(unit)          INSPECT_READY for that unit's GUID
+function T.installGameTooltips()
+    local W = T.world
+    W.inspects, W.inspectCleared = {}, 0
+    local TYPES = { Item = 0, Spell = 1, Unit = 2, Corpse = 3, Object = 4, Currency = 5, BattlePet = 6, UnitAura = 7 }
+    Enum.TooltipDataType = TYPES
+    local post = {}
+    _G.TooltipDataProcessor = {
+        AllTypes = "ALL",
+        AddTooltipPostCall = function(kind, fn)
+            post[kind] = post[kind] or {}
+            table.insert(post[kind], fn)
+        end,
+    }
+    local function runPost(tip, kind, data)
+        for _, fn in ipairs(post[kind] or {}) do fn(tip, data) end
+        for _, fn in ipairs(post.ALL or {}) do fn(tip, data) end
+    end
+    local function make(name)
+        local tip = newObject("GameTooltip", name, UIParent)
+        tip.shown, tip.numLines = false, 0
+        tip.NineSlice = newObject("Frame", nil, tip)
+        local function line(i, side)
+            return _G[name .. "Text" .. side .. i] or newObject("FontString", name .. "Text" .. side .. i, tip)
+        end
+        -- The game's own code writing a line (secrets allowed).
+        tip.gameLine = function(self, left, right, r, g, b)
+            self.numLines = self.numLines + 1
+            local fs = line(self.numLines, "Left")
+            fs:SetText(left)
+            fs:SetTextColor(r or 1, g or 1, b or 1)
+            line(self.numLines, "Right"):SetText(right)
+        end
+        tip.SetOwner = function(self, owner, anchor)
+            self.owner, self.anchor, self.points = owner, anchor, {}
+            self:ClearLines()
+        end
+        tip.GetOwner = function(self) return self.owner end
+        tip.ClearLines = function(self)
+            for i = 1, self.numLines do
+                line(i, "Left"):SetText(nil)
+                line(i, "Right"):SetText(nil)
+            end
+            self.numLines, self.unit, self.item, self.spell = 0, nil, nil, nil
+            if self.scripts.OnTooltipCleared then self.scripts.OnTooltipCleared(self) end
+        end
+        tip.NumLines = function(self) return self.numLines end
+        tip.AddLine = function(self, text, r, g, b)
+            assert(not Secret.is(text), "GameTooltip:AddLine() given a secret by addon code")
+            self:gameLine(text, nil, r, g, b)
+        end
+        tip.AddDoubleLine = function(self, left, right, lr, lg, lb)
+            assert(not Secret.is(left) and not Secret.is(right), "GameTooltip:AddDoubleLine() given a secret by addon code")
+            self:gameLine(left, right, lr, lg, lb)
+        end
+        tip.GetUnit = function(self)
+            if not self.unit then return nil end
+            return _G.UnitName(self.unit), self.unit
+        end
+        tip.GetItem = function(self)
+            if not self.item then return nil end
+            return "Item" .. self.item, ("|cffffffff|Hitem:%d::::::::60:::::|h[Item%d]|h|r"):format(self.item, self.item), self.item
+        end
+        tip.GetSpell = function(self)
+            if not self.spell then return nil end
+            return "Spell" .. self.spell, self.spell
+        end
+        tip.IsForbidden = function(self) return self.forbidden == true end
+        return tip
+    end
+    local game = make("GameTooltip")
+    make("ItemRefTooltip")
+    make("ShoppingTooltip1")
+    make("ShoppingTooltip2")
+    local bar = newObject("StatusBar", "GameTooltipStatusBar", game)
+    game.StatusBar = bar
+    bar:GetStatusBarTexture():SetTexture("Interface\\TargetingFrame\\UI-StatusBar")
+    bar.scripts.OnValueChanged = function(self) self:SetStatusBarColor(0, 1, 0) end
+    _G.GameTooltip_SetDefaultAnchor = function(tip, parent)
+        tip:SetOwner(parent, "ANCHOR_NONE")
+        tip:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -95, 110)
+    end
+
+    -- Units: d.specID and d.itemLevel (what an inspect tells); d.inRange
+    -- false: too far to inspect. W.specNames by spec ID.
+    _G.NotifyInspect = function(u) W.inspects[#W.inspects + 1] = u end
+    _G.CanInspect = function(u)
+        local d = W.units[u]
+        return d ~= nil and d.isPlayer == true and d.inRange ~= false
+    end
+    _G.ClearInspectPlayer = function() W.inspectCleared = W.inspectCleared + 1 end
+    _G.GetInspectSpecialization = function(u) local d = W.units[u] return d and d.specID or 0 end
+    _G.GetSpecializationInfoByID = function(id) return id, W.specNames[id] or ("Spec" .. tostring(id)) end
+    _G.C_PaperDollInfo = { GetInspectItemLevel = function(u) local d = W.units[u] return d and d.itemLevel or 0 end }
+    _G.GetAverageItemLevel = function() return W.player.itemLevel or 0, W.player.itemLevel or 0 end
+    _G.GetCreatureDifficultyColor = function(level)
+        local mine = W.player.level or 60
+        if level >= mine + 5 then return { r = 1, g = 0.1, b = 0.1 } end
+        if level <= mine - 10 then return { r = 0.5, g = 0.5, b = 0.5 } end
+        return { r = 1, g = 1, b = 0 }
+    end
+    _G.LEVEL, _G.ITEM_LEVEL = "Level", "Item Level %d"
+
+    function T.tipUnit(u, tip)
+        tip = tip or game
+        tip:ClearLines()
+        tip.unit = u
+        local d = W.units[u] or (u == "player" and W.player)
+        local secret = W.identitySecret and u ~= "player"
+        local function s(v) return Secret.maybe(secret, v) end
+        tip:gameLine(s(d.name))
+        if d.guild then tip:gameLine(s(d.guild)) end
+        if _G.UnitIsPlayer(u) then
+            tip:gameLine(s(("Level %d %s %s (Player)"):format(d.level or 60, d.race or "Human", d.className or d.class or "")))
+        else
+            tip:gameLine(s(("Level %d %s"):format(d.level or 60, d.creatureType or "")))
+        end
+        runPost(tip, TYPES.Unit, { type = TYPES.Unit, guid = _G.UnitGUID(u) })
+        tip:Show()
+        bar:SetValue(_G.UnitHealth(u))
+        bar.scripts.OnValueChanged(bar)
+    end
+    function T.tipItem(id, tip, opts)
+        tip = tip or game
+        tip:ClearLines()
+        tip.item = id
+        tip:gameLine("Item" .. id)
+        if opts and opts.levelLine then tip:gameLine(("Item Level %d"):format(opts.levelLine)) end
+        runPost(tip, TYPES.Item, { type = TYPES.Item, id = Secret.maybe(opts and opts.secret, id) })
+        tip:Show()
+    end
+    function T.tipSpell(id, tip, aura)
+        tip = tip or game
+        tip:ClearLines()
+        tip.spell = id
+        tip:gameLine("Spell" .. id)
+        local kind = aura and TYPES.UnitAura or TYPES.Spell
+        runPost(tip, kind, { type = kind, id = Secret.maybe(W.aurasSecret and aura, id) })
+        tip:Show()
+    end
+    function T.tipLine(tip, i) return _G[tip:GetName() .. "TextLeft" .. i] end
+    function T.tipLines(tip)
+        tip = tip or game
+        local out = {}
+        for i = 1, tip.numLines do
+            local l = Secret.reveal(T.tipLine(tip, i).text)
+            local r = Secret.reveal(_G[tip:GetName() .. "TextRight" .. i].text)
+            out[#out + 1] = tostring(l) .. (r and (" | " .. tostring(r)) or "")
+        end
+        return table.concat(out, "\n")
+    end
+    function T.inspectReady(u)
+        T.fire("INSPECT_READY", _G.UnitGUID(u))
+    end
+    return game
 end
 
 -- The minimap: 140 px wide, centred at (1000, 600); the cursor is at

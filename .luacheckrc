@@ -77,6 +77,14 @@ local MINIMAP_API = {
 for _, name in ipairs(FETTLE_API) do MINIMAP_API[#MINIMAP_API + 1] = name end
 -- GetMinimapShape: the global other addons read for the minimap's shape.
 files["Fettle_Minimap/**"] = { globals = { "GetMinimapShape" }, read_globals = MINIMAP_API }
+local TOOLTIP_API = {
+    "TooltipDataProcessor", "GameTooltip_SetDefaultAnchor", "GameTooltipStatusBar", "ItemRefTooltip", "ShoppingTooltip1",
+    "ShoppingTooltip2", "NotifyInspect", "ClearInspectPlayer", "CanInspect", "InspectFrame", "GetInspectSpecialization",
+    "GetSpecializationInfoByID", "C_PaperDollInfo", "GetInventoryItemLink", "GetGuildInfo", "GetCreatureDifficultyColor",
+    "UnitCreatureType", "UnitClassification", "GetAverageItemLevel", "IsShiftKeyDown", "LEVEL", "ITEM_LEVEL",
+}
+for _, name in ipairs(FETTLE_API) do TOOLTIP_API[#TOOLTIP_API + 1] = name end
+files["Fettle_Tooltip/**"] = { read_globals = TOOLTIP_API }
 files["Fettle_Probe/**"] = { globals = { "FettleProbeDB", "SLASH_FETTLEPROBE1", "SlashCmdList" }, read_globals = FETTLE_API }
 files["tools/**"] = { globals = { "arg" } }
 files["Standalone/**"] = { read_globals = { "GetLocale", "geterrorhandler", "IsLoggedIn" } }
