@@ -393,6 +393,11 @@ function Kit.Swatch(parent, label, get, set, opts)
             local a = opts.alpha and cp.GetColorAlpha and cp:GetColorAlpha() or start[4] or 1
             apply({ r, g, bl, a })
         end
+        if not Kit.pickerHooked and cp.HookScript then
+            -- When it closes (OK, Cancel, anyone), it is no longer ours.
+            Kit.pickerHooked = true
+            cp:HookScript("OnHide", function() Kit.pickerOwner = nil end)
+        end
         Kit.pickerOwner = b
         cp:SetupColorPickerAndShow({
             r = start[1], g = start[2], b = start[3], opacity = start[4] or 1, hasOpacity = opts.alpha and true or false,
@@ -423,7 +428,12 @@ end
 -- Close the colour picker if a swatch opened it (the page or the thing
 -- it edits went away).
 function Kit.ClosePicker()
-    if Kit.pickerOwner and ColorPickerFrame and ColorPickerFrame:IsShown() then ColorPickerFrame:Hide() end
+    local cp = ColorPickerFrame
+    -- Only a picker one of our swatches opened (another addon may have it
+    -- open now); closing it keeps the last colour picked.
+    if Kit.pickerOwner and cp and cp:IsShown() then
+        if HideUIPanel then HideUIPanel(cp) else cp:Hide() end
+    end
     Kit.pickerOwner = nil
 end
 
