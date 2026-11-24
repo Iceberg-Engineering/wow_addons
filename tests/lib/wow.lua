@@ -297,10 +297,10 @@ T.newObject = newObject
 -- on every button until ContainerFrameItemButtonMixin:UpdateNewItem (only
 -- the game's own ContainerFrameMixin:UpdateItems calls it) or the hover
 -- path (OnEnter -> OnUpdate) hides it. NewItemTexture and flash are shown
--- at alpha 0 and only glow through their animations (flash is atlas-sized,
--- larger than the button, so /fstack lists it on neighbouring slots
--- too). The keys the
--- template adds to the button are in T.CONTAINER_ITEM_KEYS.
+-- at alpha 0 and only glow through their animations; the game never hides
+-- flash (flash is atlas-sized, larger than the button, so /fstack lists
+-- it on neighbouring slots too). T.containerItemOwn(b, k) tells the keys
+-- the template adds to the button from an addon's writes.
 local CONTAINER_ITEM_REGIONS = {
     -- key, file or atlas, shown, alpha
     { "IconQuestTexture", nil, true, 1 },
@@ -312,11 +312,20 @@ local CONTAINER_ITEM_REGIONS = {
     { "ExtendedSlot", "Interface\\Buttons\\UI-Quickslot2", false, 0.5 },
     { "JunkIcon", "bags-junkcoin", false, 1 },
 }
-T.CONTAINER_ITEM_KEYS = {}
-for _, r in ipairs(CONTAINER_ITEM_REGIONS) do T.CONTAINER_ITEM_KEYS[r[1]] = true end
+-- [button] = { [key] = the texture the mock made there }
+local containerItemMade = setmetatable({}, { __mode = "k" })
+-- Is b[k] still the template's own texture? Only then is the key the
+-- game's: the same key holding anything else is an addon's write.
+function T.containerItemOwn(b, k)
+    local made = containerItemMade[b]
+    return made ~= nil and made[k] ~= nil and rawget(b, k) == made[k]
+end
 function T.containerItemRegions(b)
+    local made = {}
+    containerItemMade[b] = made
     for _, r in ipairs(CONTAINER_ITEM_REGIONS) do
         local t = newObject("Texture", nil, b)
+        made[r[1]] = t
         -- (the template's own keys, as the client sets them from its XML)
         T.cstate(t, "layer", "OVERLAY")
         T.cstate(t, "texture", r[2])

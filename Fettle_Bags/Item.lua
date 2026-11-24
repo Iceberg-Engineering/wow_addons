@@ -86,10 +86,12 @@ end
 
 -- The template's own new-item and store glows, hidden once when the button
 -- is made. In ContainerFrame.xml BattlepayItemTexture (the store's blue
--- item highlight) is shown by default, and NewItemTexture and flash are
--- shown at alpha 0 for their animations; only the game's UpdateNewItem
+-- item highlight) is shown by default; only the game's UpdateNewItem
 -- (called by its own bag windows' UpdateItems) or pointing at the slot
--- (OnEnter -> OnUpdate) hides them. Fettle doesn't call UpdateNewItem (it
+-- (OnEnter -> OnUpdate) hides it. NewItemTexture is shown at alpha 0, and
+-- UpdateNewItem and OnUpdate hide or show it. The game never hides
+-- `flash`: it stays shown at alpha 0, and only flashAnim (played by
+-- UpdateNewItem) changes its alpha. Fettle doesn't call UpdateNewItem (it
 -- shows its own glow, p.glow). The owner's client showed `flash` lit on
 -- every slot, a copy of the template we can't read, so whatever shows or
 -- fades them in, they stay hidden: a hidden texture draws at no alpha and

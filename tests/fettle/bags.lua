@@ -134,7 +134,7 @@ T.eq(W.Button(3, 2):GetID(), 2, "slot 2")
 local MOCK = { kind = 1, name = 1, parent = 1, shown = 1, scripts = 1, events = 1, attributes = 1, points = 1,
     children = 1, alpha = 1, width = 1, height = 1, hooks = 1, secretAspects = 1, template = 1, id = 1, level = 1 }
 local extra = {}
-for k in pairs(b1) do if not MOCK[k] and not T.CONTAINER_ITEM_KEYS[k] then extra[#extra + 1] = tostring(k) end end
+for k in pairs(b1) do if not MOCK[k] and not T.containerItemOwn(b1, k) then extra[#extra + 1] = tostring(k) end end
 T.eq(table.concat(extra, ","), "", "no fields written on the item buttons")
 
 -- Opening: the game's bag keys, heard through hooks.

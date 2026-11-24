@@ -558,7 +558,7 @@ local MOCK = { kind = 1, name = 1, parent = 1, shown = 1, scripts = 1, events = 
     children = 1, alpha = 1, width = 1, height = 1, hooks = 1, secretAspects = 1, template = 1, id = 1, level = 1,
     clicks = 1 } -- (clicks: the template's own RegisterForClicks, in the mock)
 local extra = {}
-for k in pairs(W.Button(0, 1)) do if not MOCK[k] and not T.CONTAINER_ITEM_KEYS[k] then extra[#extra + 1] = tostring(k) end end
+for k in pairs(W.Button(0, 1)) do if not MOCK[k] and not T.containerItemOwn(W.Button(0, 1), k) then extra[#extra + 1] = tostring(k) end end
 T.eq(table.concat(extra, ","), "", "no fields written on a bag slot")
 T.eq(W.Button(0, 1).hooks.OnClick, nil, "its click not hooked")
 local bankFields = {}
