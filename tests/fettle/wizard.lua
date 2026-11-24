@@ -106,7 +106,52 @@ for role, name in pairs(F.Wizard.ROLE_PROFILES) do
     T.check(F.DB.ProfileExists(name), "profile " .. name .. " made")
     T.eq(F.DB.account.assign.role[role], name, name .. " used for its role")
 end
-T.eq(F.Wizard.MakeRoleProfiles(), 0, "made once; the next time they're only assigned")
+local made, kept = F.Wizard.MakeRoleProfiles()
+T.eq(made, 0, "made once")
+T.eq(#kept, 3, "roles with a profile keep it")
+-- A role the player set up before keeps its profile.
+F.DB.CreateProfile("MyTank")
+F.Profiles.SetRole("TANK", "MyTank")
+F.DB.account.assign.role.HEALER = nil
+made, kept = F.Wizard.MakeRoleProfiles()
+T.eq(F.DB.account.assign.role.TANK, "MyTank", "the player's own tank profile kept")
+T.eq(F.DB.account.assign.role.HEALER, "Healer", "an empty role gets its profile")
+
+-- Presets and Edit Mode: a move saved under a preset, a new layout.
+EventRegistry:TriggerEvent("EditMode.Enter")
+F.EditMode.Move("Units.player", "CENTER", -340, -120)
+EventRegistry:TriggerEvent("EditMode.Exit")
+T.eq(rawget(F.DB.account.layouts.Mine, "Units.player"), nil, "a frame left at its preset place stores nothing")
+EventRegistry:TriggerEvent("EditMode.Enter")
+F.EditMode.Move("Units.player", "CENTER", 5, 5)
+EventRegistry:TriggerEvent("EditMode.Exit")
+T.check(rawget(F.DB.account.layouts.Mine, "Units.player") ~= nil, "a real move is saved")
+T.world.layoutName = "Other"
+F.EditMode.Refresh()
+T.eq(F.EditMode.Preset(), "Healer", "a new layout starts with the previous one's preset")
+px, py = select(2, F.EditMode.Position("Units.target"))
+T.check(px == 340 and py == -120, "so unmoved frames sit at their preset places there")
+F.EditMode.ApplyPreset("Tank")
+T.eq(rawget(F.DB.account.layouts.Other, "Units.player"), nil, "a preset wipes the moves saved in that layout")
+px = select(2, F.EditMode.Position("Units.player"))
+T.eq(px, -200, "and places the frame at the Tank place")
+T.world.layoutName = "Mine"
+F.EditMode.Refresh()
+
+-- Sharing a profile carries the preset.
+if F.Share.Available() then
+    local str = F.Share.Export("Default", { layout = true })
+    local d = F.Share.Decode(str)
+    T.eq(d.preset, "Healer", "the export names the layout preset")
+    T.check(F.Share.Describe(d):find("the Healer layout", 1, true), "and says so")
+    T.world.layoutName = "Third"
+    F.EditMode.Refresh()
+    F.EditMode.ApplyPreset("DPS")
+    F.Share.Import(d, "Shared", { layout = true })
+    T.eq(F.EditMode.Preset(), "Healer", "importing with positions uses the preset")
+    T.world.layoutName = "Mine"
+    F.EditMode.Refresh()
+end
 
 -- Back to the defaults: DPS drops the preset and saved moves.
 F.EditMode.ApplyPreset("DPS")
@@ -119,7 +164,7 @@ SlashCmdList.FETTLE("wizard")
 click(w.next); click(w.next)
 for _, r in ipairs(w.pages.modules.frame.rows) do if r:IsShown() and r.key == "Units" then click(r) end end
 click(w.next); click(w.next)
-T.check(said("Switched off from the next /reload: Unit frames."), "switching a loaded part off needs a reload")
+T.check(said("These switch off after a reload (type /reload): Unit frames."), "switching a loaded part off needs a reload")
 
 -- Every page skipped: nothing changes.
 local before = F.DB.ActiveProfile().theme
@@ -152,5 +197,55 @@ click(trow)
 click(w.next)
 T.check(T.world.reloaded, "reloaded after the takeover")
 T.eq(F.DB.char.migrated.Huddle, true, "Huddle taken over")
+
+-- Declined before: offered unticked; left unticked, it stays declined.
+F = setup({ layout = "Mine", huddle = true })
+F.Takeover.Decline(F.Takeover.Candidates(true))
+SlashCmdList.FETTLE("wizard")
+w = _G.FettleWizardWindow
+for _ = 1, 4 do click(w.next) end
+T.check(not w.pages.takeover.frame.rows[1]:IsOn(), "a separate addon kept before starts unticked")
+T.eq(w.next.label.text, "Finish", "so Finish doesn't reload")
+-- Combat: moving waits.
+click(w.pages.takeover.frame.rows[1])
+T.enterCombat()
+click(w.next)
+T.check(w:IsShown() and w.note.text:find("in combat", 1, true), "no moving addons in combat")
+T.leaveCombat()
+click(w.pages.takeover.frame.rows[1]) -- untick again
+click(w.next)
+T.check(not T.world.reloaded, "no reload")
+T.eq(F.DB.char.declined.Huddle, true, "still kept")
+
+-- Skip after changing a page leaves it as it was.
+F = setup({ layout = "Mine" })
+SlashCmdList.FETTLE("wizard")
+w = _G.FettleWizardWindow
+click(w.next); click(w.next)
+for _, r in ipairs(w.pages.modules.frame.rows) do if r:IsShown() and r.key == "Larder" then click(r) end end
+click(w.skip)
+click(w.pages.layout.frame.rows[3]); click(w.pages.layout.frame.roles)
+click(w.skip)
+T.eq(F.Modules.state.Larder.status, "off", "a part ticked then skipped stays off")
+T.eq(F.EditMode.Preset(), "DPS", "a preset picked then skipped isn't used")
+T.check(not F.DB.ProfileExists("Tank"), "and no role profiles")
+
+-- Closing without Finish puts the theme back.
+start = F.DB.ActiveProfile().theme
+SlashCmdList.FETTLE("wizard")
+click(w.next)
+for _, row in ipairs(w.pages.theme.frame.rows) do if row:IsShown() and row.key ~= start then click(row) break end end
+T.check(F.DB.ActiveProfile().theme ~= start, "picked")
+SlashCmdList.FETTLE("wizard")
+T.eq(page(), "Pick a look", "opening it again while open keeps its place")
+w:Hide()
+T.eq(F.DB.ActiveProfile().theme, start, "closed: the theme goes back")
+
+-- Settings that can't be saved: no wizard.
+F = setup({ layout = "Mine" })
+F.DB.Held = function() return true end
+SlashCmdList.FETTLE("wizard")
+T.check(said("Can't open the setup guide this session"), "says why")
+T.check(_G.FettleWizardWindow == nil or not _G.FettleWizardWindow:IsShown(), "and doesn't open")
 
 T.done("wizard")
