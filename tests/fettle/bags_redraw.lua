@@ -205,6 +205,12 @@ T.eq(layouts, 0, "placed when combat ends")
 T.leaveCombat()
 T.eq(layouts, 1, "once, after combat")
 T.eq(W.Button(2, 4).points[1][5], tradeY, "with the trade goods")
+-- A layout from a redraw with a slot that has no group yet: read, never a
+-- nil group.
+P[W.Button(0, 2)].cat = nil
+T.check(pcall(W.Layout, true), "a layout from a redraw with a slot of no group")
+T.eq(P[W.Button(0, 2)].cat, "trade", "its group read")
+T.eq(W.Button(0, 2).points[1][5], tradeY, "and placed with the trade goods")
 -- A new item pointed at: the game clears its flag, and the glow goes at
 -- once (OnLeave). It stays under New until the next new-items check (or
 -- its bag's next redraw), which finds the flag changed and places it again.
