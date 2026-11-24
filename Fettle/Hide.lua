@@ -160,7 +160,7 @@ function Hider:taken(f)
 end
 
 function Hider:hold(f)
-    if self.holding[f] or self:taken(f) then return end
+    if self.holding[f] or self.veiled[f] or self:taken(f) then return end
     owner[f] = self
     -- The parent it has now, unless it is still under the hidden frame
     -- (held again after Forget): then the one noted before.

@@ -68,7 +68,7 @@ local ENTRIES = {
     { path = "MiniMapTracking", src = "classic-style" },
     { path = "MiniMapTrackingFrame", src = "classic-style" },
     { path = "MiniMapTrackingButton", src = "classic-style" },
-    { path = "MiniMapMailFrame", calls = { "Layout" }, src = "classic-style mail icon: veiled like the modern one" },
+    { path = "MiniMapMailFrame", calls = { "Layout" }, src = "classic-style mail icon (assumed, not checked against its source): veiled like the modern one" },
     { path = "MiniMapWorldMapButton", src = "classic-style" },
 
     -- Fettle_Units (Kill)
