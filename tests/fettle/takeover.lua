@@ -158,7 +158,23 @@ T.world.addons.Fettle_LFG.enabled = false
 T.eq(#F.Takeover.Candidates(), 2, "a switched-off module is still offered")
 F.Takeover.Run({ F.Modules.byKey.LFG })
 T.check(T.world.addons.Fettle_LFG.enabled, "the takeover switches Fettle's module on")
+T.eq(T.world.addons.Fettle_LFG.enabledFor, "Tester", "for this character only")
 T.check(T.world.addons.Huddle.enabled == false, "and Huddle off")
+
+-- Both switched off and out of date: the client may report "switched off"
+-- first. The takeover switches it on, sees it still can't load, switches it
+-- back off and leaves Huddle alone.
+F = setup()
+T.world.addons.Fettle_LFG.enabled = false
+T.world.addons.Fettle_LFG.loadable = false
+T.eq(F.Takeover.Run({ F.Modules.byKey.LFG }), 0, "nothing taken over")
+T.check(T.world.addons.Fettle_LFG.enabled == false, "module switched back off")
+T.check(T.world.addons.Huddle.enabled ~= false, "Huddle stays on")
+
+-- Load-on-demand modules that aren't loaded yet count as loadable.
+F = setup()
+T.check(T.world.addons.Fettle_LFG.loadOnDemand, "LFG is load on demand")
+T.check(F.Takeover.ModuleLoadable(F.Modules.byKey.LFG), "not loaded yet is fine")
 
 -- Nothing installed: no prompt, and the command says so.
 T.reset()

@@ -45,6 +45,8 @@ _G.C_LFGList = setmetatable({
         return { name = "P" .. i, level = 60, classFilename = Secret.new("MAGE"), isLeader = Secret.new(true) }
     end,
 }, { __index = saved_C })
+-- Plain Lua can't catch a truth test on a secret (a table is always
+-- truthy); check_secrets guards that. These checks catch comparisons.
 local ok, row = pcall(core.ReadResult, 1)
 T.check(ok, "a secret member count or class doesn't error: " .. tostring(row))
 T.check(ok and row and row.counts == nil, "secret counts are skipped")
@@ -52,8 +54,10 @@ T.check(ok and row and row.classes.MAGE == nil, "secret classes are skipped")
 _G.C_LFGList.GetSearchResultPlayerInfo = function(_, i)
     return { name = "P" .. i, level = 60, classFilename = "MAGE", isLeader = Secret.new(true) }
 end
-local members = core.Members(1, 2)
-T.eq(#members, 2, "members read")
-T.eq(members[1].leader, false, "a secret leader flag reads as false")
+local okMembers, members = pcall(core.Members, 1, 2)
 _G.C_LFGList = saved_C
+T.check(okMembers, "members read without error")
+members = okMembers and members or {}
+T.eq(#members, 2, "members read")
+T.eq(members[1] and members[1].leader, false, "a secret leader flag reads as false")
 T.done("lfg")

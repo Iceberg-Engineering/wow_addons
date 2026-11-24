@@ -139,7 +139,13 @@ local function levelFiltered(list)
     local level = UnitLevel("player") or 0
     local active = C_LFGList.GetActiveEntryInfo and C_LFGList.GetActiveEntryInfo()
     local listed = {}
-    for _, id in ipairs(active and active.activityIDs or {}) do listed[id] = true end
+    -- Secret while chat is locked down: then nothing counts as listed.
+    local activeIDs = active and not isSecret(active.activityIDs) and active.activityIDs -- secret-ok: checked first
+    if type(activeIDs) == "table" then
+        for _, id in ipairs(activeIDs) do
+            if not isSecret(id) then listed[id] = true end
+        end
+    end
     local out = {}
     for _, id in ipairs(list) do
         local info = Core.ActivityInfo(id)
@@ -282,7 +288,12 @@ function Core.ReadResult(id)
         if row.class then row.classes[row.class] = true end
     end
 
-    local acts = row.activities
+    -- Keep only readable activity IDs (they become cache keys).
+    local acts = {}
+    for _, a in ipairs(row.activities) do
+        if not isSecret(a) then acts[#acts + 1] = a end
+    end
+    row.activities = acts
     local max = 0
     for _, a in ipairs(acts) do
         local ainfo = Core.ActivityInfo(a)
@@ -561,7 +572,9 @@ function Core.ActiveListing()
     local ok, e = pcall(C_LFGList.GetActiveEntryInfo)
     if not ok or type(e) ~= "table" then return nil end
     local out = { activities = {} }
-    for _, id in ipairs(e.activityIDs or {}) do out.activities[#out.activities + 1] = id end
+    for _, id in ipairs(plain(e.activityIDs) or {}) do
+        if not isSecret(id) then out.activities[#out.activities + 1] = id end
+    end
     out.mood = plain(e.generalPlaystyle)
     if out.mood == 0 then out.mood = nil end
     out.newPlayer = plain(e.newPlayerFriendly) and true or false
@@ -628,14 +641,14 @@ function Core.PostListing(draft)
             dps = r.dps and true or false })
     end
     if SetCVar then SetCVar("lfgNewPlayerFriendly", draft.newPlayer and "1" or "0") end
-    local active = Core.ActiveListing()
+    local listing = Core.ActiveListing()
     local data = {
         activityIDs = Core.PickedList(draft.picks),
         newPlayerFriendly = draft.newPlayer and true or false,
         generalPlaystyle = draft.mood,
-        voiceMode = active and active.voiceMode or voiceNone(),
+        voiceMode = listing and listing.voiceMode or voiceNone(),
     }
-    local call = active and C_LFGList.UpdateListing or C_LFGList.CreateListing
+    local call = listing and C_LFGList.UpdateListing or C_LFGList.CreateListing
     local done, res = pcall(call, data)
     if not done then return false, "The game didn't let Huddle list you. Use the game's panel instead (Options)." end
     if res == false then return false, "The game didn't accept the listing. Try again in a moment." end

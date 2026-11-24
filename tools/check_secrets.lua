@@ -36,6 +36,7 @@ local SECRET_APIS = {
     -- Group finder results come back secret during chat lockdown.
     ["C_LFGList.GetSearchResultInfo"] = "struct", ["C_LFGList.GetSearchResultPlayerInfo"] = "struct",
     ["C_LFGList.GetSearchResultLeaderInfo"] = "struct", ["C_LFGList.GetSearchResultMemberCounts"] = "struct",
+    ["C_LFGList.GetActiveEntryInfo"] = "struct", ["C_LFGList.GetApplicantInfo"] = "struct",
 }
 
 local function positionSecret(spec, i)
@@ -88,6 +89,14 @@ local function tracked(src)
         local lhs, api = line:match("^%s*local%s+([%w_,%s]+)=%s*([%w_%.]+)%s*%(")
         if not lhs then
             lhs, api = line:match("^%s*([%w_%.,%s]+)=%s*([%w_%.]+)%s*%(")
+        end
+        -- x = API and API(...)  (the call only when the API exists)
+        local glhs, gapi, gcall = line:match("^%s*local%s+([%w_,%s]+)=%s*([%w_%.]+)%s+and%s+([%w_%.]+)%s*%(")
+        if glhs and gapi == gcall then lhs, api = glhs, gapi end
+        -- ok, x = pcall(API, ...): the API's returns start at the second name
+        local plhs, papi = line:match("^%s*local%s+([%w_,%s]+)=%s*pcall%s*%(%s*([%w_%.]+)")
+        if plhs and SECRET_APIS[papi] then
+            lhs, api = plhs:gsub("^%s*[%w_]+%s*,", "", 1), papi
         end
         local spec = api and SECRET_APIS[api]
         if spec then
