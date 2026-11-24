@@ -33,7 +33,9 @@
 -- character bank if it can be used, else the warband bank (a warband
 -- banker). The game's click code never runs for that click, so nothing of
 -- the game's is read or written. While Shift, Ctrl or Alt is held the
--- catchers hide (MODIFIER_STATE_CHANGED), so a modified right-click is the
+-- catchers hide (MODIFIER_STATE_CHANGED; while hidden that way an
+-- OnUpdate checks the keys each frame, so a release the game never told
+-- of still brings them back), so a modified right-click is the
 -- game's own (socketing, links, dress-up, split stack, and autoloot-toggle
 -- opening a lootable item, the one modified click that acts); the game's
 -- modified right-click never deposits. In combat a catcher does nothing
@@ -89,6 +91,18 @@ local function modifierDown()
         or (IsAltKeyDown and IsAltKeyDown()) or false
 end
 
+-- Catchers hidden by a modifier must come back even when the game never
+-- says the key was let go (Alt released in another window after Alt-Tab):
+-- else a plain right-click would reach the game's click with no bank
+-- type. So while they are hidden that way (at a banker, a modifier held:
+-- seconds at most), an OnUpdate on Fettle's own frame checks the keys
+-- every frame; it is removed as soon as the catchers show or the banker
+-- closes. No hook on the item buttons is needed for this.
+local events = CreateFrame("Frame")
+local function watch(on)
+    events:SetScript("OnUpdate", on and Deposit.Resync or nil)
+end
+
 -- Show or hide every catcher. Plain frames: fine in combat.
 local shown = false
 function Deposit.Update()
@@ -99,14 +113,20 @@ function Deposit.Update()
     for _, p in pairs(ns.Item.parts) do
         if p.catch then p.catch:SetShown(show) end
     end
+    watch(on and not show)
 end
 function Deposit.Shown() return shown end
+function Deposit.Watching() return events:GetScript("OnUpdate") ~= nil end
+Deposit.watcher = events -- (tests run its OnUpdate)
 
-local events = CreateFrame("Frame")
-events:RegisterEvent("MODIFIER_STATE_CHANGED")
-events:SetScript("OnEvent", function()
+-- Catchers shown or hidden to match the modifier keys now
+-- (MODIFIER_STATE_CHANGED, the watch above, the bag window showing).
+function Deposit.Resync()
     if Deposit.active and shown == modifierDown() then Deposit.Update() end
-end)
+end
+
+events:RegisterEvent("MODIFIER_STATE_CHANGED")
+events:SetScript("OnEvent", function() Deposit.Resync() end)
 
 local function usable(kind)
     if not (C_Bank and C_Bank.CanUseBank) then return true end

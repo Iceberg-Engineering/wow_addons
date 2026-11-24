@@ -500,6 +500,7 @@ Window = ns.NewWindow({
     end,
     onShow = function()
         sell:SetShown(ns.Junk.merchantOpen == true)
+        ns.Deposit.Resync() -- (catchers follow the modifier keys now)
     end,
     onHide = function()
         ns.Hide.CloseHidden()

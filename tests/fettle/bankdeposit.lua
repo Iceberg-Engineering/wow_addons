@@ -232,6 +232,41 @@ T.eq(T.mouseClick(W.Button(0, 5), "RightButton"), "addon", "(the event not yet h
 T.world.mods.shift = false
 T.eq(#T.world.useLog, n, "nothing used or stored")
 T.eq(whereIs("Tome of Learning"), "0:5", "the tome is not learned")
+-- A release the game never told of (Alt let go in another window after
+-- Alt-Tab): the watch brings the catchers back on the next frame.
+T.check(not Deposit.Watching(), "no OnUpdate while the catchers show")
+T.world.mods.alt = true
+T.fire("MODIFIER_STATE_CHANGED", "LALT", 1)
+T.check(not P[W.Button(0, 5)].catch:IsShown(), "alt held: hidden")
+T.check(Deposit.Watching(), "watched while hidden by a modifier")
+local onUpdate = Deposit.watcher:GetScript("OnUpdate")
+onUpdate(Deposit.watcher, 0.016)
+T.check(not P[W.Button(0, 5)].catch:IsShown(), "still held: still hidden")
+T.world.mods.alt = false -- (no event)
+onUpdate(Deposit.watcher, 0.016)
+T.check(P[W.Button(0, 5)].catch:IsShown(), "back on the next frame")
+T.check(not Deposit.Watching(), "and the OnUpdate is gone")
+T.eq(T.mouseClick(W.Button(0, 5), "RightButton"), "addon", "a plain right-click is Fettle's")
+T.eq(T.lastUse(n), "deposit:0", "and stores the tome")
+T.world.bags[0][5] = item(9001, "Tome of Learning", { classID = 0 })
+n = #T.world.useLog
+-- And as the bag window shows.
+T.world.mods.ctrl = true
+T.fire("MODIFIER_STATE_CHANGED", "LCTRL", 1)
+W.SetShown(false)
+T.world.mods.ctrl = false -- (no event)
+W.SetShown(true)
+T.check(P[W.Button(0, 5)].catch:IsShown(), "back as the bag window shows")
+-- The banker closing with a modifier held ends the watch.
+T.world.mods.shift = true
+T.fire("MODIFIER_STATE_CHANGED", "LSHIFT", 1)
+T.check(Deposit.Watching(), "(watching)")
+T.banker(false)
+T.check(not Deposit.Watching(), "no OnUpdate away from the banker")
+T.world.mods.shift = false
+T.fire("MODIFIER_STATE_CHANGED", "LSHIFT", 0)
+T.banker(true)
+W.SetShown(true)
 -- In combat too (plain frames), with no protected call.
 T.enterCombat()
 T.world.mods.shift = true
