@@ -266,7 +266,8 @@ win:Hide()
 T.check(not T.world.bags[1][1].new, "closing the bags clears new items")
 -- Changes while closed wait for the next open.
 T.world.bags[3][1] = item(2589, "Linen Cloth", 1, { count = 4 })
-T.fire("BAG_UPDATE_DELAYED")
+T.bagUpdate(3)
+T.nextFrame()
 T.check(W.IsDirty(), "nothing redrawn while closed")
 T.world.bags[0][2].stackCount = 19
 T.fire("ITEM_LOCK_CHANGED", 0, 2)
@@ -282,7 +283,8 @@ T.advance(0.1)
 ToggleAllBags()
 T.check(W.Button(2, 1) ~= nil and W.Button(2, 1):IsShown(), "laid out on open")
 T.world.bags[2] = { size = 0 }
-T.fire("BAG_UPDATE_DELAYED")
+T.bagUpdate(2)
+T.nextFrame()
 T.check(not W.Button(2, 1):IsShown(), "and again when it goes")
 
 -- Money and free slots.
@@ -486,7 +488,8 @@ win:Hide()
 T.enterCombat()
 T.world.bags[4] = bag(6, { [1] = item(2589, "Linen Cloth", 1, { count = 2 }) })
 T.fire("BAG_CONTAINER_UPDATE")
-T.fire("BAG_UPDATE_DELAYED")
+T.bagUpdate(4)
+T.nextFrame()
 T.eq(W.Button(4, 1), nil, "no buttons made in combat")
 T.advance(0.1)
 ToggleAllBags()
@@ -494,7 +497,8 @@ T.check(win:IsShown(), "opens in combat")
 T.eq(part(0, 2).count.text, "20", "and draws")
 T.world.bags[0][2].stackCount = 21
 T.world.bags[4].size = 7
-T.fire("BAG_UPDATE_DELAYED")
+T.bagUpdate(0, 4)
+T.nextFrame()
 T.eq(part(0, 2).count.text, "21", "items still redraw in combat while a bag waits for its layout")
 T.world.bags[4].size = 6
 T.leaveCombat()
@@ -502,7 +506,8 @@ T.check(W.Button(4, 1) ~= nil and W.Button(4, 1):IsShown(), "made when combat en
 T.eq(P[W.Button(4, 1)].count.text, "2", "and drawn")
 -- A bag taken away hides its slots (after combat).
 T.world.bags[4] = { size = 0 }
-T.fire("BAG_UPDATE_DELAYED")
+T.bagUpdate(4)
+T.nextFrame()
 T.check(not W.Button(4, 1):IsShown(), "slots of a removed bag hide")
 T.eq(#T.world.secureCalls, 0, "no protected calls in combat")
 

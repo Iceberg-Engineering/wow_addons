@@ -339,7 +339,8 @@ T.leaveCombat()
 -- A bag that grows at the banker: its new slots get catchers, shown.
 T.banker(true)
 T.world.bags[1] = bag(12)
-T.fire("BAG_UPDATE_DELAYED")
+T.bagUpdate(1)
+T.nextFrame()
 T.check(W.Button(1, 12) and P[W.Button(1, 12)].catch:IsShown(), "a new slot's catcher shows at once")
 -- The game's bank picked back at the banker: it shows, catchers go.
 bankEntry.set("game")

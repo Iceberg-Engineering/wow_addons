@@ -2124,6 +2124,15 @@ function T.runStateDrivers()
     end
 end
 
+-- Items changed in these bags (bag IDs; bank tabs are bags too), as the
+-- client tells it: BAG_UPDATE once for each bag, naming it, then
+-- BAG_UPDATE_DELAYED once for the burst (it names none). The frame is not
+-- drawn: call T.nextFrame() for what runs at the next OnUpdate.
+function T.bagUpdate(...)
+    for i = 1, select("#", ...) do T.fire("BAG_UPDATE", (select(i, ...))) end
+    T.fire("BAG_UPDATE_DELAYED")
+end
+
 -- Open or close the bank, as the 12.x client does: BANKFRAME_OPENED and
 -- the interaction manager's event with the banker type (CLOSED and HIDE),
 -- then the game shows or hides its BankFrame (when there is one).
