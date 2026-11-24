@@ -117,6 +117,16 @@ T.login()
 T.advance(4.1)
 T.check(said("can't show the welcome"), "says the prompt can't open")
 T.check(not F.DB.account.welcomed, "not counted as welcomed")
+T.fire("PLAYER_LOGOUT")
+T.saveVariables("FettleDB", "FettleCharDB")
+sv = T.world.sv
+T.reset()
+T.world.sv = sv
+T.addon("Fettle_LFG"); T.addon("Fettle_Larder"); T.addon("Fettle_Units")
+F = T.loadAddon("Fettle")
+T.login()
+T.advance(4.1)
+T.check(not said("can't show the welcome") and not said("Type /fettle"), "next login: quiet")
 
 -- A part switched off in the game's AddOns list isn't offered.
 F = setup()
@@ -145,6 +155,17 @@ T.addon("Fettle_LFG"); T.addon("Fettle_Larder")
 F = T.loadAddon("Fettle")
 T.eq(F.Modules.state.LFG.status, "loaded", "taken-over LFG stays on")
 T.eq(F.Modules.state.Larder.status, "loaded", "taken-over Larder stays on")
+-- Switching it off afterwards sticks across logins.
+F.Modules.SetEnabled("LFG", false)
+T.fire("PLAYER_LOGOUT")
+T.saveVariables("FettleDB", "FettleCharDB")
+sv = T.world.sv
+T.reset()
+T.world.sv = sv
+T.addon("Fettle_LFG"); T.addon("Fettle_Larder")
+F = T.loadAddon("Fettle")
+T.eq(F.Modules.state.LFG.status, "off", "switched off after a takeover stays off")
+T.eq(F.Modules.state.Larder.status, "loaded", "the other stays on")
 
 -- Larder switched on mid-session gets its minimap button at once.
 F = setup()

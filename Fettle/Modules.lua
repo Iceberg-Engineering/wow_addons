@@ -120,13 +120,16 @@ function Modules.Load(key)
 end
 
 function Modules.LoadEnabled()
-    -- A takeover from before modules could be opt-in wrote no switch: keep
-    -- that module on for the character (its standalone is off now).
-    for _, m in ipairs(Modules.list) do
-        if m.optIn and m.standalone and rawget(ns.DB.char.migrated, m.standalone)
-            and rawget(ns.DB.char.modules, m.key) == nil then
-            ns.DB.char.modules[m.key] = true
+    -- Once per character: a takeover from before modules could be opt-in
+    -- wrote no switch, so keep that module on (its standalone is off now).
+    if not ns.DB.char.optInUpgraded then
+        for _, m in ipairs(Modules.list) do
+            if m.optIn and m.standalone and rawget(ns.DB.char.migrated, m.standalone)
+                and rawget(ns.DB.char.modules, m.key) == nil and rawget(ns.DB.account.modules, m.key) == nil then
+                ns.DB.char.modules[m.key] = true
+            end
         end
+        ns.DB.char.optInUpgraded = true
     end
     for _, m in ipairs(Modules.list) do
         if Modules.IsEnabled(m.key) then
