@@ -294,6 +294,17 @@ function Frame:SetAttribute(k, v)
     if rawget(self, "groupHeader") and not rawget(self, "configuring") and self:IsVisible() then T.updateHeader(self) end
 end
 function Frame:CallMethod(name, ...) local fn = rawget(self, name); if fn then T.insecure(fn, self, ...) end end
+-- Frame refs (SecureHandlerSetFrameRef) and snippets kept in attributes
+-- (RunAttribute): the snippet runs as plain Lua with self as the frame,
+-- as a header's initialConfigFunction does here.
+function Frame:GetFrameRef(label) return self.attributes["frameref-" .. tostring(label)] end
+function Frame:RunAttribute(name, ...)
+    local code = self.attributes[name]
+    if type(code) ~= "string" then return end
+    local fn = assert(loadstring(code))
+    setfenv(fn, setmetatable({ self = self }, { __index = _G }))
+    return fn(...)
+end
 function Frame:GetAttribute(k) return self.attributes[k] end
 function Frame:SetText(t)
     self.secretAspects.Text = Secret.is(t) or nil
@@ -584,7 +595,10 @@ function T.reset()
     _G.UnregisterUnitWatch = function(f) guarded(f, "UnregisterUnitWatch") f.unitWatch = nil end
     _G.RegisterAttributeDriver = _G.RegisterStateDriver
     _G.SecureHandlerWrapScript = function() end
-    _G.SecureHandlerSetFrameRef = function() end
+    _G.SecureHandlerSetFrameRef = function(f, label, ref)
+        guarded(f, "SetFrameRef")
+        f.attributes["frameref-" .. label] = ref
+    end
     _G.ClickCastFrames = nil
 
     _G.C_Timer = {
