@@ -135,6 +135,10 @@ local function secretAllowed(kind, method)
 end
 
 local wrapped = {} -- [kind][method] = function
+-- The wrappers of the mock's widget methods (the client's C API): a field
+-- one of them writes is the widget's own state (see frameMT.__newindex).
+local widgetMethod = setmetatable({}, { __mode = "k" })
+local function pass(...) return ... end
 local function guard(kind, method, fn)
     wrapped[kind] = wrapped[kind] or {}
     local w = wrapped[kind][method]
@@ -147,8 +151,11 @@ local function guard(kind, method, fn)
                     end
                 end
             end
-            return fn(self, ...)
+            -- Not a tail call: the wrapper stays on the stack while the
+            -- method runs, so __newindex can see it.
+            return pass(fn(self, ...))
         end
+        widgetMethod[w] = true
         wrapped[kind][method] = w
     end
     return w
@@ -177,12 +184,70 @@ for name in ([[
 -- or made-up method errors when called, and a missing child frame
 -- (frame.OptionsButton) reads as nil, as in the game.
 -- The fields the mock itself (or a test) added to a widget, the state
--- the client keeps inside C: T.mockWrote[frame][key] = true. A new field
--- written from code under tests/ is recorded; one written from an addon's
--- file is not, so T.fieldsWritten can tell the two apart (R4.9).
+-- the client keeps inside C: T.mockWrote[frame][key] = true, so
+-- T.fieldsWritten can tell them from an addon's writes (R4.9). A new field
+-- is the mock's when, walking the stack up from the write, every Lua
+-- function is under tests/ until either a widget method's wrapper (the
+-- client's C code, which the addon may call) or the bottom of the stack.
+-- Any addon file on the way (an addon calling the mock's game Lua, such as
+-- Mixin or CharacterFrame:ShowSubFrame, or an addon script handler a
+-- widget method ran) makes it the addon's write, as the client would
+-- taint it. T.cstate(f, k, v) records a field as the widget's own whoever
+-- calls it: for the per-area mocks' own C methods (GameTooltip:SetOwner).
 local mockWrote = setmetatable({}, { __mode = "k" })
 T.mockWrote = mockWrote
 local getinfo = debug.getinfo
+
+local function mockWrites()
+    local level = 3 -- 1 this function, 2 __newindex, 3 the writer
+    while true do
+        local info = getinfo(level, "Sf")
+        if not info then return true end
+        if widgetMethod[info.func] then return true end
+        local src = info.source
+        if src:sub(1, 1) == "@" and not src:find("^@tests/") then return false end
+        -- A tail call hides who made it: it may have been an addon.
+        if info.what == "tail" then return false end
+        level = level + 1
+    end
+end
+
+local function record(self, k, mine)
+    local keys = mockWrote[self]
+    if mine then
+        if not keys then
+            keys = {}
+            mockWrote[self] = keys
+        end
+        keys[k] = true
+    elseif keys then
+        -- The key was gone (a test set it to nil): a new write is the
+        -- addon's, whatever the mock wrote there before.
+        keys[k] = nil
+    end
+end
+
+function T.cstate(self, k, v)
+    rawset(self, k, v)
+    record(self, k, true)
+end
+
+-- A per-area mock's own versions of the client's widget methods (set on
+-- one object, like GameTooltip:SetOwner): T.widgetMethods(obj) marks every
+-- method obj holds itself (a capitalised name) as the client's C code, so
+-- the fields they write are the widget's own state, as for the shared
+-- widget methods. Call it once the object's methods are in, before an
+-- addon loads.
+function T.widgetMethods(obj)
+    for k, fn in pairs(obj) do
+        if type(k) == "string" and k:find("^%u") and type(fn) == "function" and not widgetMethod[fn] then
+            local w = function(...) return pass(fn(...)) end
+            widgetMethod[w] = true
+            rawset(obj, k, w)
+        end
+    end
+    return obj
+end
 local frameMT = {
     __index = function(self, k)
         if type(k) ~= "string" or not k:find("^%u") then return nil end
@@ -192,15 +257,7 @@ local frameMT = {
     end,
     __newindex = function(self, k, v)
         rawset(self, k, v)
-        local info = getinfo(2, "S")
-        if info and info.source:find("^@?tests/") then
-            local keys = mockWrote[self]
-            if not keys then
-                keys = {}
-                mockWrote[self] = keys
-            end
-            keys[k] = true
-        end
+        record(self, k, mockWrites())
     end,
 }
 
@@ -2554,6 +2611,7 @@ function T.installTooltip()
     tip.AddDoubleLine = function(self, l, r) self.lines[#self.lines + 1] = tostring(l) .. " | " .. tostring(r) end
     tip.Hide = function(self) self.shown, self.owner = false, nil end
     tip.Text = function(self) return table.concat(self.lines, "\n") end
+    T.widgetMethods(tip)
     T.tooltip = tip
     return tip
 end
@@ -2670,7 +2728,7 @@ function T.installGameTooltips()
         -- (tip.fading); T.endFade(tip) is the fade ending, which hides it.
         -- SetOwner (a new tooltip) stops the fade.
         tip.FadeOut = function(self) self.fading = true end
-        return tip
+        return T.widgetMethods(tip)
     end
     local game = make("GameTooltip")
     make("ItemRefTooltip")
@@ -2793,6 +2851,7 @@ function T.installMinimap()
     m.SetZoom = function(self, z) self.zoom = z end
     m.GetZoom = function(self) return self.zoom end
     m.GetZoomLevels = function(self) return self.zoomLevels end
+    T.widgetMethods(m)
     T.world.cursorPos = { 0, 0 }
     _G.GetCursorPosition = function() return T.world.cursorPos[1], T.world.cursorPos[2] end
     return m

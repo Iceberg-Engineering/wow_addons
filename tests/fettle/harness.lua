@@ -167,6 +167,14 @@ T.check(code == 1 and out:find("hp (from UnitHealth) used as a condition", 1, tr
     "a number(...) not bound to Fettle.Secret is no check: " .. out)
 out, code = lint("local function plain(v) return v end\nlocal hp = UnitHealth(u)\nif plain(hp) then end\n")
 T.check(code == 1, "a file's own plain(...) is no check: " .. out)
+out, code = lint("local hp = UnitHealth(u)\nif NotSecret.Number(hp) then end\n")
+T.check(code == 1, "NotSecret.Number(...) is no check: " .. out)
+out, code = lint("local readable = NotSecret.Readable\nlocal hp = UnitHealth(u)\nif readable(hp) then end\n")
+T.check(code == 1, "a name bound to NotSecret.Readable is no check: " .. out)
+out, code = lint("local S = ns.host:Secret()\nlocal F = Fettle.Secret\nlocal hp = UnitHealth(u)\nif S.Plain(hp) then end\nif F.Readable(hp) then end\n")
+T.check(code == 0, "a local bound to the Secret table: its functions are checks: " .. out)
+out, code = lint("local S = ns.host:NotSecret()\nlocal hp = UnitHealth(u)\nif S.Plain(hp) then end\n")
+T.check(code == 1, "a local bound to another table is not: " .. out)
 -- One secret check (R4.9): issecretvalue only in Fettle/Secret.lua, even
 -- with a secret-ok comment.
 out, code = lint("local function isSecret(v) return issecretvalue and issecretvalue(v) end -- secret-ok\n")
@@ -240,6 +248,46 @@ local knownC = T.rememberFields({ gc })
 addonWrites(gc, "unit", "text", "id", "value", "enabled")
 T.eq(T.fieldsWritten({ gc }, knownC), "GameC.enabled, GameC.id, GameC.text, GameC.unit, GameC.value",
     "an addon writing a name the mock uses on other frames is caught")
+-- Whose write it is goes by the whole stack, not the function writing.
+local function addonRuns(fn, ...)
+    -- Not a tail call: the addon's file stays on the stack.
+    return assert(loadstring("local fn = ...; local r = fn(select(2, ...)); return r", "@Fettle_Test/Call.lua"))(fn, ...)
+end
+local function addonTailCalls(fn, ...)
+    return assert(loadstring("local fn = ...; return fn(select(2, ...))", "@Fettle_Test/TailCall.lua"))(fn, ...)
+end
+local gd = CreateFrame("Frame", "GameD")
+local knownD = T.rememberFields({ gd })
+-- The mock's game Lua called by an addon: tainted in the client.
+local function gameLua(f) f.activeSubframe = 1 end -- defined under tests/, like CharacterFrame:ShowSubFrame
+addonRuns(gameLua, gd)
+addonRuns(Mixin, gd, { mixedIn = true })
+addonTailCalls(function(f) f.tailWritten = 1 end, gd) -- a tail call hides its caller: counted as the addon's
+-- A widget method (the client's C code) the addon calls: the widget's own.
+addonRuns(gd.SetID, gd, 4)
+-- An addon script handler a widget method runs: the addon's write.
+assert(loadstring("local f = ...; f:SetScript('OnShow', function(self) self.shownBy = true end)", "@Fettle_Test/Handler.lua"))(gd)
+gd:Hide()
+addonRuns(gd.Show, gd)
+T.eq(T.fieldsWritten({ gd }, knownD), "GameD.activeSubframe, GameD.mixedIn, GameD.shownBy, GameD.tailWritten",
+    "an addon calling the mock's game code, Mixin, or a handler run by a widget method: the addon's writes")
+-- A per-area mock's own widget method (T.widgetMethods): the widget's own.
+local ge = CreateFrame("Frame", "GameE")
+ge.SetThing = function(self, v) self.thing = v end
+T.widgetMethods(ge)
+local knownE = T.rememberFields({ ge })
+addonRuns(ge.SetThing, ge, 1)
+T.eq(T.fieldsWritten({ ge }, knownE), "", "a per-area mock's widget method writes the widget's own state")
+-- A key the mock wrote, cleared by a test, then written by an addon.
+local gf = CreateFrame("Frame", "GameF")
+local knownF = T.rememberFields({ gf })
+gf:SetID(5)
+T.check(T.mockWrote[gf].id, "(the mock wrote id)")
+gf.id = nil
+addonWrites(gf, "id")
+T.eq(T.fieldsWritten({ gf }, knownF), "GameF.id", "a key gone and written again by an addon is the addon's")
+T.cstate(gf, "id", 6)
+T.eq(T.fieldsWritten({ gf }, knownF), "", "T.cstate writes the widget's own state")
 print("said this")
 T.check(T.said("said th") and not T.said("said."), "T.said finds plain text")
 T.eq(T.rgb({ 1, 0.5, 0, 1 }), "1,0.5,0", "T.rgb")
