@@ -296,7 +296,12 @@ events:SetScript("OnEvent", function(_, event, arg1)
         if arg1 == addonName then
             ns.GetDB()
             -- Switched on in Fettle after login: PLAYER_LOGIN has been.
-            if IsLoggedIn() then ns.HookBlizzard() end
+            if IsLoggedIn() then
+                ns.HookBlizzard()
+                -- Loaded by opening the game's panel (Fettle loads Huddle
+                -- when first opened): take over as if it opened now.
+                if LFGParentFrame and LFGParentFrame:IsShown() then ns.OnBlizzardPanelShown() end
+            end
         elseif arg1 == "Blizzard_GroupFinder_VanillaStyle" then
             Core.ClearCache() -- its level-filtered activity list is there now
             ns.HookBlizzard()

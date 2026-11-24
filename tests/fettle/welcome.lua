@@ -43,7 +43,7 @@ local lfgRow
 for _, r in ipairs(w.rows) do if r.key == "LFG" then lfgRow = r end end
 lfgRow.scripts.OnClick(lfgRow, "LeftButton")
 w.go.scripts.OnClick(w.go, "LeftButton")
-T.eq(F.Modules.state.LFG.status, "loaded", "ticked part loaded")
+T.eq(F.Modules.state.LFG.status, "ready", "ticked part on (it loads when opened)")
 T.eq(F.Modules.state.Units.status, "off", "unticked part stays off")
 T.check(not w:IsShown(), "prompt closed")
 T.check(said("switched on: Huddle %(Looking For Group%)"), "says what it did")
@@ -55,7 +55,7 @@ local sv = T.world.sv
 F = setup(sv)
 T.advance(4.1)
 T.check(not said("Type /fettle for settings"), "not shown again")
-T.eq(F.Modules.state.LFG.status, "loaded", "the choice is kept")
+T.eq(F.Modules.state.LFG.status, "ready", "the choice is kept")
 F.Welcome.Show()
 T.check(said("Type /fettle for settings"), "/fettle welcome shows it again")
 local function shownRows()
@@ -153,7 +153,7 @@ T.reset()
 T.world.sv = { FettleCharDB = { migrated = { Huddle = true, Larder = true } } }
 T.addon("Fettle_LFG"); T.addon("Fettle_Larder")
 F = T.loadAddon("Fettle")
-T.eq(F.Modules.state.LFG.status, "loaded", "taken-over LFG stays on")
+T.eq(F.Modules.state.LFG.status, "ready", "taken-over LFG stays on")
 T.eq(F.Modules.state.Larder.status, "loaded", "taken-over Larder stays on")
 -- Switching it off afterwards sticks across logins.
 F.Modules.SetEnabled("LFG", false)

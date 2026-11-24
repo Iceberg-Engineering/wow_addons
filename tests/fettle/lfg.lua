@@ -5,10 +5,27 @@
 local T = dofile("tests/lib/wow.lua")
 T.addon("Fettle_LFG")
 local F = T.loadAddon("Fettle", { modulesOn = true })
-T.eq(F.Modules.state.LFG.status, "loaded", "LFG module loads")
+-- R1.14: the group finder waits until first opened.
+T.eq(F.Modules.state.LFG.status, "ready", "LFG module waits at login")
+T.check(not T.world.loaded.Fettle_LFG, "and isn't loaded")
+T.eq((F.Modules.StatusText("LFG")), "on: loads when you open it", "status says so")
+local slashStub = SlashCmdList.FETTLE_LFG
+T.eq(_G.SLASH_FETTLE_LFG1, "/huddle", "/huddle works before it loads")
+slashStub("help")
+T.eq(F.Modules.state.LFG.status, "loaded", "the first /huddle loads it")
+local function said(words)
+    for _, line in ipairs(T.world.printed) do if line:find(words, 1, true) then return true end end
+    return false
+end
+T.check(said("/huddle mode replace"), "and the command runs")
+T.check(SlashCmdList.FETTLE_LFG ~= slashStub, "the module's own command replaces the stand-in")
+T.world.printed = {}
+slashStub("help") -- the game keeps calling the first function it found
+T.check(said("/huddle mode replace"), "the stand-in passes later commands on")
 local ns = T.world.addons.Fettle_LFG.ns
 T.check(ns.host.isFettle, "Fettle host in use")
 T.check(type(_G.Fettle_LFG_Toggle) == "function", "binding function under the Fettle prefix")
+T.check(_G.Fettle_LFG_Toggle == ns.Toggle, "the module's toggle replaced the stand-in")
 T.check(_G.Huddle_Toggle == nil, "no standalone binding global")
 T.eq(_G.SLASH_FETTLE_LFG1, "/huddle", "/huddle kept")
 T.check(SlashCmdList.FETTLE_LFG ~= nil and SlashCmdList.HUDDLE == nil, "slash under the Fettle prefix")

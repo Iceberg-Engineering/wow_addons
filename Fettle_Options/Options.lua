@@ -153,6 +153,8 @@ end
 -- Module pages registered through host:AddSettingsPage, then the page
 -- order: General, modules in list order, About.
 local function collectModulePages()
+    -- Modules that load when opened register their page as they load.
+    F.Modules.LoadReady()
     for key, spec in pairs(F.settingsPages) do
         addPage(key, spec.title, spec.options, spec.build, F.hosts[key], spec.onChange)
     end
