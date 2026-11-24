@@ -71,24 +71,55 @@ findButton(win.reloadBar, "Reload now"):Click()
 T.check(T.world.reloaded, "reload button reloads")
 T.check(units ~= nil, "module listed")
 
--- Profile picker and new profile prompt.
+-- Profiles page (2.10): pick, then manage.
 F.DB.CreateProfile("Raid")
+F.OpenOptions("profiles")
+T.check(findText(win, "Profiles") ~= nil, "Profiles page listed")
 local drop = findText(win, "This character uses"):GetParent()
 drop.button:Click()
 findButton(UIParent, "Raid"):Click()
 T.eq(F.DB.char.override, "Raid", "character override set")
 T.eq(F.DB.activeName, "Raid", "profile switched")
-T.check(findText(win, "Active profile: Raid"), "active profile shown")
-findButton(win, "New profile from defaults"):Click()
+T.check(findText(win, "Active profile: Raid (chosen for this character)"), "active profile shown with why")
+findButton(win, "New profile"):Click()
 win.prompt.input:SetText("Tank")
 win.prompt.input.scripts.OnEnterPressed(win.prompt.input)
 T.check(F.DB.ProfileExists("Tank"), "new profile created")
 T.check(not win.prompt:IsShown(), "prompt closes")
-win.prompt.input:SetText("Tank")
-findButton(win, "New profile from defaults"):Click()
+findButton(win, "New profile"):Click()
 win.prompt.input:SetText("Tank")
 win.prompt.input.scripts.OnEnterPressed(win.prompt.input)
 T.check(win.prompt.label.text:find("already exists", 1, true), "duplicate name refused")
+T.check(win.prompt:IsShown(), "and the prompt stays open")
+win.prompt:Hide()
+-- The new profile is the one managed now: copy, rename, delete it.
+F.Profiles.Create("Tank") -- (exists: no change)
+F.DB.GetProfile("Tank").theme = "neutral"
+findButton(win, "Copy this profile"):Click()
+T.eq(win.prompt.input:GetText(), "Tank copy", "a copy suggests a name")
+win.prompt.input.scripts.OnEnterPressed(win.prompt.input)
+T.eq(F.DB.GetProfile("Tank copy").theme, "neutral", "the copy has the profile's settings")
+findButton(win, "Rename this profile"):Click()
+win.prompt.input:SetText("Off-tank")
+win.prompt.input.scripts.OnEnterPressed(win.prompt.input)
+T.check(F.DB.ProfileExists("Off-tank") and not F.DB.ProfileExists("Tank copy"), "renamed")
+findButton(win, "Delete this profile"):Click()
+win.prompt.input:SetText("nope")
+win.prompt.input.scripts.OnEnterPressed(win.prompt.input)
+T.check(F.DB.ProfileExists("Off-tank"), "delete needs the name typed")
+T.check(win.prompt.label.text:find("type Off-tank to delete it", 1, true), "and says so")
+win.prompt.input:SetText("Off-tank")
+win.prompt.input.scripts.OnEnterPressed(win.prompt.input)
+T.check(not F.DB.ProfileExists("Off-tank"), "deleted")
+-- Role and spec pickers write the assignments.
+local tankDrop = findText(win, "Tank role uses"):GetParent()
+tankDrop.button:Click()
+findButton(UIParent, "Tank"):Click()
+T.eq(F.DB.account.assign.role.TANK, "Tank", "role assignment set")
+F.Profiles.SetRole("TANK", nil)
+F.OpenOptions("general")
+T.check(findText(win, "Profile: Raid. Pick and manage profiles on the Profiles page."), "General points to the Profiles page")
+F.OpenOptions("profiles")
 
 -- Module pages: data-driven, read through the host, follow the profile.
 local host = F.NewHost("Units", { defaults = { scale = 1, show = { player = true } } })
@@ -145,7 +176,7 @@ for _, child in ipairs(win.children) do
 end
 T.eq(navOrder[1], "General", "General first")
 T.eq(navOrder[#navOrder], "About", "About last")
-T.eq(table.concat(navOrder, ","), "General,Unit frames,Bags,XP, reputation and menu bars,About", "modules in list order")
+T.eq(table.concat(navOrder, ","), "General,Profiles,Unit frames,Bags,XP, reputation and menu bars,About", "General, Profiles, modules in list order")
 -- Module code that throws never breaks the window.
 errors = {}
 F.NewHost("Minimap", {}):AddSettingsPage({ options = {
@@ -198,10 +229,10 @@ input:SetText("typed")
 input.scripts.OnEnterPressed(input)
 input.scripts.OnEditFocusLost(input)
 T.eq(committed, "typed", "Enter commits once")
--- "Account default" (false) can be picked.
-F.OpenOptions("general")
+-- "Follow the rules below" (false) can be picked.
+F.OpenOptions("profiles")
 drop.button:Click()
-findButton(UIParent, "Account default"):Click()
+findButton(UIParent, "Follow the rules below"):Click()
 T.eq(F.DB.char.override, false, "false choice picked")
 -- The reload bar goes away when the module is switched back on.
 F.Modules.state.Units = { status = "loaded" }

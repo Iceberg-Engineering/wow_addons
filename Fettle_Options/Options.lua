@@ -27,13 +27,110 @@ local needsReload = false
 ---------------------------------------------------------------------------
 
 
-local function profileChoices()
-    local list = { { value = false, text = "Account default" } }
-    local names = {}
-    for name in pairs(F.DB.account.profiles) do names[#names + 1] = name end
-    table.sort(names)
-    for _, name in ipairs(names) do list[#list + 1] = { value = name, text = name } end
-    return list
+-- Profile names to pick from, after a first "none" choice (value false).
+local function profileChoices(none)
+    return function()
+        local list = { { value = false, text = none } }
+        for _, name in ipairs(F.Profiles.List()) do list[#list + 1] = { value = name, text = name } end
+        return list
+    end
+end
+
+local function activeText(w)
+    local now = F.DB.activeName or F.DB.ActiveProfileName()
+    local nextName, why = F.DB.ActiveProfileName()
+    if nextName ~= now then
+        w:SetText(("Active profile: %s (%s after combat)"):format(now, nextName))
+    else
+        w:SetText(("Active profile: %s (%s)"):format(now, F.Profiles.WHY[why] or why))
+    end
+end
+
+-- A changed choice: say so if it couldn't be made, then show the result.
+local function result(ok, why)
+    if not ok and why then F.Print(why .. ".") end
+    Options.Refresh()
+end
+
+local ROLE_WORDS = { TANK = "Tank", HEALER = "Healer", DAMAGER = "Damage" }
+local managed -- the profile the Manage section acts on
+
+local function profilesEntries()
+    local P = F.Profiles
+    local assign = function() return F.DB.account.assign end
+    local entries = {
+        { type = "text", text = "", refresh = activeText },
+        { type = "text", text = "The first that applies is used: this character's choice, then your spec's, then your role's, then the account default. Each profile keeps its own theme and settings for unit frames and other parts that follow the profile." },
+        { type = "header", text = "Which profile is used" },
+        { type = "dropdown", label = "This character uses", choices = profileChoices("Follow the rules below"),
+            get = function() return F.DB.char.override or false end,
+            set = function(v) result(P.SetCharacter(v or nil)) end },
+        { type = "dropdown", label = "Your current spec uses", choices = profileChoices("No spec profile"),
+            get = function()
+                local key = F.DB.SpecKey()
+                return key and rawget(assign().spec, key) or false
+            end,
+            set = function(v) result(P.SetSpec(v or nil)) end },
+    }
+    for _, role in ipairs(P.ROLES) do
+        entries[#entries + 1] = { type = "dropdown", label = ROLE_WORDS[role] .. " role uses", choices = profileChoices("No role profile"),
+            get = function() return rawget(assign().role, role) or false end,
+            set = function(v) result(P.SetRole(role, v or nil)) end }
+    end
+    entries[#entries + 1] = { type = "toggle", label = "In a group, use the role I was given (not my spec's)",
+        get = function() return assign().useGroupRole end,
+        set = function(on) result(P.SetUseGroupRole(on)) end }
+    entries[#entries + 1] = { type = "dropdown", label = "Account default", choices = function()
+            local list = {}
+            for _, name in ipairs(P.List()) do list[#list + 1] = { value = name, text = name } end
+            return list
+        end,
+        get = function() return rawget(assign(), "account") or "Default" end,
+        set = function(v) result(P.SetAccount(v)) end }
+    entries[#entries + 1] = { type = "header", text = "Manage profiles" }
+    entries[#entries + 1] = { type = "dropdown", label = "Profile", choices = function()
+            local list = {}
+            for _, name in ipairs(P.List()) do list[#list + 1] = { value = name, text = name } end
+            return list
+        end,
+        get = function()
+            if not (managed and F.DB.ProfileExists(managed)) then managed = F.DB.activeName or "Default" end
+            return managed
+        end,
+        set = function(v) managed = v end }
+    entries[#entries + 1] = { type = "button", label = "New profile", onClick = function()
+        Options.Prompt("Name for the new profile (all settings at their defaults)", "", function(name)
+            local ok, why = P.Create(name)
+            if ok then managed = why end
+            return ok, why
+        end)
+    end }
+    entries[#entries + 1] = { type = "button", label = "Copy this profile", onClick = function()
+        local from = managed or "Default"
+        Options.Prompt("Name for the copy of " .. from, from .. " copy", function(name)
+            local ok, why = P.Create(name, from)
+            if ok then managed = why end
+            return ok, why
+        end)
+    end }
+    entries[#entries + 1] = { type = "button", label = "Rename this profile", onClick = function()
+        local old = managed or "Default"
+        Options.Prompt("New name for " .. old, old, function(name)
+            local ok, why = P.Rename(old, name)
+            if ok then managed = why end
+            return ok, why
+        end)
+    end }
+    entries[#entries + 1] = { type = "button", label = "Delete this profile", onClick = function()
+        local name = managed or "Default"
+        Options.Prompt(("Delete %s? Anything set to use it goes back to the next rule. Type its name to confirm."):format(name), "", function(typed)
+            if strtrim(typed or "") ~= name then return false, "type " .. name .. " to delete it" end
+            local ok, why = P.Delete(name)
+            if ok then managed = nil end
+            return ok, why
+        end)
+    end }
+    return entries
 end
 
 local function themeChoices()
@@ -80,23 +177,9 @@ local function generalEntries()
         { type = "dropdown", label = "Window and text size (all characters)", choices = sizeChoices,
             get = function() return F.Themes.WindowScale() end,
             set = function(v) F.Themes.SetWindowScale(v) end },
-        { type = "header", text = "Profile" },
         { type = "text", text = "", refresh = function(w)
-            local now = F.DB.activeName or F.DB.ActiveProfileName()
-            local nextName, why = F.DB.ActiveProfileName()
-            if nextName ~= now then
-                w:SetText(("Active profile: %s (%s after combat)"):format(now, nextName))
-            else
-                w:SetText(("Active profile: %s (from your %s setting)"):format(now, why))
-            end
+            w:SetText(("Profile: %s. Pick and manage profiles on the Profiles page."):format(F.DB.activeName or F.DB.ActiveProfileName()))
         end },
-        { type = "dropdown", label = "This character uses", choices = profileChoices,
-            get = function() return F.DB.char.override end,
-            set = function(v)
-                F.DB.char.override = v
-                F.SetProfileChanged()
-            end },
-        { type = "button", label = "New profile from defaults", onClick = function() Options.PromptNewProfile() end },
         { type = "header", text = "Modules" },
         { type = "text", text = "Modules you switch off are never loaded and cost nothing. Switching one off takes effect after a reload." },
     }
@@ -162,7 +245,7 @@ local function collectModulePages()
     end
     wipe(order)
     for key in pairs(pages) do
-        if key ~= "general" and key ~= "about" then order[#order + 1] = key end
+        if key ~= "general" and key ~= "profiles" and key ~= "about" then order[#order + 1] = key end
     end
     table.sort(order, function(a, b)
         local ma, mb = F.Modules.byKey[a], F.Modules.byKey[b]
@@ -170,6 +253,7 @@ local function collectModulePages()
         if oa ~= ob then return oa < ob end
         return a < b
     end)
+    table.insert(order, 1, "profiles")
     table.insert(order, 1, "general")
     order[#order + 1] = "about"
 end
@@ -302,6 +386,7 @@ local function createWindow()
     window.reloadBar = bar
 
     addPage("general", "General", generalEntries())
+    addPage("profiles", "Profiles", profilesEntries())
     addPage("about", "About", aboutEntries())
 
     F.bus.On("THEME_CHANGED", function()
@@ -314,10 +399,12 @@ local function createWindow()
 end
 
 -- A small box asking for a new profile's name.
-function Options.PromptNewProfile()
+-- A small box asking for a name (or a confirmation). onOK(text) returns
+-- true, or false and a reason shown in the box.
+function Options.Prompt(question, initial, onOK)
     if not window.prompt then
         local p = CreateFrame("Frame", nil, window)
-        p:SetSize(300, 90)
+        p:SetSize(340, 140)
         p:SetPoint("CENTER")
         p:SetFrameLevel(window:GetFrameLevel() + 20)
         p:EnableMouse(true)
@@ -325,35 +412,36 @@ function Options.PromptNewProfile()
         Kit.Border(p, "accent")
         local label = Kit.Text(p, "body", 12, "text")
         label:SetPoint("TOPLEFT", 12, -10)
-        label:SetText("Name for the new profile")
-        local create
-        local input = Kit.Input(p, 276, { commitOnBlur = false, onCommit = function() create() end,
+        label:SetWidth(316)
+        local input = Kit.Input(p, 316, { commitOnBlur = false, onCommit = function() p.ok:Click() end,
             onCancel = function() p:Hide() end })
-        input:SetPoint("TOPLEFT", 12, -30)
+        input:SetPoint("BOTTOMLEFT", 12, 40)
         p.input = input
-        create = function()
-            local name = strtrim(input:GetText() or "")
-            if name == "" then return end
-            if F.DB.ProfileExists(name) then
-                label:SetText("A profile called " .. name .. " already exists")
-                return
+        p.ok = Kit.Button(p, "OK", function()
+            local ok, why = p.onOK(input:GetText() or "")
+            if ok then
+                p:Hide()
+                Options.Refresh()
+            else
+                p.label:SetText(p.question .. "\n|cffff6b6b" .. tostring(why) .. "|r")
             end
-            F.DB.CreateProfile(name)
-            p:Hide()
-            Options.Refresh()
-            F.Print("profile " .. name .. " created. Pick it under \"This character uses\".")
-        end
-        local ok = Kit.Button(p, "Create", create, { primary = true })
-        ok:SetPoint("BOTTOMRIGHT", -12, 8)
+        end, { primary = true })
+        p.ok:SetPoint("BOTTOMRIGHT", -12, 8)
         local cancel = Kit.Button(p, "Cancel", function() p:Hide() end)
-        cancel:SetPoint("RIGHT", ok, "LEFT", -8, 0)
+        cancel:SetPoint("RIGHT", p.ok, "LEFT", -8, 0)
         p.label = label
         window.prompt = p
     end
-    window.prompt.label:SetText("Name for the new profile")
-    window.prompt.input:SetText("")
-    window.prompt:Show()
-    window.prompt.input:SetFocus()
+    local p = window.prompt
+    p.question, p.onOK = question, onOK
+    p.label:SetText(question)
+    p.input:SetText(initial or "")
+    p:Show()
+    p.input:SetFocus()
+end
+
+function Options.PromptNewProfile()
+    Options.Prompt("Name for the new profile", "", function(name) return F.Profiles.Create(name) end)
 end
 
 function F.OpenOptions(page)
