@@ -67,7 +67,10 @@ function Button.Create(class, bar, index)
         b["Set" .. which .. "Texture"](b, t)
         self[which:lower()] = t
     end
-    b:HookScript("OnLeave", function() GameTooltip:Hide() end)
+    -- Only a tip this button owns (keybind mode draws its own over it).
+    b:HookScript("OnLeave", function()
+        if not GameTooltip.IsOwned or GameTooltip:IsOwned(b) then GameTooltip:Hide() end
+    end)
     return self, b
 end
 
@@ -178,7 +181,7 @@ end
 -- out of combat), except while dragging or with "show empty buttons".
 function Button:UpdateShown(has)
     if has == nil then has = HasAction(self.slot) end
-    self.frame:SetAlpha((has or ns.grid or ns.host:GetDB().showEmpty) and 1 or 0)
+    self.frame:SetAlpha((has or ns.grid or ns.bindGrid or ns.host:GetDB().showEmpty) and 1 or 0)
 end
 
 function Button:UpdateState()

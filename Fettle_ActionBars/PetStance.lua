@@ -83,7 +83,7 @@ function PetButton:Update()
     else
         b.icon:Hide()
     end
-    b:SetAlpha((name or ns.grid or ns.petGrid or ns.host:GetDB().showEmpty) and 1 or 0)
+    b:SetAlpha((name or ns.grid or ns.petGrid or ns.bindGrid or ns.host:GetDB().showEmpty) and 1 or 0)
     b:SetChecked(isActive and true or false)
     self.autocast:SetShown(autoCastEnabled and true or false)
     b.count:SetText("")

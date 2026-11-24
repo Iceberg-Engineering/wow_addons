@@ -111,7 +111,8 @@ end
 
 -- The game's key bindings for this bar's buttons click Fettle's buttons
 -- while Fettle's bar is on (override bindings, owned by the header, so
--- the player's bindings are never changed). Out of combat only.
+-- these never change the player's bindings; keybind mode, Keybind.lua,
+-- does, on purpose). Out of combat only.
 function Bar:Bind()
     host:RunOutOfCombat(function()
         ClearOverrideBindings(self.header)

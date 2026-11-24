@@ -635,8 +635,18 @@ function T.reset()
     _G.IsAltKeyDown = function() return W.mods.alt == true end
     _G.IsControlKeyDown = function() return W.mods.ctrl == true end
     _G.IsShiftKeyDown = function() return W.mods.shift == true end
+    _G.IsMetaKeyDown = function() return W.mods.meta == true end
     _G.GetCurrentBindingSet = function() return 2 end
-    _G.SaveBindings = function() W.savedBindings = W.savedBindings + 1 end
+    _G.SaveBindings = function(set) W.savedBindings = W.savedBindings + 1; W.savedSet = set end
+    _G.GetBindingAction = function(key)
+        for command, keys in pairs(W.bindings) do
+            for _, k in ipairs(keys) do if k == key then return command end end
+        end
+        return ""
+    end
+    _G.GetBindingName = function(command) return (W.bindingNames or {})[command] or command end
+    _G.GetBindingText = function(key) return (key:gsub("MOUSEWHEELUP", "Mouse Wheel Up"):gsub("BUTTON(%d)", "Mouse Button %1")) end
+    _G.Screenshot = function() W.screenshots = (W.screenshots or 0) + 1 end
     _G.SetBinding = function(key, command)
         if W.combat then W.secureCalls[#W.secureCalls + 1] = "SetBinding" end
         for _, keys in pairs(W.bindings) do

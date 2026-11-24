@@ -1,13 +1,16 @@
 -- Fettle_ActionBars: keybind mode (roadmap 2.8). Point at one of Fettle's
--- buttons and press a key (with Shift, Ctrl or Alt if you like), a mouse
--- button or the wheel: the key is bound to that button's game binding
+-- buttons and press a key (with Shift, Ctrl, Alt or Cmd if you like), a
+-- mouse button or the wheel: the key is bound to that button's game binding
 -- (ACTIONBUTTON1, MULTIACTIONBAR1BUTTON3, BONUSACTIONBUTTON2, ...), so it is
 -- the same key the game's own bar would use and it shows in the game's Key
--- Bindings too. Escape clears the button's keys. Out of combat only: key
--- bindings can't change in combat, so the mode ends when combat starts.
+-- Bindings too. This is the one place Fettle changes the player's own key
+-- bindings, on purpose (Fettle's bars otherwise only add override bindings).
+-- Escape over a button clears its keys. Out of combat only: key bindings
+-- can't change in combat, so the mode ends when combat starts.
 
 local _, ns = ...
 local host = ns.host
+local L = host.L
 
 local Keybind = {}
 ns.Keybind = Keybind
@@ -15,34 +18,52 @@ ns.Keybind = Keybind
 -- Keys that only change another key.
 local MODIFIERS = { LSHIFT = true, RSHIFT = true, LCTRL = true, RCTRL = true, LALT = true, RALT = true,
     LMETA = true, RMETA = true, UNKNOWN = true }
--- Mouse buttons that stay clicks (binding them would take over clicking).
-local MOUSE = { MiddleButton = "BUTTON3", Button4 = "BUTTON4", Button5 = "BUTTON5" }
 
-local binder, dialog, target
+local binder, dialog, target, held
 
--- The key as the game names it, with its modifiers.
+-- The key as the game names it, with its modifiers in the game's order.
 function Keybind.KeyName(key)
     local out = ""
     if IsAltKeyDown() then out = out .. "ALT-" end
     if IsControlKeyDown() then out = out .. "CTRL-" end
     if IsShiftKeyDown() then out = out .. "SHIFT-" end
+    if IsMetaKeyDown and IsMetaKeyDown() then out = out .. "META-" end
     return out .. key
+end
+
+-- A key in the player's words ("Mouse Wheel Up", not MOUSEWHEELUP).
+local function keyText(key)
+    return GetBindingText and GetBindingText(key) or key
 end
 
 local function command(btn)
     return btn.bar.def.binding .. btn.index
 end
 
+local function buttonName(btn)
+    return L["%s button %d"]:format(btn.bar.def.label, btn.index)
+end
+
 local function save()
     SaveBindings(GetCurrentBindingSet())
 end
 
--- Bind key to the button's command (dropping the key's old use).
+-- Bind key to the button's command. The key's old use, if any, loses it
+-- (the game allows one use per key), and the message says which.
 function Keybind.Bind(btn, key)
     if InCombatLockdown() then return false end
-    SetBinding(key, command(btn))
+    local cmd = command(btn)
+    local before = GetBindingAction and GetBindingAction(key) or ""
+    if not SetBinding(key, cmd) then
+        host:Print(L["Couldn't bind %s."]:format(keyText(key)))
+        return false
+    end
     save()
-    host:Print(host.L["%s bound to %s."]:format(key, host.L["%s button %d"]:format(btn.bar.def.label, btn.index)))
+    local line = L["%s now works %s."]:format(keyText(key), buttonName(btn))
+    if before ~= "" and before ~= cmd then
+        line = line .. " " .. L["It was used for %s."]:format(GetBindingName and GetBindingName(before) or before)
+    end
+    host:Print(line)
     return true
 end
 
@@ -51,22 +72,42 @@ function Keybind.Clear(btn)
     if InCombatLockdown() then return false end
     for _, key in ipairs({ GetBindingKey(command(btn)) }) do SetBinding(key) end
     save()
-    host:Print(host.L["Keys cleared from %s."]:format(host.L["%s button %d"]:format(btn.bar.def.label, btn.index)))
+    host:Print(L["Keys cleared from %s."]:format(buttonName(btn)))
     return true
+end
+
+local function showTip()
+    if not target then return end
+    local keys = { GetBindingKey(command(target)) }
+    for i, k in ipairs(keys) do keys[i] = keyText(k) end
+    GameTooltip:SetOwner(binder, "ANCHOR_RIGHT")
+    GameTooltip:SetText(buttonName(target), 1, 1, 1)
+    GameTooltip:AddLine(#keys > 0 and table.concat(keys, ", ") or L["No key yet."], 0.8, 0.8, 0.8)
+    GameTooltip:Show()
 end
 
 local function onKey(key)
     if not target or MODIFIERS[key] then return end
+    -- The screenshot key keeps taking screenshots, as in the game's window.
+    if key == "PRINTSCREEN" or (GetBindingAction and GetBindingAction(key) == "SCREENSHOT") then
+        if Screenshot then Screenshot() end
+        return
+    end
+    local name = key == "ESCAPE" and key or Keybind.KeyName(key)
+    if held == name then return end -- a held key repeats
+    held = name
     if key == "ESCAPE" then
         Keybind.Clear(target)
     else
-        Keybind.Bind(target, Keybind.KeyName(key))
+        Keybind.Bind(target, name)
     end
+    showTip()
 end
 
 local function makeBinder()
     binder = CreateFrame("Button", nil, UIParent)
     binder:SetFrameStrata("DIALOG")
+    binder:EnableMouse(true) -- clicks never reach the button under it
     binder:EnableKeyboard(true)
     binder:EnableMouseWheel(true)
     binder:RegisterForClicks("AnyUp")
@@ -74,11 +115,27 @@ local function makeBinder()
     binder.fill:SetAllPoints()
     binder.fill:SetTexture("Interface\\Buttons\\WHITE8x8")
     binder:SetScript("OnKeyDown", function(_, key) onKey(key) end)
-    binder:SetScript("OnMouseWheel", function(_, delta) onKey(delta > 0 and "MOUSEWHEELUP" or "MOUSEWHEELDOWN") end)
-    binder:SetScript("OnClick", function(_, mouse) if MOUSE[mouse] then onKey(MOUSE[mouse]) end end)
+    binder:SetScript("OnKeyUp", function() held = nil end)
+    binder:SetScript("OnMouseWheel", function(_, delta)
+        held = nil
+        onKey(delta > 0 and "MOUSEWHEELUP" or "MOUSEWHEELDOWN")
+    end)
+    -- Middle and side buttons bind; plain left and right clicks stay clicks.
+    binder:SetScript("OnClick", function(_, mouse)
+        held = nil
+        if mouse == "MiddleButton" then
+            onKey("BUTTON3")
+        else
+            local n = tonumber(mouse:match("^Button(%d+)$"))
+            if n and n >= 4 then onKey("BUTTON" .. n) end
+        end
+    end)
+    -- The mouse moves onto the binder from the button: the tip is drawn
+    -- here (the button's own leave hides any tip it owned).
+    binder:SetScript("OnEnter", showTip)
     binder:SetScript("OnLeave", function()
         binder:Hide()
-        target = nil
+        target, held = nil, nil
         GameTooltip:Hide()
     end)
     binder:Hide()
@@ -86,9 +143,9 @@ end
 
 local function makeDialog()
     local Kit = host:Kit()
-    dialog = CreateFrame("Frame", nil, UIParent)
+    dialog = CreateFrame("Frame", "FettleKeybindDialog", UIParent)
     dialog:SetFrameStrata("DIALOG")
-    dialog:SetSize(380, 74)
+    dialog:SetSize(400, 84)
     dialog:SetPoint("TOP", UIParent, "TOP", 0, -120)
     local bg = Kit.Fill(dialog, "surface")
     bg:SetAllPoints()
@@ -98,36 +155,29 @@ local function makeDialog()
     dialog.text:SetPoint("TOPLEFT", 12, -10)
     dialog.text:SetPoint("TOPRIGHT", -12, -10)
     dialog.text:SetJustifyH("LEFT")
-    dialog.text:SetText("Keybind mode: point at a button and press a key. Escape clears its keys.")
-    dialog.done = Kit.Button(dialog, "Done", function() Keybind.Stop() end, { primary = true, width = 80 })
+    dialog.text:SetText(L["Keybind mode is on. Point at one of Fettle's buttons and press a key to use for it. Escape while pointing at a button clears its keys; Escape anywhere else, or Done, ends keybind mode."])
+    dialog.done = Kit.Button(dialog, L["Done"], function() Keybind.Stop() end, { primary = true, width = 80 })
     dialog.done:SetPoint("BOTTOMRIGHT", -10, 10)
+    -- Escape (with no button pointed at) closes it like any window.
+    table.insert(UISpecialFrames, "FettleKeybindDialog")
+    dialog:SetScript("OnHide", function() if Keybind.on then Keybind.Stop() end end)
     dialog:Hide()
 end
 
 -- Pointing at a button while the mode is on: the binder covers it.
 local function onEnter(btn)
     if not Keybind.on then return end
-    target = btn
+    target, held = btn, nil
     binder:ClearAllPoints()
     binder:SetAllPoints(btn.frame)
     binder.fill:SetVertexColor(host:Color("accent"))
     binder.fill:SetAlpha(0.35)
     binder:Show()
-    local keys = { GetBindingKey(command(btn)) }
-    GameTooltip:SetOwner(binder, "ANCHOR_RIGHT")
-    GameTooltip:SetText(host.L["%s button %d"]:format(btn.bar.def.label, btn.index), 1, 1, 1)
-    GameTooltip:AddLine(#keys > 0 and table.concat(keys, ", ") or "No key", 0.8, 0.8, 0.8)
-    GameTooltip:Show()
+    showTip()
 end
 
 local hooked = {}
-function Keybind.Start()
-    if InCombatLockdown() then
-        host:Print(host.L["Keybind mode can't start in combat."])
-        return false
-    end
-    if not binder then makeBinder() end
-    if not dialog then makeDialog() end
+local function hookAll()
     for _, bar in pairs(ns.bars) do
         for _, btn in ipairs(bar.buttons) do
             if not hooked[btn] then
@@ -136,20 +186,34 @@ function Keybind.Start()
             end
         end
     end
-    Keybind.on = true
-    ns.grid = true -- empty buttons show, so they can get keys too
+end
+Keybind.HookAll = hookAll
+
+local function showEmpty(on)
+    ns.bindGrid = on -- empty buttons show, so they can get keys too
     for _, bar in pairs(ns.bars) do bar:Each("UpdateShown") end
+end
+
+function Keybind.Start()
+    if InCombatLockdown() then
+        host:Print(L["Keybind mode can't start in combat."])
+        return false
+    end
+    if not binder then makeBinder() end
+    if not dialog then makeDialog() end
+    hookAll()
+    Keybind.on = true
+    showEmpty(true)
     dialog:Show()
     return true
 end
 
 function Keybind.Stop()
     Keybind.on = false
-    target = nil
+    target, held = nil, nil
     if binder then binder:Hide() end
-    if dialog then dialog:Hide() end
-    ns.grid = false
-    for _, bar in pairs(ns.bars) do bar:Each("UpdateShown") end
+    if dialog and dialog:IsShown() then dialog:Hide() end
+    showEmpty(false)
 end
 
 function Keybind.Toggle()
@@ -162,7 +226,7 @@ events:RegisterEvent("PLAYER_REGEN_DISABLED")
 events:SetScript("OnEvent", function()
     if Keybind.on then
         Keybind.Stop()
-        host:Print(host.L["Keybind mode ended: combat started."])
+        host:Print(L["Keybind mode has ended because combat started."])
     end
 end)
 
