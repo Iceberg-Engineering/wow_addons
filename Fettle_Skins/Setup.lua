@@ -17,6 +17,7 @@
 --   Character.lua the character panel skin (4.7)
 --   Spellbook.lua the spellbook skin (4.9): inside the spellbook page only
 --   Loot.lua     the loot window and roll frames skin (4.10)
+--   Alerts.lua   the error and alert text skin (4.11)
 --   Page.lua     the settings page and the first refresh
 
 local _, ns = ...
@@ -30,6 +31,14 @@ ns.DEFAULTS = {
     character = { enabled = true, quality = true },
     spellbook = { enabled = true },
     loot = { enabled = true },
+    -- Each frame's choice (Fettle's, the game's or hidden: enabled and
+    -- hideGame); enabled follows them (Alerts.lua). errorsY: px up.
+    alerts = {
+        enabled = true, errorsY = 0,
+        errors = { enabled = true, hideGame = false },
+        raid = { enabled = true, hideGame = false },
+        toasts = { enabled = true, hideGame = false },
+    },
 }
 
 ns.host = Fettle.NewHost("Skins", { defaults = ns.DEFAULTS })

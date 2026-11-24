@@ -1,0 +1,599 @@
+-- Skins (roadmap 4.11): the error and alert text skin. The error text
+-- (UIErrorsFrame) in the theme's bold face at the size picked, moved up or
+-- down out of combat, or hidden (the skin on or off); raid warnings and
+-- boss emotes (RaidWarningFrame's pooled lines) in the heading face; the
+-- alert toasts' text in the body face, restyled on every reuse. No
+-- protected calls in combat; no fields written on the game's frames;
+-- message text never read; the game's look back without a reload; older
+-- clients' fixed raid warning lines; and the settings tab at 100% and 130%
+-- text.
+local T = dofile("tests/lib/wow.lua")
+dofile("tests/lib/alerts.lua")(T)
+local W, F, ns, skin, style, host, Themes, A
+
+local GAME_FONT = "Fonts\\FRIZQT__.TTF"
+
+local function settingsStub()
+    _G.Settings = {
+        RegisterCanvasLayoutCategory = function(frame, name) return { frame = frame, name = name } end,
+        RegisterAddOnCategory = function() end,
+    }
+end
+
+-- Secure hooks may add to the game's tables; nothing else may. Like the
+-- client, a hook runs as addon code even when the game's own (secure) code
+-- called the hooked function, so its protected calls in combat count.
+local hooked, hookCount
+local function trackHooks()
+    hooked, hookCount = {}, {}
+    local realHook = _G.hooksecurefunc
+    _G.hooksecurefunc = function(tbl, name, fn)
+        if type(tbl) == "string" then tbl, name, fn = _G, tbl, name end
+        hooked[tbl] = hooked[tbl] or {}
+        hooked[tbl][name] = true
+        hookCount[tbl] = hookCount[tbl] or {}
+        hookCount[tbl][name] = (hookCount[tbl][name] or 0) + 1
+        return realHook(tbl, name, function(...) T.insecure(fn, ...) end)
+    end
+end
+
+-- The mock's own state on a widget (what the client keeps in C).
+local MOCK = {}
+for k in ([[shown parent points width height scale clicks scripts hooks events id attributes secretAspects
+    text font textColor color desaturated texture atlas texCoord alpha min max value vscroll level strata checked
+    enabled mouse statusBarTexture barTexture barColor layer children kind name protected template fontObject]]):gmatch("%S+") do
+    MOCK[k] = true
+end
+local function fieldsWritten()
+    local bad = {}
+    for _, f in ipairs(T.alerts.frames) do
+        local keys = T.alerts.keys[f]
+        if keys then
+            for k in pairs(f) do
+                if not keys[k] and not MOCK[k] and not (hooked[f] and hooked[f][k]) then
+                    bad[#bad + 1] = tostring(f.name or f.kind) .. "." .. tostring(k)
+                end
+            end
+        end
+    end
+    return table.concat(bad, ", ")
+end
+local function noReads(label)
+    T.eq(table.concat(T.alerts.reads, ", "), "", label .. ": no message text read")
+end
+local function noScriptHooks(label)
+    for _, o in ipairs(T.alerts.frames) do
+        for script in pairs(o.hooks or {}) do
+            T.check(false, label .. ": a script hooked on the game's " .. tostring(o.name or o.kind) .. ": " .. script)
+        end
+    end
+end
+
+-- A fresh world. opts: as for T.installAlerts, plus sv, none (no alert
+-- frames at all), before().
+local function world(opts)
+    opts = opts or {}
+    T.reset()
+    settingsStub()
+    T.installTooltip()
+    trackHooks()
+    W = T.world
+    T.implicitProtection = true
+    if opts.sv then W.sv = opts.sv end
+    if not opts.none then A = T.installAlerts(opts) end
+    if opts.before then opts.before() end
+    T.addon("Fettle_Options")
+    T.addon("Fettle_Skins")
+    F = T.loadAddon("Fettle", { modulesOn = true })
+    Themes = F.Themes
+    T.login()
+    T.strictFrames = true
+    ns = W.addons.Fettle_Skins.ns
+    host = ns.host
+    skin = ns.Skins.byId.alerts
+    style = skin and skin.style
+end
+
+local function font(fs) return (fs:GetFont()) end
+local function size(fs) return select(2, fs:GetFont()) end
+local function rgb(c) return table.concat({ c[1], c[2], c[3] }, ",") end
+local function db() return host:GetDB().alerts end
+local function set(key, v)
+    db()[key] = v
+    F.settingsPages.Skins.onChange(host, "alerts." .. key, v)
+end
+-- A frame's choice, through its settings entry (Fettle.Which).
+local LABELS = { errors = "Error text", raid = "Raid warnings and boss emotes", toasts = "Toasts" }
+local function entryFor(key)
+    for _, e in ipairs(F.settingsPages.Skins.options) do
+        if e.type == "dropdown" and e.label == LABELS[key] then return e end
+    end
+end
+local function choose(key, v) entryFor(key).set(v) end
+local function chosen(key) return entryFor(key).get() end
+local function point(f)
+    local p = f.points[1]
+    return #f.points .. ":" .. table.concat({ p[1], tostring(p[2] and p[2].name), p[3], p[4] or 0, p[5] or 0 }, ",")
+end
+local HOME = "1:TOP,UIParent,TOP,0,-122"
+
+---------------------------------------------------------------------------
+-- Registered; applied at login (the frames come with the game's UI)
+---------------------------------------------------------------------------
+world({ secret = true })
+T.check(skin ~= nil, "an alerts skin is registered")
+local d = db()
+T.eq(table.concat({ tostring(d.enabled), tostring(d.errorsY), chosen("errors"), chosen("raid"), chosen("toasts") }, ","),
+    "true,0,fettle,fettle,fettle", "defaults: Fettle's error text at its place, raid warnings and toasts")
+T.eq(skin.addon, nil, "no addon to wait for: the frames come with the game's interface")
+T.check(skin.active, "applied at login")
+local bold, head, body = Themes.Font("bodyBold"), Themes.Font("head"), Themes.Font("body")
+T.check(bold ~= GAME_FONT and head ~= GAME_FONT and body ~= GAME_FONT, "the theme has its own faces (RaidSage)")
+
+---------------------------------------------------------------------------
+-- The error text
+---------------------------------------------------------------------------
+local ef = A.errors
+T.eq(font(ef), bold, "the error text takes the theme's bold face")
+T.eq(size(ef), 16, "at the game's size")
+T.eq(font(_G.ErrorFont), GAME_FONT, "the font is the frame's own: ErrorFont itself is unchanged")
+T.eq(font(_G.GameFontNormalLarge), GAME_FONT, "and so is GameFontNormalLarge")
+T.eq(point(ef), HOME, "not moved at the default height")
+T.eq(ef.alpha, 1, "shown")
+A.error("Not enough mana")
+A.info("Quest accepted")
+local red, yellow = A.messages[1], A.messages[2]
+T.eq(font(red), bold, "an error drawn in the theme's face")
+T.eq(rgb(red.textColor), "1,0.1,0.1", "still red (the game's colour)")
+T.eq(rgb(yellow.textColor), "1,1,0", "information still yellow")
+for _, m in ipairs(A.messages) do T.eq(style.fonts[m], nil, "a message line itself is never styled") end
+noReads("errors")
+
+-- Height: up to 12 px under the top of the screen, down to 400 px.
+set("errorsY", 40)
+T.eq(point(ef), "1:TOP,UIParent,TOP,0,-82", "moved 40 px up from the template's place")
+set("errorsY", -60)
+T.eq(point(ef), "1:TOP,UIParent,TOP,0,-182", "and 60 px down")
+set("errorsY", 9999)
+T.eq(point(ef), "1:TOP,UIParent,TOP,0,-12", "a pasted value too high is held on screen (110 px up)")
+set("errorsY", -9999)
+T.eq(point(ef), "1:TOP,UIParent,TOP,0,-522", "and too low to 400 px down")
+set("errorsY", "nonsense")
+T.eq(point(ef), HOME, "and not a number to the template's place")
+T.eq(DeadlyDebuffFrame.points[1][2], ef, "the game's DeadlyDebuffFrame still hangs under the error text (moved with it)")
+T.eq(style.alphas[DeadlyDebuffFrame], nil, "and is never touched")
+set("errorsY", 0)
+
+-- The game's look for the error text alone.
+set("errorsY", 30)
+choose("errors", "game")
+T.eq(ef:GetFontObject(), _G.ErrorFont, "the game's: the frame follows ErrorFont again")
+T.eq(font(ef) .. "/" .. size(ef), GAME_FONT .. "/16", "the game's face and size")
+T.eq(point(ef), HOME, "and its place")
+T.check(skin.active, "the skin stays on for the raid warnings and toasts")
+
+-- Hidden.
+choose("errors", "none")
+T.eq(ef.alpha, 0, "hidden: the error frame faded out")
+T.eq(ef.shown, true, "faded, never Hide")
+T.eq(ef.events.UI_ERROR_MESSAGE and ef.events.UI_INFO_MESSAGE and ef.events.SYSMSG, true,
+    "its events stay registered (sounds and other addons' lines still work)")
+A.error("Out of range")
+T.eq(#A.messages, 3, "the game still adds its lines (unseen)")
+-- Nothing else Fettle's: the skin is off, the error text still hidden.
+choose("raid", "game")
+choose("toasts", "game")
+T.check(not skin.active, "nothing Fettle's: the skin is off")
+T.eq(db().enabled, false, "and its enabled follows")
+T.eq(ef.alpha, 0, "hidden doesn't depend on the skin")
+T.eq(chosen("errors"), "none", "the choice says hidden")
+choose("errors", "game")
+T.eq(ef.alpha, 1, "shown again, with no reload: the template's alpha")
+choose("errors", "fettle")
+T.check(skin.active and db().enabled, "Fettle's again: the skin on")
+T.eq(font(ef), bold, "and the error text themed")
+choose("raid", "fettle")
+choose("toasts", "fettle")
+-- Another addon's alpha on the error text is left alone.
+ef:SetAlpha(0.5)
+Themes.Set("neutral")
+Themes.Set("raidsage")
+choose("raid", "game")
+choose("raid", "fettle")
+T.eq(ef.alpha, 0.5, "an alpha Fettle didn't set is never overridden")
+ef:SetAlpha(1)
+noReads("hidden")
+
+---------------------------------------------------------------------------
+-- The barbershop moves the error text itself
+---------------------------------------------------------------------------
+set("errorsY", 40)
+A.barber(true)
+T.eq(ef:GetParent(), A.barberShop, "the barbershop is the game's top-level parent")
+T.eq(ef.points[1][2], A.barberShop.BodyTypes, "and has anchored the error text under its buttons")
+set("errorsY", 80)
+Themes.Set("neutral")
+T.eq(ef.points[1][2], A.barberShop.BodyTypes, "Fettle doesn't pull it away while the barbershop is open")
+A.barber(false)
+T.eq(point(ef), "1:TOP,UIParent,TOP,0,-82", "closed: the game puts back the point it saved")
+T.advance(0)
+T.eq(point(ef), "1:TOP,UIParent,TOP,0,-42", "and Fettle moves it to the new height on the next frame")
+Themes.Set("raidsage")
+-- The skin switched off while the barbershop is open.
+A.barber(true)
+choose("errors", "game")
+choose("raid", "game")
+choose("toasts", "game")
+T.check(not skin.active, "off while the barbershop is open")
+T.eq(ef.points[1][2], A.barberShop.BodyTypes, "the error text stays where the barbershop put it")
+A.barber(false)
+T.advance(0)
+T.eq(point(ef), HOME, "closed: back at the template's place")
+choose("errors", "fettle")
+choose("raid", "fettle")
+choose("toasts", "fettle")
+set("errorsY", 0)
+-- At height 0 Fettle never touches the anchor around the barbershop.
+A.barber(true)
+A.barber(false)
+T.advance(0)
+T.eq(point(ef), HOME, "the game's own point back, untouched by Fettle")
+
+---------------------------------------------------------------------------
+-- Raid warnings and boss emotes: pooled lines
+---------------------------------------------------------------------------
+local rw = A.raid
+A.raidWarning("Stack on the tank")
+A.bossEmote("Ragnaros begins to cast Wrath of Ragnaros")
+A.utilMessage("Ready check")
+local lines = { rw:GetRegions() }
+T.eq(#lines, 3, "three lines from the pool")
+for i, fs in ipairs(lines) do
+    T.eq(font(fs), head, "line " .. i .. ": the theme's heading face (the AddMessage hook)")
+    T.eq(size(fs), 20, "line " .. i .. ": at the pool's size")
+end
+T.eq(rgb(lines[1].textColor), "1,0.28,0", "the raid warning keeps its colour")
+T.eq(font(_G.GameFontNormalHuge), GAME_FONT, "the shared GameFontNormalHuge is unchanged")
+T.eq(rw.points[1][5], -182, "the raid warning frame is never moved (an Edit Mode system)")
+T.eq(style.fonts[A.private], nil, "the private aura warning anchor is left alone")
+-- Released and handed out again, in combat; four at most (one evicted).
+A.clearRaid()
+T.check(not lines[1]:IsShown(), "the game released the lines")
+T.enterCombat()
+A.raidWarning("Run out")
+A.bossEmote("The boss turns to stone")
+A.raidWarning("Run in")
+A.raidWarning("Move")
+A.raidWarning("Again")
+T.leaveCombat()
+T.eq(#A.active, 4, "four lines at most: the game evicted one")
+T.eq(A.active[4].messageType, 2, "the boss emote laid out under the raid warnings")
+local again = { rw:GetRegions() }
+T.eq(#again, 4, "three reused, one new")
+for i, fs in ipairs(again) do T.eq(font(fs), head, "line " .. i .. ": themed after reuse and when new") end
+T.eq(#W.secureCalls, 0, "no protected calls in combat")
+noReads("raid warnings")
+-- Raid warnings hidden.
+choose("raid", "none")
+T.eq(rw.alpha, 0, "hidden: the raid warning frame faded out")
+T.eq(A.private.alpha, 1, "the private aura warnings stay")
+T.eq(A.deadly.alpha, 1, "and so does the deadly debuff warning")
+for i, fs in ipairs(again) do T.eq(fs:GetFontObject(), _G.GameFontNormalHuge, "line " .. i .. ": the game's font object back") end
+A.raidWarning("Unseen")
+T.eq(font(again[1]), GAME_FONT, "the hook leaves new lines alone while hidden")
+T.eq(font(ef), bold, "the error text stays themed")
+T.check(entryFor("raid").tip:find("boss emotes", 1, true), "the choice warns that hidden hides boss emotes too")
+choose("raid", "fettle")
+T.eq(rw.alpha, 1, "shown again")
+T.eq(font(again[1]), head, "and themed")
+
+---------------------------------------------------------------------------
+-- Toasts: pooled, set up again on every reuse
+---------------------------------------------------------------------------
+local ach = A.achievement("Level 60")
+T.eq(font(ach.Name) .. font(ach.Unlocked) .. font(ach.GuildName), body .. body .. body, "an achievement toast's text in the body face")
+T.eq(font(ach.Shield.Points), body, "and its shield's points (one level down)")
+T.eq(size(ach.Name) .. "/" .. size(ach.Unlocked), "12/10", "at the game's sizes")
+T.eq(rgb(ach.Unlocked.textColor), "0,0,0", "its colours are the game's")
+T.eq(ach.Background.alpha .. ach.Icon.Overlay.alpha, "11", "its art is the game's")
+T.eq(ach.glow:IsShown(), true, "and its glow plays")
+local loot = A.loot("Thunderfury", 98)
+T.eq(font(loot.ItemName) .. font(loot.Label) .. font(loot.RollValue), body .. body .. body, "a loot toast's text")
+T.eq(font(loot.lootItem.Count), body, "and its item's count")
+T.eq(rgb(loot.ItemName.color), "0.64,0.21,0.93", "the quality colour is the game's")
+for _, name in ipairs({ "GameFontNormal", "GameFontHighlight", "GameFontBlackTiny", "GameFontNormalMed3", "GameFontGreen" }) do
+    T.eq(font(_G[name]), GAME_FONT, "the shared " .. name .. " is unchanged")
+end
+-- An entitlement toast: the game gives its title a font object at each set
+-- up, and another when the name doesn't fit.
+local ent = A.entitlement("Mount", false)
+T.eq(font(ent.Title) .. "/" .. size(ent.Title), body .. "/16", "the entitlement title themed at GameFontNormalLarge's size")
+A.hideToast(ent)
+T.check(not ent:IsShown(), "back to the pool")
+T.enterCombat()
+local ent2 = A.entitlement("A very long mount name indeed", true)
+T.leaveCombat()
+T.eq(ent2, ent, "the pool hands the same toast out again")
+T.eq(font(ent.Title) .. "/" .. size(ent.Title), body .. "/12", "restyled on reuse, at the size the game picked this time (GameFontNormal)")
+T.eq(#W.secureCalls, 0, "no protected calls from the toast hook in combat")
+A.hideToast(ach)
+A.hideToast(loot)
+T.enterCombat()
+local ach2 = A.achievement("Level 70")
+local loot2 = A.loot("Sulfuras")
+T.leaveCombat()
+T.check(ach2 == ach and loot2 == loot, "reused")
+T.eq(font(ach.Name) .. font(loot.ItemName), body .. body, "still themed")
+noReads("toasts")
+
+-- A theme change restyles what's on screen.
+Themes.Set("neutral")
+T.eq(font(ef), Themes.Font("bodyBold"), "a theme change restyles the error text")
+T.eq(font(again[1]), Themes.Font("head"), "the raid lines")
+T.eq(font(ach.Name), Themes.Font("body"), "and the toasts shown")
+Themes.Set("raidsage")
+T.eq(font(ach.Name), body, "and back")
+
+-- Toasts hidden while the rest is Fettle's: a new toast is faded, not themed.
+choose("toasts", "none")
+local ach3 = A.achievement("Level 75")
+T.check(ach3 ~= ach, "a new toast from the pool")
+T.eq(ach3.alpha .. "/" .. font(ach3.Name), "0/" .. GAME_FONT, "faded and left in the game's font")
+A.hideToast(ach3)
+choose("toasts", "fettle")
+-- Toasts hidden, with the rest of the skin off too.
+choose("errors", "game")
+choose("raid", "game")
+choose("toasts", "none")
+T.check(not skin.active, "nothing Fettle's: the skin is off")
+T.eq(ach.alpha .. "/" .. tostring(ach.mouse), "0/false", "a toast on screen faded, its mouse off")
+T.eq(ach.Name:GetFontObject(), _G.GameFontHighlight, "and its text the game's")
+T.enterCombat()
+local fresh = A.loot("Hidden loot")
+T.leaveCombat()
+T.check(fresh ~= loot, "a toast never seen before")
+T.eq(fresh.alpha .. "/" .. tostring(fresh.mouse), "0/false", "a toast shown later is faded too, in combat (the hook of its own)")
+T.eq(font(fresh.ItemName), GAME_FONT, "and not themed")
+T.eq(fresh.shown, true, "faded, never hidden (the game's pool still owns it)")
+A.hideToast(fresh)
+choose("toasts", "fettle")
+T.eq(ach.alpha .. "/" .. tostring(ach.mouse), "1/true", "shown again: the template's alpha, its mouse back")
+T.eq(font(ach.Name), body, "and themed")
+choose("errors", "fettle")
+choose("raid", "fettle")
+
+---------------------------------------------------------------------------
+-- The game's look, with no reload
+---------------------------------------------------------------------------
+set("errorsY", 30)
+local printed = #W.printed
+choose("errors", "game")
+choose("raid", "game")
+choose("toasts", "game")
+T.check(not skin.active, "switched off")
+T.eq(#W.printed, printed, "no reload note")
+T.eq(ef:GetFontObject(), _G.ErrorFont, "the error text follows ErrorFont again")
+T.eq(font(ef) .. "/" .. size(ef), GAME_FONT .. "/16", "at the template's face and size")
+T.eq(point(ef), HOME, "at the template's place")
+T.eq(ef.alpha, 1, "shown")
+for _, fs in ipairs({ rw:GetRegions() }) do
+    T.eq(fs:GetFontObject(), _G.GameFontNormalHuge, "a raid line follows GameFontNormalHuge again")
+end
+for _, t in ipairs(A.toasts) do
+    for _, fs in ipairs({ t:GetRegions() }) do
+        if fs.kind == "FontString" then T.eq(font(fs), GAME_FONT, "a toast's text in the game's font") end
+    end
+end
+T.eq(ach.Name:GetFontObject(), _G.GameFontHighlight, "an achievement name's object back")
+T.eq(ent.Title:GetFontObject(), _G.GameFontNormal, "a reused toast gets the font object the game gave it last")
+T.check(style:IsEmpty(), "nothing left restyled")
+-- While off, the hooks do nothing.
+A.raidWarning("Off")
+A.hideToast(loot)
+A.loot("Ashkandi")
+T.eq(font(loot.ItemName), GAME_FONT, "the toast hook does nothing while the skin is off")
+T.eq(loot.alpha, 1, "nor fades")
+for _, fs in ipairs({ rw:GetRegions() }) do T.eq(font(fs), GAME_FONT, "nor the raid hook") end
+-- On again.
+choose("errors", "fettle")
+choose("toasts", "fettle")
+T.eq(font(ef), bold, "on again: the error text themed")
+T.eq(point(ef), "1:TOP,UIParent,TOP,0,-92", "and 30 px up")
+T.eq(font(loot.ItemName), body, "the toast on screen themed")
+set("errorsY", 0)
+T.eq(point(ef), HOME, "height 0 puts it back at the template's place")
+choose("raid", "fettle")
+
+-- Switching off in combat waits for the end of combat.
+T.enterCombat()
+choose("errors", "game")
+T.eq(font(ef), bold, "nothing changed in combat")
+T.leaveCombat()
+T.eq(font(ef), GAME_FONT, "the game's when combat ends")
+choose("errors", "fettle")
+
+-- A profile with everything the game's, the error text hidden.
+set("errorsY", 30)
+F.DB.CreateProfile("Plain")
+F.DB.GetProfile("Plain").Skins = { alerts = { enabled = false, errors = { enabled = false, hideGame = true },
+    raid = { enabled = false }, toasts = { enabled = false } } }
+F.DB.char.override = "Plain"
+F.SetProfileChanged()
+T.check(not skin.active and font(ef) == GAME_FONT, "a profile with nothing Fettle's gives the game's look")
+T.eq(host:GetDB().alerts.enabled, false, "its enabled follows its choices")
+T.eq(ef.alpha, 0, "and its hidden error text")
+T.eq(point(ef), HOME, "the error text back at its place (the skin's restore)")
+F.DB.char.override = nil
+F.SetProfileChanged()
+T.check(skin.active and font(ef) == bold and ef.alpha == 1, "and back")
+set("errorsY", 0)
+
+-- An error in a hook never reaches the game's code.
+local errors = {}
+local realHandler = _G.geterrorhandler
+_G.geterrorhandler = function() return function(e) errors[#errors + 1] = tostring(e) end end
+local realFont = style.Font
+style.Font = function() error("skin trouble") end
+local ok, err = pcall(A.raidWarning, "Boom")
+local ok2, err2 = pcall(A.achievement, "Boom")
+style.Font = realFont
+T.check(ok and ok2, "an error in the skin never reaches the game's code: " .. tostring(err) .. tostring(err2))
+T.check(#errors >= 2 and errors[1]:find("skin trouble"), "it goes to the error handler")
+_G.geterrorhandler = realHandler
+
+-- Nothing written on the game's frames, nothing protected in combat, no
+-- polling, the hooks once each, no script hooks.
+T.eq(fieldsWritten(), "", "no fields written on the game's frames (secure hooks only)")
+T.eq(#W.secureCalls, 0, "no protected calls in combat")
+for _, f in ipairs(T.frames) do
+    T.check(f.scripts.OnUpdate == nil, "no OnUpdate on any frame (" .. tostring(f.name) .. ")")
+end
+noScriptHooks("at the end")
+local hookedNames = {}
+for tbl, names in pairs(hooked) do
+    for name in pairs(names) do
+        hookedNames[#hookedNames + 1] = (tbl == _G and "_G" or tostring(tbl.name)) .. "." .. name
+    end
+end
+table.sort(hookedNames)
+T.eq(table.concat(hookedNames, ","), "RaidWarningFrame.AddMessage,_G.AlertFrame_ShowNewAlert,_G.ClearAlternateTopLevelParent",
+    "only RaidWarningFrame:AddMessage and the globals AlertFrame_ShowNewAlert and ClearAlternateTopLevelParent are hooked")
+T.eq(hookCount[rw].AddMessage .. hookCount[_G].AlertFrame_ShowNewAlert .. hookCount[_G].ClearAlternateTopLevelParent, "111",
+    "each once, through every apply")
+T.eq(hooked[A.errors], nil, "nothing hooked on the error frame")
+noReads("at the end")
+
+---------------------------------------------------------------------------
+-- Combat and protection
+---------------------------------------------------------------------------
+-- Another addon's secure button anchored to the error text makes it
+-- implicitly protected: the height changed in combat waits.
+world({ anchoredErrors = true })
+ef = A.errors
+do
+    local any, explicit = ef:IsProtected()
+    T.check(any and not explicit, "the error frame is implicitly protected")
+end
+T.check(skin.active and font(ef) == Themes.Font("bodyBold"), "still themed (its font is no protected call)")
+T.enterCombat()
+set("errorsY", 50)
+choose("errors", "none")
+A.error("In combat")
+T.eq(#W.secureCalls, 0, "no protected calls in combat: " .. table.concat(W.secureCalls, ", "))
+T.eq(point(ef), HOME, "not moved in combat")
+T.leaveCombat()
+T.eq(ef.alpha, 0, "hidden after combat")
+choose("errors", "fettle")
+T.eq(point(ef), "1:TOP,UIParent,TOP,0,-72", "and moved out of combat")
+T.eq(#W.secureCalls, 0, "still no protected calls")
+
+-- A client where the error frame is secure: never touched.
+world({ protectedErrors = true })
+ef = A.errors
+T.eq(ef:GetFontObject(), _G.ErrorFont, "an explicitly protected error frame keeps its font")
+T.eq(font(ef), GAME_FONT, "the game's face")
+set("errorsY", 40)
+choose("errors", "none")
+T.eq(point(ef) .. "/" .. ef.alpha, HOME .. "/1", "never moved or faded")
+T.check(skin.active, "the rest of the skin works")
+A.raidWarning("Still themed")
+T.eq(font(A.raid:GetRegions()), Themes.Font("head"), "raid lines still themed")
+
+-- A toast holding an explicitly protected part: that part is skipped, and
+-- a hidden toast's mouse is left alone in combat.
+world({ protectedToast = true })
+local t = A.loot("Bindings of the Windseeker", 77)
+T.eq(font(t.ItemName), Themes.Font("body"), "the toast's own text themed")
+T.eq(font(t.lootItem.Count), GAME_FONT, "the protected part left alone")
+world({ protectedToast = true })
+choose("toasts", "none")
+T.enterCombat()
+t = A.loot("Hidden in combat", 12)
+T.leaveCombat()
+T.eq(t.alpha, 0, "faded in combat")
+T.eq(t.mouse, nil, "its mouse untouched while it holds a protected frame in combat")
+T.eq(#W.secureCalls, 0, "no protected calls")
+
+-- A raid warning frame that is explicitly protected: its lines left alone.
+world({ before = function() A.raid.protected = true end })
+A.raidWarning("Locked")
+T.eq(font(A.raid:GetRegions()), GAME_FONT, "a line of a protected frame keeps the game's font (the hook checks too)")
+T.eq(#W.secureCalls, 0, "no protected calls")
+
+-- An error frame with no font object: restore gives back its own file.
+world({ noFontObject = true })
+ef = A.errors
+T.eq(font(ef) .. "/" .. size(ef), Themes.Font("bodyBold") .. "/16", "themed at its size")
+choose("errors", "game")
+T.eq(font(ef) .. "/" .. size(ef), GAME_FONT .. "/16", "restore: the game's file at its size")
+
+---------------------------------------------------------------------------
+-- Older clients: fixed raid warning and boss emote lines
+---------------------------------------------------------------------------
+world({ legacy = true })
+for _, fs in ipairs(A.slots) do T.eq(font(fs), Themes.Font("head"), (fs.name or "slot") .. ": themed, found by name") end
+A.raidWarning("Old")
+T.eq(font(A.slots[1]), Themes.Font("head"), "still themed after a message")
+T.eq(hooked[A.raid], nil, "no AddMessage to hook there")
+choose("raid", "none")
+T.eq(A.raid.alpha .. RaidBossEmoteFrame.alpha, "00", "hidden: both frames faded")
+choose("raid", "game")
+T.eq(A.raid.alpha .. RaidBossEmoteFrame.alpha, "11", "shown again")
+for _, fs in ipairs(A.slots) do T.eq(fs:GetFontObject(), _G.GameFontNormalHuge, "the game's font object back") end
+T.eq(fieldsWritten(), "", "no fields written")
+
+---------------------------------------------------------------------------
+-- A client with none of these frames: loads, never errors.
+---------------------------------------------------------------------------
+world({ none = true })
+T.check(not skin.active, "nothing to skin: inactive")
+ok, err = pcall(Themes.Set, "neutral")
+T.check(ok, "a theme change without the frames doesn't error: " .. tostring(err))
+
+---------------------------------------------------------------------------
+-- The settings tab, at 100% and 130% text
+---------------------------------------------------------------------------
+local function settingsChecks(label)
+    local page = F.settingsPages.Skins
+    local inTab, entries = false, {}
+    for _, e in ipairs(page.options) do
+        if e.type == "tab" then inTab = e.text == "Errors and alerts" elseif inTab then entries[#entries + 1] = e end
+        if e.tip then T.check(e.tip:find("%.$"), "tip is a sentence: " .. e.tip) end
+        if e.type == "text" then T.check(e.text:find("^%u") and e.text:find("%.$"), "text is a sentence: " .. e.text) end
+    end
+    local kinds = {}
+    for _, e in ipairs(entries) do kinds[#kinds + 1] = e.type .. ":" .. tostring(e.key or e.label) end
+    T.eq(table.concat(kinds, ","), "dropdown:Error text,slider:alerts.errorsY,dropdown:Raid warnings and boss emotes,dropdown:Toasts",
+        label .. ": a choice per frame and the height, no separate switch")
+    for _, e in ipairs(entries) do
+        if e.type == "dropdown" then
+            local choices = {}
+            for _, c in ipairs(e.choices) do choices[#choices + 1] = c.value end
+            T.eq(table.concat(choices, ","), "fettle,game,none", label .. ": " .. e.label .. ": Fettle's, the game's or hidden")
+        end
+    end
+    SlashCmdList.FETTLE("")
+    local Options = W.addons.Fettle_Options.ns.Options
+    Options.Show("Skins")
+    local shown = Options.pages.Skins
+    T.check(shown and shown.controls.tabs ~= nil, label .. ": page shown with tabs")
+    local view = Options.HEIGHT - 29 - 8 - 36
+    local found = false
+    for _, bt in ipairs(shown.controls.tabs.buttons) do
+        bt:Click()
+        if bt.label.text == "Errors and alerts" then found = true end
+        T.check(shown.content.height <= view - 30,
+            ("%s: %s fits (%d of %d px)"):format(label, bt.label.text, shown.content.height, view))
+    end
+    T.check(found, label .. ": the Errors and alerts tab is clickable")
+end
+world()
+settingsChecks("100% text")
+T.fire("PLAYER_LOGOUT")
+T.saveVariables("FettleDB")
+T.eq(W.sv.FettleDB.profiles.Default.Skins, nil, "defaults aren't saved")
+world({ sv = { FettleDB = { windowText = 1.3 } } })
+T.eq(F.Kit.textScale(), 1.3, "text in windows at 130%")
+settingsChecks("130% text")
+
+T.done("skins_alerts")

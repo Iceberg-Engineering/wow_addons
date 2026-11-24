@@ -11,7 +11,11 @@ local options = {
 }
 for _, skin in ipairs(Skins.list) do
     options[#options + 1] = { type = "tab", text = skin.tab }
-    options[#options + 1] = { type = "toggle", label = skin.label, key = skin.id .. ".enabled", tip = skin.tip }
+    -- A skin whose frames each have their own choice (switch = false) keeps
+    -- enabled in step with them itself.
+    if skin.switch ~= false then
+        options[#options + 1] = { type = "toggle", label = skin.label, key = skin.id .. ".enabled", tip = skin.tip }
+    end
     for _, note in ipairs(skin.notes or {}) do
         options[#options + 1] = { type = "text", text = note }
     end

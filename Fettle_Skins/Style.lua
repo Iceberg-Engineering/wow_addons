@@ -9,7 +9,9 @@
 -- game's objects.
 --
 -- Rules every skin follows (DESIGN.md, "Skins"):
---   - never move, size or scale a game frame (Edit Mode owns that);
+--   - never move, size or scale a game frame (Edit Mode owns that; the
+--     error text, which no Edit Mode system or game layout owns, is the
+--     one exception: Alerts.lua);
 --   - never touch an explicitly protected frame (quest item buttons are
 --     secure), and never make or anchor anything inside a protected one in
 --     combat;
@@ -90,8 +92,8 @@ Style.__index = Style
 function ns.NewStyle(id, skin, later)
     return setmetatable({
         id = id, skin = skin, later = later,
-        fonts = {},     -- [fontString or Font object] = the font file it had
-        objects = {},   -- [fontString] = the font object it followed, if any
+        fonts = {},     -- [fontString, Font object or message frame] = the font file it had (the game gave it last)
+        objects = {},   -- [fontString or message frame] = the font object it followed, if any
         done = {},      -- [fontString] = { file asked for, file the client then reported }
         colours = {},   -- [fontString] = { r, g, b, a } it had
         alphas = {},    -- [region] = the alpha it had
@@ -102,10 +104,21 @@ function ns.NewStyle(id, skin, later)
     }, Style)
 end
 
+-- One font file in two spellings (the client may report the file it was
+-- given with other slashes or case).
+local function sameFile(a, b)
+    if a == b then return true end
+    if type(a) ~= "string" or type(b) ~= "string" then return false end
+    return (a:lower():gsub("/", "\\")) == (b:lower():gsub("/", "\\"))
+end
+
 -- The theme's face for a role ("body", "bodyBold", "head"), at the size
--- and outline the game gave this font string or Font object. A font
--- string stops following its font object once it has a font of its own,
--- so the object is remembered and given back on restore.
+-- and outline the game gave this font string, Font object or message
+-- frame (the error text). A font string stops following its font object
+-- once it has a font of its own, so the object is remembered and given
+-- back on restore. A string the game gave another font since it was
+-- styled (a pooled toast set up again) is recorded again, so restore
+-- gives back what the game gave it last.
 function Style:Font(fs, role)
     if not ns.Usable(fs) or type(fs.GetFont) ~= "function" then return end
     local file, size, flags = fs:GetFont()
@@ -116,10 +129,10 @@ function Style:Font(fs, role)
     -- another spelling (slashes, case), so compare with what it reported
     -- right after we set it, not with what we asked for.
     local done = self.done[fs]
-    if done and done[1] == want and done[2] == file then return end
-    if self.fonts[fs] == nil then
+    if done and done[1] == want and sameFile(done[2], file) then return end
+    if self.fonts[fs] == nil or (done and not sameFile(done[2], file)) then
         self.fonts[fs] = file
-        if fs:GetObjectType() == "FontString" and type(fs.GetFontObject) == "function" then
+        if fs:GetObjectType() ~= "Font" and type(fs.GetFontObject) == "function" then
             self.objects[fs] = fs:GetFontObject() or nil
         end
     end
