@@ -230,29 +230,41 @@ local function size(key)
     }
 end
 
+-- Only the intro sits above the tabs: Kit shows entries before the first
+-- tab above every tab, so the XP and reputation choice there showed on the
+-- micro menu and bag bar tabs too. It opens the XP tab and the Reputation
+-- tab instead (one setting, two dropdowns). One tab for both would be
+-- taller than a section may be (tests/fettle/page_budget.lua).
 local CHOICE = Which.Entry(WHICH)
-local options = {
-    { type = "text", text = L["Move the bars in Edit Mode. Settings follow your profile."] },
-    CHOICE,
+local xp = {
     { type = "tab", text = L["XP"] },
+    CHOICE,
     { type = "toggle", label = L["XP bar"], key = "xp.show",
         tip = L["Your progress to the next level, with rested XP as a blue part past it (the theme's mana colour)."] },
 }
-for _, e in ipairs(size("xp")) do options[#options + 1] = e end
-for _, e in ipairs({
-    { type = "toggle", label = L["Rested XP"], key = "xp.rested",
-        tip = L["Rested XP shows as a blue part past your XP (the theme's mana colour), and as a percent in the text."] },
-    { type = "toggle", label = L["Hide at the highest level"], key = "xp.hideAtMax",
-        tip = L["The XP bar goes away at the level cap and while you have turned XP gain off. Untick it to keep a full bar there."] },
+for _, e in ipairs(size("xp")) do xp[#xp + 1] = e end
+xp[#xp + 1] = { type = "toggle", label = L["Rested XP"], key = "xp.rested",
+    tip = L["Rested XP shows as a blue part past your XP (the theme's mana colour), and as a percent in the text."] }
+xp[#xp + 1] = { type = "toggle", label = L["Hide at the highest level"], key = "xp.hideAtMax",
+    tip = L["The XP bar goes away at the level cap and while you have turned XP gain off. Untick it to keep a full bar there."] }
+local REP_CHOICE = Which.Entry(WHICH)
+local rep = {
     { type = "tab", text = L["Reputation"] },
+    REP_CHOICE,
     { type = "toggle", label = L["Reputation bar"], key = "rep.show",
         tip = L["The faction you watch, with its standing in words and in its colour. It goes away while you watch none."] },
-}) do options[#options + 1] = e end
-for _, e in ipairs(size("rep")) do options[#options + 1] = e end
-options[#options + 1] = { type = "toggle", label = L["Faction name in the text"], key = "rep.showName" }
+}
+for _, e in ipairs(size("rep")) do rep[#rep + 1] = e end
+rep[#rep + 1] = { type = "toggle", label = L["Faction name in the text"], key = "rep.showName" }
 -- The XP and reputation settings change only Fettle's bars: greyed out,
 -- saying so, with the game's bars or hidden (Which.Needs).
-Which.NeedsAfter(WHICH, options, CHOICE)
+Which.NeedsAfter(WHICH, xp, CHOICE)
+Which.NeedsAfter(WHICH, rep, REP_CHOICE)
+local options = {
+    { type = "text", text = L["The XP and reputation bars, the micro menu and the bag bar. Move them in Edit Mode. Settings follow your profile."] },
+}
+for _, e in ipairs(xp) do options[#options + 1] = e end
+for _, e in ipairs(rep) do options[#options + 1] = e end
 for _, e in ipairs(ns.ButtonOptions()) do options[#options + 1] = e end
 
 host:AddSettingsPage({

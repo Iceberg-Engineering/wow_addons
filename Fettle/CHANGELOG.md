@@ -124,6 +124,7 @@ Fettle's first release: a complete, lightweight replacement for the game's inter
 - The bar text grows with the frame text size all the way, and a bar is always at least as tall as its text. It used to stop at the bar's height.
 - The game's own micro menu and bag buttons in two bars of Fettle's, so they work exactly as before. Set buttons per row, size and spacing, and whether a bar stays faint until you point at it. In a vehicle or pet battle the game's bar shows the menu as usual.
 - With Fettle's bag bar (or the bag bar hidden), Edit Mode no longer shows the game's empty "Bags" box as well: the game's bag bar is put out of sight. Pick the game's bag bar again and it comes back at once, no /reload.
+- On the Data bars settings page, the "XP and reputation bars shown" choice now sits at the top of the XP and Reputation tabs only, instead of above every tab, so the Micro menu and Bag bar tabs show just their own choice.
 
 ### Chat, group finder and Larder
 
