@@ -8,6 +8,7 @@ All notable changes to Larder. Versions follow [Semantic Versioning](https://sem
 - Uses less memory and CPU: gear in your bags is no longer checked on every update, buff changes that only refresh a timer are ignored, and the XP reminder reads each buff's text once instead of on every spell the game loads.
 - Small grey text is a little brighter and easier to read, and buttons light up more clearly under the mouse.
 - A smaller download: an unused font and the listing artwork are no longer in the zip. Each release now lists its checksum, so you can check the zip you downloaded.
+- Buttons and boxes have clearer borders and match the rest of our addons.
 
 ## 0.2.1 (2026-11-24)
 

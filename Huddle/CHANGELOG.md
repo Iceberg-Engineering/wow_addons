@@ -9,6 +9,7 @@ All notable changes to Huddle. Versions follow [Semantic Versioning](https://sem
 - Fixed a possible error in the group list or a member tooltip when the game hides some group details.
 - Small grey text is a little brighter and easier to read, and buttons light up more clearly under the mouse.
 - A smaller download: an unused font and the listing artwork are no longer in the zip. Each release now lists its checksum, so you can check the zip you downloaded.
+- Buttons and boxes have clearer borders, and a greyed-out button tells you why when you point at it (for example "Only the group leader or an assistant can invite").
 
 ## 0.2.1 (2026-11-24)
 

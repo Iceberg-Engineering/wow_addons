@@ -545,6 +545,8 @@ do
     eq(f.count:GetText(), "3 shown", "count text")
     eq(f.invite.enabled, false, "invite disabled with nothing selected")
     eq(f.whisper.enabled, false, "whisper disabled with nothing selected")
+    eq(rawget(f.invite, "tip"), "Pick someone in the list first.", "greyed-out invite says why")
+    eq(rawget(f.whisper, "tip"), "Pick someone in the list first.", "greyed-out whisper says why")
 
     -- Sort by clicking the Level header twice.
     local levelHeader
@@ -564,6 +566,7 @@ do
     check(row1 ~= nil, "a row shows Tanky")
     row1.scripts.OnClick(row1, "LeftButton")
     eq(f.invite.enabled, true, "invite enabled for a solo player")
+    eq(rawget(f.invite, "tip"), nil, "and has no reason to show")
     f.invite.scripts.OnClick(f.invite)
     eq(W.invites[1], "Tanky", "Group Invite invites the selected player")
     f.whisper.scripts.OnClick(f.whisper)
@@ -580,6 +583,22 @@ do
     eq(f.invite.label:GetText(), "Ask to join", "button says Ask to join for a group")
     f.invite.scripts.OnClick(f.invite)
     eq(W.requests[1], "Lead", "asks the group's leader")
+
+    -- Each greyed-out reason matches the rule it explains.
+    local cases = {
+        { solo = true, name = "A" }, { solo = true, name = "A", self = true },
+        { solo = true, name = "A", delisted = true }, { solo = false, name = "B" },
+        { solo = false, name = "B", delisted = true }, { solo = true },
+    }
+    for _, grouped in ipairs({ false, true }) do
+        W.inGroup, W.leader = grouped, false
+        for i, r in ipairs(cases) do
+            eq(Core.WhyNot("invite", r) == nil, Core.CanInvite(r), "invite reason agrees, case " .. i)
+            eq(Core.WhyNot("join", r) == nil, Core.CanAskToJoin(r), "join reason agrees, case " .. i)
+            eq(Core.WhyNot("whisper", r) == nil, Core.CanWhisper(r), "whisper reason agrees, case " .. i)
+        end
+    end
+    W.inGroup, W.leader = false, false
 
     -- Role chip filters.
     local tankChip
