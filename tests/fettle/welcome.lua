@@ -29,7 +29,7 @@ for _, key in ipairs({ "LFG", "Larder", "Units" }) do
 end
 T.check(_G.FettleWelcomeWindow == nil, "no prompt before the delay")
 T.advance(4.1)
-T.check(said("/fettle opens its settings"), "one line in chat says where the settings are")
+T.check(said("Type /fettle for settings"), "one line in chat says where the settings are")
 local w = _G.FettleWelcomeWindow
 T.check(w and w:IsShown(), "prompt shown")
 T.eq(#w.rows, 3, "three parts offered")
@@ -46,7 +46,7 @@ w.go.scripts.OnClick(w.go, "LeftButton")
 T.eq(F.Modules.state.LFG.status, "loaded", "ticked part loaded")
 T.eq(F.Modules.state.Units.status, "off", "unticked part stays off")
 T.check(not w:IsShown(), "prompt closed")
-T.check(said("switched on: 1 part"), "says what it did")
+T.check(said("switched on: Looking for Group"), "says what it did")
 
 -- Next login: no welcome.
 T.fire("PLAYER_LOGOUT")
@@ -54,15 +54,16 @@ T.saveVariables("FettleDB", "FettleCharDB")
 local sv = T.world.sv
 F = setup(sv)
 T.advance(4.1)
-T.check(not said("/fettle opens its settings"), "not shown again")
+T.check(not said("Type /fettle for settings"), "not shown again")
 T.eq(F.Modules.state.LFG.status, "loaded", "the choice is kept")
 F.Welcome.Show()
-T.check(said("/fettle opens its settings"), "/fettle welcome shows it again")
-T.eq(#_G.FettleWelcomeWindow.rows > 0 and (function()
+T.check(said("Type /fettle for settings"), "/fettle welcome shows it again")
+local function shownRows()
     local n = 0
     for _, r in ipairs(_G.FettleWelcomeWindow.rows) do if r:IsShown() then n = n + 1 end end
     return n
-end)() or 0, 2, "only parts still off are offered")
+end
+T.eq(shownRows(), 2, "only parts still off are offered")
 
 -- A standalone covers the module: the takeover offers it, the welcome waits.
 T.reset()
@@ -79,5 +80,77 @@ T.check(_G.FettleTakeoverWindow and _G.FettleTakeoverWindow:IsShown(), "takeover
 T.check(not F.DB.account.welcomed, "welcome waits for a login without a takeover")
 local offered = F.Welcome.Offered()
 for _, m in ipairs(offered) do T.check(m.key ~= "LFG", "LFG not in the welcome while Huddle runs") end
+
+-- Declining the takeover: the welcome comes next login, without LFG, and a
+-- later character where Huddle doesn't run gets offered LFG.
+_G.FettleTakeoverWindow.keep.scripts.OnClick(_G.FettleTakeoverWindow.keep, "LeftButton")
+T.fire("PLAYER_LOGOUT")
+T.saveVariables("FettleDB", "FettleCharDB")
+sv = T.world.sv
+T.reset()
+_G.GameTooltip = T.newObject("GameTooltip", "GameTooltip")
+T.world.sv = sv
+T.addon("Fettle_Options"); T.addon("Fettle_LFG"); T.addon("Fettle_Larder"); T.addon("Fettle_Units")
+T.world.addons.Huddle = { meta = {}, enabled = true }
+F = T.loadAddon("Fettle")
+T.world.loaded.Huddle = true
+_G.HuddleDB = { mode = "beside" }
+T.login()
+T.advance(4.1)
+T.check(F.DB.account.welcomed, "welcome shown after the takeover was declined")
+T.eq(shownRows(), 2, "Larder and Units offered, not LFG")
+T.fire("PLAYER_LOGOUT")
+T.saveVariables("FettleDB", "FettleCharDB")
+sv = T.world.sv
+F = setup(sv) -- another character, no Huddle
+T.advance(4.1)
+T.check(_G.FettleWelcomeWindow and _G.FettleWelcomeWindow:IsShown(), "LFG offered once it can be")
+T.eq(shownRows(), 1, "only the part no welcome offered yet")
+T.check(not said("Type /fettle for settings"), "no second welcome line")
+
+-- Fettle Options missing: says so, and asks again next time.
+T.reset()
+T.world.sv = {}
+T.addon("Fettle_LFG"); T.addon("Fettle_Larder"); T.addon("Fettle_Units")
+F = T.loadAddon("Fettle")
+T.login()
+T.advance(4.1)
+T.check(said("can't show the welcome"), "says the prompt can't open")
+T.check(not F.DB.account.welcomed, "not counted as welcomed")
+
+-- A part switched off in the game's AddOns list isn't offered.
+F = setup()
+T.world.addons.Fettle_LFG.enabled = false
+local keys = {}
+for _, m in ipairs(F.Welcome.Offered()) do keys[m.key] = true end
+T.check(not keys.LFG and keys.Larder, "switched-off addon left out")
+-- A failure is reported, not counted as switched on.
+T.world.addons.Fettle_Units.outOfDate = true
+local loaded, later, failed = F.Welcome.Apply({ "Units" })
+T.eq(#loaded + #later, 0, "nothing claimed")
+T.eq(#failed, 1, "failure reported")
+
+-- In combat: the prompt waits for combat to end.
+F = setup()
+T.enterCombat()
+T.advance(4.1)
+T.check(_G.FettleWelcomeWindow == nil or not _G.FettleWelcomeWindow:IsShown(), "no prompt in combat")
+T.leaveCombat()
+T.check(_G.FettleWelcomeWindow and _G.FettleWelcomeWindow:IsShown(), "prompt after combat")
+
+-- Upgrading from a takeover made before modules were opt-in: kept on.
+T.reset()
+T.world.sv = { FettleCharDB = { migrated = { Huddle = true, Larder = true } } }
+T.addon("Fettle_LFG"); T.addon("Fettle_Larder")
+F = T.loadAddon("Fettle")
+T.eq(F.Modules.state.LFG.status, "loaded", "taken-over LFG stays on")
+T.eq(F.Modules.state.Larder.status, "loaded", "taken-over Larder stays on")
+
+-- Larder switched on mid-session gets its minimap button at once.
+F = setup()
+_G.Minimap = T.newObject("Frame", "Minimap", UIParent)
+F.Modules.SetEnabled("Larder", true)
+local larder = T.world.addons.Fettle_Larder.ns
+T.check(larder.GetMinimapButton() ~= nil, "minimap button without a reload")
 
 T.done("welcome")

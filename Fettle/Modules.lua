@@ -25,7 +25,7 @@ Modules.list = {
     { key = "Larder", addon = "Fettle_Larder", title = "Larder (food and potion macros)", scope = "character", standalone = "Larder", savedVar = "LarderCharDB",
         optIn = "makes three character macros (food, drink, buff food) and a No XP buff reminder" },
     { key = "Units", addon = "Fettle_Units", title = "Unit frames", scope = "profile",
-        optIn = "adds player, target, focus and pet frames and cast bars" },
+        optIn = "adds player, target, focus and pet frames, and replaces the game's cast bars and focus and pet frames" },
     { key = "Group", addon = "Fettle_Group", title = "Party and raid frames", scope = "profile" },
     { key = "ActionBars", addon = "Fettle_ActionBars", title = "Action bars", scope = "profile" },
     { key = "Auras", addon = "Fettle_Auras", title = "Buffs and debuffs", scope = "profile" },
@@ -120,6 +120,14 @@ function Modules.Load(key)
 end
 
 function Modules.LoadEnabled()
+    -- A takeover from before modules could be opt-in wrote no switch: keep
+    -- that module on for the character (its standalone is off now).
+    for _, m in ipairs(Modules.list) do
+        if m.optIn and m.standalone and rawget(ns.DB.char.migrated, m.standalone)
+            and rawget(ns.DB.char.modules, m.key) == nil then
+            ns.DB.char.modules[m.key] = true
+        end
+    end
     for _, m in ipairs(Modules.list) do
         if Modules.IsEnabled(m.key) then
             Modules.Load(m.key)

@@ -350,6 +350,7 @@ function handlers.ADDON_LOADED(name)
         if IsLoggedIn() then
             macrosLoaded = true
             handlers.PLAYER_ENTERING_WORLD()
+            if ns.RefreshMinimap then ns.RefreshMinimap() end
         end
     elseif name == "Blizzard_MacroUI" then
         HookMacroUI()

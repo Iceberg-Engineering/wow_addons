@@ -208,6 +208,4 @@ function UI.WarmFonts()
     end
 end
 
-local warm = CreateFrame("Frame")
-warm:RegisterEvent("PLAYER_LOGIN")
-warm:SetScript("OnEvent", function() UI.WarmFonts() end)
+ns.host:OnReady(UI.WarmFonts)
