@@ -60,7 +60,7 @@ Items in the first table block release 0.1.0 (1.16). The second table can follow
 | R1.15 | Memory stays inside budget. **(Linus)** records `/fettle perf` in game; Larder (about 245 KB against 100 KB) and LFG (about 213 KB against 200 KB) are brought inside budget, or the budget in DESIGN.md is raised on purpose; if Larder's aura reads still show up, Larder and its reminder share one aura walk per change (rest of PERF-05); then a headless budget test per module [PERF-02] | R1.13, R1.14 | Not started |
 | R1.16 | One way to check everything. `tools/check.lua` used by CI and by hand, README developer section; one strict mock client for every test suite, which also exercises Huddle's menus and tooltips [Q8, Q14] | | Not started |
 | R1.17 | Saved settings can change shape safely. A schema migration hook in `DB.Init` (needed before 2.10 changes the saved layout) [SR-6] | R1.1 | Merged |
-| R1.18 | Smaller, repeatable downloads. Reproducible zips without unused files; CI tools pinned [Q11, Q12, Q15] | R1.8 | In review |
+| R1.18 | Smaller, repeatable downloads. Reproducible zips without unused files; CI tools pinned [Q11, Q12, Q15] | R1.8 | Merged |
 
 ## Round 2: unit frames, action bars, auras, profiles (Fettle 0.2.0)
 
