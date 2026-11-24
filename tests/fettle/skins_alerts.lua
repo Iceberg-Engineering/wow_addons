@@ -771,6 +771,46 @@ choose("toasts", "game")
 T.eq(halfWay.alpha, 1, "a toast gets the template's 1 back, not the alpha read during its fade-in")
 T.advance(6)
 
+-- The fade out is started only where the game held it: never again on a
+-- toast whose own fade out plays, never on one not shown, and never on
+-- one away from the cursor (the game's own function, called by Fettle).
+world()
+local resumes = 0
+local resumeReal = _G.AlertFrame_ResumeOutAnimation
+_G.AlertFrame_ResumeOutAnimation = function(f)
+    if not T.isSecure() then resumes = resumes + 1 end
+    return resumeReal(f)
+end
+choose("toasts", "none")
+local playing = A.loot("Fading on its own")
+T.eq(playing.waitAndAnimOut:IsPlaying(), true, "(away from the cursor: the game's fade out plays)")
+T.advance(0.5)
+playing.mouseOver = true -- the cursor moves over it (its mouse off: no OnEnter)
+Themes.Set("neutral")
+T.eq(resumes, 0, "its own fade out plays: not started again")
+T.advance(3)
+T.eq(playing.shown, true, "so it keeps its full time")
+T.advance(3)
+T.eq(playing.shown, false, "and then hides itself")
+-- In its pool, under the cursor: not shown, nothing started.
+T.eq(playing.waitAndAnimOut:IsPlaying(), false, "(back in its pool)")
+Themes.Set("raidsage")
+T.eq(resumes, 0, "a toast not shown: nothing started")
+T.eq(playing.waitAndAnimOut:IsPlaying(), false, "its fade out not played in the pool")
+playing.mouseOver = false
+-- A toast that doesn't manage its own outro (the game plays none) and
+-- isn't under the cursor: not Fettle's to start.
+local own = A.entitlement("Outro of its queue's")
+T.advance(6)
+own.ManagesOwnOutroAnimation = function() return false end
+own = A.entitlement("Outro of its queue's, again")
+T.eq(own.waitAndAnimOut:IsPlaying(), false, "(the game plays no outro for it)")
+Themes.Set("neutral")
+T.eq(resumes, 0, "away from the cursor: Fettle calls nothing")
+own.ManagesOwnOutroAnimation = nil
+_G.AlertFrame_ResumeOutAnimation = resumeReal
+A.hideToast(own)
+
 -- Style:Font compares font files across spellings: the client reporting
 -- the same file with other slashes or case is not a new font.
 world()
