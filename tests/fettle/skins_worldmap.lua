@@ -252,6 +252,37 @@ T.eq(#errors, 0, "without an error")
 T.eq(Coords.Player(), 0.4231, "a plain position is read")
 _G.geterrorhandler = realHandler
 
+-- The player on another map than the one shown: as the game's own
+-- coordinates panel, both positions on the map shown.
+map:SetMapID(1415) -- the continent
+W.mapPositions = { [1415] = { 0.45, 0.82 } }
+tick()
+T.eq(readout(), "Player 45.0, 82.0", "the player's position on the map shown, when they are on it")
+W.mapPositions = nil
+W.mapNames = { [1429] = "Elwynn Forest" }
+tick()
+T.eq(readout(), "Player 42.3, 65.1 (Elwynn Forest)", "else on the best map for them, named")
+W.mapNames = { [1429] = T.Secret.new("Elwynn Forest") }
+tick()
+T.eq(readout(), "", "and not shown when that map's name can't be read")
+map.ScrollContainer.mouseOver = true
+W.cursorPos = { 350, 250 }
+tick()
+T.eq(readout(), "Cursor 50.0, 50.0", "while the cursor is on the map shown")
+map.ScrollContainer.mouseOver = false
+W.mapNames = nil
+map:SetMapID(1429)
+W.mapPos = { 0, 0 }
+tick()
+T.eq(readout(), "", "the game's (0, 0) is nowhere")
+W.mapPos = { 0.4231, 0.6512 }
+tick()
+T.eq(readout(), "Player 42.3, 65.1", "back on the player's map")
+-- In the map border's strata, low enough to clear the game's zone timer
+-- (BOTTOM, 0, 20).
+T.eq(Coords.holder:GetFrameStrata(), border:GetFrameStrata(), "the readout in the map border's strata")
+T.check(Coords.holder.points[1][5] + Coords.box:GetHeight() <= 20, "below the game's zone timer")
+
 -- The map closes: the OnUpdate goes with it.
 ToggleWorldMap()
 T.check(not Coords.Running(), "the map closes: no more OnUpdate")
@@ -355,6 +386,22 @@ ToggleWorldMap()
 T.eq(W.cvars.miniWorldMap, "1", "closed: windowed again for next time")
 ToggleWorldMap()
 T.check(not map:IsMaximized(), "and so it opens")
+-- A map link, a quest or another addon open the map with a plain
+-- ShowUIPanel (HandleUserActionOpenSelf): it keeps the size it had last,
+-- whatever the setting says. Only the map key follows it.
+border.MaximizeMinimizeFrame:Maximize()
+ToggleWorldMap()
+T.eq(W.cvars.miniWorldMap, "1", "closed maximized: windowed again for the map key")
+OpenWorldMap(1415)
+T.check(map:IsShown() and map:IsMaximized(), "OpenWorldMap keeps the last size (the game's limit)")
+T.eq(map:GetMapID(), 1415, "on the map it was asked for")
+ToggleWorldMap()
+T.check(not map:IsShown(), "the map key closes it")
+ShowUIPanel(map)
+T.check(map:IsShown() and map:IsMaximized(), "another addon's ShowUIPanel keeps the last size too")
+ToggleWorldMap()
+ToggleWorldMap()
+T.check(not map:IsMaximized(), "the map key opens it windowed")
 -- Closed in combat: the setting waits for the end of combat.
 border.MaximizeMinimizeFrame:Maximize()
 T.enterCombat()
@@ -366,7 +413,7 @@ T.eq(W.cvars.miniWorldMap, "1", "set when combat ends")
 -- Unticked: the game's own value back.
 set("windowed", false)
 T.eq(W.cvars.miniWorldMap, "0", "unticked: the value the game had is back")
-T.eq(host:GetDB().worldmap.windowedWas, nil, "and forgotten")
+T.eq(host:GetCharDB().windowedWas, nil, "and forgotten")
 ToggleWorldMap()
 T.check(map:IsMaximized(), "the map opens full screen again")
 ToggleWorldMap()
@@ -385,6 +432,36 @@ W.cvars.miniWorldMap = "1"
 set("windowed", true)
 set("windowed", false)
 T.eq(W.cvars.miniWorldMap, "1", "a windowed map stays windowed when unticked")
+
+-- The game's value is kept with the character's data, never in a profile,
+-- and goes back whenever the active profile has the box unticked.
+W.cvars.miniWorldMap = "0"
+set("windowed", true)
+T.eq(host:GetCharDB().windowedWas, "0", "the game's value kept with the character's data")
+T.eq(rawget(host:GetDB().worldmap, "windowedWas"), nil, "not in the profile, so not in an export")
+F.DB.CreateProfile("Plain")
+F.DB.char.override = "Plain"
+F.SetProfileChanged()
+T.eq(W.cvars.miniWorldMap, "0", "a switch to a profile without the box gives the game's value back")
+T.eq(host:GetCharDB().windowedWas, nil, "and forgets it")
+F.DB.char.override = nil
+F.SetProfileChanged()
+T.eq(W.cvars.miniWorldMap, "1", "back to the profile with it: windowed again")
+-- The profile in use deleted.
+set("windowed", false)
+F.DB.CreateProfile("Win")
+F.DB.GetProfile("Win").Skins = { worldmap = { windowed = true } }
+F.DB.char.override = "Win"
+F.SetProfileChanged()
+T.eq(W.cvars.miniWorldMap, "1", "a profile with the box: windowed")
+T.check(F.Profiles.Delete("Win"), "the profile in use deleted")
+T.eq(W.cvars.miniWorldMap, "0", "the game's value back with the profile that takes over")
+-- The profile's settings reset (wiped), then the next refresh.
+set("windowed", true)
+F.DB.GetProfile("Default").Skins = nil
+Themes.Set("neutral")
+T.eq(W.cvars.miniWorldMap, "0", "settings reset: the game's value back at the next refresh")
+Themes.Set("raidsage")
 T.eq(fieldsWritten(), "", "no fields written on the game's frames")
 
 ---------------------------------------------------------------------------
@@ -462,6 +539,12 @@ T.eq(Coords.holder, nil, "switched on in combat: made only when combat ends")
 T.leaveCombat()
 T.check(Coords.holder ~= nil, "made then")
 T.eq(#W.secureCalls, 0, "no protected calls")
+
+-- A kept value with the box unticked at login (settings reset or lost
+-- since): given back.
+world({ cvar = "1", sv = { FettleCharDB = { data = { Skins = { windowedWas = "0" } } } } })
+T.eq(W.cvars.miniWorldMap, "0", "a value kept from before goes back at login when the box is unticked")
+T.eq(host:GetCharDB().windowedWas, nil, "and is forgotten")
 
 -- An explicitly protected map is left alone.
 world({ explicit = true })
