@@ -280,9 +280,10 @@ local function showTooltip(owner, row)
             end
         end
     end
-    if row.age then
+    local age = Core.Age(row)
+    if age then
         tip:AddLine(" ")
-        tip:AddLine("Listed " .. Core.FormatAge(row.age) .. " ago", 0.6, 0.6, 0.6)
+        tip:AddLine("Listed " .. Core.FormatAge(age) .. " ago", 0.6, 0.6, 0.6)
     end
     if not row.self then
         tip:AddLine("Double-click to whisper. Right-click for more.", 0.6, 0.6, 0.6)
@@ -514,7 +515,8 @@ function Browser.Render()
 end
 
 -- Repaint from the rows already read, filtered and sorted: scrolling,
--- selecting and the "Listed" clock. No API reads, no new tables.
+-- selecting and the "Listed" clock. Reads no search results; the controls
+-- (buttons, filter labels) and the listing page are refreshed too.
 function Browser.Paint()
     if not frame or not frame:IsShown() then return end
     local total = totalFound
@@ -855,10 +857,16 @@ local function build()
     local ticker
     f:SetScript("OnShow", function()
         UI.Refont()
-        if not ticker then ticker = C_Timer.NewTicker(15, Browser.Paint) end
+        if not ticker then
+            ticker = C_Timer.NewTicker(15, function()
+                -- No event says a lockdown began or ended: look here.
+                if Core.Locked() ~= lockedOut then Browser.Render() else Browser.Paint() end
+            end)
+        end
     end)
     f:SetScript("OnHide", function()
         if ticker then ticker:Cancel(); ticker = nil end
+        Core.Invalidate() -- nothing is read while the window is closed
         GameTooltip:Hide()
         docked = false
         ns.Listing.OnWindowHidden()

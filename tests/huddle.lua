@@ -615,6 +615,28 @@ do
     for _, fr in ipairs(frames) do if rawget(fr, "row") and fr.row.name == "Healy" then healyRow = fr end end
     W.tickers[#W.tickers].fn()
     eq(healyRow.age.text, Core.FormatAge(180), "age counts on from when it was read")
+    -- A lockdown that starts and ends with no event is noticed by the tick.
+    W.locked = true
+    W.tickers[#W.tickers].fn()
+    eq(#B.GetShown(), 0, "lockdown noticed by the clock tick")
+    W.locked = false
+    W.tickers[#W.tickers].fn()
+    eq(#B.GetShown() > 0, true, "and its end")
+    -- Ages read at different times still compare: one result updates later.
+    W.results[1].info.age, W.results[2].info.age = 100, 100
+    Core.Invalidate()
+    B.Render()
+    W.clock = W.clock + 600
+    W.results[1].info.age = 700 -- the same listing, read 10 minutes on
+    events.scripts.OnEvent(events, "LFG_LIST_SEARCH_RESULT_UPDATED", 1)
+    runTimers()
+    local rowsNow = Core.Collect()
+    local byId = {}
+    for _, r in ipairs(rowsNow) do byId[r.id] = r end
+    eq(Core.Age(byId[1]), Core.Age(byId[2]), "same listing time after a single update")
+    -- A secret result ID from an event drops the cache instead of erroring.
+    local okSecret = pcall(Core.Invalidate, SECRET)
+    eq(okSecret, true, "secret result id handled")
     -- UX-09: names and the search box use the game's font (every script).
     eq(healyRow.name.font, STANDARD_TEXT_FONT, "player names in the game's font")
     eq(f.search.font, STANDARD_TEXT_FONT, "search box in the game's font")
@@ -629,6 +651,10 @@ do
     B.Hide()
     eq(B.IsShown(), false, "closes")
     check(W.tickers[#W.tickers].cancelled, "ticker stops when closed")
+    W.reads = 0
+    events.scripts.OnEvent(events, "LFG_LIST_SEARCH_RESULT_UPDATED", 1)
+    runTimers()
+    eq(W.reads, 0, "nothing read while the window is closed")
 end
 
 ---------------------------------------------------------------------------
