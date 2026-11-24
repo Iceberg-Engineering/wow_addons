@@ -18,7 +18,9 @@
 --   NineSlice (a frame), Bg (the rock texture, BACKGROUND),
 --   TopTileStreaks (BORDER), PortraitContainer.portrait,
 --   TitleContainer.TitleText (following the shared GameFontNormal), the
---   CloseButton and MaximizeMinimizeButton;
+--   CloseButton and MaximizeMinimizeButton (at base + 500, 400, 510 and
+--   510, the pages at base + 100, as SetFrameLevelsFromBaseLevel sets
+--   them);
 --   TabSystem: tabs[] of TabSystemButtonTemplate buttons, each with Left,
 --   Middle, Right, LeftActive, MiddleActive and RightActive (BACKGROUND;
 --   the game shows and hides them as a tab is picked, never fades them),
@@ -52,9 +54,17 @@
 -- opts.forever: WoW Forever's game type (Camelot): the tab system is
 -- hidden at every UpdateTabs (IsTabSystemAvailable is false there) and
 -- the window takes the size of the page shown. opts.name: the window's
--- global name ("ClassTalentFrame" for 10.x). opts.secureSpell: a protected
--- button on the spellbook page, which makes the window implicitly
--- protected (with T.implicitProtection). opts.classic: a classic-style
+-- global name ("ClassTalentFrame" for 10.x). opts.flyout: a flyout has
+-- been opened from the spellbook page. Nothing in Blizzard_PlayerSpells
+-- is secure (spellbook items are plain FlyoutButtonTemplate buttons that
+-- cast through C_SpellBook.CastSpellBookItem), but the shared SpellFlyout
+-- is a SecureFrameTemplate frame, and FlyoutPopupMixin:AttachToButton
+-- (Blizzard_Flyout/Flyout.lua) reparents it to the spellbook item's
+-- button, while DetatchFromButton only hides it: so once a flyout has been
+-- opened from the spellbook, the window holds a protected frame and is
+-- implicitly protected (with T.implicitProtection), even with the flyout
+-- closed. T.talents.flyout is that SpellFlyout, T.talents.flyoutButton the
+-- spellbook item it was opened from. opts.classic: a classic-style
 -- PlayerTalentFrame (ButtonFrameTemplate: NineSlice, Bg, TopTileStreaks,
 -- TitleContainer.TitleText, Inset, PlayerTalentFrameTab1 to 3);
 -- opts.vanilla: the oldest PlayerTalentFrame, drawn by fixed textures
@@ -149,7 +159,11 @@ return function(T)
             f.shown = false
             f.width, f.height = 1618, 883
             f.points = { { "TOP", UIParent, "TOP", 0, -41 } }
-            f.NineSlice = sealed(frame("Frame", f, base + 1))
+            -- PlayerSpellsFrame:SetFrameLevelsFromBaseLevel(5000) puts each
+            -- child at the base plus its template frame level: the
+            -- NineSlice at 500, the portrait at 400, the title and close
+            -- button at 510, the pages at 100.
+            f.NineSlice = sealed(frame("Frame", f, base + 500))
             f.Bg = texture(f, "BACKGROUND", { name = name .. "Bg", file = "Interface\\FrameGeneral\\UI-Background-Rock" })
             f.TopTileStreaks = texture(f, "BORDER", { atlas = "_UI-Frame-TopTileStreaks" })
             f.PortraitContainer = frame("Frame", f, base + 400)
@@ -158,7 +172,7 @@ return function(T)
             f.TitleContainer = frame("Frame", f, base + 510)
             f.TitleContainer.TitleText = text(f.TitleContainer, _G.GameFontNormal, name .. "TitleText")
             sealed(f.TitleContainer)
-            f.CloseButton = sealed(frame("Button", f, base + 2, name .. "CloseButton"))
+            f.CloseButton = sealed(frame("Button", f, base + 510, name .. "CloseButton"))
             f.SetTitle = function(self, t) self.TitleContainer.TitleText:SetText(t) end
             return f
         end
@@ -285,11 +299,26 @@ return function(T)
         local book = frame("Frame", f, 5100)
         book.shown = false
         book.PagedSpellsFrame = frame("Frame", book, 5101)
-        if opts.secureSpell then
-            local sb = frame("Button", book.PagedSpellsFrame, 5102)
-            sb.protected = true
-            sb.template = "SecureActionButtonTemplate"
-            sealed(sb)
+        -- A spellbook item: a plain button (FlyoutButtonTemplate), not secure.
+        local item = frame("Button", book.PagedSpellsFrame, 5102)
+        item.Button = sealed(frame("Button", item, 5103))
+        sealed(item)
+        made.flyoutButton = item.Button
+        if opts.flyout then
+            -- The shared SpellFlyout (SecureFrameTemplate), attached to the
+            -- item when its flyout opened (SetParent, Show), then detached
+            -- (Hide only): it stays parented under the spellbook page.
+            local fly = _G.SpellFlyout or frame("Frame", nil, 5, "SpellFlyout")
+            fly.protected = true
+            fly.template = "SecureFrameTemplate"
+            sealed(fly)
+            T.secure(function()
+                fly:SetParent(item.Button)
+                item.Button.children[#item.Button.children + 1] = fly
+                fly:Show()
+                fly:Hide()
+            end)
+            made.flyout = fly
         end
         sealed(book.PagedSpellsFrame)
         sealed(book)

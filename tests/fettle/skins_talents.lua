@@ -180,11 +180,16 @@ T.fire("ADDON_LOADED", "Blizzard_PlayerSpells")
 T.eq(hookCount[win.TabSystem].SetTabVisuallySelected, 1, "loading twice hooks once")
 T.eq(fieldsWritten(), "", "no fields written")
 
--- Loaded in combat: applied when combat ends, never during it.
+-- Nothing in the window is secure of its own: without a flyout opened from
+-- the spellbook, it isn't protected at all.
+T.eq((win:IsProtected()), false, "no secure frame of the window's own")
+
+-- Loaded in combat (a flyout opened from the spellbook earlier, so the
+-- window is implicitly protected): applied when combat ends, never during it.
 world({ late = true })
 T.enterCombat()
 T.strictFrames = false
-win = T.installPlayerSpells({ secureSpell = true })
+win = T.installPlayerSpells({ flyout = true })
 T.strictFrames = true
 T.fire("ADDON_LOADED", "Blizzard_PlayerSpells")
 T.check(not skin.active, "a window that loads in combat waits")
@@ -202,7 +207,7 @@ T.check(skin.active, "a window already loaded is styled at once")
 ---------------------------------------------------------------------------
 -- The live window: themed chrome
 ---------------------------------------------------------------------------
-world({ secureSpell = true })
+world({ flyout = true })
 local tabs = win.TabSystem.tabs
 local TAB = T.talents.TAB
 local pagesBefore = snapshotPages()
@@ -212,7 +217,8 @@ local head = Themes.Font("head")
 T.check(head ~= GAME_FONT, "the theme has its own heading font (RaidSage)")
 do
     local any, explicit = win:IsProtected()
-    T.check(any and not explicit, "the window is implicitly protected by a secure spell button on the spellbook page")
+    T.check(any and not explicit, "the window is implicitly protected by the secure SpellFlyout left parented under a spellbook item")
+    T.eq(T.talents.flyout:GetParent(), T.talents.flyoutButton, "reparented by AttachToButton, only hidden by DetatchFromButton")
 end
 -- The frame art faded, Fettle's backdrop in its place.
 T.eq(win.NineSlice.alpha .. win.Bg.alpha .. win.TopTileStreaks.alpha, "000", "the frame's NineSlice, background and streaks fade out")
@@ -246,6 +252,18 @@ for i, b in ipairs(tabs) do
     T.check(tbd:GetFrameLevel() < b:GetFrameLevel(), "under the tab (so under its label)")
     T.eq(b.Text:GetFontObject(), b.isSelected and _G.GameFontHighlightSmall or _G.GameFontNormalSmall,
         "tab " .. i .. ": its label keeps the game's font object")
+end
+-- Tab labels keep the game's fonts; the shared font objects are never
+-- changed.
+for i, b in ipairs(tabs) do T.eq(font(b.Text), GAME_FONT, "tab " .. i .. ": its label in the game's font") end
+for _, name in ipairs({ "GameFontNormal", "GameFontNormalSmall", "GameFontHighlightSmall" }) do
+    T.eq(font(_G[name]), GAME_FONT, "the shared " .. name .. " is unchanged")
+end
+-- Frame levels (SetFrameLevelsFromBaseLevel(5000)): the NineSlice,
+-- portrait, title and close button and the pages all sit above Fettle's
+-- backdrop, so its edge shows only in the margin around the pages.
+for _, o in ipairs({ win.NineSlice, win.PortraitContainer, win.TitleContainer, win.CloseButton, win.TalentsFrame }) do
+    T.check(o:GetFrameLevel() > bd:GetFrameLevel(), "above the backdrop: level " .. o:GetFrameLevel())
 end
 local picked, other = tabs[TAB.TALENTS], tabs[TAB.SPEC]
 T.check(picked.isSelected and not other.isSelected, "the game picked the talents tab")
@@ -281,8 +299,7 @@ T.check(not backdropOf(tabs[TAB.SPEC]):IsShown(), "its backdrop hides with it (t
 T.talents.available[TAB.SPEC] = true
 win:UpdateTabs()
 T.check(backdropOf(tabs[TAB.SPEC]):IsShown(), "and shows again")
--- Without the hooks those would not have followed: switched off, the game's
--- changes leave Fettle's frames as they were.
+-- Back to the talents tab for what follows.
 win.TabSystem:SetTab(TAB.TALENTS, true)
 T.eq(backdropOf(picked).edge.token, "accent", "back on the talents tab")
 
@@ -360,8 +377,6 @@ T.eq(font(title), head, "and back")
 -- The game's look, with no reload
 ---------------------------------------------------------------------------
 local printed = #W.printed
--- Caught with a highlight shown at another alpha: restore gives the
--- template's 0.4, not whatever was read.
 setSkin(false)
 T.check(not skin.active, "switched off")
 T.eq(#W.printed, printed, "no reload note")
