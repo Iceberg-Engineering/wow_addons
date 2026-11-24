@@ -23,6 +23,7 @@ Fettle's first release: a complete, lightweight replacement for the game's inter
 ### Settings, looks and profiles
 
 - The settings window lists only the parts you have installed and names the rest on one line. Long pages scroll, and drop-down lists close on Esc without closing the window.
+- The settings window fits at any text size. A page's tabs are now listed under it on the left, the list scrolls when it is long, a page scrolls when it is taller than the window, and the window uses more of a tall screen (up to 720 px). Long page names wrap instead of running out of their buttons.
 - Two looks, RaidSage and Neutral (`/fettle theme`), and your own: on the Themes page, copy one and change its colours and fonts (or `/fettle theme copy <from> <name>`). Your themes are shared by all your characters. Huddle, Larder and Chat follow the look you pick.
 - Fonts and text: pick the fonts for all of Fettle (over any theme's), how big the text on unit frames and cast bars is, and how big the text in Fettle's windows is (90 to 130%, after a /reload).
 - Window size: make Fettle's windows, Huddle and Larder included, bigger or smaller (`/fettle scale 125`). Windows stay where you put them.
@@ -38,7 +39,7 @@ Fettle's first release: a complete, lightweight replacement for the game's inter
 ### Unit frames
 
 - Player and target frames: health, power, name and level, in class or reaction colours, with health as a percent, current health or both. Target-of-target, focus and pet frames too, each with its own size and texts.
-- A tab per frame under Unit frames in `/fettle`.
+- A section per frame under Unit frames in `/fettle`.
 - Click-casting works on them.
 - In a vehicle, the player frame shows the vehicle and the pet frame shows you, as the game's own frames do.
 - Combo points, holy power, soul shards, chi, arcane charges and essence get their own small bar under the player frame.
@@ -50,7 +51,7 @@ Fettle's first release: a complete, lightweight replacement for the game's inter
 - Party frames: you and your party with health, power, name, class colours, role icons, raid markers, and who is offline, dead or a ghost. Set their size, the way they line up and whether you see yourself.
 - Raid frames for up to 40: health, a short name, class colours, role icons, raid markers, the leader's crown, and who is offline, dead or a ghost. Sort by raid group or by role, and set their size, spacing, direction and how many groups sit side by side. The game's raid tools (markers, ready check) stay unless you hide them too.
 - Someone who joins mid-fight gets a working frame.
-- Click-casting on all of Fettle's unit, party and raid frames: the game's own Click Bindings work on them, and so does Clique. The Healing tab says which one sets your clicks. Without a binding, left-click targets and right-click opens the menu.
+- Click-casting on all of Fettle's unit, party and raid frames: the game's own Click Bindings work on them, and so does Clique. The Click-casting section says which one sets your clicks. Without a binding, left-click targets and right-click opens the menu.
 - Heal prediction and absorbs: incoming heals after the health, absorb shields after them (with a glow when a shield is bigger than the missing health), and heal absorbs over the end of the health. Your own heals can have their own colour. Built to work in combat; still to be confirmed in game.
 - Heal prediction keeps working after a hiccup. If the game refuses it once, only that one update is drawn the simpler way (all heals in one colour, no glow); it no longer stays that way until you /reload. If the game refuses it every time, it is tried again after your next loading screen. If the game refuses even the simpler way for someone, for example a player in an arena, their heal bars are hidden, with no error, until your next loading screen or a change in your group, or until you target someone else.
 - Raid and party frames do no work when nothing has changed. A name arriving for anyone (nameplates included) no longer redraws all 40 frames, in combat too. A roster update redraws only the frames whose person changed; in combat, where the game may hide who is who, a roster update still redraws each frame once. Health, heals and power are drawn at most once per frame, however many updates the game sends in that frame. The unit frames do the same for health, heals and power.

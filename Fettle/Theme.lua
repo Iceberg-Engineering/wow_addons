@@ -440,8 +440,8 @@ ns.bus.On("THEME_CHANGED", function() if ns.Kit then ns.Kit.Restyle() end end)
 -- your spec. It scales whole windows (text, controls and spacing
 -- together), so every layout keeps its proportions. The text size in
 -- windows (below, roadmap 2.20) grows the text alone.
--- (At 125% the settings window, 550 px, still fits a 768-high screen at UI
--- scale 1.)
+-- (The settings window takes its height from the screen and the window
+-- size, so it fits at 125% too: Fettle_Options/Options.lua, WindowHeight.)
 Themes.WINDOW_SCALES = { 0.8, 0.9, 1, 1.1, 1.25 }
 local function nearest(list, v)
     if type(v) ~= "number" or v ~= v then return 1 end
