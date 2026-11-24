@@ -22,9 +22,7 @@ local function copy(v)
     return out
 end
 
-local function playerName()
-    return (UnitName("player"))
-end
+local playerName = ns.AddonCharacter -- the AddOns list's key for this character (Init.lua)
 
 -- Can the module's own addon load on this character? Switched off in the
 -- AddOns list is fine (the takeover switches it on); missing, out of date

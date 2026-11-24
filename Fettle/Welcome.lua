@@ -10,9 +10,7 @@ local _, ns = ...
 local Welcome = {}
 ns.Welcome = Welcome
 
-local function playerName()
-    return (UnitName("player"))
-end
+local playerName = ns.AddonCharacter -- the AddOns list's key for this character (Init.lua)
 
 -- Can this module's addon load as it is (installed, up to date and switched
 -- on in the AddOns list)? A module switched off there is left out: the
