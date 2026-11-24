@@ -55,13 +55,20 @@
 -- The hooks run after the game's code, read fields only, call nothing of
 -- the game's, write no field and only call SetFont, SetTextColor and
 -- SetAlpha on strings and textures, and show, hide and recolour frames of
--- Fettle's; the backdrops inside the book are made at apply, out of
--- combat (a spell button makes the book implicitly protected).
+-- Fettle's. The backdrops inside the book are made at apply, out of
+-- combat: nothing in Blizzard_PlayerSpells is secure (a spell's button is
+-- a plain FlyoutButtonTemplate button), but once a flyout has been opened
+-- from the book, the shared SpellFlyout (a SecureFrameTemplate frame) stays
+-- parented under that spell's button, and the spell frame, the page and
+-- the window are implicitly protected from then on. A tab's backdrop may
+-- be made from a hook in combat: the tab system never holds a protected
+-- frame.
 
 local _, ns = ...
 local L = ns.L
 local Skins = ns.Skins
-local Kit = ns.host:Kit()
+local host = ns.host
+local Kit = host:Kit()
 
 -- The book's art, with the alpha each has in the template (what restore
 -- gives back). The game only shows and hides it (minimised or not), never
@@ -160,9 +167,16 @@ local function tabs(style, sys)
     eachTab(style, sys, sys:GetChildren())
 end
 
--- After the game picks, shows or hides a tab.
+-- After the game picks a tab (or makes them again and picks one).
 local function tabsChanged(sys)
     tabs(skin.style, sys)
+end
+
+-- After the game shows or hides one tab: that tab.
+local function tabShown(sys, tabID)
+    local list = sys.tabs
+    local b = type(list) == "table" and list[tabID] or nil
+    if b and ns.Plain(sys) then tab(skin.style, b, sys) end
 end
 
 ---------------------------------------------------------------------------
@@ -177,10 +191,21 @@ local function restyle()
     -- Inside the book, at its own level: under its tabs, pages and
     -- buttons, and shown and hidden with it.
     local bd = style:Backdrop(b, b, 0, "surface", "line2")
-    if bd then bd:Show() end
-    -- The header strip (a texture the game sizes when the book is
-    -- minimised or maximised; the backdrop follows it).
-    if ns.Usable(b.TopBar) then style:Backdrop(b.TopBar, b, 0, "surface2", "line2") end
+    if bd then
+        bd:Show()
+        -- The header strip: a texture of the backdrop's own (so it draws
+        -- over the fill, never in an undefined order with another frame),
+        -- anchored to TopBar, which the game sizes when the book is
+        -- minimised or maximised. Made once; recoloured with the theme.
+        local strip = bd.strip
+        if not strip and ns.Usable(b.TopBar) then
+            strip = bd:CreateTexture(nil, "BACKGROUND", nil, 1)
+            strip:SetPoint("TOPLEFT", b.TopBar, "TOPLEFT")
+            strip:SetPoint("BOTTOMRIGHT", b.TopBar, "BOTTOMRIGHT")
+            bd.strip = strip
+        end
+        if strip then strip:SetColorTexture(host:Color("surface2")) end
+    end
     tabs(style, b.CategoryTabSystem)
     local paged = b.PagedSpellsFrame
     if ns.Plain(paged) then
@@ -205,7 +230,7 @@ skin = Skins.Register({
     tip = L["The spellbook's pages, headings, spell names and category tabs take your theme's colours and fonts. Untick it for the game's look, with no reload."],
     notes = {
         L["Only the inside of the spellbook changes. The spell buttons are always the game's own, so casting from the book, dragging spells to your bars and click bindings work exactly as before."],
-        L["The window around the spellbook, with its title and tabs, follows the Talents skin."],
+        L["The window around the spellbook follows the Talents skin: its frame, its title and its tabs, where the game shows them."],
     },
     addon = "Blizzard_PlayerSpells",
     IsLoaded = function() return book() ~= nil end,
@@ -216,7 +241,7 @@ skin = Skins.Register({
         local sys = b.CategoryTabSystem
         if type(sys) == "table" then
             Skins.Hook(self, sys, "SetTabVisuallySelected", tabsChanged)
-            Skins.Hook(self, sys, "SetTabShown", tabsChanged)
+            Skins.Hook(self, sys, "SetTabShown", tabShown)
         end
         restyle()
     end,

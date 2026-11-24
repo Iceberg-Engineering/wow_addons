@@ -14,11 +14,11 @@
 -- and Blizzard_SharedXML/Shared/TabSystem (TabSystemTemplates.xml and .lua,
 -- TabSystemOwner.lua).
 --
--- PlayerSpellsFrame (hidden at load, frame levels from base 5000), only as
--- much of it as shows the spellbook skin leaves it alone: NineSlice, Bg,
--- TopTileStreaks, TitleContainer.TitleText (GameFontNormal) and its
--- TabSystem with three text tabs. (The talent skin's suite has the full
--- window in tests/lib/playerspells.lua.)
+-- The window around the book is the talent skin's mock
+-- (tests/lib/playerspells.lua, loaded here): T.installSpellBook calls
+-- T.installPlayerSpells and builds the SpellBookFrame page on it, so
+-- T.talents holds the window (its frame art, title, TabSystem, pages,
+-- open) and T.spellBook the book.
 --
 -- PlayerSpellsFrame.SpellBookFrame (SpellBookFrameTemplate, level 5100):
 --   TopBar, BookBGHalved (hidden, minimizedArt), BookBGLeft, BookBGRight,
@@ -46,12 +46,19 @@
 --   table does) and shown.
 --   A heading (SpellBookHeaderTemplate): Text (SystemFont_Huge2, in
 --   SPELLBOOK_FONT_COLOR), Backplate (alpha 0.65), Border.
---   A spell (SpellBookItemTemplate): Backplate (0.25 after OnLoad),
+--   A spell (SpellBookItemTemplate; OUTFIT items, Forever's transmog
+--   outfits, are the same template in a pool of their own): Backplate
+--   (0.25 after OnLoad),
 --   TextContainer with Name (SystemFont_Large), SubName and RequiredLevel
 --   (SystemFont_Med1), all in SPELLBOOK_FONT_COLOR, aliased as Name,
 --   SubName and RequiredLevel on the frame (its OnLoad); Button: the
---   spell's button, protected here (the brief: secure, action-like), with
---   Icon, Border, IconHighlight, Cooldown and its scripts. Init fills the
+--   spell's button, a plain FlyoutButtonTemplate button (nothing in
+--   Blizzard_PlayerSpells is secure; a click casts through
+--   C_SpellBook.CastSpellBookItem), with Icon, Border, IconHighlight,
+--   Cooldown and its scripts. Fillers ({ filler = true }, Forever's
+--   fillerTemplate) are empty frames.
+--   ApplyLayout is the condensed grid's: it shows the view's frames, then
+--   lays the view out (viewFrame:Layout), before they are filled in. Init fills the
 --   strings in, sets the unlearned alpha (0.6) and sizes each string to
 --   its text (TrimTextSpace), noting the face it was measured in
 --   (T.spellBook.measured[fs]).
@@ -63,7 +70,13 @@
 -- open() (the window shown on the spellbook page: OnShow refreshes the
 -- categories and shows page 1), close(), pick(i) (a category tab
 -- clicked), page(n), spellsChanged() (SPELLS_CHANGED while shown),
--- minimise(on), measured.
+-- minimise(on), measured, openFlyout(i): a flyout opened from the i-th
+-- spell frame shown. The shared SpellFlyout is a SecureFrameTemplate
+-- frame, and FlyoutPopupMixin:AttachToButton reparents it to the spell's
+-- button, while DetatchFromButton only hides it: from then on the spell
+-- frame, the view, the paged frame, the book and the window are
+-- implicitly protected (with T.implicitProtection), even with the flyout
+-- closed. Before that, nothing in the book is protected.
 --
 -- opts.forever: WoW Forever's game type (Camelot): the category tabs are
 -- icon tabs, made again (RemoveAllTabs, then AddTab from the pool) on
@@ -72,6 +85,7 @@
 -- hidden on show. Otherwise live: text tabs made once, then shown or
 -- hidden per category on every refresh.
 return function(T)
+    if not T.installPlayerSpells then dofile("tests/lib/playerspells.lua")(T) end
     local newObject = T.newObject
     local GAME_FONT = "Fonts\\FRIZQT__.TTF"
     local INK = { 0.2, 0.1, 0.04, 1 } -- SPELLBOOK_FONT_COLOR
@@ -126,20 +140,6 @@ return function(T)
             f.level = level
             return f
         end
-
-        -------------------------------------------------------------------
-        -- The window around the book (the talent skin's).
-        -------------------------------------------------------------------
-        local window = frame("Frame", UIParent, 5000, "PlayerSpellsFrame")
-        window.shown = false
-        window.NineSlice = sealed(frame("Frame", window, 5001))
-        window.Bg = texture(window, "BACKGROUND")
-        window.Bg.texture = "Interface\\FrameGeneral\\UI-Background-Rock"
-        window.TopTileStreaks = texture(window, "BORDER")
-        window.TitleContainer = frame("Frame", window, 5510)
-        window.TitleContainer.TitleText = text(window.TitleContainer, _G.GameFontNormal)
-        sealed(window.TitleContainer)
-        made.window = window
 
         -------------------------------------------------------------------
         -- Tab systems (TabSystemTemplate) and their tabs.
@@ -199,9 +199,14 @@ return function(T)
                 if tabIcon then
                     b.Icon:SetTexture(tabIcon)
                     b.Icon:Show()
+                    -- SetSquareMode(true)
                     b.squareMode = true
                     b.Left:Hide(); b.Middle:Hide(); b.Right:Hide()
                     b.LeftActive:Hide(); b.MiddleActive:Hide(); b.RightActive:Hide()
+                    b.LeftHighlight:Hide(); b.MiddleHighlight:Hide(); b.RightHighlight:Hide()
+                    b.SquareBackground:SetAtlas("spellbook-Tab-Frame-C60")
+                    b.SquareBackgroundActive:SetAtlas("spellbook-Tab-Frame-Glow-C60")
+                    b.SquareBackgroundActiveGlow:SetAtlas("spellbook-Tab-Frame-glow-gradient-C60")
                 end
                 if tabText then b.Text:SetText(tabText) end
                 b:SetTabSelected(false)
@@ -235,21 +240,19 @@ return function(T)
             return sys
         end
 
-        window.TabSystem = tabSystem(window, 5001)
-        window.TabSystem.tabSelectedCallback = function() return false end
-        for _, name in ipairs({ "Specialization", "Talents", "Spellbook" }) do window.TabSystem:AddTab(name) end
-        window.TabSystem:SetTabVisuallySelected(3)
-        sealed(window.TabSystem)
-
         -------------------------------------------------------------------
-        -- The book.
+        -- The book: the SpellBookFrame page of the window the talent
+        -- skin's mock makes (tests/lib/playerspells.lua).
         -------------------------------------------------------------------
-        local book = frame("Frame", window, 5100)
-        book.shown = false
-        book.activeTab = 1
-        window.SpellBookFrame = book
-        sealed(window)
+        local book
+        local window = T.installPlayerSpells({ forever = opts.forever, spellBook = function(w)
+            book = frame("Frame", w, 5100)
+            book.shown = false
+            return book
+        end })
+        made.window = window
         made.book = book
+        book.activeTab = false
         local pageArt = opts.forever and "spellbook-Page-%s-C60" or "spellbook-background-evergreen-%s"
         book.TopBar = texture(book, "BACKGROUND", not opts.forever and "spellbook-background-evergreen-header" or nil)
         book.TopBar.width, book.TopBar.height = opts.forever and 1148 or 1612, opts.forever and 0 or 54
@@ -317,8 +320,14 @@ return function(T)
         local Templates = {
             HEADER = { initFunc = _G.SpellBookHeaderMixin.Init },
             SPELL = { initFunc = _G.SpellBookItemMixin.Init },
+            OUTFIT = { initFunc = _G.SpellBookItemMixin.Init },
+            FILLER = {},
         }
-        local pools = { HEADER = { free = {}, all = {} }, SPELL = { free = {}, all = {} } }
+        local pools = { HEADER = { free = {}, all = {} }, SPELL = { free = {}, all = {} },
+            OUTFIT = { free = {}, all = {} }, FILLER = { free = {}, all = {} } }
+        local function kindOf(data)
+            return data.header and "HEADER" or data.filler and "FILLER" or data.outfit and "OUTFIT" or "SPELL"
+        end
         local function newHeader()
             local h = frame("Frame", paged.View1, 5103)
             h.Backplate = texture(h, "BACKGROUND", "spellbook-list-backplate", 0.65)
@@ -336,7 +345,6 @@ return function(T)
             sealed(s.TextContainer)
             s.Name, s.SubName, s.RequiredLevel = s.TextContainer.Name, s.TextContainer.SubName, s.TextContainer.RequiredLevel
             local b = frame("Button", s, 5105)
-            b.protected = true
             b.template = "FlyoutButtonTemplate"
             b.Icon = texture(b, "ARTWORK")
             b.Border = texture(b, "OVERLAY", "spellbook-item-iconframe")
@@ -352,7 +360,9 @@ return function(T)
             local pool = pools[kind]
             local f = table.remove(pool.free)
             if not f then
-                f = kind == "HEADER" and newHeader() or newSpell()
+                if kind == "HEADER" then f = newHeader()
+                elseif kind == "FILLER" then f = sealed(frame("Frame", paged.View1, 5103))
+                else f = newSpell() end
                 pool.all[#pool.all + 1] = f
             end
             return f
@@ -360,7 +370,10 @@ return function(T)
 
         -- PagedContentFrameBaseMixin, copied onto the paged frame.
         local mixin = _G.PagedContentFrameBaseMixin
+        -- PagedCondensedVerticalGridContentFrameMixin:ApplyLayout: the
+        -- frames shown first, then the view lays them out (Layout).
         function mixin.ApplyLayout(_, layoutFrames, viewFrame)
+            for _, f in ipairs(layoutFrames) do f:Show() end
             local y = 0
             for _, f in ipairs(layoutFrames) do
                 f:ClearAllPoints()
@@ -387,8 +400,7 @@ return function(T)
                 local layoutFrames = {}
                 for i = first, math.min(first + PER_VIEW - 1, #list) do
                     local data = list[i]
-                    local kind = data.header and "HEADER" or "SPELL"
-                    local f = acquire(kind)
+                    local f = acquire(kindOf(data))
                     f:SetParent(view)
                     layoutFrames[#layoutFrames + 1] = f
                     made.data[f] = data
@@ -396,7 +408,8 @@ return function(T)
                 self:ApplyLayout(layoutFrames, view)
                 for _, f in ipairs(layoutFrames) do
                     local data = made.data[f]
-                    Templates[data.header and "HEADER" or "SPELL"].initFunc(f, data)
+                    local init = Templates[kindOf(data)].initFunc
+                    if init then init(f, data) end
                     f:Show()
                 end
             end
@@ -419,22 +432,34 @@ return function(T)
             show(id)
             return true
         end
+        -- UpdateAllSpellData. Forever (Camelot): CreateCategoryMixins makes
+        -- the tabs again, then SetTab(GetTab()) picks the active one. Live:
+        -- each category's tab shown or hidden (SetTabShown), a new tab
+        -- picked only when the active one went away (or none was picked
+        -- yet: OnShow's ResetToFirstAvailableTab), else the page shown
+        -- again as it is.
         local function refresh()
             if opts.forever then
-                -- CreateCategoryMixins: the tabs made again, then one picked.
                 sys:RemoveAllTabs()
                 for _, c in ipairs(categories()) do
                     if c.available ~= false then sys:AddTab(nil, c.icon or 136243) end
                 end
-            else
-                for i, c in ipairs(categories()) do
-                    if not sys.tabs[i] then sys:AddTab(c.name) end
-                    sys:SetTabShown(i, c.available ~= false)
-                end
+                local id = book.activeTab or 1
+                if not sys.tabs[id] then id = 1 end
+                sys:SetTab(id)
+                return
             end
-            local id = book.activeTab or 1
-            if not sys.tabs[id] then id = 1 end
-            sys:SetTab(id)
+            for i, c in ipairs(categories()) do
+                if not sys.tabs[i] then sys:AddTab(c.name) end
+                sys:SetTabShown(i, c.available ~= false)
+            end
+            local id = book.activeTab
+            local c = id and categories()[id]
+            if not c or c.available == false then
+                sys:SetTab(1)
+            else
+                paged:DisplayViewsForCurrentPage()
+            end
         end
         -- OnLoad: the categories' tabs (live; Forever makes them on show).
         if not opts.forever then
@@ -443,15 +468,36 @@ return function(T)
         sealed(sys)
         sealed(book)
 
+        -- The window opened on the spellbook page (its SetTab shows the
+        -- page), then the book's OnShow.
         made.open = function()
+            T.talents.open(T.talents.TAB.SPELLBOOK)
             T.secure(function()
-                window:Show()
-                book:Show()
                 if opts.forever then book.BookCornerFlipbook:Hide() end
                 refresh()
             end)
         end
-        made.close = function() T.secure(function() window:Hide() end) end
+        made.close = T.talents.close
+        made.openFlyout = function(i)
+            local s = {}
+            for _, f in ipairs(pools.SPELL.all) do if f:IsShown() then s[#s + 1] = f end end
+            local button = s[i or 1].Button
+            local fly = _G.SpellFlyout
+            if not fly then
+                fly = frame("Frame", UIParent, 5, "SpellFlyout")
+                fly.protected = true
+                fly.template = "SecureFrameTemplate"
+                fly.shown = false
+                sealed(fly)
+            end
+            T.secure(function()
+                fly:SetParent(button) -- AttachToButton
+                fly:Show()
+                fly:Hide() -- DetatchFromButton: hidden, still parented
+            end)
+            made.flyout = fly
+            return fly
+        end
         made.pick = function(i) T.secure(function() sys:SetTab(i, true) end) end
         made.page = function(n)
             T.secure(function()
@@ -473,6 +519,8 @@ return function(T)
         end
         -- Every spell frame and heading made so far.
         made.spells = function() return pools.SPELL.all end
+        made.outfits = function() return pools.OUTFIT.all end
+        made.fillers = function() return pools.FILLER.all end
         made.headers = function() return pools.HEADER.all end
         return window
     end
