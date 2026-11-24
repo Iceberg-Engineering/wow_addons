@@ -46,6 +46,11 @@ local function set(key, value)
 end
 local function fieldsWritten() return T.fieldsWritten(made.frames, made.keys, hooked) end
 local function nextFrame() T.advance(0) end
+-- A line's OnLeave, and the delay after it with no new line.
+local function pointOff()
+    made.pointOff()
+    T.advance(Focus.CLEAR_DELAY)
+end
 
 -- Questie's icon frame, as QuestieMap:DrawWorldIcon makes it (a frame of
 -- Questie's, QuestieFrame<n>, with data.Id the quest), on its HBD pin.
@@ -110,7 +115,7 @@ T.eq(Focus.hidden[secure], nil, "or remembered")
 T.check(flight:IsShown() and other:IsShown(), "faded, not hidden: the pools keep their own shown state")
 T.eq(#W.secureCalls, 0, "no protected calls")
 
-made.pointOff()
+pointOff()
 for name, p in pairs(others) do T.eq(p.alpha, name == "zoomer" and 0.6 or 1, "pointed off: " .. name .. " back as it was") end
 T.eq(next(Focus.hidden), nil, "nothing left faded")
 
@@ -145,7 +150,7 @@ made.zoom()
 T.eq(zoomer.alpha, 0, "zoomed: a pin the game re-faded is faded again at once")
 zoomer.zoomAlpha = 0.3
 made.zoom()
-made.pointOff()
+pointOff()
 T.eq(zoomer.alpha, 0.3, "and gets the game's new alpha back, not the old one")
 T.eq(vignette.alpha, 1, "a pin back in its pool gets its alpha back too")
 T.eq(late.alpha, 1, "a pin made during the highlight comes back")
@@ -163,14 +168,14 @@ map.RefreshAllDataProviders = function() end
 ---------------------------------------------------------------------------
 -- The focus (details open) and the highlight together
 ---------------------------------------------------------------------------
-made.pointOff()
+pointOff()
 T.eq(flight.alpha, 0, "details open: still only the quest's pins")
 T.eq(own.alpha, 1, "with the quest's")
 made.pointAt(OTHER)
 T.eq(own.alpha, 0, "pointing at another quest shows that one instead")
 T.eq(other.alpha, 0, "(the old quest-pin, now the first quest's, fades)")
 T.eq(qOther.alpha, 1, "and Questie's icon for it")
-made.pointOff()
+pointOff()
 T.eq(own.alpha, 1, "pointed off: back to the focused quest")
 T.eq(qOther.alpha, 0, "and the other's icons fade again")
 made.closeQuest()
@@ -208,21 +213,25 @@ made.pointAt(QUEST)
 T.eq(flight.alpha, 0, "pointed at")
 set("questFocus", false)
 T.eq(flight.alpha, 1, "switched off while a quest is highlighted: everything back at once")
-made.pointOff()
+pointOff()
 made.pointAt(QUEST)
 T.eq(flight.alpha, 1, "switched off: pointing at a quest changes nothing")
+local timersOff, passesOff = #W.timers, Focus.passes
 made.addPin("VignettePinTemplate")
+made.zoom()
+T.eq(#W.timers, timersOff, "switched off: acquiring pins queues no timer")
+T.eq(Focus.passes, passesOff, "and a zoom looks at no pin")
 nextFrame()
 T.eq(next(Focus.hidden), nil, "and nothing is faded")
 set("questFocus", true)
 T.eq(flight.alpha, 0, "switched on with the quest still pointed at: it applies at once")
-made.pointOff()
+pointOff()
 T.eq(flight.alpha, 1, "and ends")
 -- Theme off: the focus still works.
 set("enabled", false)
 made.pointAt(QUEST)
 T.eq(flight.alpha, 0, "with the map's theme off too")
-made.pointOff()
+pointOff()
 set("enabled", true)
 
 ---------------------------------------------------------------------------
@@ -238,7 +247,7 @@ T.eq(holder.alpha, 1, "in combat, a pin holding a secure frame isn't faded")
 T.eq(Focus.hidden[holder], nil, "or remembered")
 T.eq(secure.alpha, 1, "nor the secure pin")
 T.eq(flight.alpha, 0, "plain pins fade in combat (alpha on a frame that isn't protected)")
-made.pointOff()
+pointOff()
 T.eq(flight.alpha, 1, "and come back in combat")
 T.leaveCombat()
 T.eq(#W.secureCalls, 0, "no protected calls")
@@ -251,7 +260,7 @@ T.eq(turned.alpha, 0, "faded")
 local lock = T.newObject("Button", nil, turned)
 lock.protected = true
 T.enterCombat()
-made.pointOff()
+pointOff()
 T.eq(turned.alpha, 0, "protected now, in combat: not touched")
 T.leaveCombat()
 T.eq(turned.alpha, 1, "given back when combat ends")
@@ -262,15 +271,101 @@ local S = dofile("tests/lib/secret.lua")
 local secretQuest = made.addPin("QuestPinTemplate", { questID = S.new(QUEST) })
 made.pointAt(QUEST)
 T.eq(secretQuest.alpha, 0, "a pin with a secret quest ID isn't taken for the quest")
-made.pointOff()
+pointOff()
 made.pointAt(S.new(QUEST))
 T.eq(flight.alpha, 1, "a secret quest pointed at: nothing fades")
-made.pointOff()
+pointOff()
 local secretAlpha = made.addPin("VignettePinTemplate")
 secretAlpha.secretAspects.Alpha = true
 made.pointAt(QUEST)
 T.eq(secretAlpha.alpha, 1, "a pin whose alpha is secret is left alone")
+pointOff()
+
+---------------------------------------------------------------------------
+-- Review follow-ups
+---------------------------------------------------------------------------
+-- Moving down the log: OnLeave, then the next line's OnEnter (headers,
+-- gaps and POI buttons in between). No flicker.
+made.pointAt(QUEST)
+T.eq(flight.alpha, 0, "pointed at")
 made.pointOff()
+T.eq(flight.alpha, 0, "OnLeave: the icons stay faded for now")
+T.advance(Focus.CLEAR_DELAY / 2)
+made.pointAt(OTHER)
+T.eq(flight.alpha, 0, "the next line within the delay: no icon came back in between")
+T.eq(qOther.alpha, 1, "and that quest's icons show")
+T.advance(Focus.CLEAR_DELAY * 2)
+T.eq(Focus.Current(), OTHER, "the first OnLeave's timer doesn't end the new highlight")
+T.eq(flight.alpha, 0, "still faded")
+-- OnLeave, OnEnter, OnLeave: only the last OnLeave's timer ends it.
+made.pointOff()
+T.advance(Focus.CLEAR_DELAY / 2)
+made.pointAt(OTHER)
+made.pointOff()
+T.advance(Focus.CLEAR_DELAY * 0.6)
+T.eq(flight.alpha, 0, "an earlier OnLeave's timer doesn't end a later one early")
+T.advance(Focus.CLEAR_DELAY * 0.6)
+T.eq(flight.alpha, 1, "the last one does")
+T.eq(Focus.Current(), nil, "nothing highlighted")
+
+-- A pin the game gave a new alpha while faded keeps it.
+made.pointAt(QUEST)
+T.eq(flight.alpha, 0, "faded")
+T.secure(function() flight:SetAlpha(0.4) end)
+pointOff()
+T.eq(flight.alpha, 0.4, "the game's 0.4 stands, not the old alpha")
+T.eq(Focus.hidden[flight], nil, "and the record is dropped")
+T.secure(function() flight:SetAlpha(1) end)
+
+-- The combat guard in giving back: a faded pin made protected, then
+-- wanted in combat, stays faded until combat ends.
+made.pointAt(QUEST)
+T.eq(qOther.alpha, 0, "the other quest's Questie icon faded")
+local guard = T.newObject("Button", nil, qOther)
+guard.protected = true
+T.enterCombat()
+made.pointAt(OTHER)
+T.eq(qOther.alpha, 0, "wanted now, but protected in combat: not touched")
+T.leaveCombat()
+T.eq(qOther.alpha, 1, "given back when combat ends")
+guard:SetParent(UIParent)
+pointOff()
+
+-- The after-combat look follows the highlight of the moment: a pin given
+-- back in combat, then faded for another quest, stays faded after.
+local held = T.newObject("Button", nil, poi)
+held.protected = true
+made.pointAt(QUEST)
+T.eq(poi.alpha, 1, "a protected pin isn't faded")
+held:SetParent(UIParent)
+nextFrame()
+made.addPin("VignettePinTemplate")
+nextFrame()
+T.eq(poi.alpha, 0, "plain again: faded on the next look")
+held:SetParent(poi)
+T.enterCombat()
+pointOff()
+T.eq(poi.alpha, 0, "pointed off in combat: the protected pin waits")
+T.eq(flight.alpha, 1, "the others come back")
+made.pointAt(OTHER)
+T.eq(flight.alpha, 0, "another quest pointed at, still in combat")
+T.leaveCombat()
+T.eq(flight.alpha, 0, "combat ends: nothing comes back while that quest is highlighted")
+T.eq(poi.alpha, 0, "nor the protected pin")
+pointOff()
+T.eq(poi.alpha, 1, "all back when the highlight ends")
+T.eq(flight.alpha, 1, "every one")
+held:SetParent(UIParent)
+
+-- The idle cost: nothing highlighted, no timer and no look.
+local timersIdle, passesIdle = #W.timers, Focus.passes
+made.addPin("VignettePinTemplate")
+made.addPin(HBD, { icon = questieIcon({ Id = QUEST }) })
+made.zoom()
+T.secure(map.RefreshAllDataProviders, map)
+made.openQuest(nil, 1431)
+T.eq(#W.timers, timersIdle, "nothing highlighted: acquiring pins queues no timer")
+T.eq(Focus.passes, passesIdle, "and a refresh, map change or zoom looks at no pin")
 
 ---------------------------------------------------------------------------
 -- Taint rules
@@ -298,7 +393,7 @@ local a = made.addPin("QuestPinTemplate", { questID = 7 })
 local b = made.addPin("FlightPointPinTemplate")
 made.pointAt(7)
 T.eq(a.alpha .. "," .. b.alpha, "1,0", "without Questie: the quest's pin shows, the rest fade")
-made.pointOff()
+pointOff()
 T.eq(b.alpha, 1, "and come back")
 
 T.done("skins_mapfocus")
