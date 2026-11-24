@@ -58,8 +58,12 @@ function ns.NewCastBar(key, unit, label)
     self.name:SetWordWrap(false)
     self.time:SetJustifyH("RIGHT")
     self.events = CreateFrame("Frame", nil, UIParent)
-    self.events:SetScript("OnEvent", function(_, event) self:OnEvent(event) end)
+    self.events:SetScript("OnEvent", function(_, event, ...) self:OnEvent(event, ...) end)
     self.ticks = {} -- empower stage marks, made as needed
+    self.bar:SetScript("OnSizeChanged", function()
+        local info = self.stageInfo
+        if info and self.frame:IsShown() and not self.ending then self:Ticks(info[1], info[2]) end
+    end)
     return self
 end
 
@@ -118,15 +122,38 @@ end
 -- to "what is the unit casting now?": a stopped cast may already have been
 -- followed by the next one.
 local ENDED = { UNIT_SPELLCAST_INTERRUPTED = "Interrupted", UNIT_SPELLCAST_FAILED = "Failed" }
-function CastBar:OnEvent(event)
+local STARTED = { UNIT_SPELLCAST_START = true, UNIT_SPELLCAST_CHANNEL_START = true, UNIT_SPELLCAST_EMPOWER_START = true }
+
+-- Is this event about the cast the bar shows? Compared by castGUID when
+-- both are readable; otherwise "the unit isn't casting any more" decides.
+function CastBar:IsShownCast(castGUID)
+    if self.castGUID ~= nil and castGUID ~= nil and readable(self.castGUID, castGUID) then
+        return castGUID == self.castGUID -- secret-ok: both checked
+    end
+    return not self:Casting()
+end
+
+function CastBar:OnEvent(event, _, castGUID, _, fourth)
     -- Another unit now (or a loading screen): an ending cast belonged to
     -- the old one.
-    if event == CHANGED[self.unit] or event == "PLAYER_ENTERING_WORLD" then self.ending = false end
+    if event == CHANGED[self.unit] or event == "PLAYER_ENTERING_WORLD" then
+        self.ending, self.castGUID = false, nil
+    end
+    if STARTED[event] then self.castGUID = castGUID end
+    -- Only the cast this bar shows ends this way: a failed attempt while
+    -- nothing shows, or of another spell during a cast, says nothing.
+    local showing = self.frame:IsShown() and not self.ending
     local word = ENDED[event]
-    -- Only a cast this bar was showing ends this way: a failed attempt
-    -- while nothing was showing (or while another cast goes on) says
-    -- nothing.
-    if word and self.frame:IsShown() and not self.ending and not self:Casting() then
+    if showing and not word then
+        -- A channel stopped by an interrupt says who did it (recent
+        -- clients); an empower that didn't complete was interrupted.
+        if event == "UNIT_SPELLCAST_CHANNEL_STOP" and fourth ~= nil and readable(fourth) then
+            word = "Interrupted"
+        elseif event == "UNIT_SPELLCAST_EMPOWER_STOP" and fourth == false then -- secret-ok: a secret is never == false
+            word = "Interrupted"
+        end
+    end
+    if word and showing and self:IsShownCast(castGUID) then
         return self:Ended(word)
     end
     self:Check()
@@ -144,10 +171,9 @@ function CastBar:Check()
     if castBarID ~= nil then
         return self:Start(false, false, name, icon, startMs, endMs, notInterruptible)
     end
-    local cname, _, cicon, cstart, cend, _, cNotInterruptible, _, isEmpowered, _, ccastBarID = UnitChannelInfo(unit)
+    local cname, _, cicon, cstart, cend, _, cNotInterruptible, _, isEmpowered, stages, ccastBarID = UnitChannelInfo(unit)
     if ccastBarID ~= nil then
         -- isEmpowered is never secret.
-        local stages = select(10, UnitChannelInfo(unit))
         return self:Start(true, isEmpowered and true or false, cname, cicon, cstart, cend, cNotInterruptible, stages)
     end
     -- An ended cast fades out on its own; the stop event after it waits.
@@ -173,6 +199,7 @@ function CastBar:Ended(word)
     self.time:SetText("")
     self.shield:SetAlpha(0)
     self:HideTicks()
+    self.stageInfo = nil
     self.fadeLeft = HOLD + FADE
     self.frame:SetAlpha(1)
     self.frame:SetScript("OnUpdate", fadeUpdate)
@@ -184,15 +211,22 @@ end
 
 -- Marks where each empower stage begins (after the first), when the stage
 -- lengths can be read.
+-- Stage i (from 0) lasts GetUnitEmpowerStageDuration(unit, i) ms; stage
+-- 0 is the wind-up, so a 3-stage spell gets 3 marks, the last where it is
+-- fully charged and the hold begins (as the game's own bar).
 function CastBar:Ticks(stages, totalMs)
     self:HideTicks()
-    if type(stages) ~= "number" or stages < 2 or not GetUnitEmpowerStageDuration or not (totalMs and totalMs > 0) then return end
+    self.stageInfo = nil
+    if not readable(stages) or type(stages) ~= "number" or stages < 1 or not GetUnitEmpowerStageDuration
+        or not (totalMs and totalMs > 0) then return end
+    self.stageInfo = { stages, totalMs } -- placed again when the bar resizes
     local width = self.bar:GetWidth() or 0
     if width <= 0 then return end
     local at = 0
-    for i = 0, stages - 2 do
+    for i = 0, stages - 1 do
         local d = GetUnitEmpowerStageDuration(self.unit, i)
         if not readable(d) or type(d) ~= "number" then return self:HideTicks() end
+        if d <= 0 then break end
         at = at + d
         local t = self.ticks[i + 1]
         if not t then
@@ -267,7 +301,12 @@ function CastBar:Start(channel, empowered, name, icon, startMs, endMs, notInterr
         self.startMs, self.endMs = nil, nil
     end
     if not self.showTime then self.time:SetText("") end
-    if empowered and open then self:Ticks(stages, endMs - startMs) else self:HideTicks() end
+    if empowered and open then
+        self:Ticks(stages, endMs - startMs)
+    else
+        self.stageInfo = nil
+        self:HideTicks()
+    end
     self.textWait, self.checkWait = 0, CHECK_EVERY
     onUpdate(self.frame, 0)
     self.frame:SetScript("OnUpdate", onUpdate)
