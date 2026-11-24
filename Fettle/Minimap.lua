@@ -12,7 +12,10 @@ ns.MinimapButton = Minimap_
 
 -- Until Fettle has its own logo (it is a working name, R1.15), a game icon.
 Minimap_.ICON = "Interface\\Icons\\Trade_Engineering"
-local DEFAULT_ANGLE = 225 -- degrees: 0 = right, 90 = top
+-- Degrees: 0 = right, 90 = top. Left of centre, clear of the game's
+-- expansion button at the bottom left and Larder's old spot (200).
+Minimap_.DEFAULT_ANGLE = 165
+local DEFAULT_ANGLE = Minimap_.DEFAULT_ANGLE
 local button
 
 local function settings()
@@ -22,8 +25,17 @@ end
 local function place()
     local angle = math.rad(tonumber(settings().angle) or DEFAULT_ANGLE)
     local radius = (Minimap:GetWidth() or 140) / 2 + 5
+    local x, y = math.cos(angle) * radius, math.sin(angle) * radius
+    -- A square minimap (another addon, or Fettle's own later): follow the
+    -- square's edge instead of floating off its corners.
+    local shape = GetMinimapShape and GetMinimapShape()
+    if shape == "SQUARE" then
+        local d = radius * math.sqrt(2)
+        x = math.max(-radius, math.min(radius, math.cos(angle) * d))
+        y = math.max(-radius, math.min(radius, math.sin(angle) * d))
+    end
     button:ClearAllPoints()
-    button:SetPoint("CENTER", Minimap, "CENTER", math.cos(angle) * radius, math.sin(angle) * radius)
+    button:SetPoint("CENTER", Minimap, "CENTER", x, y)
 end
 
 local function follow()
@@ -41,21 +53,32 @@ local function openEditMode()
         ns.Print("Edit Mode opens after combat.")
         return
     end
-    if EditModeManagerFrame and ShowUIPanel then ShowUIPanel(EditModeManagerFrame) end
+    local em = EditModeManagerFrame
+    if not (em and ShowUIPanel) then return end
+    -- As the game menu's own button: some characters can't use Edit Mode yet.
+    if em.CanEnterEditMode and em:CanEnterEditMode() == false then
+        ns.Print("Edit Mode isn't available right now.")
+        return
+    end
+    ShowUIPanel(em)
 end
 
--- What a click does: left settings, right Edit Mode.
+-- What a click does: left settings (again closes them), right Edit Mode.
 function Minimap_.Click(mouse)
     if mouse == "RightButton" then return openEditMode() end
+    if ns.ToggleOptions then return ns.ToggleOptions() end
     ns.Open()
 end
 
-local function tooltip(owner)
+-- inMenu: the game's addon menu, where dragging and hiding don't apply.
+local function tooltip(owner, inMenu)
     GameTooltip:SetOwner(owner, "ANCHOR_LEFT")
     GameTooltip:SetText(ns.NAME)
     GameTooltip:AddLine("Left-click: settings", 1, 1, 1)
     GameTooltip:AddLine("Right-click: Edit Mode (move frames)", 1, 1, 1)
-    GameTooltip:AddLine("Drag to move. Hide it in the settings or with /fettle minimap off.", 0.7, 0.7, 0.7, true)
+    if not inMenu then
+        GameTooltip:AddLine("Drag to move. Hide it in the settings or with /fettle minimap off.", 0.7, 0.7, 0.7, true)
+    end
     GameTooltip:Show()
 end
 
@@ -75,6 +98,7 @@ local function build()
     b.icon = b:CreateTexture(nil, "ARTWORK")
     b.icon:SetTexture(Minimap_.ICON)
     b.icon:SetSize(19, 19)
+    b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92) -- trim the icon's own border
     b.icon:SetPoint("CENTER")
     if b.icon.SetMask then b.icon:SetMask(WHITE_DISC) end
     b:SetScript("OnClick", function(_, mouse) Minimap_.Click(mouse) end)
@@ -121,7 +145,7 @@ function Minimap_.Button() return button end
 
 -- The addon compartment calls these by name (Fettle.toc).
 function Fettle_OnAddonCompartmentClick(_, mouse) Minimap_.Click(mouse) end
-function Fettle_OnAddonCompartmentEnter(_, frame) tooltip(frame) end
+function Fettle_OnAddonCompartmentEnter(_, frame) tooltip(frame, true) end
 function Fettle_OnAddonCompartmentLeave() GameTooltip:Hide() end
 
 -- /fettle minimap [on|off]

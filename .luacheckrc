@@ -7,7 +7,7 @@ read_globals = {
     "InCombatLockdown", "UnitPowerMax", "C_UnitAuras", "IsXPUserDisabled", "GetMacroIndexByName", "GetMacroBody", "GetMacroInfo",
     "GetNumMacros", "CreateMacro", "EditMacro", "MacroFrame", "NUM_BAG_SLOTS",
     "NUM_TOTAL_EQUIPPED_BAG_SLOTS", "MAX_ACCOUNT_MACROS", "MAX_CHARACTER_MACROS",
-    "UIParent", "UISpecialFrames", "UnitClass", "GetSpecialization", "C_SpecializationInfo", "Settings", "SettingsPanel", "HideUIPanel", "ShowUIPanel", "GetSpecializationInfo",
+    "UIParent", "UISpecialFrames", "UnitClass", "GetSpecialization", "C_SpecializationInfo", "Settings", "SettingsPanel", "HideUIPanel", "ShowUIPanel", "GetMinimapShape", "GetSpecializationInfo",
     "GetTalentTabInfo", "GetNumTalentTabs", "IsResting", "UnitIsDeadOrGhost", "UnitOnTaxi", "GetProfessions", "GetProfessionInfo", "GetNumSkillLines", "GetSkillLineInfo", "issecretvalue", "C_Secrets", "GameTooltip", "ColorPickerFrame", "Minimap", "GetCursorPosition", "C_Map", "UnitBuff", "STANDARD_TEXT_FONT", "C_AddOns", "GetAddOnMetadata", "GetAddOnInfo", "GetRealZoneText",
 }
 files["Huddle/**"] = { globals = { "HuddleDB" } }

@@ -172,6 +172,9 @@ F = setup()
 _G.Minimap = T.newObject("Frame", "Minimap", UIParent)
 F.Modules.SetEnabled("Larder", true)
 local larder = T.world.addons.Fettle_Larder.ns
-T.check(larder.GetMinimapButton() ~= nil, "minimap button without a reload")
+T.check(larder.GetMinimapButton() == nil, "Larder's own button starts hidden inside Fettle (Fettle has one)")
+larder.SetMinimapShown(true)
+T.check(larder.GetMinimapButton() ~= nil and larder.GetMinimapButton():IsShown(), "minimap button without a reload, once asked for")
+T.eq(larder.GetDB().minimap.hide, false, "kept as false, so the hidden default doesn't win at the next login")
 
 T.done("welcome")

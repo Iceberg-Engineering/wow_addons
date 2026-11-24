@@ -100,7 +100,7 @@ function ns.RefreshMinimap()
 end
 
 function ns.SetMinimapShown(shown)
-    Settings().hide = not shown or nil
+    Settings().hide = not shown -- false, not nil: inside Fettle the default is hidden
     ns.RefreshMinimap()
     if ns.OnUpdated then ns.OnUpdated() end -- keep the options checkbox in step
 end

@@ -233,6 +233,11 @@ local function findToggle(frame, words)
     end
 end
 findToggle(win, "Unit frames"):Click()
+-- The minimap button's toggle on the General page.
+findToggle(win, "Minimap button"):Click()
+T.check(not F.MinimapButton.IsShown(), "General toggle hides the minimap button")
+findToggle(win, "Minimap button"):Click()
+T.check(F.MinimapButton.IsShown(), "and shows it again")
 T.check(findText(win, "on after combat"), "status says on after combat")
 T.leaveCombat()
 T.check(F.Modules.state.Units.status ~= "pending", "load attempted after combat")

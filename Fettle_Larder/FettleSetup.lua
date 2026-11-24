@@ -3,6 +3,9 @@
 
 local _, ns = ...
 
+-- Fettle has its own minimap button (which opens Larder too): Larder's
+-- starts hidden here. Turn it on in Larder's options or /larder minimap on.
+ns.DEFAULTS.minimap = { hide = true }
 ns.host = Fettle.NewHost("Larder", { defaults = ns.DEFAULTS })
 
 -- A page in Fettle's settings window that points at Larder's own options
