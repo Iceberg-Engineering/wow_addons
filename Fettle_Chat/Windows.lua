@@ -120,7 +120,7 @@ function Windows.TabText(wi, ti)
     local lines = {}
     local secret = ns.Capture.IsSecret
     eachHistory(function(e)
-        if type(e.text) == "string" and not secret(e.text) and Core.Matches(tab, e.rec) then
+        if type(e.text) == "string" and not secret(e.text) and Core.Matches(tab, e.rec, profile) then
             local stamp = profile.timestamps ~= "none" and (date(profile.timestamps, e.time) .. " ") or ""
             lines[#lines + 1] = stamp .. Core.PlainText(e.text)
         end
@@ -187,7 +187,7 @@ function Windows.Add(text, r, g, b, rec)
     for wi, w in ipairs(profile.windows) do
         local f = wi ~= madeWi and frames[wi]
         for ti, tab in ipairs(w.tabs) do
-            if Core.Matches(tab, rec) and f and f.views[ti] then
+            if Core.Matches(tab, rec, profile) and f and f.views[ti] then
                 safeDisplay(f.views[ti], e)
                 if ti ~= w.selected or not f:IsShown() then
                     f.unread[ti] = true
@@ -526,7 +526,7 @@ end
 local function replay(view, tab)
     view:Clear()
     eachHistory(function(e)
-        if Core.Matches(tab, e.rec) then safeDisplay(view, e) end
+        if Core.Matches(tab, e.rec, profile) then safeDisplay(view, e) end
     end)
 end
 

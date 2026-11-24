@@ -121,6 +121,7 @@ function Core.DefaultProfile()
         editBox = "below", -- where the input box goes: "below", "above" or "inside" window 1
         gameButtons = true, -- show the game's chat menu / channel / voice buttons
         whisperWindows = "off", -- "off", "each" (a window per person) or "combined"
+        whispersOnlyInWindow = false, -- with whisper windows on: keep whispers out of the other tabs
         keepHistory = true, -- keep chat lines between sessions (per character)
         historyHours = 24, -- ... for this long
         fade = false,
@@ -210,6 +211,7 @@ function Core.Sanitize(p)
     if p.timestamps ~= "none" and p.timestamps ~= "%H:%M" and p.timestamps ~= "%H:%M:%S" then p.timestamps = "none" end
     p.historyHours = Core.HistoryStep(p.historyHours, 0)
     if p.whisperWindows ~= "each" and p.whisperWindows ~= "combined" then p.whisperWindows = "off" end
+    p.whispersOnlyInWindow = p.whispersOnlyInWindow == true
     if p.editBox ~= "below" and p.editBox ~= "above" and p.editBox ~= "inside" then p.editBox = "below" end
     p.version = Core.VERSION
     return p
@@ -320,12 +322,42 @@ function Core.BuildEventGroups(chatTypeGroup)
     return map
 end
 
+-- True when whispers show only in the whisper windows: the setting is on
+-- and whisper windows are ("each" or "combined"). Off, it changes nothing.
+function Core.WhispersOnlyInWindow(profile)
+    return type(profile) == "table" and profile.whispersOnlyInWindow == true
+        and (profile.whisperWindows == "each" or profile.whisperWindows == "combined")
+end
+
+-- True when some whisper tab would show this whisper line. A line kept out
+-- of the other tabs must still show somewhere: whispers from before the
+-- whisper windows were on, or from someone whose window was closed, stay
+-- in the other tabs until that person has a whisper tab again.
+-- Only whisper events are marked (Capture.TagWhisper: whispers, your
+-- replies, away and busy replies); CHAT_MSG_IGNORED and the game's "No
+-- player named X" (a system line) still go to General.
+function Core.HasWhisperTab(profile, rec)
+    for _, w in ipairs(profile.windows or {}) do
+        for _, t in ipairs(w.tabs) do
+            if t.whisper and (t.whisper == "*" or t.whisper == rec.whisper) then return true end
+        end
+    end
+    return false
+end
+
 -- A record is { groups = { ... } } or { channel = key } (key false when the
--- channel name could not be read).
-function Core.Matches(tab, rec)
+-- channel name could not be read). rec.whisper (set by Capture, never chat
+-- text) marks a whisper line, either way. profile: when given and
+-- Core.WhispersOnlyInWindow(profile), whisper lines match only whisper
+-- windows. This is a filter at display time: the tabs' own lists of what
+-- they show are never changed, so turning it off brings every line back.
+function Core.Matches(tab, rec, profile)
     if tab.whisper then
         -- A whisper window: "*" takes every conversation, else one person.
         return rec.whisper ~= nil and (tab.whisper == "*" or tab.whisper == rec.whisper)
+    end
+    if rec.whisper ~= nil and Core.WhispersOnlyInWindow(profile) and Core.HasWhisperTab(profile, rec) then
+        return false
     end
     if rec.channel ~= nil then
         if tab.allChannels then return true end
