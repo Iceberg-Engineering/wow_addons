@@ -87,8 +87,10 @@ end
 ---------------------------------------------------------------------------
 
 local bar, barBack, barTexture
+local gameColour            -- the game's colour when Fettle first changed it
 local barColour = { 1, 1, 1 }
 local barStyled = false
+local barTouched = false    -- Fettle changed the bar (texture, colour or alpha)
 
 local function healthBar()
     local tip = _G.GameTooltip
@@ -100,10 +102,20 @@ local function healthBar()
     return b
 end
 
+local function readColour(b)
+    if not b.GetStatusBarColor then return nil end
+    local ok, r, g, bl = pcall(b.GetStatusBarColor, b)
+    if ok and ns.readable(r) and ns.readable(g) and ns.readable(bl) and type(r) == "number" then return { r, g, bl } end
+    return nil
+end
+
+-- Made the first time Fettle's look changes the bar, never before: with
+-- the game's tooltip chosen from the start, the bar is not touched at all.
 local function setupBar(b)
     bar = b
     local tex = b.GetStatusBarTexture and b:GetStatusBarTexture()
     barTexture = tex and tex.GetTexture and tex:GetTexture() -- the game's, to put back
+    gameColour = readColour(b) or { 0, 1, 0 } -- the game's default green
     barBack = CreateFrame("Frame", nil, b)
     barBack:SetAllPoints(b)
     if barBack.SetUsingParentLevel then barBack:SetUsingParentLevel(true) end
@@ -125,11 +137,21 @@ function Style.BarColour(r, g, b)
 end
 
 local function applyBar(db)
+    local mode = styled and db.healthBar or "game"
+    if mode == "game" then
+        barStyled = false
+        if not barTouched then return end -- nothing of Fettle's to undo
+        barTouched = false
+        if barTexture then bar:SetStatusBarTexture(barTexture) end
+        bar:SetStatusBarColor(gameColour[1], gameColour[2], gameColour[3])
+        bar:SetAlpha(1)
+        barBack:Hide()
+        return
+    end
     local b = bar or healthBar()
     if not b then return end
     if not bar then setupBar(b) end
-    local mode = db.healthBar
-    if not styled then mode = "game" end
+    barTouched = true
     barStyled = mode == "class" or mode == "theme"
     if barStyled then
         bar:SetStatusBarTexture(WHITE)
@@ -137,6 +159,7 @@ local function applyBar(db)
         barBack:Show()
     else
         if barTexture then bar:SetStatusBarTexture(barTexture) end
+        bar:SetStatusBarColor(gameColour[1], gameColour[2], gameColour[3])
         barBack:Hide()
     end
     bar:SetAlpha(mode == "none" and 0 or 1)

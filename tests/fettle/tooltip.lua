@@ -90,6 +90,26 @@ T.eq(tip.anchor, "ANCHOR_CURSOR", "or at the mouse pointer")
 db.anchor = "mover"
 GameTooltip_SetDefaultAnchor(itemRef, UIParent)
 T.eq(itemRef.points[1][2], UIParent, "only the main tooltip is moved")
+-- Only tooltips for units are moved: an action button's (the game calls
+-- the anchor function every 0.2 s for it) stays where the game put it.
+local actionButton = T.newObject("CheckButton", "ActionButton1", UIParent)
+actionButton.action = 1
+GameTooltip_SetDefaultAnchor(tip, actionButton)
+T.eq(tip.points[1][2], UIParent, "an action button's tooltip is left where the game puts it")
+T.eq(tip.anchor, "ANCHOR_NONE", "and how")
+local unitFrame = T.newObject("Button", "SomeUnitFrame", UIParent)
+unitFrame:SetAttribute("unit", "target")
+GameTooltip_SetDefaultAnchor(tip, unitFrame)
+T.eq(tip.points[1][2], mover, "a unit frame's tooltip moves to Fettle's spot")
+-- The pointer: the anchor type changes, the tooltip is never cleared
+-- (SetOwner would clear it and run the game's OnTooltipCleared as addon code).
+db.anchor = "cursor"
+GameTooltip_SetDefaultAnchor(tip, UIParent)
+tip:AddLine("Kept")
+ns.Anchor.Place(tip, UIParent)
+T.eq(tip:NumLines(), 1, "moving to the pointer doesn't clear the tooltip")
+T.eq(tip:GetOwner(), UIParent, "nor change its owner")
+db.anchor = "mover"
 
 ---------------------------------------------------------------------------
 -- Unit tooltips
@@ -126,6 +146,29 @@ local boss = { name = "Boss", level = -1, reaction = 2, creatureType = "Dragonki
 W.units.mouseover = boss
 T.tipUnit("mouseover")
 T.check(line(2).text:find("??", 1, true) and line(2).text:find("Boss Dragonkin", 1, true), "?? for a skull level")
+-- Reaction colours: 3 and below hostile, 4 neutral, 5 and above friendly.
+for reaction, token in pairs({ [3] = "bad", [4] = "warn", [5] = "good" }) do
+    W.units.mouseover = { name = "Npc", level = 60, reaction = reaction, creatureType = "Beast" }
+    T.tipUnit("mouseover")
+    T.eq(line(1).textColor[2], color(token)[2], "reaction " .. reaction .. " in the " .. token .. " colour")
+end
+-- Unit lines go on the main tooltip only.
+db.inspect = false
+W.units.mouseover = { name = "Bob", class = "MAGE", className = "Mage", race = "Gnome", level = 60, isPlayer = true,
+    guild = "Knights", health = 500, maxHealth = 1000 }
+W.units.mouseovertarget = { name = "Tester", is = "player", isPlayer = true, class = "PRIEST" }
+T.tipUnit("mouseover", itemRef)
+T.eq(T.tipLine(itemRef, 1).textColor[1], 1, "no class colour on another tooltip")
+T.check(not T.tipLines(itemRef):find("Target", 1, true), "nor a target line")
+-- The guild line is only ever rewritten, never added.
+T.tipUnit("mouseover", nil, { guildLine = "Knights-Realm" })
+T.check(line(2).text:find("^<Knights%-Realm> "), "a guild from another realm keeps its realm")
+T.tipUnit("mouseover", nil, { guildLine = "Someone else's line" })
+T.check(not T.tipLines():find("<Knights>", 1, true), "no guild line added when the game's isn't found")
+T.tipUnit("mouseover", nil, { secretLines = true })
+T.check(not T.tipLines():find("<Knights>", 1, true), "nor when the game's lines are secret")
+T.check(Secret.is(line(2):GetText()), "which are left as they are")
+W.units.mouseovertarget = nil
 
 -- Health bar styles.
 db.inspect = false
@@ -261,6 +304,92 @@ W.units.party5 = { name = "Fay", class = "ROGUE", isPlayer = true, specID = 259,
 n = #W.inspects
 Inspect.Request(UnitGUID("party5"), "party5")
 T.eq(#W.inspects, n, "a player too far to inspect is skipped")
+-- Someone else inspects while Fettle waits: Fettle's request is dropped,
+-- its answer not read, and the other's inspect not cleared.
+T.advance(10)
+W.units.party6 = { name = "Gus", class = "ROGUE", isPlayer = true, specID = 259, itemLevel = 190 }
+Inspect.Request(UnitGUID("party6"), "party6")
+T.eq(W.inspects[#W.inspects], "party6", "asked")
+cleared = W.inspectCleared
+NotifyInspect("party6") -- the game's inspect window, or another addon
+T.check(not Inspect.Busy(), "someone else's inspect drops Fettle's waiting request")
+T.inspectReady("party6")
+T.eq(Inspect.Get(UnitGUID("party6")), nil, "its answer isn't read")
+T.eq(W.inspectCleared, cleared, "and Fettle doesn't clear the other's inspect")
+-- An answer for another player.
+T.advance(10)
+W.units.party7 = { name = "Hal", class = "ROGUE", isPlayer = true, specID = 259, itemLevel = 180 }
+local hal = UnitGUID("party7")
+Inspect.Request(hal, "party7")
+T.fire("INSPECT_READY", UnitGUID("party6"))
+T.check(Inspect.Busy(), "an answer for another player doesn't end Fettle's request")
+T.eq(Inspect.Get(UnitGUID("party6")), nil, "and isn't read")
+-- The unit shows someone else by the time the answer comes.
+W.units.party7 = { name = "Ivy", class = "ROGUE", isPlayer = true, specID = 259, itemLevel = 170 }
+T.fire("INSPECT_READY", hal)
+T.eq(Inspect.Get(hal), nil, "an answer is not read once the unit is someone else")
+T.check(not Inspect.Busy(), "but the request is over")
+-- An answered request's timer never ends the next one, even if it still
+-- fires (Cancel made a no-op here).
+T.advance(10)
+local realNewTimer = C_Timer.NewTimer
+C_Timer.NewTimer = function(...)
+    local t = realNewTimer(...)
+    t.Cancel = function() end
+    return t
+end
+W.units.party8 = { name = "Jo", class = "ROGUE", isPlayer = true, specID = 259, itemLevel = 160 }
+W.units.party9 = { name = "Kim", class = "ROGUE", isPlayer = true, specID = 259, itemLevel = 150 }
+Inspect.Request(UnitGUID("party8"), "party8")
+T.advance(1)
+T.inspectReady("party8")
+Inspect.Request(UnitGUID("party9"), "party9")
+T.advance(Inspect.GAP)
+T.eq(W.inspects[#W.inspects], "party9", "the next asked after the gap")
+T.advance(Inspect.WAIT - Inspect.GAP)
+T.check(Inspect.Busy(), "the earlier request's timer doesn't end it")
+T.inspectReady("party9")
+C_Timer.NewTimer = realNewTimer
+-- The game's inspect window opens while players wait.
+T.advance(10)
+W.units.party10 = { name = "Lee", class = "ROGUE", isPlayer = true, specID = 259, itemLevel = 140 }
+W.units.party11 = { name = "Max", class = "ROGUE", isPlayer = true, specID = 259, itemLevel = 130 }
+Inspect.Request(UnitGUID("party10"), "party10")
+Inspect.Request(UnitGUID("party11"), "party11")
+T.eq(Inspect.Waiting(), 1, "one waiting")
+InspectFrame:Show()
+cleared, n = W.inspectCleared, #W.inspects
+T.inspectReady("party10")
+T.eq(W.inspectCleared, cleared, "the window opened meanwhile: Fettle doesn't clear the inspect")
+T.advance(Inspect.GAP + Inspect.WAIT)
+T.eq(#W.inspects, n, "and the waiting player isn't asked")
+T.eq(Inspect.Waiting(), 0, "the queue is emptied")
+InspectFrame:Hide()
+-- Queued by a unit token that lasts: the hovered player is also the focus.
+T.advance(10)
+W.units.mouseover = { name = "Lou", class = "MAGE", isPlayer = true, specID = 64, itemLevel = 250 }
+W.units.focus = W.units.mouseover
+T.tipUnit("mouseover")
+T.eq(W.inspects[#W.inspects], "focus", "asked by a lasting token, not mouseover")
+-- The answer reaches the tooltip only if it still shows that player, only
+-- once, and not in combat.
+local lou = UnitGUID("mouseover")
+local function itemLevelLines() return select(2, T.tipLines():gsub("Item level", "")) end
+Inspect.Remember("Player-1-Someone", 100, "Holy")
+ns.OnInspected("Player-1-Someone")
+T.eq(itemLevelLines(), 0, "an answer for someone else isn't added")
+Inspect.Remember(lou, 250, "Frost")
+T.enterCombat()
+ns.OnInspected(lou)
+T.eq(itemLevelLines(), 0, "nor in combat")
+T.leaveCombat()
+ns.OnInspected(lou)
+T.eq(itemLevelLines(), 1, "added once out of combat")
+ns.OnInspected(lou)
+T.eq(itemLevelLines(), 1, "and never twice")
+T.inspectReady("focus")
+T.eq(itemLevelLines(), 1, "nor when the answer comes too")
+W.units.focus = nil
 -- The cache stays bounded.
 for i = 1, Inspect.MAX_CACHE + 5 do Inspect.Remember("Player-x-" .. i, 100, nil) end
 local count = 0
@@ -302,13 +431,29 @@ db.combat = "show"
 T.leaveCombat()
 T.tipUnit("mouseover")
 T.check(tip:IsShown(), "shown out of combat")
+-- Hide() is called only when hiding is chosen.
+local hides = 0
+rawset(tip, "Hide", function(self) hides = hides + 1 return T.FrameHide(self) end)
+T.enterCombat()
+T.tipUnit("mouseover")
+T.eq(hides, 0, "with unit tooltips shown in combat, Fettle never hides the tooltip")
+-- The combat setting applies with Fettle's tooltip only.
+db.combat = "hide"
+ns.SetWhich("game")
+T.tipUnit("mouseover")
+T.check(tip:IsShown(), "with the game's tooltip, the combat setting does nothing")
+T.eq(hides, 0, "and nothing is hidden")
+ns.SetWhich("fettle")
+db.combat = "show"
+T.leaveCombat()
+rawset(tip, "Hide", nil)
 
 ---------------------------------------------------------------------------
 -- Items and spells
 ---------------------------------------------------------------------------
 W.instant[19019] = { 2, 7 }
 W.instant[6948] = { 15, 0 }
-local levels = { [19019] = 80, [6948] = 1 }
+local levels = { [19019] = 80, [6948] = 50 } -- 6948 is not gear, though it has a level
 C_Item.GetDetailedItemLevelInfo = function(item) return levels[tonumber(tostring(item):match("item:(%d+)") or item)] end
 C_Item.GetItemInfo = function(item)
     local id = tonumber(tostring(item):match("item:(%d+)") or item)
@@ -351,6 +496,22 @@ shopping.forbidden = true
 T.tipItem(6948, shopping)
 T.check(not T.tipLines(shopping):find("Item ID", 1, true), "a forbidden tooltip is never touched")
 shopping.forbidden = nil
+tip.forbidden = true
+T.tipUnit("mouseover")
+T.eq(line(1).textColor[1], 1, "a forbidden main tooltip gets no unit lines")
+tip.forbidden = nil
+-- A post-call that errors goes to the error handler; the tooltip still shows.
+local errors = {}
+local realHandler = _G.geterrorhandler
+_G.geterrorhandler = function() return function(e) errors[#errors + 1] = e end end
+local realInstant = C_Item.GetItemInfoInstant
+C_Item.GetItemInfoInstant = function() error("item data broke") end
+local okItem = pcall(T.tipItem, 19019)
+T.check(okItem, "an error in a post-call never reaches the game's tooltip code")
+T.eq(#errors, 1, "it goes to the error handler")
+T.check(tip:IsShown(), "and the tooltip shows")
+C_Item.GetItemInfoInstant = realInstant
+_G.geterrorhandler = realHandler
 
 ---------------------------------------------------------------------------
 -- Which shows
@@ -359,6 +520,8 @@ ns.SetWhich("game")
 T.check(not skin:IsShown(), "the game's: no backdrop of Fettle's")
 T.eq(tip.NineSlice.alpha, 1, "the game's border back")
 T.eq(bar.statusBarTexture, "Interface\\TargetingFrame\\UI-StatusBar", "the game's health bar back")
+T.eq(bar.barColor[1] .. "," .. bar.barColor[2], "0,1", "with the game's colour put back")
+T.eq(bar.alpha, 1, "and shown")
 T.tipUnit("mouseover")
 T.eq(line(1).textColor[1], 1, "no class colour")
 T.check(not T.tipLines():find("Item level", 1, true), "no lines of Fettle's")
@@ -404,6 +567,13 @@ entry("Tooltip shown").set("game")
 T.eq(entry("Tooltip shown").get(), "game", "the choice reads back")
 T.check(not skin:IsShown(), "and applies")
 entry("Tooltip shown").set("fettle")
+-- The game's tooltip comes back without a reload: no reload note.
+entry("Tooltip shown").set("none")
+local printed = #W.printed
+entry("Tooltip shown").set("game")
+T.eq(#W.printed, printed, "no reload note when the game's tooltip is asked back")
+entry("Tooltip shown").set("fettle")
+T.check(entry("In combat").tip:find("Fettle's tooltip", 1, true), "the combat setting says it is for Fettle's tooltip only")
 for _, e in ipairs(page.options) do
     if e.tip then T.check(e.tip:find("%.$"), "tip is a sentence: " .. e.tip) end
     if e.type == "text" then T.check(e.text:find("%.$"), "text is a sentence") end
@@ -445,13 +615,26 @@ _G.Settings = {
     RegisterAddOnCategory = function() end,
 }
 T.installGameTooltips()
-T.world.sv = { FettleDB = { windowText = 1.3 } }
+T.world.sv = { FettleDB = { windowText = 1.3, profiles = { Default = { Tooltip = { enabled = false, hideGame = false } } } } }
+_G.ShoppingTooltip2.forbidden = true
 T.addon("Fettle_Options")
 T.addon("Fettle_Tooltip")
 F = T.loadAddon("Fettle", { modulesOn = true })
 T.login()
 T.eq(F.Kit.textScale(), 1.3, "130% in use")
 fits("130%")
+-- The game's tooltip chosen from the start: the health bar isn't touched.
+ns = T.world.addons.Fettle_Tooltip.ns
+bar = _G.GameTooltipStatusBar
+local frames = 0
+for _, c in ipairs(bar.children) do if c.kind == "Frame" then frames = frames + 1 end end
+T.eq(frames, 0, "the game's tooltip: no frame of Fettle's on the health bar")
+T.eq(bar.hooks.OnValueChanged, nil, "no hook on it")
+T.eq(bar.statusBarTexture, nil, "its texture untouched")
+T.eq(ns.Style.Skin(_G.GameTooltip), nil, "nor a backdrop made")
+ns.SetWhich("fettle")
+T.check(ns.Style.Skin(_G.GameTooltip) ~= nil, "Fettle's: the backdrop")
+T.eq(ns.Style.Skin(_G.ShoppingTooltip2), nil, "never on a forbidden tooltip")
 
 ---------------------------------------------------------------------------
 -- A client without TooltipDataProcessor or the game's tooltips: loads, no errors.

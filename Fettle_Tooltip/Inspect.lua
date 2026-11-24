@@ -8,7 +8,11 @@
 --   * GAP seconds after the last inspect, Fettle's or anyone's (a secure
 --     hook on NotifyInspect notes every one),
 --   * for at most MAX_QUEUE players waiting (the oldest goes first), each
---     checked again before asking: still the same player, still in range,
+--     by a lasting unit token where there is one (UnitTokenFromGUID,
+--     target, party, raid) rather than "mouseover", and checked again
+--     before asking: still the same player, still in range,
+--   * dropping its own request when someone else inspects meanwhile (only
+--     Fettle's own request's answer is ever read or cleared),
 -- and remembers each answer per GUID for TTL seconds. Timers run only
 -- while something waits; nothing polls.
 
@@ -123,6 +127,27 @@ local function finish()
     inFlight = nil
 end
 
+-- A unit token that shows this player and lasts longer than "mouseover":
+-- UnitTokenFromGUID where the client has it, else target, focus, party or
+-- raid members; "mouseover" (or the token given) only as a last resort.
+local TOKENS = { "target", "focus" }
+for n = 1, 4 do TOKENS[#TOKENS + 1] = "party" .. n end
+for n = 1, 40 do TOKENS[#TOKENS + 1] = "raid" .. n end
+function Inspect.TokenFor(guid, fallback)
+    if not readable(guid) then return fallback end
+    if _G.UnitTokenFromGUID then
+        local ok, token = pcall(UnitTokenFromGUID, guid)
+        if ok and readable(token) and type(token) == "string" and token ~= "" then return token end
+    end
+    for _, token in ipairs(TOKENS) do
+        local tokenGuid = UnitGUID(token)
+        if readable(tokenGuid) and tokenGuid == guid then return token end -- secret-ok (checked)
+    end
+    return fallback
+end
+
+local asking = false -- true while Fettle's own NotifyInspect runs
+
 -- Ask for the next player in the queue when the rules allow.
 function pump()
     if inFlight or pumpTimer or #queue == 0 then return end
@@ -131,10 +156,17 @@ function pump()
     if wait > 0 then return schedule(wait) end
     while #queue > 0 do
         local q = table.remove(queue, 1)
-        local seen = UnitGUID(q.unit)
-        local can = CanInspect and CanInspect(q.unit)
+        local token = q.unit
+        local seen = UnitGUID(token)
+        if not (readable(seen) and seen == q.guid) then -- secret-ok (checked)
+            -- The token shows someone else now: look for the player again.
+            token = Inspect.TokenFor(q.guid, "none")
+            seen = UnitGUID(token)
+        end
+        local can = CanInspect and CanInspect(token)
         if readable(seen) and seen == q.guid and readable(can) and can then -- secret-ok (checked)
-            local asked = { guid = q.guid, unit = q.unit }
+            q.unit = token
+            local asked = { guid = q.guid, unit = token }
             inFlight = asked
             asked.timer = C_Timer.NewTimer(Inspect.WAIT, function()
                 if inFlight == asked then
@@ -142,7 +174,13 @@ function pump()
                     pump()
                 end
             end)
-            NotifyInspect(q.unit)
+            asking = true
+            local ok, err = pcall(NotifyInspect, q.unit)
+            asking = false
+            if not ok then
+                finish()
+                geterrorhandler()(err)
+            end
             return
         end
     end
@@ -154,18 +192,15 @@ function Inspect.Request(guid, unit)
     if not (readable(guid) and readable(unit)) or blocked() then return false end
     if inFlight and inFlight.guid == guid then return true end
     for _, q in ipairs(queue) do
-        if q.guid == guid then
-            q.unit = unit
-            return true
-        end
+        if q.guid == guid then return true end
     end
     if #queue >= Inspect.MAX_QUEUE then table.remove(queue, 1) end
-    queue[#queue + 1] = { guid = guid, unit = unit }
+    queue[#queue + 1] = { guid = guid, unit = Inspect.TokenFor(guid, unit) }
     pump()
     return true
 end
 
--- The answer: read it if it is the one Fettle asked for, while the unit
+-- The answer: read only for the GUID Fettle asked for, while the unit
 -- still is that player.
 local function ready(guid)
     if not (inFlight and readable(guid) and guid == inFlight.guid) then return end -- secret-ok (checked)
@@ -197,7 +232,16 @@ events:SetScript("OnEvent", function(_, event, guid)
     end
 end)
 
--- Every inspect counts towards the gap, whoever asked.
+-- Every inspect counts towards the gap, whoever asked. Someone else's
+-- (the game's inspect window, another addon) replaces the one inspect the
+-- game keeps, so Fettle's waiting request is dropped: its answer is never
+-- read, and the other's inspect is never cleared by Fettle.
 if type(_G.NotifyInspect) == "function" then
-    hooksecurefunc("NotifyInspect", function() lastNotify = GetTime() end)
+    hooksecurefunc("NotifyInspect", function()
+        lastNotify = GetTime()
+        if not asking and inFlight then
+            finish()
+            pump() -- waits for the gap
+        end
+    end)
 end

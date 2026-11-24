@@ -1,7 +1,8 @@
 -- Fettle_Tooltip: tooltips for units (people and creatures), from a
 -- TooltipDataProcessor post-call on the main tooltip:
 --   * the name in its class colour (players) or reaction colour,
---   * the guild in the theme's colour, with the rank after it,
+--   * the game's guild line rewritten in the theme's colour, with the rank
+--     after it (only when that line is found and readable: never added),
 --   * one "Level 60 Human Priest" line in place of the game's, the level
 --     coloured by difficulty and the class by its colour,
 --   * who the unit targets,
@@ -13,7 +14,10 @@
 -- a line whose parts aren't readable is left as the game wrote it. Lines
 -- are changed with the font strings' own methods; no field is written on
 -- the tooltip. Unit tooltips can also be hidden: always (the "Hidden"
--- choice) or in combat (always, or unless Shift is held).
+-- choice) or in combat (always, or unless Shift is held). Only then does
+-- Fettle call Hide() on the tooltip (from the post-call, and from an
+-- OnShow hook for code that shows it again); with any other choice the
+-- tooltip's visibility is never touched.
 
 local _, ns = ...
 local host, L, readable = ns.host, ns.L, ns.readable
@@ -108,10 +112,15 @@ local function lineStarting(tip, word)
     return nil
 end
 
+-- The first line after the name that is a or b, or a or b with a realm
+-- after a dash ("Knights-Realm").
 local function lineIs(tip, a, b)
     for i = 2, ns.NumLines(tip) do
         local text = ns.LineText(tip, i)
-        if text and (text == a or text == b) then return i end
+        if text then
+            local bare = text:match("^(.-)%-[^%-]+$")
+            if text == a or text == b or bare == a or bare == b then return i, text end
+        end
     end
     return nil
 end
@@ -121,19 +130,18 @@ local function guildLine(tip, unit, db)
     local guildName, rankName = GetGuildInfo(unit)
     if not (readable(guildName) and type(guildName) == "string") then return end -- secret-ok (the check itself)
     if guildName == "" then return end -- secret-ok (checked)
-    local text = "<" .. guildName .. ">"
+    -- The game's line: "Knights", "<Knights>", or "Knights-Realm" for a
+    -- guild from another realm (kept as the game wrote it). Not found, or
+    -- secret: left alone.
+    local i, shown = lineIs(tip, guildName, "<" .. guildName .. ">")
+    local fs = i and ns.Line(tip, i)
+    if not fs then return end
+    local text = "<" .. (shown:match("^<(.*)>$") or shown) .. ">"
     if db.guildRank and readable(rankName) and type(rankName) == "string" and rankName ~= "" then -- secret-ok (checked)
         text = text .. " " .. ns.Code(host:Color("muted")) .. rankName .. "|r"
     end
-    local r, g, b = host:Color("good")
-    local i = lineIs(tip, guildName, "<" .. guildName .. ">")
-    local fs = i and ns.Line(tip, i)
-    if fs then
-        fs:SetText(text)
-        fs:SetTextColor(r, g, b)
-    else
-        tip:AddLine(text, r, g, b)
-    end
+    fs:SetText(text)
+    fs:SetTextColor(host:Color("good"))
 end
 
 local function targetLine(tip, unit)
