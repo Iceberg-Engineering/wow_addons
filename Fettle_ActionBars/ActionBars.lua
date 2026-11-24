@@ -60,7 +60,7 @@ for _, e in ipairs({
     "BAG_UPDATE_DELAYED", "PET_BATTLE_OPENING_START", "PET_BATTLE_CLOSE",
     -- Pet and stance bars.
     "PET_BAR_UPDATE", "PET_BAR_UPDATE_COOLDOWN", "PET_BAR_UPDATE_USABLE", "PET_UI_UPDATE", "PLAYER_CONTROL_LOST",
-    "PLAYER_CONTROL_GAINED", "UPDATE_SHAPESHIFT_FORMS", "UPDATE_SHAPESHIFT_COOLDOWN", "UPDATE_SHAPESHIFT_USABLE",
+    "PLAYER_CONTROL_GAINED", "PET_BAR_SHOWGRID", "PET_BAR_HIDEGRID", "UPDATE_SHAPESHIFT_FORMS", "UPDATE_SHAPESHIFT_COOLDOWN", "UPDATE_SHAPESHIFT_USABLE",
 }) do
     -- An event this client doesn't have is skipped rather than an error.
     pcall(events.RegisterEvent, events, e)
@@ -74,7 +74,11 @@ local PET = { PET_BAR_UPDATE = true, PET_BAR_UPDATE_COOLDOWN = true, PET_BAR_UPD
     PLAYER_CONTROL_LOST = true, PLAYER_CONTROL_GAINED = true, UNIT_PET = true, UNIT_FLAGS = true }
 local STANCE = { UPDATE_SHAPESHIFT_COOLDOWN = true, UPDATE_SHAPESHIFT_USABLE = true }
 events:SetScript("OnEvent", function(_, event, arg1)
-    if PET[event] then
+    if event == "PET_BAR_SHOWGRID" or event == "PET_BAR_HIDEGRID" then
+        -- Dragging a pet spell: show the empty pet slots to drop it on.
+        ns.petGrid = event == "PET_BAR_SHOWGRID"
+        bars.pet:Each("UpdateShown")
+    elseif PET[event] then
         bars.pet:Update()
     elseif STANCE[event] then
         bars.stance:Update()

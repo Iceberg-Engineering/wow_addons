@@ -4,15 +4,21 @@
 --   - pet: type "pet" on pet action 1..10; right-click toggles autocast
 --   - stance: type "spell" with the form's spell, set out of combat when
 --     the forms change (forms never change in combat)
--- Cooldown times go through the same secret check as action cooldowns.
+-- Cooldowns: from the spell's duration object where the client has one
+-- (shown in combat too), else from plain times, skipped while secret.
 
 local _, ns = ...
 local Button = ns.Button
 
-local function setCooldown(cd, start, duration)
+local function setCooldown(cd, spellID, start, duration)
+    if spellID and C_Spell and C_Spell.GetSpellCooldownDuration and cd.SetCooldownFromDurationObject then
+        local ok, d = pcall(C_Spell.GetSpellCooldownDuration, spellID)
+        if ok and d and pcall(cd.SetCooldownFromDurationObject, cd, d) then return end
+    end
     if issecretvalue and (issecretvalue(start) or issecretvalue(duration)) then return end
     cd:SetCooldown(start or 0, duration or 0) -- secret-ok: checked just above
 end
+local function nothing() end
 
 ---------------------------------------------------------------------------
 -- Pet
@@ -27,10 +33,12 @@ function ns.NewPetButton(bar, index)
     b:SetAttribute("type", "pet")
     b:SetAttribute("action", index)
     -- Right-click toggles autocast, as on the game's pet bar, instead of
-    -- casting (an empty type does nothing).
-    b:SetAttribute("type2", "")
-    b:HookScript("PostClick", function(_, mouse)
-        if mouse == "RightButton" then TogglePetAutocast(index) end
+    -- casting (an empty type does nothing; "*" covers modified clicks).
+    -- Buttons take both the press and the release (Button:RegisterClicks),
+    -- so the toggle runs on the release only.
+    b:SetAttribute("*type2", "")
+    b:HookScript("PostClick", function(_, mouse, down)
+        if mouse == "RightButton" and not down then TogglePetAutocast(index) end
     end)
     self.autocast = b:CreateTexture(nil, "OVERLAY")
     self.autocast:SetTexture("Interface\\Buttons\\WHITE8x8")
@@ -63,23 +71,25 @@ end
 
 function PetButton:Update()
     local b, i = self.frame, self.index
-    local name, texture, isToken, isActive, _, autoCastEnabled = GetPetActionInfo(i)
+    local name, texture, isToken, isActive, _, autoCastEnabled, spellID = GetPetActionInfo(i)
     if texture then
         b.icon:SetTexture(isToken and _G[texture] or texture)
         b.icon:Show()
     else
         b.icon:Hide()
     end
-    b:SetAlpha((name or ns.grid or ns.host:GetDB().showEmpty) and 1 or 0)
+    b:SetAlpha((name or ns.grid or ns.petGrid or ns.host:GetDB().showEmpty) and 1 or 0)
     b:SetChecked(isActive and true or false)
     self.autocast:SetShown(autoCastEnabled and true or false)
     b.count:SetText("")
     b.macro:SetText("")
-    if name then setCooldown(b.cooldown, GetPetActionCooldown(i)) else b.cooldown:Clear() end
+    if name then setCooldown(b.cooldown, spellID, GetPetActionCooldown(i)) else b.cooldown:Clear() end
     self:UpdateHotkey()
 end
-PetButton.UpdateState = PetButton.Update
-PetButton.UpdateCooldown = PetButton.Update
+-- The action bars' busiest events (every global cooldown, every state
+-- change) are not about pet or stance buttons, which have their own.
+PetButton.UpdateState = nothing
+PetButton.UpdateCooldown = nothing
 PetButton.UpdateShown = PetButton.Update
 
 ---------------------------------------------------------------------------
@@ -120,15 +130,15 @@ function StanceButton:Update()
     b:SetChecked(isActive and true or false)
     b.count:SetText("")
     b.macro:SetText("")
-    if texture then setCooldown(b.cooldown, GetShapeshiftFormCooldown(i)) else b.cooldown:Clear() end
+    if texture then setCooldown(b.cooldown, spellID, GetShapeshiftFormCooldown(i)) else b.cooldown:Clear() end
     -- The spell the button casts: set out of combat (forms don't change in
     -- combat; a change queued then lands when it ends).
-    if spellID ~= self.spell then
+    if spellID and spellID ~= self.spell then
         self.spell = spellID
         ns.host:RunOutOfCombat(function() b:SetAttribute("spell", spellID) end, "stance." .. i)
     end
     self:UpdateHotkey()
 end
-StanceButton.UpdateState = StanceButton.Update
-StanceButton.UpdateCooldown = StanceButton.Update
+StanceButton.UpdateState = nothing
+StanceButton.UpdateCooldown = nothing
 StanceButton.UpdateShown = StanceButton.Update

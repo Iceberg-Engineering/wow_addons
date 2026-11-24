@@ -16,6 +16,24 @@ ns.Hide = Hide
 local hidden
 local done = {}
 
+-- The game's pet and stance bars are managed frames: the game puts them
+-- back in its bottom container (SetParent) when they show again, and they
+-- show themselves on their own events (a pet summoned). So those are also
+-- taken out of the container, unregistered and hidden, and put back under
+-- the hidden frame if the game reparents them anyway.
+local function holdBar(f)
+    local container = f.GetManagedFrameContainer and f:GetManagedFrameContainer()
+        or _G.UIParentBottomManagedFrameContainer
+    if container and container.RemoveManagedFrame then pcall(container.RemoveManagedFrame, container, f) end
+    f:UnregisterAllEvents()
+    f:Hide()
+    hooksecurefunc(f, "SetParent", function(_, parent)
+        if parent ~= hidden then
+            ns.host:RunOutOfCombat(function() f:SetParent(hidden) end, "rehide." .. tostring(f:GetName()))
+        end
+    end)
+end
+
 local function hideBar(def)
     for _, name in ipairs(def.game) do
         local f = _G[name]
@@ -23,6 +41,7 @@ local function hideBar(def)
             hidden = hidden or CreateFrame("Frame", nil, UIParent)
             hidden:Hide()
             f:SetParent(hidden)
+            if def.kind then holdBar(f) end
             done[name] = true
         end
     end
