@@ -12,8 +12,8 @@ local _, ns = ...
 local Minimap_ = {}
 ns.MinimapButton = Minimap_
 
--- Until Fathom has its own logo (roadmap: Release 0.1.0), a game icon.
-Minimap_.ICON = "Interface\\Icons\\Trade_Engineering"
+-- Fathom's logo: the porthole (media/logo.tga, 64x64, transparent outside the ring).
+Minimap_.ICON = "Interface\\AddOns\\" .. (...) .. "\\media\\logo"
 -- Degrees: 0 = right, 90 = top. Left of centre, clear of the game's
 -- expansion button at the bottom left and Larder's old spot (200).
 Minimap_.DEFAULT_ANGLE = 165
@@ -99,10 +99,8 @@ local function build()
     b.back:SetPoint("CENTER")
     b.icon = b:CreateTexture(nil, "ARTWORK")
     b.icon:SetTexture(Minimap_.ICON)
-    b.icon:SetSize(19, 19)
-    b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92) -- trim the icon's own border
+    b.icon:SetSize(21, 21)
     b.icon:SetPoint("CENTER")
-    if b.icon.SetMask then b.icon:SetMask(WHITE_DISC) end
     b:SetScript("OnClick", function(_, mouse) Minimap_.Click(mouse) end)
     b:SetScript("OnDragStart", function(self)
         self:SetScript("OnUpdate", follow)
