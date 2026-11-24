@@ -7,6 +7,7 @@
 -- A module that is off is never loaded and costs nothing.
 
 local _, ns = ...
+local L = ns.L
 
 local Modules = {}
 ns.Modules = Modules
@@ -22,25 +23,25 @@ Modules.list = {
     -- charVar: the standalone's character table, copied whole into the
     -- module's character data (Chinwag keeps it at the top of ChinwagCharDB).
     { key = "Chat", addon = "Fettle_Chat", title = "Chat (Chinwag)", scope = "global", standalone = "Chinwag", savedVar = "ChinwagDB",
-        charVar = "ChinwagCharDB", optIn = "replaces the game's chat window with Chinwag's tabs and windows" },
+        charVar = "ChinwagCharDB", optIn = L["replaces the game's chat window with Chinwag's tabs and windows"] },
     -- onOpen: loads the first time you open it, not at login (see Modules.Arm).
     { key = "LFG", addon = "Fettle_LFG", title = "Huddle (Looking For Group)", scope = "global", standalone = "Huddle", savedVar = "HuddleDB",
         onOpen = { slash = "/huddle", slashKey = "FETTLE_LFG", toggle = "Fettle_LFG_Toggle",
             panel = "LFGParentFrame", panelAddon = "Blizzard_GroupFinder_VanillaStyle" },
-        optIn = "replaces the game's Looking For Group panel with a sortable list" },
+        optIn = L["replaces the game's Looking For Group panel with a sortable list"] },
     { key = "Larder", addon = "Fettle_Larder", title = "Larder (food and potion macros)", scope = "character", standalone = "Larder", savedVar = "LarderCharDB",
-        optIn = "makes three character macros (food, drink, buff food) and a No XP buff reminder" },
+        optIn = L["makes three character macros (food, drink, buff food) and a No XP buff reminder"] },
     { key = "Units", addon = "Fettle_Units", title = "Unit frames", scope = "profile",
-        optIn = "adds player, target, focus and pet frames, and replaces the game's cast bars and focus and pet frames" },
+        optIn = L["adds player, target, focus and pet frames, and replaces the game's cast bars and focus and pet frames"] },
     { key = "Group", addon = "Fettle_Group", title = "Party and raid frames", scope = "profile",
-        optIn = "adds party and raid frames and hides the game's party and raid frames (the game's raid tools stay until you choose)" },
+        optIn = L["adds party and raid frames and hides the game's party and raid frames (the game's raid tools stay until you choose)"] },
     { key = "ActionBars", addon = "Fettle_ActionBars", title = "Action bars", scope = "profile",
-        optIn = "replaces the game's action bars 1 to 5 with Fettle's (your key bindings carry over)" },
+        optIn = L["replaces the game's action bars 1 to 5 with Fettle's (your key bindings carry over)"] },
     { key = "Auras", addon = "Fettle_Auras", title = "Buffs and debuffs", scope = "profile" },
     { key = "Bags", addon = "Fettle_Bags", title = "Bags", scope = "global",
-        optIn = "replaces the game's bags with one window for all your bags, with search and a button to sell junk" },
+        optIn = L["replaces the game's bags with one window for all your bags, with search and a button to sell junk"] },
     { key = "Minimap", addon = "Fettle_Minimap", title = "Minimap", scope = "profile",
-        optIn = "moves the minimap into Fettle's frame, square or round, with a clock, coordinates and a drawer for addon buttons" },
+        optIn = L["moves the minimap into Fettle's frame, square or round, with a clock, coordinates and a drawer for addon buttons"] },
     { key = "Tooltip", addon = "Fettle_Tooltip", title = "Tooltips", scope = "profile" },
     { key = "DataBars", addon = "Fettle_DataBars", title = "XP, reputation and menu bars", scope = "profile" },
     { key = "Skins", addon = "Fettle_Skins", title = "Blizzard panel styling", scope = "profile" },

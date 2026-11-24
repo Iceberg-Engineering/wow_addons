@@ -16,7 +16,7 @@ local _, ns = ...
 local DB = {}
 ns.DB = DB
 
-DB.SCHEMA = 1
+DB.SCHEMA = 2
 
 DB.ACCOUNT = {
     version = DB.SCHEMA,
@@ -272,6 +272,41 @@ end
 -- Fettle never rewrites it. A held file is used for the session from a
 -- copy, and nothing changed this session is saved into it.
 DB.MIGRATIONS = {}
+
+-- 2 (roadmap 3.2): Fettle_Group got its own raid frames, now on by
+-- default, and the game's raid tools panel its own choice (raidTools).
+-- Before, the raid choice was the game's (the default, nothing saved) or
+-- hidden (raid.hideGame = true), and hidden took the raid tools too. Every
+-- profile of a player who had Group on keeps what it showed: hidden stays
+-- hidden with the tools hidden too; otherwise the game's raid frames stay.
+-- "Had Group on" is read from the account-wide switch or from a profile
+-- that holds Group settings (a character-only switch is in another file,
+-- so such a profile with no Group settings gets the new defaults).
+-- Profiles made from now on get the new defaults.
+DB.MIGRATIONS[2] = {
+    account = function(file)
+        local profiles = rawget(file, "profiles")
+        if type(profiles) ~= "table" then return end
+        local modules = rawget(file, "modules")
+        local groupOn = type(modules) == "table" and modules.Group == true
+        for _, p in pairs(profiles) do
+            if type(p) == "table" and (type(p.Group) == "table" or groupOn) then
+                local g = type(p.Group) == "table" and p.Group or {}
+                p.Group = g
+                local raid = type(g.raid) == "table" and g.raid or {}
+                g.raid = raid
+                raid.enabled = false
+                if raid.hideGame == true then
+                    local tools = type(g.raidTools) == "table" and g.raidTools or {}
+                    g.raidTools = tools
+                    tools.hideGame = true
+                else
+                    raid.hideGame = false
+                end
+            end
+        end
+    end,
+}
 
 local function deepCopy(v)
     if type(v) ~= "table" then return v end

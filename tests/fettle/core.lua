@@ -70,7 +70,7 @@ T.eq(saved.global.Chat.colours.r, 0.5, "changed nested value saved")
 T.check(saved.profiles.Default.Units == nil, "default-equal values pruned")
 T.check(saved.assign == nil, "untouched assign table pruned")
 T.check(saved.profiles.Default ~= nil, "Default profile kept")
-T.eq(saved.version, 1, "schema version saved")
+T.eq(saved.version, ns.DB.SCHEMA, "schema version saved")
 
 -- Reload with the saved data: values come back, defaults still apply.
 ns = boot({ sv = T.world.sv, modules = { { "Chat", "global" } } })
@@ -204,7 +204,7 @@ T.fire("PLAYER_LOGOUT")
 T.saveVariables("FettleDB", "FettleCharDB")
 T.eq(T.world.sv.FettleDB.version, 99, "newer version kept at logout")
 ns = boot({ sv = { FettleDB = { version = "junk" } } })
-T.eq(FettleDB.version, 1, "junk version replaced")
+T.eq(FettleDB.version, ns.DB.SCHEMA, "junk version replaced")
 
 -- Group role, when opted in, beats the spec's role.
 ns = boot({ spec = 3 })

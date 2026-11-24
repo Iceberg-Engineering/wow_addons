@@ -132,10 +132,22 @@ host:On("THEME_CHANGED", function()
     for _, b in ipairs(ns.buttons) do b:Style() end
 end)
 
--- Group changes: the same unit token can now be someone else, roles and
--- markers and the leader change. These are rare group-wide events, so
--- every button with a unit updates (at most 45; one without a unit is
--- skipped). Per-unit changes come through each button's own unit events.
+-- Group changes: roles, markers and the leader change. These are rare
+-- group-wide events, so every shown button with a unit updates (at most
+-- 45; hidden ones catch up on OnShow). Per-unit changes come through each
+-- button's own unit events.
+--
+-- Roster changes (the same unit token now someone else): each header sets
+-- its buttons' unit again on GROUP_ROSTER_UPDATE, which redraws them
+-- (Button:SetUnit). As a safety net in case it doesn't, a shown button is
+-- redrawn here only when its unit's GUID differs from the one it drew, or
+-- when either is secret or unknown, so the usual cost stays one redraw a
+-- change.
+local readable = Fettle.UnitBars.Readable
+local function rosterCheck(b)
+    local guid = UnitGUID(b.unit)
+    if b.guid == nil or not readable(guid) or guid ~= b.guid then b:Update() end -- secret-ok (checked)
+end
 local events = CreateFrame("Frame")
 for _, e in ipairs({ "GROUP_ROSTER_UPDATE", "PLAYER_ROLES_ASSIGNED", "RAID_TARGET_UPDATE", "PARTY_LEADER_CHANGED",
     "PLAYER_ENTERING_WORLD" }) do
@@ -143,8 +155,10 @@ for _, e in ipairs({ "GROUP_ROSTER_UPDATE", "PLAYER_ROLES_ASSIGNED", "RAID_TARGE
 end
 events:SetScript("OnEvent", function(_, event)
     for _, b in ipairs(ns.buttons) do
-        if b.unit then
-            if event == "RAID_TARGET_UPDATE" then
+        if b.unit and b.frame:IsVisible() then
+            if event == "GROUP_ROSTER_UPDATE" then
+                rosterCheck(b)
+            elseif event == "RAID_TARGET_UPDATE" then
                 b:UpdateMarker()
             elseif event == "PARTY_LEADER_CHANGED" then
                 b:UpdateLeader()
