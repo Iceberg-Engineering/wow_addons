@@ -61,6 +61,12 @@ T.world.now = 200.4
 cb.frame.scripts.OnUpdate(cb.frame, 0.4)
 T.eq(cb.bar.value, 200400, "advances from the clock")
 T.check(cb.shield.secretAspects.Alpha, "shield driven by the secret flag")
+-- Not only a grey wash: a shield shape on the icon too (roadmap R2.15),
+-- driven by the same flag, secret included.
+T.check(cb.lock.secretAspects.Alpha, "shield shape driven by the secret flag")
+T.eq(cb.lock.alpha, 1, "shield shape shown for a cast that can't be interrupted")
+T.eq(cb.lock.atlas, ns.CastBar.LOCK_ATLAS, "the game's own cast bar shield")
+T.eq(cb.lock.layer, "OVERLAY", "drawn over the icon")
 T.check(cb.name.secretAspects.Text and cb.name.text == "Shadow Word: Pain", "secret spell name handed to the text as is")
 T.world.units.player.cast = nil
 T.fire("UNIT_SPELLCAST_STOP", "player")
@@ -321,6 +327,7 @@ T.world.units.player.channel = nil
 T.fire("UNIT_SPELLCAST_CHANNEL_STOP", "player", nil, 15407, "Creature-0-1")
 T.eq(cb.name.text, "Interrupted", "a channel interrupted by someone says so")
 T.eq(cb.shield.alpha, 0, "no shield on an ended bar")
+T.eq(cb.lock.alpha, 0, "no shield shape on an ended bar")
 -- A second interrupt event doesn't restart the fade.
 cb.frame.scripts.OnUpdate(cb.frame, 0.5)
 T.fire("UNIT_SPELLCAST_INTERRUPTED", "player")
@@ -400,6 +407,32 @@ T.fire("UNIT_EXITED_VEHICLE", "player")
 T.world.units.player.cast = { name = "Smite", startMs = 900000, endMs = 901500 }
 T.fire("UNIT_SPELLCAST_START", "player")
 T.eq(cb.name.text, "Smite", "the player's casts again after the vehicle")
+T.world.units.player.cast = nil
+T.fire("UNIT_SPELLCAST_STOP", "player")
+
+-- The shield shape with readable flags, and where it sits.
+T.world.units.player.cast = { name = "Smite", startMs = 950000, endMs = 951500, notInterruptible = false }
+T.fire("UNIT_SPELLCAST_START", "player")
+T.eq(cb.lock.alpha, 0, "no shield shape on a cast that can be interrupted")
+T.eq(cb.shield.alpha, 0, "and no wash")
+T.world.units.player.cast = { name = "Smite", startMs = 950000, endMs = 951500, notInterruptible = true }
+T.fire("UNIT_SPELLCAST_NOT_INTERRUPTIBLE", "player")
+T.eq(cb.lock.alpha, 1, "shield shape once it can't be interrupted")
+T.eq(cb.shield.alpha, 0.6, "with the wash")
+cb:Layout()
+local p = cb.lock.points[1]
+T.eq(p[2], cb.icon, "on the icon")
+local db = ns.host:GetDB().cast.player
+db.showIcon = false
+cb:Layout()
+p = cb.lock.points[1]
+T.eq(p[1], "RIGHT", "no icon: left of the bar")
+T.eq(p[2], cb.frame, "beside the bar's frame")
+db.showIcon = true
+cb:Layout()
+T.world.units.player.cast = { name = "Smite", startMs = 950000, endMs = 951500, notInterruptible = false }
+T.fire("UNIT_SPELLCAST_INTERRUPTIBLE", "player")
+T.eq(cb.lock.alpha, 0, "gone when it can be interrupted again")
 T.world.units.player.cast = nil
 T.fire("UNIT_SPELLCAST_STOP", "player")
 

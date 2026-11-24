@@ -26,6 +26,10 @@
 -- A cast that is interrupted or fails stays up for a moment in red with
 -- the word, then fades (roadmap 2.16). Empowered casts with readable times
 -- show a mark at each stage.
+--
+-- A cast that can't be interrupted greys the bar and also shows a shield
+-- shape on the icon (roadmap R2.15), so the colour isn't the only sign. Both
+-- are driven by SetAlphaFromBoolean, as the flag may be secret.
 
 local _, ns = ...
 
@@ -34,6 +38,9 @@ CastBar.__index = CastBar
 ns.CastBar = CastBar
 
 local WHITE = "Interface\\Buttons\\WHITE8x8"
+-- The game's nameplate cast bar shows this on the icon of a cast that
+-- can't be interrupted (Blizzard_NamePlateCastingBar.lua).
+CastBar.LOCK_ATLAS = "nameplates-InterruptShield"
 local TEXT_EVERY = 0.1 -- seconds between remaining-time text updates
 
 -- None of the values is secret (nil passes: callers test it themselves).
@@ -61,6 +68,9 @@ function ns.NewCastBar(key, unit, label)
     self.icon = f:CreateTexture(nil, "ARTWORK")
     self.shield = f:CreateTexture(nil, "OVERLAY") -- can't be interrupted
     self.shield:SetTexture(WHITE)
+    self.lock = f:CreateTexture(nil, "OVERLAY", nil, 1) -- and a shape for it
+    self.lock:SetAtlas(CastBar.LOCK_ATLAS)
+    self.lock:SetAlpha(0)
     self.name = self.bar:CreateFontString(nil, "OVERLAY")
     self.time = self.bar:CreateFontString(nil, "OVERLAY")
     self.name:SetJustifyH("LEFT")
@@ -95,6 +105,15 @@ function CastBar:Layout()
     self.shield:ClearAllPoints()
     self.shield:SetPoint("TOPLEFT", self.bar, "TOPLEFT")
     self.shield:SetPoint("BOTTOMRIGHT", self.bar, "BOTTOMRIGHT")
+    -- On the icon; without one, just left of the bar.
+    local lockSize = math.max(8, math.floor(s.height * 0.8 + 0.5))
+    self.lock:ClearAllPoints()
+    self.lock:SetSize(lockSize, lockSize)
+    if s.showIcon then
+        self.lock:SetPoint("CENTER", self.icon, "CENTER")
+    else
+        self.lock:SetPoint("RIGHT", f, "LEFT", -2, 0)
+    end
     self.name:ClearAllPoints()
     self.name:SetPoint("LEFT", 4, 0)
     self.time:ClearAllPoints()
@@ -239,6 +258,7 @@ function CastBar:Ended(word)
     self.name:SetText(word)
     self.time:SetText("")
     self.shield:SetAlpha(0)
+    self.lock:SetAlpha(0)
     self:HideTicks()
     self.stageInfo = nil
     self.fadeLeft = HOLD + FADE
@@ -380,6 +400,7 @@ function CastBar:Start(channel, empowered, name, icon, startMs, endMs, notInterr
     self.name:SetText(name)
     self.icon:SetTexture(icon)
     self.shield:SetAlphaFromBoolean(notInterruptible, 0.6, 0)
+    self.lock:SetAlphaFromBoolean(notInterruptible, 1, 0)
     local colour = channel and not empowered and "good" or "accent"
     self.bar:SetStatusBarColor(host:Color(colour))
     -- Draining a channel without a duration object needs the times in Lua.

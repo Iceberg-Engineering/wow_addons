@@ -175,7 +175,7 @@ for name in ([[
     RegisterForClicks RegisterForDrag RegisterForMouse SetAutoFocus SetClampedToScreen SetJustifyH SetJustifyV
     SetMask SetMaxLetters SetTexCoord SetTextInsets EnableMouseWheel SetObeyStepOnDrag SetOrientation
     SetThumbTexture SetValueStep SetNonSpaceWrap SetSpacing SetFontObject
-    SetHitRectInsets SetHighlightTexture SetNormalTexture SetPushedTexture SetDisabledTexture SetDrawLayer
+    SetHighlightTexture SetNormalTexture SetPushedTexture SetDisabledTexture SetDrawLayer
     SetBlendMode SetSnapToPixelGrid SetTexelSnappingBias SetIgnoreParentScale SetIgnoreParentAlpha SetToplevel
     SetUserPlaced SetResizable SetResizeBounds SetDontSavePosition SetMultiLine SetNumeric SetCursorPosition
     HighlightText SetFixedFrameStrata SetFixedFrameLevel SetHorizontalScroll SetScrollChild
@@ -898,6 +898,11 @@ function Frame:SetPropagateMouseClicks(on)
     self.propagateClicks = on
 end
 function Frame:EnableKeyboard(on) self.keyboard = on end
+function Frame:SetHitRectInsets(l, r, t, b) self.hitInsets = { l, r, t, b } end
+function Frame:GetHitRectInsets()
+    local h = self.hitInsets or { 0, 0, 0, 0 }
+    return h[1], h[2], h[3], h[4]
+end
 -- Text box focus (scripts are the caller's to fire, as before).
 function Frame:SetFocus() self.focused = true end
 function Frame:ClearFocus() self.focused = false end

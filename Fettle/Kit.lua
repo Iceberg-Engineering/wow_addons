@@ -496,6 +496,8 @@ function Kit.ClosePicker()
 end
 
 -- A number slider with a label and value. opts: min, max, step, format.
+-- Left/Down step it down and Right/Up step it up while the pointer is over it.
+local ARROW_STEP = { LEFT = -1, DOWN = -1, RIGHT = 1, UP = 1 }
 function Kit.Slider(parent, label, get, set, opts)
     local f = CreateFrame("Frame", nil, parent)
     f:SetSize(opts.width or 300, Kit.px(40))
@@ -509,6 +511,9 @@ function Kit.Slider(parent, label, get, set, opts)
     s:SetPoint("BOTTOMLEFT", 0, 4)
     s:SetPoint("BOTTOMRIGHT", 0, 4)
     s:SetHeight(12)
+    -- A taller hit area than the 12 px track: from the label's foot to
+    -- the frame's foot.
+    s:SetHitRectInsets(0, 0, -8, -4)
     s:EnableMouse(true)
     s:SetMinMaxValues(opts.min, opts.max)
     s:SetValueStep(opts.step or 1)
@@ -517,7 +522,7 @@ function Kit.Slider(parent, label, get, set, opts)
     track:SetPoint("LEFT"); track:SetPoint("RIGHT"); track:SetHeight(4)
     local thumb = s:CreateTexture(nil, "ARTWORK")
     thumb:SetTexture(WHITE)
-    thumb:SetSize(10, 14)
+    thumb:SetSize(12, 16)
     s:SetThumbTexture(thumb)
     remember(thumb, function() thumb:SetVertexColor(c("accent")) end)
     local fmt = opts.format or "%s"
@@ -546,6 +551,58 @@ function Kit.Slider(parent, label, get, set, opts)
     s:SetScript("OnValueChanged", function(_, v)
         if quiet then return end
         v = snap(v)
+        set(v)
+        show(v)
+    end)
+    -- Arrow keys step the value while the pointer is over the slider.
+    -- Keys only out of combat: the game lets addons choose whether a key
+    -- goes on to the game only then, and every other key must. Combat
+    -- start turns them off; combat end turns them back on if the pointer
+    -- is still over it.
+    local over = false
+    local function keys(on)
+        if InCombatLockdown() then
+            -- Wait for the end of combat (RegisterEvent is fine in it).
+            if on then s:RegisterEvent("PLAYER_REGEN_ENABLED") else s:UnregisterEvent("PLAYER_REGEN_ENABLED") end
+            return
+        end
+        s:UnregisterEvent("PLAYER_REGEN_ENABLED")
+        if on then
+            s:SetPropagateKeyboardInput(true)
+            s:RegisterEvent("PLAYER_REGEN_DISABLED")
+        else
+            s:UnregisterEvent("PLAYER_REGEN_DISABLED")
+        end
+        s:EnableKeyboard(on)
+    end
+    s:SetScript("OnEnter", function() over = true keys(true) end)
+    s:SetScript("OnLeave", function() over = false keys(false) end)
+    s:SetScript("OnHide", function() over = false keys(false) end)
+    s:SetScript("OnEvent", function(self, event)
+        if event == "PLAYER_REGEN_ENABLED" then
+            if over then keys(true) else self:UnregisterEvent("PLAYER_REGEN_ENABLED") end
+            return
+        end
+        -- PLAYER_REGEN_DISABLED fires just before lockdown, so keys can
+        -- still be let go.
+        self:UnregisterEvent("PLAYER_REGEN_DISABLED")
+        self:EnableKeyboard(false)
+        if over then self:RegisterEvent("PLAYER_REGEN_ENABLED") end
+    end)
+    -- An arrow's key-down stays here; whatever key comes up next goes on
+    -- to the game (a held W let go must stop the character running).
+    s:SetScript("OnKeyUp", function(self)
+        if not InCombatLockdown() then self:SetPropagateKeyboardInput(true) end
+    end)
+    s:SetScript("OnKeyDown", function(self, key)
+        if InCombatLockdown() then return end
+        local dir = ARROW_STEP[key]
+        self:SetPropagateKeyboardInput(not dir)
+        if not dir then return end
+        local v = snap((get() or min) + dir * step)
+        quiet = true
+        self:SetValue(v)
+        quiet = false
         set(v)
         show(v)
     end)
