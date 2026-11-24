@@ -391,6 +391,11 @@ function Frame:SetBackdropBorderColor(...) self.backdropBorderColor = { ... } en
 function Frame:SetStatusBarTexture(t) self.statusBarTexture = t end
 function Frame:GetStatusBarTexture() self.barTexture = self.barTexture or newObject("Texture", nil, self) return self.barTexture end
 function Frame:SetStatusBarColor(...) self.barColor = { ... } end
+-- Cooldown:Clear() empties it (and counts, for assertions).
+function Frame:Clear()
+    self.cleared = (self.cleared or 0) + 1
+    self.cooldown = nil
+end
 function Frame:SetCooldown(start, duration)
     if Secret.is(start) or Secret.is(duration) then self.secretAspects.Cooldown = true end
     self.cooldown = { Secret.reveal(start), Secret.reveal(duration) }
