@@ -240,6 +240,8 @@ findToggle(win, "Unit frames"):Click()
 -- The minimap button's toggle on the General page.
 findToggle(win, "Minimap button"):Click()
 T.check(not F.MinimapButton.IsShown(), "General toggle hides the minimap button")
+T.check(T.world.printed[#T.world.printed]:find("/fettle opens the settings", 1, true),
+    "and says where Fettle is still reached (roadmap R4.3)")
 findToggle(win, "Minimap button"):Click()
 T.check(F.MinimapButton.IsShown(), "and shows it again")
 T.check(findText(win, "on after combat"), "status says on after combat")

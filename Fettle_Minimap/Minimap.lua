@@ -66,10 +66,26 @@ end)
 
 local Which = Fettle.Which
 
+-- Fettle's button sits on the map, and Fettle's entry in the addon menu:
+-- the core asks whether either is hidden, and after a change to either
+-- says how to reach Fettle when neither is left (roadmap R4.3).
+Fettle.MinimapButton.SetCover(function()
+    local db = host:GetDB()
+    return hideGame(db, ns.PIECE.map), hideGame(db, ns.PIECE.compartment)
+end)
+local WAY = { map = true, compartment = true }
+local function applyFor(key)
+    if not WAY[key] then return apply end
+    return function()
+        apply()
+        Fettle.MinimapButton.SayWayBack()
+    end
+end
+
 local function which(key)
     local p = ns.PIECE[key]
     return Which.Entry({
-        label = L[p.label], tip = L[p.tip], noun = L[p.noun], host = host, apply = apply,
+        label = L[p.label], tip = L[p.tip], noun = L[p.noun], host = host, apply = applyFor(key),
         settings = function() return host:GetDB()[key] end,
         -- Fettle puts the game's pieces back without a reload.
         wasHidden = function() return false end,
@@ -79,7 +95,7 @@ end
 function ns.Which(key) return Which.Get(host:GetDB()[key]) end
 function ns.SetWhich(key, v)
     local p = ns.PIECE[key]
-    Which.Change({ settings = function() return host:GetDB()[key] end, apply = apply, host = host, noun = p.noun,
+    Which.Change({ settings = function() return host:GetDB()[key] end, apply = applyFor(key), host = host, noun = p.noun,
         wasHidden = function() return false end }, v)
 end
 
