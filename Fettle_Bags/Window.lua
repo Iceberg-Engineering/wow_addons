@@ -406,7 +406,8 @@ function ns.NewWindow(o)
         for bag, parent in pairs(bagFrames) do parent:SetShown(W.InView(bag)) end
     end
 
-    -- Is this bag one the window shows now? (A short list: no table made.)
+    -- Is this bag one the window shows now? (A short list, kept by each
+    -- window's o.bags: no table made.)
     function W.InView(bag)
         for _, id in ipairs((o.bags())) do
             if id == bag then return true end
@@ -616,6 +617,7 @@ end
 ---------------------------------------------------------------------------
 
 local sell
+local bagIDs, isReagent -- the bag window's bags, read once (below)
 local function db() return host:GetDB() end
 
 local Window
@@ -633,9 +635,16 @@ Window = ns.NewWindow({
             win:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -Window.BESIDE_GAME, 110)
         end
     end,
+    -- The bag IDs come from the client's constants, which don't change in
+    -- a session: read once, so a redraw, W.InView and the layout make no
+    -- table or closure each time.
     bags = function()
-        local ids, reagent = ns.BagIDs()
-        return ids, function(bag) return bag == reagent end
+        if not bagIDs then
+            local reagent
+            bagIDs, reagent = ns.BagIDs()
+            isReagent = function(bag) return bag == reagent end
+        end
+        return bagIDs, isReagent
     end,
     columns = function() return db().columns end,
     categories = function() return db().categories end,

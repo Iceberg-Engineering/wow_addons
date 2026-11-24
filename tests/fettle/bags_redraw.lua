@@ -106,6 +106,17 @@ T.nextFrame()
 T.eq(drawn[1], SLOTS[1], "a bag named five times is drawn once")
 T.eq(drawn[2], SLOTS[2], "the other once")
 T.eq(total(), SLOTS[1] + SLOTS[2], "nothing else")
+-- The bag ID list is read once, not per redraw or per bag looked up.
+local realBagIDs, idReads = ns.BagIDs, 0
+ns.BagIDs = function(...)
+    idReads = idReads + 1
+    return realBagIDs(...)
+end
+T.bagUpdate(0, 1, 2)
+T.nextFrame()
+W.Refresh()
+T.eq(idReads, 0, "no bag ID list made for a redraw")
+ns.BagIDs = realBagIDs
 -- The free slots follow.
 T.world.bags[2][2] = item(2592, "Wool Cloth", { classID = 7 })
 T.bagUpdate(2)
