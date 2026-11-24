@@ -584,7 +584,7 @@ function Options.Show(key, tab)
     page.frame:Show()
     refreshPage(page)
     current = key
-    Options.LayoutNav()
+    Options.LayoutNav(true)
 end
 
 ---------------------------------------------------------------------------
@@ -596,7 +596,8 @@ end
 local function pageButton(i)
     local b = navButtons[i]
     if b then return b end
-    b = Kit.Button(navContent, "", nil, { width = NAV_W, height = 24 })
+    -- Which page it opens is set on each layout (b.key); the click is set once.
+    b = Kit.Button(navContent, "", function(self) Options.Show(self.key) end, { width = NAV_W, height = 24 })
     b.label:ClearAllPoints()
     b.label:SetPoint("LEFT", 10, 0)
     b.label:SetWidth(NAV_W - 18)
@@ -621,7 +622,8 @@ local function subButton(i)
     s.label:SetWidth(SUB_W - 14)
     s.label:SetWordWrap(true)
     s.mark = Kit.Fill(s, "accent", "ARTWORK")
-    s.mark:SetPoint("TOPLEFT"); s.mark:SetPoint("BOTTOMLEFT"); s.mark:SetWidth(2)
+    s.mark:SetPoint("TOPLEFT"); s.mark:SetPoint("BOTTOMLEFT"); s.mark:SetWidth(Kit.px(3))
+    s:SetScript("OnClick", function(self) Options.Show(self.key, self.index) end)
     s:SetScript("OnEnter", function(self) self.label:SetTextColor(Kit.color("text")) end)
     s:SetScript("OnLeave", function(self) self.label:SetTextColor(Kit.color(self.label.token)) end)
     subButtons[i] = s
@@ -635,7 +637,9 @@ local function fitHeight(f, min, pad)
     return h
 end
 
-function Options.LayoutNav()
+-- keepInView: scroll the list to what is open (on a page or section
+-- change, not a restyle, which leaves the list where the player put it).
+function Options.LayoutNav(keepInView)
     local y, used, focus = 8, 0, nil
     for i, key in ipairs(order) do
         local page = pages[key]
@@ -649,7 +653,7 @@ function Options.LayoutNav()
         b.borderToken = selected and "accent" or "control"
         Kit.SetBorder(b.border, b.borderToken)
         b.label:SetTextColor(Kit.color(selected and "accent" or "text"))
-        b:SetScript("OnClick", function() Options.Show(key) end)
+        b.key = key
         b:Show()
         b.top, b.bottom = y, y + h
         y = y + h + 4
@@ -667,7 +671,7 @@ function Options.LayoutNav()
                 s.mark:SetShown(on)
                 s.label.token = on and "accent" or "muted"
                 s.label:SetTextColor(Kit.color(s.label.token))
-                s:SetScript("OnClick", function() Options.Show(key, n) end)
+                s.key, s.index = key, n
                 s:Show()
                 s.top, s.bottom = y, y + sh
                 y = y + sh + 2
@@ -682,7 +686,7 @@ function Options.LayoutNav()
     navScroll:Update()
     -- Keep what is open in view (a page picked near the bottom, or one
     -- whose sections run past it).
-    if focus then navScroll:ScrollIntoView(focus.top - 8, focus.bottom + 8) end
+    if keepInView and focus then navScroll:ScrollIntoView(focus.top - 8, focus.bottom + 8) end
 end
 
 -- Size the window from the screen, and everything in it from the window.
@@ -744,6 +748,10 @@ local function createWindow()
     F.bus.On("SETTINGS_PAGE_ADDED", function() if window:IsShown() then Options.Show(current) end end)
     -- A new window size changes how much of the screen the window may use.
     F.bus.On("SIZES_CHANGED", function() if window:IsShown() then Options.Fit() end end)
+    -- So does a new UI scale or screen (the window's own events).
+    window:RegisterEvent("UI_SCALE_CHANGED")
+    window:RegisterEvent("DISPLAY_SIZE_CHANGED")
+    window:SetScript("OnEvent", function(self) if self:IsShown() then Options.Fit() end end)
     Options.Fit()
 end
 

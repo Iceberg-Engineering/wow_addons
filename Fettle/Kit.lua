@@ -251,9 +251,21 @@ function Kit.Scroll(parent)
     local function maxScroll()
         return math.max(0, (content:GetHeight() or 0) - (scroll:GetHeight() or 0))
     end
+    -- A drop-down list opened from inside the content would float where
+    -- its control was (over a title bar or a side list): moving closes it.
+    local function closeListInside()
+        local list = Kit.DropdownPopup and Kit.DropdownPopup()
+        if not (list and list:IsShown() and list.owner) then return end
+        local f = list.owner
+        while f do
+            if f == content then list:Hide() return end
+            f = f:GetParent()
+        end
+    end
     local quiet = false
     local function setScroll(v)
         v = math.min(maxScroll(), math.max(0, v))
+        if v ~= (scroll:GetVerticalScroll() or 0) then closeListInside() end
         scroll:SetVerticalScroll(v)
         quiet = true
         bar:SetValue(v)
