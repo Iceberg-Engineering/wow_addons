@@ -69,7 +69,7 @@ Items in the first table block release 0.1.0 (1.16). The second table can follow
 | 2.1 | `Fettle_Units`: player and target frames (secret-safe bars), hiding Blizzard's | 1.3, 1.4, 1.9 | Merged |
 | 2.2 | Units: target-of-target, focus, pet | 2.1 | Merged |
 | 2.3 | Cast bars (player, target, focus) | 2.1 | Merged |
-| 2.4 | Class power and combo points (pips or segmented bar by secrecy) | 2.1 | In review |
+| 2.4 | Class power and combo points (pips or segmented bar by secrecy) | 2.1 | Merged |
 | 2.5 | `Fettle_ActionBars`: main and extra bars, paging (stance, form, vehicle), hiding Blizzard's | 1.3, 1.9 | Not started |
 | 2.6 | ActionBars: pet and stance bars | 2.5 | Not started |
 | 2.7 | ActionBars: range and usable colouring, cooldown text | 2.5, 1.4b | Not started |

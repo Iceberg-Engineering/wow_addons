@@ -427,7 +427,7 @@ One row per part of Fettle, kept as each part's items merge. Item-by-item status
 | Chat (from Chinwag) | Not started (waits for Chinwag PR #12) |
 | LFG (from Huddle) | Merged |
 | Larder | Merged |
-| Units | In progress (2.1 to 2.3, 2.15 and 2.16 merged; 2.4 class power in review) |
+| Units | In progress (2.1 to 2.4, 2.15 and 2.16 merged) |
 | Group (party/raid, healer tools) | Not started |
 | ActionBars | Not started |
 | Bags | Not started |
