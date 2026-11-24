@@ -140,6 +140,30 @@ T.eq(F.hosts.Bags:GetDB().columns, 6, "a Bags limit clamps")
 T.eq(layouts, 1, "and the bag window is laid out again")
 Bags.Window.Layout = realLayout
 
+-- Each module with limits redraws when one clamps (its LIMITS_CHANGED
+-- subscription): the stored value is set past the new limit without a
+-- redraw, so the frame changes only if the module draws again.
+local function setAt(t, path, v)
+    local parts = {}
+    for part in path:gmatch("[^.]+") do parts[#parts + 1] = part end
+    for i = 1, #parts - 1 do t = t[parts[i]] end
+    t[parts[#parts]] = v
+end
+for _, c in ipairs({
+    { "Units", "player.width", 300, { 100, 250 }, "FettleUnits_player", 1 },
+    { "Group", "party.width", 200, { 60, 150 }, "FettleGroup_PartyAnchor", 1 },
+    { "ActionBars", "bar1.size", 40, { 20, 30 }, "FettleActionBars_bar1", 2 },
+    { "DataBars", "xp.width", 500, { 80, 300 }, "FettleDataBars_xp", 1 },
+    { "Minimap", "size", 250, { 120, 200 }, "FettleMinimapHolder", 1 },
+}) do
+    local key, path, stored, lim, frameName, side = c[1], c[2], c[3], c[4], c[5], c[6]
+    setAt(F.hosts[key]:GetDB(), path, stored)
+    local before = select(side, size(_G[frameName]))
+    F.hosts[key]:SetLimits({ [path] = lim })
+    T.check(before ~= lim[2], key .. ": the frame wasn't drawn at the new limit before")
+    T.eq(select(side, size(_G[frameName])), lim[2], key .. " redraws when a limit clamps " .. path)
+end
+
 ---------------------------------------------------------------------------
 -- A limit found later (a page slider with no declared limit, or SetLimits)
 -- clamps what is stored and redraws the module; in combat the redraw

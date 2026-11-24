@@ -336,11 +336,15 @@ end
 -- Windows
 ---------------------------------------------------------------------------
 
-local function savePosition(f)
+-- The size is saved only after resizing: a move keeps the saved size,
+-- which may be bigger than the window drawn on this screen (FitScreen).
+local function savePosition(f, withSize)
     local w = profile.windows[f.index]
     local point, _, rel, x, y = f:GetPoint(1)
     w.point = { point, rel, math.floor(x + 0.5), math.floor(y + 0.5) }
-    w.width, w.height = math.floor(f:GetWidth() + 0.5), math.floor(f:GetHeight() + 0.5)
+    if withSize then
+        w.width, w.height = math.floor(f:GetWidth() + 0.5), math.floor(f:GetHeight() + 0.5)
+    end
 end
 
 -- The screen in UI units (UIParent), never below a window's least size.
@@ -388,14 +392,15 @@ local function makeWindow(i)
     f.startMove = function()
         if not profile.locked then f:StartMoving() end
     end
-    f.stopMove = function()
+    -- withSize: after resizing (the grip), not after a move.
+    f.stopMove = function(withSize)
         f:StopMovingOrSizing()
         if f.SetUserPlaced then f:SetUserPlaced(false) end
-        savePosition(f)
+        savePosition(f, withSize == true)
         if f.index == 1 then Windows.PlaceEditBoxes() end
     end
     f.bar:SetScript("OnDragStart", f.startMove)
-    f.bar:SetScript("OnDragStop", f.stopMove)
+    f.bar:SetScript("OnDragStop", function() f.stopMove() end)
 
     f.settings = UI.glyphButton(f.bar, "...", 22, function()
         local w = profile.windows[f.index]
@@ -426,7 +431,7 @@ local function makeWindow(i)
     f.grip:SetScript("OnMouseDown", function()
         if not profile.locked then f:StartSizing("BOTTOMRIGHT") end
     end)
-    f.grip:SetScript("OnMouseUp", f.stopMove)
+    f.grip:SetScript("OnMouseUp", function() f.stopMove(true) end)
 
     -- Jump to the newest line when scrolled up.
     f.toEnd = CreateFrame("Button", nil, f)

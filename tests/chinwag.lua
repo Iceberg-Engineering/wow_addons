@@ -467,6 +467,19 @@ Windows.Build(profile)
 eq(Windows.Frame(1).width, 1365, "a window wider than the screen is drawn at the screen's width")
 eq(Windows.Frame(1).height, 768, "and height")
 eq(profile.windows[1].width, 4000, "its saved size is kept")
+-- Moving the clamped window keeps its saved size; resizing saves the new one.
+local fw = Windows.Frame(1)
+fw:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 50, 60)
+fw.bar.scripts.OnDragStop(fw.bar)
+eq(profile.windows[1].point[3], 50, "a move saves the new place")
+eq(profile.windows[1].width, 4000, "but not the size drawn on this screen")
+eq(profile.windows[1].height, 3000, "nor its height")
+fw:SetSize(700, 300)
+fw.grip.scripts.OnMouseUp(fw.grip)
+eq(profile.windows[1].width, 700, "resizing saves the new width")
+eq(profile.windows[1].height, 300, "and height")
+profile.windows[1].width, profile.windows[1].height = 4000, 3000
+Windows.Build(profile)
 local screenEvents
 for _, f in ipairs(created) do if f.events.UI_SCALE_CHANGED and f.events.DISPLAY_SIZE_CHANGED then screenEvents = f end end
 check(screenEvents ~= nil, "chat windows follow the UI scale and screen size")
