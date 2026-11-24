@@ -247,6 +247,8 @@ function Frame:RegisterUnitEvent(e, ...) self.events[e] = { ... } end
 function Frame:UnregisterEvent(e) self.events[e] = nil end
 function Frame:UnregisterAllEvents() self.events = {} end
 function Frame:IsEventRegistered(e) return self.events[e] ~= nil end
+function Frame:SetID(id) self.id = id end
+function Frame:GetID() return self.id or 0 end
 -- Like the client: OnAttributeChanged runs after each change, and a group
 -- header updates its buttons (T.updateHeader) when it is visible.
 function Frame:SetAttribute(k, v)
@@ -1016,42 +1018,134 @@ function T.reset()
         end,
     }
 
-    -- Bags and items (Larder): W.bags[bag] = { { itemID=, stackCount= }, ... };
-    -- per item ID: W.minLevel, W.unusable, W.cooldowns ({ start, duration }),
+    -- Bags and items (Larder, Bags): W.bags[bag] = { [slot] = item, size = n };
+    -- size is optional (default: the number of items, Larder's lists). An
+    -- item is { itemID=, stackCount= } plus, for the bag window, name=,
+    -- quality=, icon=, level= (item level), equipLoc=, classID=, sellPrice=,
+    -- noValue=, locked=, new=, cooldown={ start, duration, enable }.
+    -- Per item ID: W.minLevel, W.unusable, W.cooldowns ({ start, duration }),
     -- W.instant ({ classID, subclassID }; default consumable/other),
     -- W.names, W.spells (its use spell), W.prices, W.uncached (GetItemInfo
     -- returns nil). Per spell ID: W.descs (description), W.spellNames.
+    -- W.money is the player's copper; W.merchant, a merchant is open
+    -- (T.merchant fires the events); W.bagsSecret and W.cooldownsSecret:
+    -- item data and item cooldowns come back secret (the client doesn't do
+    -- this today; for the secret-safe checks); W.used lists
+    -- UseContainerItem calls ("bag:slot").
     W.bags, W.minLevel, W.unusable, W.cooldowns, W.instant = {}, {}, {}, {}, {}
     W.names, W.spells, W.prices, W.uncached, W.descs, W.spellNames = {}, {}, {}, {}, {}, {}
-    _G.NUM_BAG_SLOTS, _G.NUM_TOTAL_EQUIPPED_BAG_SLOTS = 4, 5
+    W.money, W.used = 0, {}
+    _G.NUM_BAG_SLOTS, _G.NUM_TOTAL_EQUIPPED_BAG_SLOTS, _G.NUM_CONTAINER_FRAMES = 4, 5, 13
+    _G.Enum.BagIndex = { Backpack = 0, Bag_1 = 1, Bag_2 = 2, Bag_3 = 3, Bag_4 = 4, ReagentBag = 5 }
+    local function bagSize(bag)
+        local b = W.bags[bag]
+        return b and (b.size or #b) or 0
+    end
+    local function bagItem(bag, slot)
+        local b = W.bags[bag]
+        if not b or slot < 1 or slot > bagSize(bag) then return nil end
+        return b[slot]
+    end
+    local function linkOf(id, it)
+        return ("|cffffffff|Hitem:%d::::::::60:::::|h[%s]|h|r"):format(id, it and it.name or ("Item" .. id))
+    end
+    -- An item ID, or an item link.
+    local function idOf(item) return tonumber(item) or tonumber(tostring(item):match("item:(%d+)")) end
+    -- The bag item with this ID (for its name, quality, level and price).
+    local function bagEntry(id)
+        for _, b in pairs(W.bags) do
+            for _, it in pairs(b) do
+                if type(it) == "table" and it.itemID == id then return it end
+            end
+        end
+    end
+    local function s(v) return Secret.maybe(W.bagsSecret, v) end
     _G.C_Container = {
-        GetContainerNumSlots = function(bag) return W.bags[bag] and #W.bags[bag] or 0 end,
-        GetContainerItemInfo = function(bag, slot) return W.bags[bag] and W.bags[bag][slot] end,
+        GetContainerNumSlots = bagSize,
+        GetContainerNumFreeSlots = function(bag)
+            local n = 0
+            for slot = 1, bagSize(bag) do if not bagItem(bag, slot) then n = n + 1 end end
+            return n, 0
+        end,
+        GetContainerItemInfo = function(bag, slot)
+            local it = bagItem(bag, slot)
+            if not it then return nil end
+            return {
+                iconFileID = s(it.icon or (1000000 + it.itemID)), stackCount = s(it.stackCount or 1),
+                isLocked = s(it.locked == true), quality = s(it.quality or 1), isReadable = false, hasLoot = false,
+                hyperlink = s(linkOf(it.itemID, it)), isFiltered = false, hasNoValue = s(it.noValue == true),
+                itemID = s(it.itemID), isBound = false,
+            }
+        end,
+        GetContainerItemCooldown = function(bag, slot)
+            local it = bagItem(bag, slot)
+            local cd = it and it.cooldown
+            if not cd then return 0, 0, 1 end
+            return Secret.maybe(W.cooldownsSecret, cd[1]), Secret.maybe(W.cooldownsSecret, cd[2]), cd[3] or 1
+        end,
         GetItemCooldown = function(id)
             local cd = W.cooldowns[id]
             if cd then return cd[1], cd[2], 1 end
             return 0, 0, 1
         end,
+        -- At a merchant this sells the item; anywhere else it is "used".
+        UseContainerItem = function(bag, slot)
+            if W.combat then W.secureCalls[#W.secureCalls + 1] = "UseContainerItem" end
+            W.used[#W.used + 1] = bag .. ":" .. slot
+            local it = bagItem(bag, slot)
+            if it and W.merchant then
+                W.money = W.money + (it.sellPrice or W.prices[it.itemID] or 0) * (it.stackCount or 1)
+                W.bags[bag][slot] = nil
+            end
+        end,
     }
     _G.C_Item = {
-        GetItemInfo = function(id)
-            if W.uncached[id] then return nil end
-            return "Item" .. id, nil, nil, nil, W.minLevel[id] or 1, nil, nil, nil, nil, nil, W.prices[id] or 0
+        -- name, link, quality, level, minLevel, type, subType, stackCount,
+        -- equipLoc, texture, sellPrice, classID
+        GetItemInfo = function(item)
+            local id = idOf(item)
+            if not id or W.uncached[id] then return nil end
+            local it = bagEntry(id) or {}
+            return it.name or ("Item" .. id), linkOf(id, it), it.quality, it.level, W.minLevel[id] or 1, nil, nil, nil,
+                it.equipLoc, it.icon, it.sellPrice or W.prices[id] or 0, it.classID
         end,
         GetItemIconByID = function(id) return 1000000 + id end,
         IsUsableItem = function(id) return not W.unusable[id], false end,
         -- Items in bags always have instant info in the real client.
-        GetItemInfoInstant = function(id)
-            local i = W.instant[id] or { 0, 8 }
-            return id, nil, nil, nil, nil, i[1], i[2]
+        -- itemID, type, subType, equipLoc, icon, classID, subClassID
+        GetItemInfoInstant = function(item)
+            local id = idOf(item)
+            if not id then return nil end
+            local it = bagEntry(id) or {}
+            local i = W.instant[id] or { it.classID or 0, 8 }
+            return id, nil, nil, it.equipLoc, nil, i[1], i[2]
+        end,
+        GetDetailedItemLevelInfo = function(item)
+            local it = bagEntry(idOf(item))
+            return it and it.level or nil
+        end,
+        GetItemQualityColor = function(q)
+            local c = ({ [0] = { 0.62, 0.62, 0.62 }, [1] = { 1, 1, 1 }, [2] = { 0.12, 1, 0 }, [3] = { 0, 0.44, 0.87 },
+                [4] = { 0.64, 0.21, 0.93 } })[q] or { 1, 1, 1 }
+            return c[1], c[2], c[3], "ffffffff"
         end,
         GetItemNameByID = function(id) return W.names[id] or ("Item" .. id) end,
         GetItemSpell = function(id)
-            local s = W.spells[id]
-            if s then return "Spell", s end
+            local sp = W.spells[id]
+            if sp then return "Spell", sp end
         end,
         RequestLoadItemDataByID = function() end,
     }
+    _G.C_NewItems = {
+        IsNewItem = function(bag, slot) local it = bagItem(bag, slot) return it ~= nil and it.new == true end,
+        ClearAll = function()
+            for _, b in pairs(W.bags) do
+                for _, it in pairs(b) do if type(it) == "table" then it.new = nil end end
+            end
+        end,
+        RemoveNewItem = function(bag, slot) local it = bagItem(bag, slot) if it then it.new = nil end end,
+    }
+    _G.GetMoney = function() return W.money end
     _G.C_Spell = {
         GetSpellDescription = function(spellID) return W.descs[spellID] end,
         GetSpellName = function(spellID) return W.spellNames[spellID] end,
@@ -1409,6 +1503,12 @@ function T.runStateDrivers()
             end)
         end
     end
+end
+
+-- Open or close a merchant (MERCHANT_SHOW, MERCHANT_CLOSED).
+function T.merchant(open)
+    T.world.merchant = open and true or false
+    T.fire(open and "MERCHANT_SHOW" or "MERCHANT_CLOSED")
 end
 
 local function readToc(path)

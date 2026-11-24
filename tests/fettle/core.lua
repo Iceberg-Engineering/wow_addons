@@ -47,8 +47,8 @@ T.eq(FettleDB.assign.account, "Default", "account profile defaults to Default")
 T.check(rawget(FettleDB.profiles, "Default") ~= nil, "Default profile exists")
 T.eq(ns.Modules.state.Chat.status, "loaded", "Chat loaded")
 T.eq(ns.Modules.state.Units.status, "loaded", "Units loaded")
-T.eq(ns.Modules.state.Bags.status, "missing", "Bags not installed")
-T.eq(ns.Modules.state.Bags.reason, "not installed", "missing reason in words")
+T.eq(ns.Modules.state.Auras.status, "missing", "Auras not installed")
+T.eq(ns.Modules.state.Auras.reason, "not installed", "missing reason in words")
 T.eq(FettleTestLoaded[1], "Chat", "modules load in list order")
 
 -- Module settings by scope, with defaults and writes kept.
