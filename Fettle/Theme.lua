@@ -482,9 +482,9 @@ end
 
 -- /fettle scale <percent>
 local function pct(x) return math.floor(x * 100 + 0.5) end
-ns.commands = ns.commands or {}
-ns.commands.scale = function(arg)
+ns.AddCommand("scale", "/fettle scale [percent]", "say or set the size of Fettle's windows", function(arg)
     local n = tonumber((arg or ""):match("^(%d+)%%?$"))
+    if not n and strtrim(arg or "") ~= "" then return ns.Usage("scale") end
     if not n then
         local words = {}
         for _, x in ipairs(Themes.WINDOW_SCALES) do words[#words + 1] = pct(x) .. "%" end
@@ -493,7 +493,7 @@ ns.commands.scale = function(arg)
     end
     Themes.SetWindowScale(n / 100)
     ns.Print(("Window size set to %d%%."):format(pct(Themes.WindowScale())))
-end
+end)
 
 -- /fettle theme [name]: list themes, or use one in the active profile.
 -- /fettle theme copy <from> <name>, delete <name>, help. Names with spaces
@@ -509,27 +509,26 @@ local THEME_HELP = {
     "/fettle theme delete <name>: delete one of your own themes",
 }
 
-ns.commands = ns.commands or {}
-ns.commands.theme = function(arg)
+ns.AddCommand("theme", "/fettle theme [name|help]", "say which theme is used, or use another (help lists more)", function(arg)
     arg = arg or ""
     local w = ns.SplitWords and ns.SplitWords(arg) or {}
     local sub = w[1] and w[1]:lower()
     if arg == "" or sub == "list" then
         local names = {}
         for _, t in ipairs(Themes.List()) do names[#names + 1] = t.name end
-        ns.Print("theme: " .. ns.theme.name .. " (themes: " .. table.concat(names, ", ") .. ")")
+        ns.Print("Theme: " .. ns.theme.name .. " (themes: " .. table.concat(names, ", ") .. ").")
         return
     elseif sub == "help" then
         for _, line in ipairs(THEME_HELP) do ns.Print(line) end
         return
     elseif sub == "copy" then
-        if #w ~= 3 then return ns.Print("usage: " .. THEME_HELP[3]) end
+        if #w ~= 3 then return ns.Print("Usage: /fettle theme copy <from> <name>.") end
         local name, why = Themes.Copy(w[2], w[3])
         if not name then return ns.Print(why .. ".") end
         return ns.Print(("made %s from %s. Change it in /fettle, Themes; use it with /fettle theme %s"):format(
             name, themeName(Themes.Find(w[2])), name:find(" ") and ('"' .. name .. '"') or name))
     elseif sub == "delete" then
-        if #w ~= 2 then return ns.Print("usage: " .. THEME_HELP[4]) end
+        if #w ~= 2 then return ns.Print("Usage: /fettle theme delete <name>.") end
         local key = Themes.Find(w[2])
         if key and Themes.builtin[key] then return ns.Print("built-in themes can't be deleted.") end
         if not key or not Themes.Delete(key) then return ns.Print("no theme called " .. w[2] .. ".") end
@@ -541,5 +540,5 @@ ns.commands.theme = function(arg)
         ns.Print("no theme called " .. name .. ". /fettle theme help lists what you can do.")
         return
     end
-    ns.Print("theme: " .. themeName(Themes.Find(name)) .. (InCombatLockdown() and " (after combat)" or ""))
-end
+    ns.Print("Theme set to " .. themeName(Themes.Find(name)) .. (InCombatLockdown() and " (after combat)." or "."))
+end)

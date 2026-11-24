@@ -89,7 +89,7 @@ local after = false
 ns = loadAt(3, { [2] = { account = function(db) db.half = "changed"; error("bad step") end },
     [3] = { account = function() after = true end } })
 T.eq(#errors, 1, "failing step reported")
-T.check(said("couldn't update saved settings to version 2"), "player told")
+T.check(said("Couldn't update saved settings to version 2"), "player told")
 T.check(said("won't be saved"), "player told changes won't be saved")
 T.check(not after, "later steps don't run")
 T.check(ns.DB.heldAccount and not ns.DB.heldChar, "only the failing file is held")
@@ -184,7 +184,7 @@ ns.Takeover.Copy = function() return true end
 T.eq(ns.Takeover.Run({ ns.Modules.byKey.LFG }), 0, "no takeover while held")
 T.check(not disabled, "no standalone switched off")
 T.check(ns.Takeover.Offer(true), "the takeover command answers")
-T.check(said("can't take over this session"), "and says why")
+T.check(said("Can't take over this session"), "and says why")
 T.check(not ns.Takeover.Offer(false), "no automatic offer")
 
 T.done("migrations")

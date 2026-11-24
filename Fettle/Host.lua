@@ -25,6 +25,7 @@ function ns.NewHost(key, opts)
         prefix = m.addon, -- for global names (bindings, slash commands): unique per build
         title = m.title,
         isFettle = true,
+        L = ns.L, -- text a player reads: host.L["English text"] (2.17)
     }, Host)
     ns.DB.RegisterDefaults(key, m.scope, opts.defaults, opts.dataDefaults)
     ns.hosts[key] = host

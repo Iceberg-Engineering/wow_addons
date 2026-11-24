@@ -99,4 +99,7 @@ T.check(panel.color[1] ~= before, "to the new theme's colour")
 local btn = ns.UI.button(UIParent, "Go", function() end)
 T.check(btn.SetTip ~= nil, "buttons can say why they are greyed out")
 
+-- One slash pattern (2.17): an unknown command says so and points at help.
+SlashCmdList[ns.host.prefix:upper()]("xyz")
+T.check(T.world.printed[#T.world.printed]:find("Unknown command 'xyz'. Type /huddle help.", 1, true), "/huddle unknown command")
 T.done("lfg")

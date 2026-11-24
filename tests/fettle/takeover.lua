@@ -147,7 +147,7 @@ T.world.printed = {}
 F.Takeover.Offer(true)
 local said = false
 for _, line in ipairs(T.world.printed) do
-    if line:find("can't take over Huddle") and line:find("out of date") then said = true end
+    if line:find("Can't take over Huddle") and line:find("out of date") then said = true end
 end
 T.check(said, "the command says why Huddle can't be taken over")
 F.Takeover.Run({ F.Modules.byKey.LFG })

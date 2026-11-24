@@ -97,4 +97,7 @@ on.oldWhisperMode = "popout"
 T.world.cvars.whisperMode = "inline"
 T.fire("PLAYER_LOGOUT")
 T.eq(T.world.cvars.whisperMode, "inline", "Chat on: whisper setting stays inline at logout")
+-- One slash pattern (2.17): an unknown command says so and points at help.
+SlashCmdList["FETTLE_CHAT"]("xyz")
+T.check(T.world.printed[#T.world.printed]:find("Unknown command 'xyz'. Type /chinwag help.", 1, true), "/chinwag unknown command")
 T.done("chat")

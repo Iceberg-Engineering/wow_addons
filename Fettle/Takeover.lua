@@ -172,9 +172,8 @@ ns.On("PLAYER_LOGIN", function()
     C_Timer.After(3, function() Takeover.Offer(false) end)
 end)
 
-ns.commands = ns.commands or {}
-ns.commands.takeover = function()
+ns.AddCommand("takeover", "/fettle takeover", "offer again to move standalone Chinwag, Huddle and Larder into Fettle", function()
     if not Takeover.Offer(true) then
         ns.Print("nothing to take over: standalone Chinwag, Huddle and Larder aren't running on this character.")
     end
-end
+end)

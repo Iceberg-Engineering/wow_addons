@@ -149,19 +149,18 @@ function Fettle_OnAddonCompartmentEnter(_, frame) tooltip(frame, true) end
 function Fettle_OnAddonCompartmentLeave() GameTooltip:Hide() end
 
 -- /fettle minimap [on|off]
-ns.commands = ns.commands or {}
-ns.commands.minimap = function(arg)
+ns.AddCommand("minimap", "/fettle minimap on|off", "show or hide the minimap button", function(arg)
     arg = (arg or ""):lower()
     if arg == "on" or arg == "show" then
         Minimap_.SetShown(true)
     elseif arg == "off" or arg == "hide" then
         Minimap_.SetShown(false)
     elseif arg ~= "" then
-        return ns.Print("usage: /fettle minimap on|off")
+        return ns.Usage("minimap")
     else
         Minimap_.SetShown(not Minimap_.IsShown())
     end
     ns.Print(Minimap_.IsShown() and "Minimap button shown." or "Minimap button hidden. /fettle minimap on brings it back; the game's addon menu by the minimap still lists Fettle.")
-end
+end)
 
 ns.On("PLAYER_LOGIN", function() Minimap_.Refresh() end)

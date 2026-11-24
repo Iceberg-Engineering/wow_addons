@@ -625,8 +625,10 @@ local function Slash(msg)
     elseif cmd == "character" or cmd == "account" then
         db.perCharacter = cmd == "character"
         Print("new macros will be " .. cmd .. "-specific. Delete the existing Larder macros to move them.")
-    else
+    elseif cmd == "help" then
         for _, line in ipairs(HELP) do Print(line) end
+    else
+        Print(("Unknown command '%s'. Type /larder help."):format(cmd))
     end
 end
 SlashCmdList[SLASH] = Slash

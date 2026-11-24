@@ -79,5 +79,4 @@ function Perf.Report()
     return rows, total
 end
 
-ns.commands = ns.commands or {}
-ns.commands.perf = function() Perf.Report() end
+ns.AddCommand("perf", "/fettle perf", "show how much memory and CPU each part uses", function() Perf.Report() end)

@@ -66,6 +66,7 @@ for _, kind in ipairs(HOSTS) do
         "FrameTextScale", "On", "Off", "OnReady", "OnLogout", "RunOutOfCombat", "Print" }) do
         T.check(type(host[method]) == "function", name("has " .. method))
     end
+    T.eq(host.L["Some text"], "Some text", name("L gives the English until a translation exists"))
 
     -- READY and OnReady: callbacks queued before login run at login, in
     -- order, before READY; an error in one doesn't stop the rest.
@@ -252,7 +253,7 @@ for _, kind in ipairs(HOSTS) do
     -- Print says something in chat.
     local before = #T.world.printed
     host:Print("hello")
-    T.check(#T.world.printed > before and T.world.printed[#T.world.printed]:find("hello", 1, true), name("Print"))
+    T.check(#T.world.printed > before and T.world.printed[#T.world.printed]:find("Hello", 1, true), name("Print"))
 end
 
 -- Fettle namespaces combat-queue keys by module: two modules using the same

@@ -411,7 +411,8 @@ end
 local function aboutEntries()
     return {
         { type = "header", text = F.NAME .. " " .. F.VERSION },
-        { type = "text", text = "A lightweight, modular replacement for the game's UI. /fettle opens this window; /fettle modules, /fettle profile and /fettle theme work from chat." },
+        { type = "text", text = "A lightweight, modular replacement for the game's UI." },
+        { type = "text", text = "Chat commands:\n" .. table.concat(F.HelpLines(), "\n") },
         { type = "text", text = "MIT licence, Iceberg Engineering AB. Fonts under the SIL Open Font License." },
     }
 end
