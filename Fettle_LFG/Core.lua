@@ -48,9 +48,7 @@ function Core.ClassName(class)
     return class and (class:sub(1, 1) .. class:sub(2):lower()) or "?"
 end
 
-local function isSecret(v)
-    return issecretvalue ~= nil and v ~= nil and issecretvalue(v) and true or false
-end
+local isSecret = ns.host:Secret().IsSecret
 Core.IsSecret = isSecret
 
 -- True while the game hides search results from addons.

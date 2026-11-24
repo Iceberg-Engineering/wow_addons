@@ -208,7 +208,7 @@ function Item.UpdateCooldown(b)
     -- A secret cooldown can't be checked here: hand it to the cooldown as it
     -- is. Clients that refuse secret times there raise an error, caught, and
     -- the swipe is cleared rather than left from an earlier item.
-    if issecretvalue and (issecretvalue(start) or issecretvalue(duration) or issecretvalue(enable)) then
+    if not Fettle.Secret.NoneSecret(start, duration, enable) then
         if not pcall(cd.SetCooldown, cd, start, duration) and cd.Clear then cd:Clear() end
         return
     end

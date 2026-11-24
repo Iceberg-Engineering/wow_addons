@@ -65,15 +65,10 @@ ns.L = ns.host.L
 -- Not secret, and not nil. XP and reputation are not secret today; they
 -- are still read through this check, so a value the game one day hides is
 -- never compared or used in maths.
-function ns.readable(v)
-    return v ~= nil and not (issecretvalue and issecretvalue(v)) -- secret-ok
-end
+ns.readable = Fettle.Secret.Readable
 
 -- A readable number, or nil.
-function ns.number(v)
-    if ns.readable(v) and type(v) == "number" then return v end
-    return nil
-end
+ns.number = Fettle.Secret.Number
 
 -- Call a game function that may be missing on this client, or may error:
 -- its results, or nothing.

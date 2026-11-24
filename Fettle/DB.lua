@@ -714,12 +714,14 @@ function DB.GetLayout(name)
     return attach(l, DB.ACCOUNT.layouts["?"])
 end
 
+local isSecret = ns.Secret.IsSecret
+
 -- The player's spec index, or nil while it is not known (at login, or a
 -- character below the level that picks one).
 function DB.SpecIndex()
     local get = C_SpecializationInfo and C_SpecializationInfo.GetSpecialization or GetSpecialization
     local spec = get and get()
-    if issecretvalue(spec) or type(spec) ~= "number" or spec < 1 then return nil end -- secret-ok: checked first
+    if isSecret(spec) or type(spec) ~= "number" or spec < 1 then return nil end -- secret-ok: checked first
     return spec
 end
 
@@ -729,13 +731,13 @@ function DB.PlayerRole()
     local assign = DB.account.assign
     if assign.useGroupRole and IsInGroup() then
         local role = UnitGroupRolesAssigned("player")
-        if not issecretvalue(role) and role ~= "NONE" then return role end -- secret-ok: checked first
+        if not isSecret(role) and role ~= "NONE" then return role end -- secret-ok: checked first
     end
     local spec = DB.SpecIndex()
     if spec then
         local info = C_SpecializationInfo and C_SpecializationInfo.GetSpecializationInfo or GetSpecializationInfo
         local role = select(5, info(spec))
-        if not issecretvalue(role) and type(role) == "string" then return role end -- secret-ok: checked first
+        if not isSecret(role) and type(role) == "string" then return role end -- secret-ok: checked first
     end
 end
 
@@ -743,7 +745,7 @@ function DB.SpecKey()
     local spec = DB.SpecIndex()
     if not spec then return nil end
     local _, class = UnitClass("player")
-    if issecretvalue(class) then return nil end
+    if isSecret(class) then return nil end
     return class .. ":" .. spec -- secret-ok: checked above
 end
 

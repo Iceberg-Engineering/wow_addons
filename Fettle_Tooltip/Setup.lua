@@ -40,9 +40,7 @@ ns.L = ns.host.L
 
 -- Not secret, and not nil. Tooltip data, unit identity and the text the
 -- game put on a tooltip line can all be secret in combat.
-function ns.readable(v)
-    return v ~= nil and not (issecretvalue and issecretvalue(v)) -- secret-ok
-end
+ns.readable = Fettle.Secret.Readable
 
 -- Fettle's look and lines are on (the choice is Fettle's).
 function ns.Styled(db)

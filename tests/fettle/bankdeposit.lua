@@ -469,6 +469,27 @@ T.eq(T.world.isSecretNilCalls, nilCalls, "issecretvalue never given nil")
 T.world.strictIsSecret = false
 C_Bank.CanUseBank = canUseBank
 T.banker(false)
+-- A secret answer from CanUseBank (R4.9): unknown, so usable, and the item
+-- is stored. Deposit.lua checks each answer as the call returns it, never
+-- naming the raw value first: under Secret.strictNil a local holding the
+-- secret compared with nil raises, as a client that refuses secret == nil
+-- would.
+C_Bank.CanUseBank = function() return T.Secret.new(false) end
+T.world.strictIsSecret = true
+nilCalls = T.world.isSecretNilCalls
+local unhook = T.Secret.strictNil("Fettle_Bags/Deposit%.lua$")
+T.banker(true)
+T.world.bags[0][9] = item(4548, "Unbound Charm", { classID = 4 })
+W.Refresh()
+n = #T.world.useLog
+local okClick, why = pcall(T.mouseClick, W.Button(0, 9), "RightButton")
+unhook()
+T.check(okClick, "a secret CanUseBank: no secret compared with nil: " .. tostring(why))
+T.eq(T.lastUse(n), "deposit:0", "a secret CanUseBank: the charm is stored in the character bank")
+T.eq(T.world.isSecretNilCalls, nilCalls, "a secret CanUseBank: issecretvalue never given nil")
+T.world.strictIsSecret = false
+C_Bank.CanUseBank = canUseBank
+T.banker(false)
 T.banker(true)
 T.eq(Deposit.BankType(), 0, "the character bank again at a banker")
 T.banker(false)

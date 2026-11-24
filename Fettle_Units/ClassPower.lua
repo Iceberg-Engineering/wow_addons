@@ -17,13 +17,8 @@ local WHITE = "Interface\\Buttons\\WHITE8x8"
 local MAX_PIPS = 10
 local GAP = 2
 
-local function readable(...)
-    if not issecretvalue then return true end
-    for i = 1, select("#", ...) do
-        if issecretvalue((select(i, ...))) then return false end -- secret-ok
-    end
-    return true
-end
+-- None of the values is secret (nil passes: callers test it themselves).
+local noneSecret = Fettle.Secret.NoneSecret
 
 local function powerType(name, number)
     local pt = Enum and Enum.PowerType and rawget(Enum.PowerType, name)
@@ -34,7 +29,7 @@ end
 local function specIndex()
     local get = C_SpecializationInfo and C_SpecializationInfo.GetSpecialization or GetSpecialization
     local spec = get and get()
-    if not readable(spec) or type(spec) ~= "number" then return nil end -- secret-ok (the check)
+    if not noneSecret(spec) or type(spec) ~= "number" then return nil end -- secret-ok (the check)
     return spec
 end
 
@@ -44,7 +39,7 @@ local CLASS = {
     ROGUE = { name = "ComboPoints", number = 4, token = "COMBO_POINTS" },
     DRUID = { name = "ComboPoints", number = 4, token = "COMBO_POINTS", need = function()
         local shown = UnitPowerType("player")
-        return readable(shown) and shown == powerType("Energy", 3) -- secret-ok (checked)
+        return noneSecret(shown) and shown == powerType("Energy", 3) -- secret-ok (checked)
     end },
     PALADIN = { name = "HolyPower", number = 9, token = "HOLY_POWER" },
     WARLOCK = { name = "SoulShards", number = 7, token = "SOUL_SHARDS" },
@@ -61,7 +56,7 @@ local AMOUNT = { UNIT_POWER_FREQUENT = true, UNIT_MAXPOWER = true, UNIT_POWER_PO
 
 local function classDef()
     local _, class = UnitClass("player")
-    return readable(class) and CLASS[class] or nil -- secret-ok (checked)
+    return noneSecret(class) and CLASS[class] or nil -- secret-ok (checked)
 end
 
 function ns.NewClassPower()
@@ -200,7 +195,7 @@ function ClassPower:Update()
         return
     end
     local cur, max = UnitPower("player", pt), UnitPowerMax("player", pt)
-    if readable(cur, max) then -- secret-ok (the check)
+    if noneSecret(cur, max) then -- secret-ok (the check)
         if type(max) ~= "number" or max <= 0 then -- secret-ok (checked)
             self.frame:Hide()
             return
@@ -219,7 +214,7 @@ function ClassPower:Update()
         self.bar:SetMinMaxValues(0, max)
         self.bar:SetValue(cur)
         self.bar:Show()
-        if readable(max) and type(max) == "number" and max > 1 and max <= MAX_PIPS then -- secret-ok (checked first)
+        if noneSecret(max) and type(max) == "number" and max > 1 and max <= MAX_PIPS then -- secret-ok (checked first)
             self:Marks(max)
         else
             self:Marks(nil)

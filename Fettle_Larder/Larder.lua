@@ -149,9 +149,7 @@ function HasWellFed()
     return aura ~= false
 end
 
-local function isSecret(v)
-    return issecretvalue ~= nil and issecretvalue(v) and true or false
-end
+local isSecret = ns.host:Secret().IsSecret
 
 -- The player's class file name ("PRIEST"). A secret (never expected for the
 -- player, but the API allows it) reads as unknown.

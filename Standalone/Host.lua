@@ -11,6 +11,7 @@
 --   - AddMovable places the frame at its default position (no Edit Mode)
 --   - AddSettingsPage only records the page; the addon shows its own window
 --   - Kit() is the same widget kit as Fettle's (copied in as Shared/Kit.lua)
+--     and Secret() the same secret check (Shared/Secret.lua)
 -- Saved settings keep the format the addon always had: missing keys are
 -- filled in from the defaults (tables as fresh copies), so existing players'
 -- files load unchanged. Once a session each table is first checked against
@@ -274,6 +275,12 @@ function Host:Kit()
         Kit.setFont = function(fs, which, size) self:SetFont(fs, which, size) end
     end
     return Kit
+end
+
+-- The one secret-value check (Shared/Secret.lua, the same file as
+-- Fettle's Secret.lua).
+function Host:Secret() -- luacheck: ignore 212
+    return ns.Secret
 end
 
 -- max caps only growth from the frame text size, as in Fettle's host; the

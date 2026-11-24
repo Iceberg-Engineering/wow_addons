@@ -25,9 +25,7 @@ local bar = UnitBars.NewBar
 local PREDICTED = { player = true, target = true, focus = true }
 ns.PREDICTED = PREDICTED
 
-local function readable(v)
-    return v ~= nil and not (issecretvalue and issecretvalue(v)) -- secret-ok
-end
+local readable = Fettle.Secret.Readable
 
 -- The unit each frame shows instead while the player is in a vehicle with
 -- its own unit frame (the player frame shows the vehicle, the pet frame

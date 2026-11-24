@@ -171,23 +171,15 @@ events:SetScript("OnEvent", function() Deposit.Resync() end)
 -- tabs is bought (FetchNumPurchasedBankTabs 0, as the game's sort button
 -- checks). Unknown (an older client without the call, a secret, or no
 -- answer where one is expected) counts as yes: the game's own click would
--- send it too. Nil is never handed to issecretvalue (its argument is not
--- nilable).
+-- send it too. Each answer goes straight through ns.plain (Fettle.Secret),
+-- so the raw value is never named, let alone compared, before it is
+-- checked, and nil is never handed to issecretvalue.
 local function usable(kind)
     if not C_Bank then return true end
     local bankType = ns.BankType(kind)
-    if C_Bank.CanUseBank then
-        local can = C_Bank.CanUseBank(bankType)
-        if can ~= nil and ns.plain(can) == false then return false end
-    end
-    if C_Bank.FetchBankLockedReason then
-        local reason = C_Bank.FetchBankLockedReason(bankType)
-        if reason ~= nil and ns.plain(reason) ~= nil then return false end
-    end
-    if C_Bank.FetchNumPurchasedBankTabs then
-        local n = C_Bank.FetchNumPurchasedBankTabs(bankType)
-        if n ~= nil and type(ns.plain(n)) == "number" and n == 0 then return false end
-    end
+    if C_Bank.CanUseBank and ns.plain(C_Bank.CanUseBank(bankType)) == false then return false end
+    if C_Bank.FetchBankLockedReason and ns.plain(C_Bank.FetchBankLockedReason(bankType)) ~= nil then return false end
+    if C_Bank.FetchNumPurchasedBankTabs and ns.plain(C_Bank.FetchNumPurchasedBankTabs(bankType)) == 0 then return false end
     return true
 end
 

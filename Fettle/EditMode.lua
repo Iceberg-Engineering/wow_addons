@@ -64,12 +64,11 @@ function Edit.ActiveLayoutKey()
     end
     if types.Character ~= nil and info.layoutType == types.Character then
         local name, realm = UnitFullName("player")
-        if issecretvalue and (issecretvalue(name) or issecretvalue(realm)) then -- secret-ok
+        if not ns.Secret.NoneSecret(name, realm) then
             name, realm = nil, nil
         end
         if type(realm) ~= "string" or #realm == 0 then -- secret-ok (checked above)
-            realm = GetNormalizedRealmName and GetNormalizedRealmName()
-            if issecretvalue and issecretvalue(realm) then realm = nil end -- secret-ok
+            realm = ns.Secret.Plain(GetNormalizedRealmName and GetNormalizedRealmName())
         end
         return "char:" .. (name or "?") .. "-" .. (realm or "?") .. ":" .. info.layoutName -- secret-ok (checked above)
     end

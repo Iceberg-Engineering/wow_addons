@@ -69,6 +69,17 @@ local function positionSecret(spec, i)
     return spec[i] == true
 end
 
+-- Calls that check a value for secrecy (Fettle/Secret.lua and the local
+-- names modules give its functions).
+local CHECKS = { "issecretvalue", "IsSecret", "isSecret", "NoneSecret", "noneSecret", "Readable", "readable",
+    "Plain", "plain", "Number", "number" }
+
+-- Files that may call issecretvalue itself.
+local function mayCallIssecretvalue(file)
+    file = file:gsub("^%./", "")
+    return file == "Fettle/Secret.lua" or file:find("^Fettle_Probe/") ~= nil
+end
+
 local KEYWORDS = { "if", "elseif", "while", "until", "and", "or", "not", "return" }
 
 local function lines(cmd)
@@ -172,8 +183,21 @@ local function check(file)
     local n = 0
     for line in (src .. "\n"):gmatch("([^\n]*)\n") do
         n = n + 1
-        -- issecretvalue(x) is the safe way to test a secret: drop it first.
-        local code = line:gsub("%-%-.*$", ""):gsub("issecretvalue%s*%b()", "true") .. " "
+        -- issecretvalue(x) and the core's checks (Fettle/Secret.lua, and the
+        -- names modules give them) are the safe way to test a secret: drop
+        -- them first.
+        local raw = line:gsub("%-%-.*$", "")
+        local code = raw
+        for _, name in ipairs(CHECKS) do
+            code = code:gsub("%f[%w_]" .. name .. "%s*%b()", "true")
+        end
+        code = code .. " "
+        -- One secret check: issecretvalue is called only in Fettle/Secret.lua
+        -- (and the probe, which tests the API itself). A secret-ok comment
+        -- does not excuse it.
+        if raw:find("%f[%w_]issecretvalue%f[^%w_]") and not mayCallIssecretvalue(file) then
+            problems[#problems + 1] = ("%s:%d: issecretvalue used directly: use Fettle.Secret (host:Secret())"):format(file, n)
+        end
         if not line:find("%-%-%s*secret%-ok") then
             local function flag(what, api, how)
                 problems[#problems + 1] = ("%s:%d: %s (from %s) %s"):format(file, n, what, api, how)

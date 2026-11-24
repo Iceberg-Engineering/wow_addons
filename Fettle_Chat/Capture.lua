@@ -27,9 +27,7 @@ local Core = ns.Core
 local Capture = {}
 ns.Capture = Capture
 
-local function isSecret(v)
-    return issecretvalue ~= nil and v ~= nil and issecretvalue(v) and true or false
-end
+local isSecret = ns.host:Secret().IsSecret
 Capture.IsSecret = isSecret
 
 local eventGroups -- event -> { group keys }

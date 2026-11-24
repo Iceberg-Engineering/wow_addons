@@ -13,7 +13,7 @@ local Button = ns.Button
 local function setCooldown(cd, spellID, start, duration)
     -- Plain times whenever they can be read (pet spells' cooldowns are the
     -- pet's, which the spell duration object may not cover).
-    if not (issecretvalue and (issecretvalue(start) or issecretvalue(duration))) then
+    if Fettle.Secret.NoneSecret(start, duration) then
         cd:SetCooldown(start or 0, duration or 0) -- secret-ok: checked just above
         return
     end

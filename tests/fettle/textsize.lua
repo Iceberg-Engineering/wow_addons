@@ -135,7 +135,7 @@ T.world.sv = { FettleDB = { windowText = 1.3 }, LarderCharDB = { windowText = 1.
 local sns = {}
 -- The standalone's load order (Larder/Larder.toc; Shared/ is Fettle/Kit.lua
 -- and Standalone/Host.lua).
-for _, file in ipairs({ "Fettle/Kit.lua", "Standalone/Host.lua", "Fettle_Larder/Defaults.lua", "Larder/Setup.lua",
+for _, file in ipairs({ "Fettle/Kit.lua", "Fettle/Secret.lua", "Standalone/Host.lua", "Fettle_Larder/Defaults.lua", "Larder/Setup.lua",
     "Fettle_Larder/Data.lua", "Fettle_Larder/Core.lua", "Fettle_Larder/Buff.lua", "Fettle_Larder/Larder.lua",
     "Fettle_Larder/UI.lua", "Fettle_Larder/Config.lua", "Fettle_Larder/Indicator.lua", "Fettle_Larder/Minimap.lua" }) do
     assert(loadfile(file))("Larder", sns)

@@ -136,10 +136,8 @@ local readable = ns.readable
 local Coords = {}
 ns.WorldMapCoords = Coords -- (tests)
 
--- A number we may do maths on.
-local function number(v)
-    return readable(v) and type(v) == "number" and v
-end
+-- A number we may do maths on, or nil.
+local number = Fettle.Secret.Number
 
 -- The player's position on one map (0..1), or nil when there is none to
 -- show: no position, a secret one, or an error (a failed GetXY gives no

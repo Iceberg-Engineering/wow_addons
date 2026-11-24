@@ -305,9 +305,7 @@ end
 -- and wraps every read in pcall. Callers get nil when the buffs are unknown
 -- and keep whatever they believed before.
 
-local function isSecret(v)
-    return issecretvalue ~= nil and issecretvalue(v) and true or false
-end
+local isSecret = ns.host:Secret().IsSecret
 
 -- True when Larder may try to read the player's auras right now.
 function Core.AurasReadable()
@@ -355,7 +353,7 @@ end
 function Core.AurasChanged(info)
     if type(info) ~= "table" then return true end
     local full = info.isFullUpdate
-    if issecretvalue and issecretvalue(full) then return true end -- secret-ok
+    if isSecret(full) then return true end
     if full then return true end -- secret-ok
     local added, removed = info.addedAuras, info.removedAuraInstanceIDs
     return (type(added) == "table" and next(added) ~= nil)

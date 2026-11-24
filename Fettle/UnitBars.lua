@@ -11,24 +11,11 @@ ns.UnitBars = UnitBars
 
 UnitBars.WHITE = "Interface\\Buttons\\WHITE8x8"
 
--- Nil is tested with type(v) == "nil", never v == nil (R3.4): type()
--- answers for a secret too (the hidden value's type, never "nil") and
--- compares nothing, while whether the client allows secret == nil from
--- addon code is for the probe to say. And issecretvalue is never given nil:
--- the API docs type its argument Nilable = false.
--- True for a value that is secret.
-local function isSecret(v)
-    if type(v) == "nil" or not issecretvalue then return false end
-    return issecretvalue(v)
-end
+-- The core's one secret check (Secret.lua): IsSecret is true for a secret
+-- (never asking issecretvalue about nil), Readable for a value that is not
+-- nil and not secret. Kept here under their old names for Units and Group.
+local isSecret, readable = ns.Secret.IsSecret, ns.Secret.Readable
 UnitBars.IsSecret = isSecret
-
--- True for a value addon code may compare or use as a key: not nil, and
--- not secret.
-local function readable(v)
-    if type(v) == "nil" then return false end
-    return not isSecret(v)
-end
 UnitBars.Readable = readable
 
 -- A status bar with a background, both on the plain white texture.

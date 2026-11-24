@@ -67,10 +67,10 @@ end
 -- A value the game might one day hand over as a secret (item data is not
 -- secret today, but reading it costs nothing): nil when it is, so it is
 -- never compared or used as a key.
-function ns.plain(v)
-    if issecretvalue and issecretvalue(v) then return nil end
-    return v
-end
+-- Nil stays nil, and issecretvalue is never asked about it (Secret.lua).
+-- Call it on the API's result, so the raw value is never named unchecked:
+-- local n = ns.plain(C_Bank.FetchNumPurchasedBankTabs(t)).
+ns.plain = Fettle.Secret.Plain
 
 -- Number limits: the ranges of the settings page's sliders (they take them
 -- from here), known before the window is first drawn (roadmap R3.1).

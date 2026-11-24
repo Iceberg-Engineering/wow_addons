@@ -63,6 +63,12 @@ function Host:Kit() -- luacheck: ignore 212
     return ns.Kit
 end
 
+-- The one secret-value check (Fettle/Secret.lua): IsSecret, Readable,
+-- NoneSecret, Plain, Number. The standalone host gives the same file.
+function Host:Secret() -- luacheck: ignore 212
+    return ns.Secret
+end
+
 -- Add or change number limits after NewHost, { [dotted path] = { min, max, whole } }.
 -- Stored values are clamped now; when one changed, the module's
 -- LIMITS_CHANGED handlers (its redraw) run, after READY and out of
