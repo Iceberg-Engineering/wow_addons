@@ -52,7 +52,8 @@ local function mockObject()
         SetHeight = function(self, h) self.height = h end,
         GetFrameLevel = function() return 1 end,
         GetNumPoints = function(self) return rawget(self, "point") and 1 or 0 end,
-        GetFont = function() return "font" end,
+        GetFont = function(self) return rawget(self, "font") or "font" end,
+        SetFont = function(self, f) self.font = f end,
         HasFocus = function() return false end,
         SetScript = function(self, name, fn) self.scripts[name] = fn end,
         GetScript = function(self, name) return self.scripts[name] end,
@@ -83,7 +84,7 @@ local frames = {}
 
 local Core -- set once the addon is loaded
 local function resetWorld()
-    if Core then Core.ClearCache() end
+    if Core then Core.ClearCache(); Core.Invalidate() end
     W = {
         results = {},       -- [id] = { info = {...}, players = { ... }, counts = {...} }
         order = {},         -- result ids in the order the game returns them
@@ -112,7 +113,7 @@ end
 UIParent = mockObject()
 UISpecialFrames = {}
 GameTooltip = mockObject()
-STANDARD_TEXT_FONT = "font"
+STANDARD_TEXT_FONT = "Fonts\\FRIZQT__.TTF"
 GetLocale = GetLocale or function() return "enUS" end
 IsLoggedIn = IsLoggedIn or function() return false end
 geterrorhandler = geterrorhandler or function() return function(e) error(e, 0) end end
@@ -133,7 +134,17 @@ function GetCVarBool(name) return W.cvars[name] == "1" end
 function SetCVar(name, v) W.cvars[name] = tostring(v) end
 function HideUIPanel(f) W.hidPanels = W.hidPanels + 1; f:Hide() end
 
-C_Timer = { After = function(_, fn) W.timers[#W.timers + 1] = fn end }
+C_Timer = {
+    After = function(_, fn) W.timers[#W.timers + 1] = fn end,
+    NewTicker = function(_, fn)
+        local t = { fn = fn, Cancel = function(self) self.cancelled = true end }
+        W.tickers = W.tickers or {}
+        W.tickers[#W.tickers + 1] = t
+        return t
+    end,
+}
+
+function GetTime() return W.clock or 1000 end
 local function runTimers()
     local t = W.timers
     W.timers = {}
@@ -172,7 +183,10 @@ C_LFGList = {
     GetFilteredSearchResults = function()
         return #W.order, W.order
     end,
-    GetSearchResultInfo = function(id) return W.results[id] and W.results[id].info end,
+    GetSearchResultInfo = function(id)
+        W.reads = (W.reads or 0) + 1
+        return W.results[id] and W.results[id].info
+    end,
     GetSearchResultPlayerInfo = function(id, i) return W.results[id] and W.results[id].players[i] end,
     GetSearchResultLeaderInfo = function(id)
         local r = W.results[id]
@@ -570,6 +584,41 @@ do
     runTimers()
     eq(f.searchButton.enabled, true, "enabled once results arrive")
 
+    -- PERF-01: results are read once; scrolling, selecting and the clock
+    -- repaint from the cache. A result update re-reads only that result.
+    B.Render()
+    W.reads = 0
+    B.Render()
+    eq(W.reads, 0, "a second render reads nothing")
+    local body
+    for _, fr in ipairs(frames) do if fr.scripts.OnMouseWheel then body = fr end end
+    body.scripts.OnMouseWheel(body, -1)
+    row1.scripts.OnClick(row1, "LeftButton")
+    eq(W.reads, 0, "scrolling and selecting read nothing")
+    W.results[1].info.comment = "changed"
+    events.scripts.OnEvent(events, "LFG_LIST_SEARCH_RESULT_UPDATED", 1)
+    runTimers()
+    eq(W.reads, 1, "an updated result is read again on its own")
+    eq(B.GetShown()[1] ~= nil, true, "list still there")
+    W.reads = 0
+    events.scripts.OnEvent(events, "LFG_LIST_SEARCH_RESULTS_RECEIVED")
+    runTimers()
+    eq(W.reads, 3, "new results: every result read again")
+    -- The "Listed" clock: a 15 s ticker while open, no per-frame OnUpdate.
+    check(f.scripts.OnUpdate == nil, "no OnUpdate on the window")
+    check(W.tickers and #W.tickers >= 1 and not W.tickers[#W.tickers].cancelled, "ticker runs while open")
+    W.results[2].info.age = 60
+    Core.Invalidate()
+    B.Render()
+    W.clock = (W.clock or 1000) + 120
+    local healyRow
+    for _, fr in ipairs(frames) do if rawget(fr, "row") and fr.row.name == "Healy" then healyRow = fr end end
+    W.tickers[#W.tickers].fn()
+    eq(healyRow.age.text, Core.FormatAge(180), "age counts on from when it was read")
+    -- UX-09: names and the search box use the game's font (every script).
+    eq(healyRow.name.font, STANDARD_TEXT_FONT, "player names in the game's font")
+    eq(f.search.font, STANDARD_TEXT_FONT, "search box in the game's font")
+
     -- Lockdown empties the list and says why.
     W.locked = true
     B.Render()
@@ -579,6 +628,7 @@ do
     B.Render()
     B.Hide()
     eq(B.IsShown(), false, "closes")
+    check(W.tickers[#W.tickers].cancelled, "ticker stops when closed")
 end
 
 ---------------------------------------------------------------------------

@@ -320,7 +320,7 @@ local function makeRow(list, i)
     b.selBar:SetPoint("TOPLEFT"); b.selBar:SetPoint("BOTTOMLEFT"); b.selBar:SetWidth(2)
     b.selBar:Hide()
 
-    b.name = columnText(b, COLUMNS[1], "bodyBold", 12.5)
+    b.name = columnText(b, COLUMNS[1], "player", 12.5) -- any script
     b.level = columnText(b, COLUMNS[2], "mono", 11.5)
     b.classIcon = b:CreateTexture(nil, "ARTWORK")
     b.classIcon:SetSize(16, 16)
@@ -350,18 +350,18 @@ local function makeRow(list, i)
         if not row or row.self then return end
         if button == "RightButton" then
             selectedId = row.id
-            Browser.Render()
+            Browser.Paint()
             rowMenu(self, row)
         else
             selectedId = (selectedId ~= row.id) and row.id or nil
-            Browser.Render()
+            Browser.Paint()
         end
     end)
     b:SetScript("OnDoubleClick", function(self)
         if self.row then
             selectedId = self.row.id
             Core.Whisper(self.row)
-            Browser.Render()
+            Browser.Paint()
         end
     end)
     return b
@@ -415,7 +415,7 @@ local function paintRow(b, row)
         b.size:SetText(row.max and (row.size .. "/" .. row.max) or tostring(row.size))
     end
     b.size:SetTextColor(color(UI.MUTED))
-    b.age:SetText(Core.FormatAge(row.age))
+    b.age:SetText(Core.FormatAge(Core.Age(row)))
     b.age:SetTextColor(color(UI.DIM))
 
     local sel = row.id == selectedId
@@ -495,6 +495,9 @@ local function updateControls()
     frame.listButton:setLabel(ns.Listing.ButtonLabel())
 end
 
+-- Read (from Core's row cache), filter, sort, then paint. Call when the
+-- results, a filter or the sort changed.
+local totalFound
 function Browser.Render()
     if not frame or not frame:IsShown() then return end
     local d = db()
@@ -506,7 +509,15 @@ function Browser.Render()
     allCount = #all
     shown = Core.Sort(Core.Filter(all, d.filters), d.sortKey, d.sortDesc)
     if selectedId and not selectedRow() then selectedId = nil end
+    totalFound = total
+    Browser.Paint()
+end
 
+-- Repaint from the rows already read, filtered and sorted: scrolling,
+-- selecting and the "Listed" clock. No API reads, no new tables.
+function Browser.Paint()
+    if not frame or not frame:IsShown() then return end
+    local total = totalFound
     local max = clampOffset()
     for i, b in ipairs(rows) do paintRow(b, shown[offset + i]) end
     frame.scroll:SetMinMaxValues(0, max)
@@ -617,7 +628,7 @@ local function build()
     f.searchButton = UI.button(browse, "Search", function() doSearch() end, true)
     f.searchButton:SetPoint("LEFT", f.activity, "RIGHT", 8, 0)
 
-    f.search = UI.textBox(browse, 230)
+    f.search = UI.textBox(browse, 230, false, true)
     f.search:SetPoint("TOPRIGHT", -PAD, TOOLBAR_Y)
     f.searchHint = UI.text(f.search, "body", 11.5, UI.DIM)
     f.searchHint:SetPoint("LEFT", 7, 0)
@@ -793,7 +804,7 @@ local function build()
     body:SetScript("OnMouseWheel", function(_, delta)
         offset = offset - delta * 3
         clampOffset()
-        Browser.Render()
+        Browser.Paint()
     end)
     local listHeight = HEIGHT + LIST_TOP - FOOTER - 22
     for i = 1, math.floor(listHeight / ROW_H) do rows[i] = makeRow(body, i) end
@@ -816,7 +827,7 @@ local function build()
         local v = math.floor(value + 0.5)
         if v ~= offset then
             offset = v
-            Browser.Render()
+            Browser.Paint()
         end
     end)
     f.scroll = scroll
@@ -839,17 +850,15 @@ local function build()
     f.whisper = UI.button(browse, "Send Message", function() Core.Whisper(selectedRow()) end)
     f.whisper:SetPoint("RIGHT", f.invite, "LEFT", -8, 0)
 
-    -- "Listed" times move on; redraw now and then.
-    local acc = 0
-    f:SetScript("OnUpdate", function(_, dt)
-        acc = acc + dt
-        if acc >= 15 then
-            acc = 0
-            Browser.Render()
-        end
+    -- "Listed" times move on: repaint every 15 s while the window is open
+    -- (ages count on from when each row was read, Core.Age).
+    local ticker
+    f:SetScript("OnShow", function()
+        UI.Refont()
+        if not ticker then ticker = C_Timer.NewTicker(15, Browser.Paint) end
     end)
-    f:SetScript("OnShow", function() UI.Refont() end)
     f:SetScript("OnHide", function()
+        if ticker then ticker:Cancel(); ticker = nil end
         GameTooltip:Hide()
         docked = false
         ns.Listing.OnWindowHidden()
