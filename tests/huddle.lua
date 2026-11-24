@@ -859,6 +859,42 @@ local function suite(build)
         eq(B.IsShown(), false, "off: Huddle stays closed")
         LFGParentFrame:Hide(); LFGBrowseFrame:Hide()
 
+        -- hide (R2.4): the panel closes and nothing opens; Huddle still
+        -- opens on its own, and "the game's panel" still opens it.
+        ns.SetMode("hide")
+        eq(db.mode, "hide", "hide: saved")
+        LFGParentFrame:Show(); LFGBrowseFrame:Show()
+        runTimers()
+        eq(LFGParentFrame:IsShown(), false, "hide: the game's panel closes")
+        eq(B.IsShown(), false, "hide: Huddle stays closed")
+        LFGBrowseFrame:Hide()
+        ns.Toggle()
+        eq(B.IsShown(), true, "hide: the key binding still opens Huddle")
+        LFGParentFrame:Show(); LFGBrowseFrame:Show()
+        runTimers()
+        eq(B.IsShown(), true, "hide: an open Huddle is left open")
+        B.Hide()
+        LFGBrowseFrame:Hide()
+        ns.OpenBlizzardPanel(2)
+        runTimers()
+        eq(LFGParentFrame:IsShown(), true, "hide: the game's panel opens when asked for by name")
+        LFGParentFrame:Hide(); LFGBrowseFrame:Hide()
+        LFGParentFrame.selectedTab = 3
+        LFGParentFrame:Show()
+        runTimers()
+        eq(LFGParentFrame:IsShown(), true, "hide: the Who tab is left alone")
+        LFGParentFrame:Hide()
+        LFGParentFrame.selectedTab = 2
+        W.combat = true
+        LFGParentFrame:Show(); LFGBrowseFrame:Show()
+        runTimers()
+        eq(LFGParentFrame:IsShown(), true, "hide: left alone in combat")
+        W.combat = false
+        LFGParentFrame:Hide(); LFGBrowseFrame:Hide()
+        slash("mode hide")
+        eq(db.mode, "hide", "/huddle mode hide")
+        db.mode = "off"
+
         -- Hooked only once.
         local hooks = #LFGParentFrame.hooks.OnShow
         local framesBefore = #T.frames

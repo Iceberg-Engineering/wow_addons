@@ -104,4 +104,24 @@ T.check(btn.SetTip ~= nil, "buttons can say why they are greyed out")
 -- One slash pattern (2.17): an unknown command says so and points at help.
 SlashCmdList[ns.host.prefix:upper()]("xyz")
 T.check(T.world.printed[#T.world.printed]:find("Unknown command 'xyz'. Type /huddle help.", 1, true), "/huddle unknown command")
+
+-- R2.4: Huddle's modes as Fettle's four choices on its settings page.
+local choice
+for _, e in ipairs(F.settingsPages.LFG.options) do
+    if e.type == "dropdown" then choice = e end
+end
+T.check(choice ~= nil, "a choice on Fettle's Huddle page")
+T.eq(#choice.choices, 4, "four choices")
+local values = {}
+for _, c in ipairs(choice.choices) do values[#values + 1] = c.value end
+T.eq(table.concat(values, ","), "fettle,game,both,none", "Fettle's, the game's, both, neither")
+for value, mode in pairs({ fettle = "replace", both = "beside", game = "off", none = "hide" }) do
+    choice.set(value)
+    T.eq(ns.GetDB().mode, mode, value .. " sets Huddle's " .. mode .. " mode")
+    T.eq(choice.get(), value, value .. " reads back")
+end
+-- Huddle's own setting (its window, /huddle mode) shows on the page too.
+SlashCmdList[ns.host.prefix:upper()]("mode beside")
+T.eq(choice.get(), "both", "a mode set in Huddle reads back on Fettle's page")
+T.check(choice.tip:find("neither closes it", 1, true), "the tip says what each choice does")
 T.done("lfg")

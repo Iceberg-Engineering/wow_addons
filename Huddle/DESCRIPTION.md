@@ -29,7 +29,7 @@ Made for **WoW Forever** (not Classic Era).
 | Command | What it does |
 | --- | --- |
 | `/huddle` | Open or close Huddle |
-| `/huddle mode replace` / `beside` / `off` | Replace the game's panel, open next to it, or leave it alone |
+| `/huddle mode replace` / `beside` / `off` / `hide` | Replace the game's panel, open next to it, leave it alone, or close it so it opens nothing |
 | `/huddle list` | List yourself (or your group) |
 | `/huddle blizzard` | Open the game's own panel |
 | `/huddle clear` | Clear all filters |
