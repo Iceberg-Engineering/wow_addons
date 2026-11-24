@@ -194,6 +194,31 @@ T.eq(layouts, 0, "placed when combat ends")
 T.leaveCombat()
 T.eq(layouts, 1, "once, after combat")
 T.eq(W.Button(2, 4).points[1][5], tradeY, "with the trade goods")
+-- Quest status changes with no bag event (a quest accepted or turned in):
+-- QUEST_ACCEPTED and the player's UNIT_QUEST_LOG_CHANGED redraw every bag
+-- once at the next frame, as the game's bags do.
+local function hasHeading(text)
+    for _, h in ipairs(W.Headings()) do if h == text then return true end end
+    return false
+end
+T.check(not hasHeading("Quest"), "no quest items yet")
+T.world.bags[1][1].quest = true
+reset()
+T.fire("UNIT_QUEST_LOG_CHANGED", "target")
+T.nextFrame()
+T.eq(total(), 0, "another unit's quest log: nothing")
+T.fire("UNIT_QUEST_LOG_CHANGED", "player")
+T.eq(total(), 0, "not straight away")
+T.nextFrame()
+T.eq(total(), 16 + 20 + 12 + 8, "the player's quest log: every slot, once")
+T.eq(layouts, 1, "laid out once")
+T.check(hasHeading("Quest") and P[W.Button(1, 1)].cat == "quest", "the potion now under Quest")
+T.world.bags[1][1].quest = nil
+reset()
+T.fire("QUEST_ACCEPTED", 1234)
+T.nextFrame()
+T.eq(total(), 16 + 20 + 12 + 8, "QUEST_ACCEPTED: every slot, once")
+T.check(not hasHeading("Quest"), "and back out of Quest")
 db.categories = false
 ns.Apply()
 W.SetShown(false)
