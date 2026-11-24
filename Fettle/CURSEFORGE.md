@@ -2,7 +2,7 @@
 
 Not pasted: the icon, which comes with the final name (roadmap 1.15; RaidSage style, 400×400, kept as `media/icon-400.png` like the standalones'). Paste the Summary below and the whole of DESCRIPTION.md as the description (set the editor to Markdown). Screenshots: take the shots listed below, upload them to the project's Images tab, and replace each `IMAGE_FETTLE_*_URL` placeholder in DESCRIPTION.md with its image address. Shots without a placeholder go in the Images tab only. Suggested categories: Unit Frames (primary), Action Bars, Bags & Inventory, Map & Minimap, Tooltip, Chat & Communication. Release type: Beta (every 0.x release). Licence: MIT, copyright Iceberg Engineering AB.
 
-Before pasting for 0.1.0: if the alert skin (roadmap 4.11) is merged, add it to the Skins line in DESCRIPTION.md (the loot skin, 4.10, is already there), and drop any "Not yet" line whose item has shipped.
+Before pasting for 0.1.0: the loot and alert skins (roadmap 4.10 and 4.11) are both on the Skins line in DESCRIPTION.md already; drop any "Not yet" line whose item has shipped.
 
 ## Summary
 
