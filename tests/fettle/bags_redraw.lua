@@ -1,7 +1,8 @@
--- Bags (roadmap R3.10, review findings P3-04 and P3-05): what a bag event
--- costs. BAG_UPDATE names its bag, and only that bag is redrawn, once per
--- frame; with categories on, one layout per update and no second redraw;
--- the bank's buttons are one set shared by every tab.
+-- Bags (roadmap R3.10, review findings P3-04, P3-05 and R4-P3): what a bag
+-- event costs. BAG_UPDATE names its bag, and only that bag is redrawn, once
+-- per frame; with categories on, one layout per update and no second
+-- redraw; the bank's buttons are one set shared by every tab; the bank
+-- deposit catchers are made only once they are wanted.
 local T = dofile("tests/lib/wow.lua")
 
 local function gameWorld()
@@ -254,5 +255,37 @@ T.eq(BW.Button(6, 1), first, "moved when combat ends")
 T.eq(P[first].count.text, "", "and drawn (one Copper Ore)")
 T.eq(#T.world.secureCalls, 0, "no protected calls in combat")
 T.banker(false)
+
+---------------------------------------------------------------------------
+-- Deposit catchers: none until "Fettle's alone" is in use at a banker
+---------------------------------------------------------------------------
+local function countCatchers()
+    local n = 0
+    for _, p in pairs(P) do if p.catch then n = n + 1 end end
+    return n
+end
+T.eq(countCatchers(), 0, "no catchers with the bank on both (the default)")
+T.check(not Deposit.watcher:IsEventRegistered("MODIFIER_STATE_CHANGED"), "and no modifier key event")
+ns.SetBankWhich("fettle")
+T.eq(countCatchers(), 0, "picking Fettle's alone makes none yet")
+-- The first banker, in combat: made then (plain frames, fine in combat).
+T.enterCombat()
+T.banker(true)
+T.check(Deposit.active, "catchers in use at the banker")
+local bagSlots = 0
+for _, p in pairs(P) do
+    if p.deposit then bagSlots = bagSlots + 1 end
+end
+T.eq(countCatchers(), bagSlots, "one per bag window slot, made now")
+T.eq(#T.world.secureCalls, 0, "no protected calls in combat")
+T.leaveCombat()
+-- A bag that grows while they are in use: its new slots get one.
+T.world.bags[3] = bag(4)
+T.bagUpdate(3)
+T.nextFrame()
+T.check(W.Button(3, 4) and P[W.Button(3, 4)].catch ~= nil, "a new slot gets its catcher")
+T.check(Deposit.watcher:IsEventRegistered("MODIFIER_STATE_CHANGED"), "modifier keys followed at the banker")
+T.banker(false)
+T.check(not Deposit.watcher:IsEventRegistered("MODIFIER_STATE_CHANGED"), "and not after")
 
 T.done("bags_redraw")

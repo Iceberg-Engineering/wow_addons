@@ -44,8 +44,12 @@
 --
 -- The catcher is a child of the item button (as Fettle's drawing overlay
 -- is): no field of the button is written and no script hooked. Catchers
--- are made with the bag window's buttons, out of combat; showing and
--- hiding them (plain frames) works in combat.
+-- are made only once they are first wanted (R4-P3: the bank defaults to
+-- "both", where they never show): then for every bag window button there
+-- is, and from then on with each new one. They are plain frames on
+-- Fettle's own unprotected buttons, so making, showing and hiding them
+-- works in combat too (a banker first opened in combat still gets them).
+-- MODIFIER_STATE_CHANGED is registered only while they are in use.
 --
 -- The bank window's own slots get no catcher: right-click on an item in
 -- the bank brings it back to the bags with no bank type (the game's own
@@ -103,15 +107,36 @@ local function watch(on)
     events:SetScript("OnUpdate", on and Deposit.Resync or nil)
 end
 
+-- Catchers made so far: none until they are first wanted.
+local made = false
+function Deposit.Made() return made end
+
+-- Give every bag window button its catcher (the first time they are
+-- wanted).
+local function makeAll()
+    made = true
+    for b, p in pairs(ns.Item.parts) do
+        if p.deposit and not p.catch then p.catch = Deposit.NewCatcher(b) end
+    end
+end
+
 -- Show or hide every catcher. Plain frames: fine in combat.
 local shown = false
 function Deposit.Update()
     local on = Deposit.Wanted()
+    if on and not made then makeAll() end
+    local was = Deposit.active
     Deposit.active = on
     local show = on and not modifierDown()
     shown = show
-    for _, p in pairs(ns.Item.parts) do
-        if p.catch then p.catch:SetShown(show) end
+    if made then
+        for _, p in pairs(ns.Item.parts) do
+            if p.catch then p.catch:SetShown(show) end
+        end
+    end
+    -- The modifier keys are followed only while catchers are in use.
+    if on ~= was then
+        if on then events:RegisterEvent("MODIFIER_STATE_CHANGED") else events:UnregisterEvent("MODIFIER_STATE_CHANGED") end
     end
     watch(on and not show)
 end
@@ -125,7 +150,6 @@ function Deposit.Resync()
     if Deposit.active and shown == modifierDown() then Deposit.Update() end
 end
 
-events:RegisterEvent("MODIFIER_STATE_CHANGED")
 events:SetScript("OnEvent", function() Deposit.Resync() end)
 
 local function usable(kind)
@@ -182,8 +206,13 @@ function Deposit.Click(owner)
     return true
 end
 
--- A catcher over a bag slot (Item.New, for the bag window's buttons), or
--- nil where the client can't make one.
+-- A new bag window button (Item.New): its catcher, once catchers are in
+-- use.
+function Deposit.Attach(owner)
+    if made then ns.Item.parts[owner].catch = Deposit.NewCatcher(owner) end
+end
+
+-- A catcher over a bag slot, or nil where the client can't make one.
 function Deposit.NewCatcher(owner)
     if not Deposit.Supported() then return nil end
     local c = CreateFrame("Button", nil, owner)
