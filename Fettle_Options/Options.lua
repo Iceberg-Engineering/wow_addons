@@ -188,6 +188,7 @@ local function buildPage(page)
         height, page.controls = h, controls
     end
     content:SetHeight(height + 12)
+    scroll:Update()
 end
 
 local function refreshPage(page)

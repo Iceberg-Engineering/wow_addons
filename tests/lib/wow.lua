@@ -249,6 +249,8 @@ function Frame:GetValue()
     if self.secretAspects.BarValue then return Secret.new(self.value) end
     return self.value
 end
+function Frame:SetVerticalScroll(v) self.vscroll = v end
+function Frame:GetVerticalScroll() return self.vscroll or 0 end
 function Frame:SetFrameLevel(l) self.level = l end
 function Frame:GetFrameLevel() return self.level or 1 end
 function Frame:SetFrameStrata(s) self.strata = s end
