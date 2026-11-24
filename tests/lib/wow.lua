@@ -2516,6 +2516,147 @@ function T.installObjectiveTracker(opts)
     return tracker
 end
 
+-- The game's micro menu and bag bar (Fettle_DataBars, 4.4), as the client
+-- builds them. Modern (default): MicroMenuContainer holding MicroMenu
+-- holding the micro buttons named in MICRO_BUTTONS, and BagsBar holding
+-- the reagent bag slot, bag slots, fold arrow and backpack. The game's own
+-- functions that move them: UpdateMicroButtonsParent(parent) reparents
+-- every micro button, MoveMicroButtons(...) anchors MicroMenu and lays it
+-- out, ResetMicroMenuPosition() puts them home, and
+-- ActionBarController_ResetToDefault() runs as the vehicle bar goes.
+-- MicroMenu:Layout and BagsBar:Layout re-anchor EVERY button the game
+-- knows, wherever it is (the worst case: real clients may only touch their
+-- own children). Every button is protected here, so any move from addon
+-- code in combat is recorded (W.secureCalls).
+-- T.enterVehicle / T.leaveVehicle and T.startPetBattle / T.endPetBattle
+-- run the game's moves as its secure code would; T.endPetBattle({ reset =
+-- false }) leaves the buttons in the hidden pet battle frame, as a client
+-- that never moves them back would.
+-- opts.classic: no MicroMenu, MICRO_BUTTONS, BagsBar or pet battle frame:
+-- the classic-style buttons under MainMenuBarArtFrame, a key ring, and
+-- VehicleMenuBar.
+function T.installMicroBags(opts)
+    opts = opts or {}
+    local W = T.world
+    local function button(name, parent, w, h)
+        local b = newObject("Button", name, parent)
+        b:SetSize(w, h)
+        b.protected = true
+        return b
+    end
+    local micro, bags = {}, {}
+    local home, bagHome
+    if opts.classic then
+        local bar = newObject("Frame", "MainMenuBar", UIParent)
+        home = newObject("Frame", "MainMenuBarArtFrame", bar)
+        bagHome = home
+        for _, n in ipairs({ "CharacterMicroButton", "SpellbookMicroButton", "TalentMicroButton", "QuestLogMicroButton",
+            "SocialsMicroButton", "WorldMapMicroButton", "MainMenuMicroButton", "HelpMicroButton" }) do
+            micro[#micro + 1] = button(n, home, 28, 36)
+        end
+        bags[#bags + 1] = button("KeyRingButton", bagHome, 18, 39)
+        for i = 3, 0, -1 do bags[#bags + 1] = button("CharacterBag" .. i .. "Slot", bagHome, 37, 37) end
+        bags[#bags + 1] = button("MainMenuBarBackpackButton", bagHome, 37, 37)
+        local v = newObject("Frame", "VehicleMenuBar", UIParent)
+        v.protected = true
+        v.shown = false
+    else
+        local container = newObject("Frame", "MicroMenuContainer", UIParent)
+        home = newObject("Frame", "MicroMenu", container)
+        local names = { "CharacterMicroButton", "ProfessionMicroButton", "PlayerSpellsMicroButton",
+            "AchievementMicroButton", "QuestLogMicroButton", "GuildMicroButton", "LFDMicroButton",
+            "CollectionsMicroButton", "EJMicroButton", "StoreMicroButton", "MainMenuMicroButton" }
+        _G.MICRO_BUTTONS = names
+        for _, n in ipairs(names) do micro[#micro + 1] = button(n, home, 32, 40) end
+        bagHome = newObject("Frame", "BagsBar", UIParent)
+        bags[#bags + 1] = button("CharacterReagentBag0Slot", bagHome, 30, 30)
+        for i = 3, 0, -1 do bags[#bags + 1] = button("CharacterBag" .. i .. "Slot", bagHome, 30, 30) end
+        bags[#bags + 1] = button("BagBarExpandToggle", bagHome, 16, 30)
+        bags[#bags + 1] = button("MainMenuBarBackpackButton", bagHome, 40, 40)
+        bagHome.Layout = function(self)
+            local x = 0
+            for i = #bags, 1, -1 do
+                local b = bags[i]
+                b:ClearAllPoints()
+                b:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", -x, 0)
+                x = x + b:GetWidth() + 2
+            end
+            W.bagsLayouts = (W.bagsLayouts or 0) + 1
+        end
+        home.Layout = function(self)
+            local x = 0
+            for _, b in ipairs(micro) do
+                b:ClearAllPoints()
+                b:SetPoint("BOTTOMLEFT", self, "BOTTOMLEFT", x, 0)
+                x = x + b:GetWidth()
+            end
+            W.microLayouts = (W.microLayouts or 0) + 1
+        end
+        local o = newObject("Frame", "OverrideActionBar", UIParent)
+        o.protected = true
+        o.shown = false
+        local pb = newObject("Frame", "PetBattleFrame", UIParent)
+        pb.shown = false
+        pb.BottomFrame = newObject("Frame", nil, pb)
+        pb.BottomFrame.MicroButtonFrame = newObject("Frame", nil, pb.BottomFrame)
+    end
+    _G.UpdateMicroButtonsParent = function(parent)
+        for _, b in ipairs(micro) do b:SetParent(parent) end
+    end
+    _G.MoveMicroButtons = function(anchor, anchorTo, relAnchor, x, y)
+        if opts.classic then
+            micro[1]:ClearAllPoints()
+            micro[1]:SetPoint(anchor, anchorTo, relAnchor, x, y)
+        else
+            home:ClearAllPoints()
+            home:SetPoint(anchor, anchorTo, relAnchor, x, y)
+            home:Layout()
+        end
+    end
+    _G.ResetMicroMenuPosition = function()
+        _G.UpdateMicroButtonsParent(home)
+        _G.MoveMicroButtons("BOTTOMLEFT", home, "BOTTOMLEFT", 0, 0)
+    end
+    _G.ActionBarController_ResetToDefault = function() _G.ResetMicroMenuPosition() end
+    -- At login: each button after the one before, the first on its home.
+    micro[1]:SetPoint("BOTTOMLEFT", home, "BOTTOMLEFT", 0, 0)
+    for i = 2, #micro do micro[i]:SetPoint("LEFT", micro[i - 1], "RIGHT", 0, 0) end
+    bags[1]:SetPoint("BOTTOMLEFT", bagHome, "BOTTOMLEFT", 0, 0)
+    for i = 2, #bags do bags[i]:SetPoint("LEFT", bags[i - 1], "RIGHT", 2, 0) end
+    local vehicleBar = opts.classic and _G.VehicleMenuBar or _G.OverrideActionBar
+    function T.enterVehicle()
+        T.secure(function()
+            vehicleBar:Show()
+            _G.UpdateMicroButtonsParent(vehicleBar)
+            _G.MoveMicroButtons("BOTTOMLEFT", vehicleBar, "BOTTOMLEFT", 10, 5)
+        end)
+    end
+    function T.leaveVehicle()
+        T.secure(function()
+            vehicleBar:Hide()
+            _G.ActionBarController_ResetToDefault()
+        end)
+    end
+    function T.startPetBattle()
+        local pb = _G.PetBattleFrame
+        T.secure(function()
+            pb:Show()
+            _G.UpdateMicroButtonsParent(pb.BottomFrame.MicroButtonFrame)
+            _G.MoveMicroButtons("TOPLEFT", pb.BottomFrame.MicroButtonFrame, "TOPLEFT", -10, 27)
+        end)
+        T.fire("PET_BATTLE_OPENING_START")
+    end
+    function T.endPetBattle(o)
+        local pb = _G.PetBattleFrame
+        T.fire("PET_BATTLE_CLOSE")
+        T.secure(function()
+            pb:Hide()
+            if not (o and o.reset == false) then _G.ResetMicroMenuPosition() end
+        end)
+    end
+    return { micro = micro, bags = bags, home = home, bagHome = bagHome }
+end
+
 -- A MenuUtil that records each menu built, so tests can find entries and
 -- click them: T.menu() is the last menu's entries; T.menuEntry(label)
 -- finds one by its text (colour codes ignored).
