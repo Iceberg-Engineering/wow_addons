@@ -92,6 +92,7 @@ Fettle's first release: a complete, lightweight replacement for the game's inter
 - Chat: pick Chinwag's chat, the game's, both side by side, or neither (which hides every chat message, and the page says so; you can still type and use slash commands). Going back to the game's chat window needs a /reload and switches Chat off; switch it back on under Modules on the General page. Chat's settings have tabs and fit the screen at every window size up to 125%.
 - Group finder: Huddle in place of the game's Looking For Group panel, the game's panel, both side by side, or neither (the panel's key then opens nothing). Huddle loads only when you first open it, so it costs no memory until then.
 - Inside Fettle, Larder's own minimap button starts hidden (turn it on in Larder's options or with `/larder minimap on`).
+- Chat windows are never drawn bigger than your screen, and their resize grip stops at the screen's edges. A big window you made on a large screen keeps its size there.
 
 ### Safe settings
 
