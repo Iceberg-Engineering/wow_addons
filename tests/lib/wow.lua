@@ -297,7 +297,9 @@ T.newObject = newObject
 -- on every button until ContainerFrameItemButtonMixin:UpdateNewItem (only
 -- the game's own ContainerFrameMixin:UpdateItems calls it) or the hover
 -- path (OnEnter -> OnUpdate) hides it. NewItemTexture and flash are shown
--- at alpha 0 and only glow through their animations. The keys the
+-- at alpha 0 and only glow through their animations (flash is atlas-sized,
+-- larger than the button, so /fstack lists it on neighbouring slots
+-- too). The keys the
 -- template adds to the button are in T.CONTAINER_ITEM_KEYS.
 local CONTAINER_ITEM_REGIONS = {
     -- key, file or atlas, shown, alpha

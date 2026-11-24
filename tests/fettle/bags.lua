@@ -229,6 +229,21 @@ for _, at in ipairs({ { 1, 1 }, { 0, 1 }, { 0, 7 } }) do
     T.check(b:IsVisible(), "slot " .. at[1] .. "," .. at[2] .. " shown")
     T.eq(T.containerItemGlows(b), "", "none of the game's glows on slot " .. at[1] .. "," .. at[2])
 end
+-- However the client lights them (shown again, faded in by flashAnim or
+-- newitemglowAnim), they stay out of sight: the owner's /fstack had
+-- `flash` shown on every slot.
+local empty = W.Button(0, 7)
+for _, key in ipairs({ "flash", "NewItemTexture", "BattlepayItemTexture" }) do
+    T.secure(function()
+        empty[key]:SetAlpha(1)
+        empty[key]:Show()
+    end)
+    T.check(not empty[key]:IsShown(), key .. " hidden again after the game shows it")
+    T.secure(function() empty[key]:SetShown(true) end)
+    T.check(not empty[key]:IsShown(), key .. " hidden again after SetShown(true)")
+end
+T.eq(T.containerItemGlows(empty), "", "the empty slot stays dark")
+T.check(part(1, 1).glow:IsShown(), "Fettle's own glow still on the new item")
 T.eq(part(1, 2).cooldown.cooldown[2], 60, "item cooldown")
 T.check(part(1, 3).icon.desaturated, "a locked item is greyed")
 T.check(not part(0, 7).icon.texture, "empty slot")

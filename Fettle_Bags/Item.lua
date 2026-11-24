@@ -90,14 +90,25 @@ end
 -- shown at alpha 0 for their animations; only the game's UpdateNewItem
 -- (called by its own bag windows' UpdateItems) or pointing at the slot
 -- (OnEnter -> OnUpdate) hides them. Fettle doesn't call UpdateNewItem (it
--- shows its own glow, p.glow) and nothing else shows them again, so this
--- is enough. Hiding a texture writes no field on the button and calls
--- nothing of the template's.
+-- shows its own glow, p.glow). The owner's client showed `flash` lit on
+-- every slot, a copy of the template we can't read, so whatever shows or
+-- fades them in, they stay hidden: a hidden texture draws at no alpha and
+-- under any animation, and a secure hook on each texture's Show and
+-- SetShown hides it again. Hiding a texture writes no field on the button
+-- and calls nothing of the template's; the hooks are on the textures, and
+-- hiding a texture is allowed in combat.
 local GAME_GLOWS = { "BattlepayItemTexture", "NewItemTexture", "flash" }
+local function keepHidden(t)
+    if t:IsShown() then t:Hide() end
+end
 local function hideGameGlows(b)
     for _, key in ipairs(GAME_GLOWS) do
         local t = b[key]
-        if type(t) == "table" and t.Hide then t:Hide() end
+        if type(t) == "table" and t.Hide then
+            t:Hide()
+            hooksecurefunc(t, "Show", keepHidden)
+            hooksecurefunc(t, "SetShown", keepHidden)
+        end
     end
 end
 
