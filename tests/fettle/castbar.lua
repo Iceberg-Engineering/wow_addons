@@ -182,8 +182,12 @@ T.world.units.player.channel = { name = "Fire Breath", startMs = 500000, endMs =
 T.fire("UNIT_SPELLCAST_EMPOWER_START", "player")
 local shown = 0
 for _, t in ipairs(cb.ticks) do if t:IsShown() then shown = shown + 1 end end
-T.eq(shown, 2, "a mark where stages 2 and 3 begin")
+T.eq(shown, 3, "a mark at the end of each of the 3 stages")
 T.eq(cb.ticks[1].points[1][4], 200 * 500 / 2000, "at the right place (hold included in the bar)")
+T.eq(cb.ticks[3].points[1][4], 200 * 1500 / 2000, "the last where the hold begins")
+cb.bar.width = 400
+cb.bar.scripts.OnSizeChanged(cb.bar)
+T.eq(cb.ticks[1].points[1][4], 400 * 500 / 2000, "marks move when the bar is resized")
 T.world.castsSecret = true
 T.fire("UNIT_SPELLCAST_EMPOWER_UPDATE", "player")
 shown = 0
@@ -193,5 +197,58 @@ T.world.castsSecret = false
 T.world.units.player.channel = nil
 T.fire("UNIT_SPELLCAST_EMPOWER_STOP", "player")
 T.check(not cb.frame:IsShown(), "empowered cast done")
+
+-- An empower let go before it completed was interrupted.
+T.world.units.player.channel = { name = "Fire Breath", startMs = 500000, endMs = 501500, empowered = true, stages = 3 }
+T.fire("UNIT_SPELLCAST_EMPOWER_START", "player")
+T.world.units.player.channel = nil
+T.fire("UNIT_SPELLCAST_EMPOWER_STOP", "player", "E1", 1, false)
+T.eq(cb.name.text, "Interrupted", "an empower that didn't complete was interrupted")
+cb.frame.scripts.OnUpdate(cb.frame, 1)
+T.check(not cb.frame:IsShown(), "faded")
+T.world.units.player.channel = { name = "Fire Breath", startMs = 500000, endMs = 501500, empowered = true, stages = 3 }
+T.fire("UNIT_SPELLCAST_EMPOWER_START", "player")
+T.world.units.player.channel = nil
+T.fire("UNIT_SPELLCAST_EMPOWER_STOP", "player", "E2", 1, true)
+T.check(not cb.frame:IsShown(), "a completed empower hides at once")
+
+-- A channel stopped by someone's interrupt.
+T.world.units.player.channel = { name = "Mind Flay", startMs = 900000, endMs = 903000 }
+T.fire("UNIT_SPELLCAST_CHANNEL_START", "player")
+T.world.units.player.channel = nil
+T.fire("UNIT_SPELLCAST_CHANNEL_STOP", "player", nil, 15407, "Creature-0-1")
+T.eq(cb.name.text, "Interrupted", "a channel interrupted by someone says so")
+T.eq(cb.shield.alpha, 0, "no shield on an ended bar")
+-- A second interrupt event doesn't restart the fade.
+cb.frame.scripts.OnUpdate(cb.frame, 0.5)
+T.fire("UNIT_SPELLCAST_INTERRUPTED", "player")
+cb.frame.scripts.OnUpdate(cb.frame, 0.35)
+T.check(not cb.frame:IsShown(), "a repeated interrupt doesn't restart the fade")
+T.world.units.player.channel = { name = "Mind Flay", startMs = 900000, endMs = 903000 }
+T.fire("UNIT_SPELLCAST_CHANNEL_START", "player")
+T.world.units.player.channel = nil
+T.fire("UNIT_SPELLCAST_CHANNEL_STOP", "player", nil, 15407, nil)
+T.check(not cb.frame:IsShown(), "a channel that ran out hides at once")
+
+-- A new cast part-way through the fade comes back at full.
+T.world.units.player.cast = { name = "Mind Blast", startMs = 900000, endMs = 901500 }
+T.fire("UNIT_SPELLCAST_START", "player", "G1")
+T.world.units.player.cast = nil
+T.fire("UNIT_SPELLCAST_INTERRUPTED", "player", "G1")
+cb.frame.scripts.OnUpdate(cb.frame, 0.6)
+T.check(cb.frame.alpha < 1, "part faded")
+T.world.units.player.cast = { name = "Smite", startMs = 900000, endMs = 901500 }
+T.fire("UNIT_SPELLCAST_START", "player", "G2")
+T.eq(cb.frame.alpha, 1, "a new cast mid-fade is at full")
+T.eq(cb.name.text, "Smite", "and named")
+
+-- Matched by castGUID: a failed other spell during a cast says nothing, the
+-- shown cast interrupted ends even if the game still reports it a moment.
+T.fire("UNIT_SPELLCAST_FAILED", "player", "G9")
+T.eq(cb.name.text, "Smite", "another cast's failure leaves this one up")
+T.fire("UNIT_SPELLCAST_INTERRUPTED", "player", "G2")
+T.eq(cb.name.text, "Interrupted", "the shown cast's interrupt ends it")
+T.world.units.player.cast = nil
+cb.frame.scripts.OnUpdate(cb.frame, 1)
 
 T.done("castbar")
