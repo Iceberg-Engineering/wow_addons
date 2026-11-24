@@ -40,10 +40,33 @@
 -- whose name starts with "Questie" (even one Questie puts inside the
 -- game's tracker); and if Questie replaces the game's update function, the
 -- skin simply isn't called.
+--
+-- Hidden (R4.2): the one choice on the tab is Fettle's look, the game's,
+-- or hidden (Which.NO_BOTH over enabled and hideGame). Hidden works with
+-- the skin off: Sync moves the tracker (ObjectiveTrackerFrame, or
+-- QuestWatchFrame) under a hidden frame of Fettle's, out of combat, the
+-- pattern the data bars, minimap and bags use, and never calls Hide or
+-- SetAlpha on it: the game shows and hides it itself after every update
+-- (ObjectiveTrackerContainerMixin:Update), and a faded tracker would
+-- still take clicks on its quest item buttons. It keeps its events and
+-- state, so picking another choice puts it back under the parent it had,
+-- with no reload. On live it is a right managed frame: the managed frame
+-- container's UpdateFrame reparents it into the container (through the
+-- tracker's own SetParent) whenever it is added (its OnShow, an Edit Mode
+-- layout in the default position) or the container updates its frames,
+-- which the game does in combat too; and an Edit Mode layout that moves it
+-- (BreakFromFrameManager) gives it SetParent(UIParent). A secure post-hook
+-- on the tracker's SetParent (set once, the first time it is hidden)
+-- notes where the game put it and moves it back under the hidden frame,
+-- out of combat (the tracker holds secure quest item buttons, so in
+-- combat it is protected and waits). Its Edit Mode selection is a child,
+-- so it is hidden too: a hidden tracker can't be moved in Edit Mode.
 
 local _, ns = ...
 local L = ns.L
+local host = ns.host
 local Skins = ns.Skins
+local Which = Fettle.Which
 
 -- Every module the modern tracker has had, by its global name, for
 -- clients whose tracker doesn't list them in .modules.
@@ -236,6 +259,58 @@ local function styleClassic(style)
 end
 
 ---------------------------------------------------------------------------
+-- Hidden: under a hidden frame of Fettle's
+---------------------------------------------------------------------------
+
+local hiddenParent
+local held = {}   -- [tracker] = the parent to give back
+local hooked = {} -- [tracker] = true once its SetParent hook is in
+
+local function holder()
+    if not hiddenParent then
+        hiddenParent = CreateFrame("Frame", nil, UIParent)
+        hiddenParent:Hide()
+    end
+    return hiddenParent
+end
+
+local function rehide(f)
+    if held[f] and f:GetParent() ~= hiddenParent then f:SetParent(holder()) end
+end
+
+-- After the game has reparented a hidden tracker (into its managed frame
+-- container, or to UIParent from Edit Mode): that is where it goes back
+-- to, and it goes under the hidden frame again once out of combat.
+local function reparented(f, parent)
+    if not held[f] or parent == hiddenParent then return end
+    held[f] = parent
+    host:RunOutOfCombat(function() rehide(f) end, "skin.tracker.rehide")
+end
+
+local function hideTracker(f)
+    if held[f] then return end
+    held[f] = f:GetParent() or UIParent
+    if not hooked[f] then
+        hooked[f] = true
+        hooksecurefunc(f, "SetParent", function(self, parent) ns.safe(reparented, self, parent) end)
+    end
+    f:SetParent(holder())
+end
+
+local function showTracker(f)
+    local parent = held[f]
+    if not parent then return end
+    held[f] = nil
+    f:SetParent(parent)
+end
+
+-- True while Fettle hides the game's tracker (for tests).
+function ns.TrackerHidden()
+    local f = modern() or classic()
+    return f ~= nil and held[f] ~= nil
+end
+
+---------------------------------------------------------------------------
 -- The skin
 ---------------------------------------------------------------------------
 
@@ -253,11 +328,17 @@ ns.RestyleTracker = restyle
 skin = Skins.Register({
     id = "tracker",
     tab = L["Quest tracker"],
-    label = L["Quest tracker in your theme"],
-    tip = L["Headers, quest titles, objectives and progress bars take your theme's colours and fonts. Untick it for the game's look, with no reload."],
-    notes = {
-        L["The quest tracker stays where Edit Mode puts it, at the size Edit Mode gives it."],
-        L["Questie's own tracker is left as Questie draws it. When Questie hides the game's tracker, Fettle leaves it hidden."],
+    switch = false, -- its one choice below sets enabled
+    options = {
+        Which.Entry({
+            label = L["Quest tracker"], noBoth = true, host = host, noun = L["quest tracker"],
+            tip = L["Fettle's gives headers, quest titles, objectives and progress bars your theme's colours and fonts. Hidden takes the whole tracker off the screen, with no reload, and Edit Mode can't show or move it until you pick another choice."],
+            settings = function() return Skins.Settings(skin) end,
+            apply = function() Skins.Refresh(skin) end,
+            wasHidden = function() return false end, -- shown again with no reload
+        }),
+        { type = "text", text = L["The quest tracker stays where Edit Mode puts it, at the size Edit Mode gives it."] },
+        { type = "text", text = L["Questie's own tracker is left as Questie draws it. When Questie hides the game's tracker, Fettle leaves it hidden."] },
     },
     -- Loaded with the game's interface on most clients; load on demand on
     -- some.
@@ -285,5 +366,17 @@ skin = Skins.Register({
             Skins.HookGlobal(self, "QuestWatch_Update", restyle)
         end
         restyle()
+    end,
+    -- At every refresh, the skin on or off: hidden is "none" (not Fettle's
+    -- look, the game's hidden).
+    Sync = function(self)
+        local s = Skins.Settings(self)
+        local f = modern() or classic()
+        if not f then return end
+        if type(s) == "table" and not s.enabled and s.hideGame then
+            hideTracker(f)
+        else
+            showTracker(f)
+        end
     end,
 })
