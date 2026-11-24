@@ -244,60 +244,91 @@ function DB.Repair(account, char)
     return fixed
 end
 
--- Schema migrations: DB.MIGRATIONS[n] = { account = fn(FettleDB),
--- char = fn(FettleCharDB) } turns schema n - 1 into n. Change DB.SCHEMA
--- and add a step whenever the saved layout changes shape. Each file runs
--- the steps it is missing, in order, before anything reads it; the
+-- Schema migrations: DB.MIGRATIONS[n] = { account = fn(file),
+-- char = fn(file) } turns schema n - 1 into n. Change DB.SCHEMA and add a
+-- step whenever the saved layout changes shape. Each file runs the steps it
+-- is missing, in order, before anything (Repair included) reads it; the
 -- character file carries its own version because other characters' files
--- only load on their own login. A step that errors is reported and the
--- file carries on (Repair then resets what is still the wrong shape).
+-- only load on their own login. A file with no version counts as schema 1
+-- if it holds anything, else (a new, empty file) as the current schema, so
+-- a step must not rely on running for an empty file.
+--
+-- Each step runs on a copy, swapped in only when it succeeds. If one fails,
+-- the file is "held": left exactly as it was loaded, so a fixed release can
+-- run the step again. A file from a newer version is held too, so an older
+-- Fettle never rewrites it. A held file is used for the session from a
+-- copy, and nothing changed this session is saved into it.
 DB.MIGRATIONS = {}
 
--- The schema a saved table is at: its version, else 1 for a file from
--- before versions were stored, else (a new, empty file) the current one.
+local function deepCopy(v)
+    if type(v) ~= "table" then return v end
+    local out = {}
+    for k, x in pairs(v) do out[deepCopy(k)] = deepCopy(x) end
+    return out
+end
+
+-- The schema a saved table is at (a whole number, 1 or more).
 local function storedVersion(tbl)
     local v = rawget(tbl, "version")
-    if type(v) == "number" then return v end
+    if type(v) == "number" and v >= 1 and v == math.floor(v) and v < math.huge then return v end
     return next(tbl) ~= nil and 1 or DB.SCHEMA
 end
 
--- Run the missing steps on one file. Returns false when the file is from a
--- newer version (left as it is).
+-- Migrate one file in place. Returns "ok", "newer" or "failed" (the file
+-- is unchanged in the last two cases).
 local function migrate(tbl, which)
     local stored = storedVersion(tbl)
-    if stored > DB.SCHEMA then return false end
+    if stored > DB.SCHEMA then return "newer" end
+    local work = tbl
     for n = stored + 1, DB.SCHEMA do
         local step = DB.MIGRATIONS[n] and DB.MIGRATIONS[n][which]
         if step then
-            local ok, err = pcall(step, tbl)
+            local trial = deepCopy(work)
+            local ok, err = pcall(step, trial)
             if not ok then
                 geterrorhandler()(err)
-                ns.Print(("couldn't update some saved settings to version %d; they may be reset."):format(n))
+                return "failed", n
             end
+            work = trial
         end
     end
+    if work ~= tbl then
+        for k in pairs(tbl) do tbl[k] = nil end
+        for k, v in pairs(work) do tbl[k] = v end
+    end
     tbl.version = DB.SCHEMA
-    return true
+    return "ok"
 end
 DB.Migrate = migrate
+
+-- The table this session uses for a saved file: the file itself, or a copy
+-- when the file is held. Returns the table and whether it is held.
+local function load(global, which)
+    local result, step = migrate(global, which)
+    if result == "ok" then return global, false end
+    if result == "newer" then
+        ns.Print("saved settings are from a newer version of " .. ns.NAME
+            .. ". They are used for this session, but changes you make now won't be saved.")
+    else
+        ns.Print(("couldn't update saved settings to version %d. They are used for this session as they are, "
+            .. "and changes you make now won't be saved, so an update can try again."):format(step))
+    end
+    return deepCopy(global), true
+end
 
 function DB.Init()
     if type(FettleDB) ~= "table" then FettleDB = {} end
     if type(FettleCharDB) ~= "table" then FettleCharDB = {} end
-    -- A file from a newer version is read but never pruned or rewritten,
-    -- so it passes through an older Fettle unchanged.
-    DB.newerAccount = not migrate(FettleDB, "account")
-    DB.newerChar = not migrate(FettleCharDB, "char")
-    if DB.newerAccount or DB.newerChar then
-        ns.Print("saved settings are from a newer version of " .. ns.NAME .. "; settings this version doesn't know are kept, and some may be ignored.")
-    end
-    local fixed = DB.Repair(FettleDB, FettleCharDB)
+    local account, char
+    account, DB.heldAccount = load(FettleDB, "account")
+    char, DB.heldChar = load(FettleCharDB, "char")
+    local fixed = DB.Repair(account, char)
     if #fixed > 0 then
         ns.Print("some saved settings were damaged and have been reset: " .. table.concat(fixed, ", "))
     end
-    attach(FettleDB, DB.ACCOUNT)
-    attach(FettleCharDB, DB.CHARACTER)
-    DB.account, DB.char = FettleDB, FettleCharDB
+    attach(account, DB.ACCOUNT)
+    attach(char, DB.CHARACTER)
+    DB.account, DB.char = account, char
     DB.CreateProfile("Default")
 end
 
@@ -310,28 +341,22 @@ function DB.OnShutdown(fn)
     DB.shutdown[#DB.shutdown + 1] = fn
 end
 
+-- A held file (see migrations) is a copy and is never saved: the saved
+-- variable keeps what was loaded.
 function DB.Prune()
     for _, fn in ipairs(DB.shutdown) do
         local ok, err = pcall(fn)
         if not ok then ns.Print("error while saving: " .. tostring(err)) end
     end
-    if DB.account then
-        if DB.newerAccount then
-            strip(DB.account) -- leave a newer version's file as it is
-        else
-            prune(DB.account, DB.ACCOUNT)
-            DB.account.version = DB.SCHEMA
-            DB.account.profiles = DB.account.profiles or {}
-            DB.account.profiles.Default = DB.account.profiles.Default or {}
-        end
+    if DB.account and not DB.heldAccount then
+        prune(DB.account, DB.ACCOUNT)
+        DB.account.version = DB.SCHEMA
+        DB.account.profiles = DB.account.profiles or {}
+        DB.account.profiles.Default = DB.account.profiles.Default or {}
     end
-    if DB.char then
-        if DB.newerChar then
-            strip(DB.char)
-        else
-            prune(DB.char, DB.CHARACTER)
-            DB.char.version = DB.SCHEMA
-        end
+    if DB.char and not DB.heldChar then
+        prune(DB.char, DB.CHARACTER)
+        DB.char.version = DB.SCHEMA
     end
 end
 
