@@ -19,4 +19,4 @@ All notable changes to Fettle (working name). Versions follow [Semantic Versioni
 - Cast bars for you, your target and your focus, with the spell icon, time left and a grey shield on casts you can't interrupt. Move them in Edit Mode.
 - Huddle and Larder now follow the look you pick in `/fettle theme`. Long settings pages show a thin scrollbar, and drop-down lists have an arrow, show ten choices at a time (scroll for more), and close on Esc without closing the window behind them.
 - A window and text size setting in `/fettle` (or `/fettle scale 125`) makes Fettle's windows, including Huddle and Larder, bigger and easier to read, or smaller. It applies to all your characters at once, and windows stay where you put them.
-- Huddle now loads only when you first open it (`/huddle`, its key, or the game's Looking For Group panel), so it costs no memory until you use it. `/fettle modules` shows it as "on: loads when you open it".
+- Huddle now loads only when you first open it (`/huddle`, its key, or the game's Looking For Group panel), so it costs no memory until you open it or Fettle's settings. `/fettle modules` shows it as "on: loads when you open it".

@@ -110,7 +110,9 @@ local function generalEntries()
             entries[#entries + 1] = { type = "toggle", label = m.title, module = m,
                 get = function() return F.Modules.IsEnabled(m.key) end,
                 set = function(on)
-                    F.Modules.SetEnabled(m.key, on)
+                    -- Switched on and waiting to be opened: load it so its
+                    -- page is listed.
+                    if F.Modules.SetEnabled(m.key, on) == "ready" then F.Modules.LoadReady() end
                     Options.Refresh()
                 end,
                 -- One line: the status word, the reason (which can be long)

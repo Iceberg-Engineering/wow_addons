@@ -299,7 +299,9 @@ events:SetScript("OnEvent", function(_, event, arg1)
             if IsLoggedIn() then
                 ns.HookBlizzard()
                 -- Loaded by opening the game's panel (Fettle loads Huddle
-                -- when first opened): take over as if it opened now.
+                -- when first opened): take over as if it opened now. (If the
+                -- hook just added also runs for this opening, the second
+                -- takeover finds the panel hidden and does nothing.)
                 if LFGParentFrame and LFGParentFrame:IsShown() then ns.OnBlizzardPanelShown() end
             end
         elseif arg1 == "Blizzard_GroupFinder_VanillaStyle" then
