@@ -731,6 +731,113 @@ do
     Windows.Build(profile)
 end
 
+-- "Show whispers only in the whisper window": a filter when lines are
+-- shown, so General's own list of types is never changed. A whisper line
+-- with no whisper tab to show it stays in General.
+local function inGeneral(text)
+    for _, l in ipairs(general.lines) do if l.text == text then return true end end
+    return false
+end
+do
+    eq(Core.DefaultProfile().whispersOnlyInWindow, false, "whispers only in the window: off by default")
+    eq(Core.Sanitize({ whispersOnlyInWindow = "yes" }).whispersOnlyInWindow, false, "whispers only: junk reset to off")
+    eq(Core.Sanitize({ whispersOnlyInWindow = true }).whispersOnlyInWindow, true, "whispers only: on kept")
+    -- General's types, keys and values.
+    local function typesOf(tab)
+        local list = {}
+        for k, v in pairs(tab.types) do list[#list + 1] = tostring(k) .. "=" .. tostring(v) end
+        table.sort(list)
+        return table.concat(list, ",")
+    end
+    local typesBefore = typesOf(profile.windows[1].tabs[1])
+    local nWin = #profile.windows
+    local function whisper(who, text, event)
+        cf1:AddMessage("[" .. who .. "] whispers: " .. text, 1, 0.5, 1, 6, nil, nil, event or "CHAT_MSG_WHISPER", { text, who })
+    end
+    profile.whispersOnlyInWindow = true
+
+    -- Whisper windows off: the setting does nothing.
+    profile.whisperWindows = "off"
+    Windows.Build(profile)
+    whisper("Ann", "w0")
+    check(inGeneral("[Ann] whispers: w0"), "whispers only, windows off: whisper still in General")
+    eq(#profile.windows, nWin, "and no whisper window")
+
+    -- Windows switched on: a whisper from before, with no window for Ann
+    -- yet, stays in General.
+    profile.whisperWindows = "each"
+    Windows.Build(profile)
+    check(inGeneral("[Ann] whispers: w0"), "each: older whisper with no window for Ann stays in General")
+
+    -- One window per person.
+    whisper("Ann", "w1")
+    eq(#profile.windows, nWin + 1, "each: a window for Ann")
+    local annView = Windows.Frame(#profile.windows).views[1]
+    eq(last(annView), "[Ann] whispers: w1", "each: whisper in Ann's window")
+    check(not inGeneral("[Ann] whispers: w1"), "each: whisper not in General")
+    Windows.Build(profile)
+    check(not inGeneral("[Ann] whispers: w0"), "each: the older one hidden on redraw once Ann has a window")
+    -- My own outgoing whisper (WHISPER_INFORM), and away / busy replies.
+    capture.scripts.OnEvent(capture, "CHAT_MSG_WHISPER_INFORM", "re", "Ann")
+    eq(last(annView), "[Ann]: re", "each: my reply in Ann's window")
+    check(not inGeneral("[Ann]: re"), "each: my reply not in General")
+    capture.scripts.OnEvent(capture, "CHAT_MSG_AFK", "away", "Ann")
+    eq(last(annView), "[Ann]: away", "each: Ann's away reply in her window")
+    check(not inGeneral("[Ann]: away"), "each: away reply not in General")
+    capture.scripts.OnEvent(capture, "CHAT_MSG_DND", "busy", "Ann")
+    eq(last(annView), "[Ann]: busy", "each: Ann's busy reply in her window")
+    check(not inGeneral("[Ann]: busy"), "each: busy reply not in General")
+    -- A Battle.net whisper.
+    whisper("Cat", "bn", "CHAT_MSG_BN_WHISPER")
+    eq(last(Windows.Frame(#profile.windows).views[1]), "[Cat] whispers: bn", "each: Battle.net whisper in Cat's window")
+    check(not inGeneral("[Cat] whispers: bn"), "each: Battle.net whisper not in General")
+    capture.scripts.OnEvent(capture, "CHAT_MSG_SAY", "plain", "Bob")
+    check(inGeneral("[Bob]: plain"), "each: other lines still in General")
+    check(not Windows.TabText(1, 1):find("w1", 1, true), "each: copying General leaves the whisper out")
+
+    -- Closing a whisper window: that conversation shows in General again.
+    Core.CloseWindow(profile, #profile.windows) -- Cat's
+    Windows.Build(profile)
+    check(inGeneral("[Cat] whispers: bn"), "closed window: Cat's whisper back in General")
+    check(Windows.TabText(1, 1):find("bn", 1, true) ~= nil, "closed window: and in its copied text")
+    check(not inGeneral("[Ann] whispers: w1"), "closed window: Ann's still only in hers")
+
+    -- Unticked: every whisper back in General, from its stored lines.
+    profile.whispersOnlyInWindow = false
+    Windows.Build(profile)
+    check(inGeneral("[Ann] whispers: w0") and inGeneral("[Ann] whispers: w1") and inGeneral("[Ann]: re")
+        and inGeneral("[Ann]: away"), "unticked: whispers shown in General again")
+    eq(last(annView), "[Ann]: busy", "unticked: Ann's window still has them")
+    eq(typesOf(profile.windows[1].tabs[1]), typesBefore, "General's list of types never changed")
+
+    -- Switching to one window drops Ann's window before the combined one
+    -- exists: her lines show in General meanwhile.
+    profile.whispersOnlyInWindow = true
+    profile.whisperWindows = "combined"
+    Core.TidyWhisperTabs(profile)
+    Windows.Build(profile)
+    eq(#profile.windows, nWin, "combined: Ann's own window gone")
+    check(inGeneral("[Ann] whispers: w1"), "combined, no whisper window yet: Ann's whisper in General")
+
+    -- One window for everyone.
+    whisper("Bea", "w2")
+    eq(#profile.windows, nWin + 1, "combined: one whisper window")
+    local cv = Windows.Frame(#profile.windows).views[1]
+    eq(last(cv), "[Bea] whispers: w2", "combined: whisper in it")
+    check(not inGeneral("[Bea] whispers: w2"), "combined: whisper not in General")
+    capture.scripts.OnEvent(capture, "CHAT_MSG_WHISPER_INFORM", "hey", "Bea")
+    eq(last(cv), "[Bea]: hey", "combined: my reply in the window")
+    check(not inGeneral("[Bea]: hey"), "combined: my reply not in General")
+    profile.whispersOnlyInWindow = false
+    Windows.Build(profile)
+    check(inGeneral("[Bea] whispers: w2") and inGeneral("[Bea]: hey"), "combined, unticked: back in General")
+
+    profile.whisperWindows = "off"
+    Core.TidyWhisperTabs(profile)
+    Windows.Build(profile)
+    eq(#profile.windows, nWin, "whisper windows gone again")
+end
+
 -- Settings window builds and lists every message type as a row.
 function GetChannelList() return 1, "General", false, 2, "Trade", false end
 ns.Options.Open(1, 1) -- builds and shows (the mock runs no OnShow)
@@ -766,9 +873,35 @@ do
         "Lock windows", "Show the game's chat buttons", "Reset window positions" }) do
         eq(found[label], 2, label .. " on the Look page")
     end
-    for _, label in ipairs({ "Whispers", "Keep chat history between sessions", "Keep it for",
-        "Join my channels on every character" }) do
+    for _, label in ipairs({ "Whispers", "Show whispers only in the whisper window",
+        "Keep chat history between sessions", "Keep it for", "Join my channels on every character" }) do
         eq(found[label], 3, label .. " on the Whispers and history page")
+    end
+    -- Greyed out while whispers stay in tabs; clicks do nothing then.
+    do
+        local p = ns.Options.profile()
+        local only = f.whispersOnly
+        p.whisperWindows = "off"
+        only.refresh()
+        check(only.off, "whispers only: greyed out with whisper windows off")
+        only.scripts.OnClick(only)
+        eq(p.whispersOnlyInWindow, false, "whispers only: a click while greyed does nothing")
+        p.whisperWindows = "each"
+        only.refresh()
+        check(not only.off, "whispers only: usable with whisper windows on")
+        cf1:AddMessage("[Dot] whispers: opt", 1, 0.5, 1, 6, nil, nil, "CHAT_MSG_WHISPER", { "opt", "Dot" })
+        Windows.Build(p)
+        check(inGeneral("[Dot] whispers: opt"), "whispers only off: Dot's whisper in General")
+        only.scripts.OnClick(only)
+        eq(p.whispersOnlyInWindow, true, "whispers only: switches on")
+        check(not inGeneral("[Dot] whispers: opt"), "switching it on redraws: Dot's whisper gone from General")
+        only.scripts.OnClick(only)
+        eq(p.whispersOnlyInWindow, false, "and off")
+        check(inGeneral("[Dot] whispers: opt"), "switching it off redraws: back in General")
+        p.whisperWindows = "off"
+        Core.TidyWhisperTabs(p)
+        Windows.Build(p)
+        only.refresh()
     end
     for _, label in ipairs({ "Own settings for this character", "Share these with all characters",
         "Take tabs from the game's chat" }) do

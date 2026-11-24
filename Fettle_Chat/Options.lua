@@ -453,12 +453,26 @@ local function build()
         end
         place(row)
     end
-    local function toggle(label, key, after)
+    -- enabledWhen(): greys the toggle out (and ignores clicks) while it
+    -- returns false, saying why (whyNot) in its tooltip, as Kit.Render does.
+    local function toggle(label, key, after, enabledWhen, whyNot)
         local t = UI.toggle(page, label, ROW_W,
             function() return Options.profile()[key] end,
-            function(on) Options.profile()[key] = on; (after or Options.lookChanged)() end)
+            function(on)
+                if enabledWhen and not enabledWhen() then return end
+                Options.profile()[key] = on; (after or Options.lookChanged)()
+            end)
+        if enabledWhen then
+            local draw = t.refresh
+            t.refresh = function()
+                draw()
+                UI.SetEnabled(t, enabledWhen(), whyNot)
+            end
+            if whyNot then UI.SetTip(t, function() return t.offWhy end) end
+        end
         leftWidgets[#leftWidgets + 1] = t
         place(t)
+        return t
     end
 
     -- Look.
@@ -501,12 +515,19 @@ local function build()
                 p.whisperWindows = mode
                 Core.TidyWhisperTabs(p)
                 Options.changed()
+                if f.whispersOnly then f.whispersOnly.refresh() end
             end)
         if prev then chip:SetPoint("LEFT", prev, "RIGHT", 4, 0) else chip:SetPoint("BOTTOMLEFT") end
         prev = chip
         leftWidgets[#leftWidgets + 1] = chip
     end
     place(wRow, 14)
+    -- A display filter (Core.Matches): the tabs' own lists are left as they
+    -- are, so turning it off shows whispers in them again.
+    f.whispersOnly = toggle(L["Show whispers only in the whisper window"], "whispersOnlyInWindow",
+        function() Options.changed() end,
+        function() return Options.profile().whisperWindows ~= "off" end,
+        L["Needs whispers in their own windows or one window."])
     toggle(L["Keep chat history between sessions"], "keepHistory", function() end)
     f.historyValue = stepper(L["Keep it for"], function()
         local p = Options.profile(); p.historyHours = Core.HistoryStep(p.historyHours, -1); refreshLeft()

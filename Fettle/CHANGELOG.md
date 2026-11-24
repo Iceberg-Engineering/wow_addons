@@ -148,6 +148,7 @@ Fettle's first release: a complete, lightweight replacement for the game's inter
 - Group finder: Huddle in place of the game's Looking For Group panel, the game's panel, both side by side, or neither (the panel's key then opens nothing). Huddle loads only when you first open it, so it costs no memory until then.
 - Inside Fettle, Larder's own minimap button starts hidden (turn it on in Larder's options or with `/larder minimap on`).
 - Chat windows are never drawn bigger than your screen, and their resize grip stops at the screen's edges. A big window you made on a large screen keeps its size there.
+- Chat: a new setting, "Show whispers only in the whisper window", keeps whispers, your replies and away/busy replies out of your other tabs while whispers have their own window(s). Untick it to see them in those tabs again. A whisper with no whisper window open for that person still shows in your other tabs.
 
 ### Safe settings
 
