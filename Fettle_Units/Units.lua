@@ -80,13 +80,21 @@ local HEALTH_TEXT = {
     { value = "both", text = "Current and percent" },
 }
 
+-- What else the game's frame carries, said where its hide switch is.
+local CARRIES = {
+    player = "It also carries totem and pet bars, runes and stagger, not all in Fettle yet.",
+    target = "It also carries the target's buffs and debuffs, not in Fettle yet.",
+}
+
+-- One tab per frame (roadmap 2.22: tabs instead of one long page).
 local function frameEntries(key, title)
     local list = {
-        { type = "header", text = title },
+        { type = "tab", text = title },
         { type = "toggle", label = "Show", key = key .. ".enabled" },
     }
     if ns.Hide.CanHide(key) then
         list[#list + 1] = { type = "toggle", label = "Hide the game's own " .. title:lower() .. " frame", key = key .. ".hideGame" }
+        if CARRIES[key] then list[#list + 1] = { type = "text", text = CARRIES[key], indent = 20 } end
     end
     for _, e in ipairs({
         { type = "slider", label = "Width", key = key .. ".width", min = 100, max = 400, step = 2 },
@@ -101,8 +109,7 @@ local function frameEntries(key, title)
 end
 
 local options = {
-    { type = "text", text = "Move the frames in Edit Mode (Esc > Edit Mode). Settings here follow your profile." },
-    { type = "text", text = "A game frame you hide comes back only after a reload. The game's player frame also carries your totem and pet bars, death knight runes and stagger, and its target frame the target's buffs and debuffs, cast bar and target of target; Fettle doesn't have all of those yet." },
+    { type = "text", text = "Move the frames in Edit Mode (Esc > Edit Mode). Settings here follow your profile. A game frame you hide comes back only after a reload." },
     { type = "toggle", label = "Class and reaction colours", key = "classColours" },
 }
 for _, def in ipairs(LIST) do
@@ -111,7 +118,7 @@ end
 for _, def in ipairs(CASTS) do
     local key = "cast." .. def.key
     for _, e in ipairs({
-        { type = "header", text = def.label },
+        { type = "tab", text = def.label },
         { type = "toggle", label = "Show", key = key .. ".enabled" },
         { type = "toggle", label = "Hide the game's own cast bar", key = key .. ".hideGame" },
         { type = "slider", label = "Width", key = key .. ".width", min = 80, max = 400, step = 2 },
@@ -122,7 +129,7 @@ for _, def in ipairs(CASTS) do
 end
 
 for _, e in ipairs({
-    { type = "header", text = "Class power" },
+    { type = "tab", text = "Class power" },
     { type = "text", text = "Combo points, holy power, soul shards, chi, arcane charges and essence, for the classes and specs that have them." },
     { type = "toggle", label = "Show", key = "classPower.enabled" },
     { type = "toggle", label = "Hide the game's own class power bar", key = "classPower.hideGame" },

@@ -422,7 +422,14 @@ local function buildPage(page)
         local db = page.host and function() return page.host:GetDB() end or function() return {} end
         -- A data page tells its module about each change: onChange(host, key, value).
         local changed = page.onChange and function(k, v) page.onChange(page.host, k, v) end
-        local ok, h, controls = pcall(Kit.Render, content, page.entries or {}, db, changed)
+        -- Long pages are split into tabs; the picked one is remembered
+        -- while the window is open and sizes the scroll area.
+        local opts = { tab = page.tab, onTab = function(n, total)
+            page.tab = n
+            content:SetHeight(total + 12)
+            scroll:Update()
+        end }
+        local ok, h, controls = pcall(Kit.Render, content, page.entries or {}, db, changed, opts)
         if not ok then
             geterrorhandler()(h)
             local fs = Kit.Text(content, "body", 12, "bad")
