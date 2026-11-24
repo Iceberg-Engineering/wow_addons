@@ -565,22 +565,22 @@ T.eq(mainBars:GetParent(), UIParent, "the page's choice applies")
 T.eq(which.get(), "game", "and reads back")
 which.set("fettle")
 
--- The page in the settings window: every tab fits.
-local function fitsAll(Fx, label)
+-- The page in the settings window: every section opens.
+local function opensAll(Fx, label)
     SlashCmdList.FETTLE("")
     local Options = W.addons.Fettle_Options.ns.Options
     Options.Show("DataBars")
     local shown = Options.pages.DataBars
     T.check(shown and shown.controls.tabs ~= nil, label .. ": page shown with tabs")
-    local view = Options.HEIGHT - 29 - 8 - 36
-    for _, bt in ipairs(shown.controls.tabs.buttons) do
-        bt:Click()
-        T.check(shown.content.height <= view - 30,
-            ("%s: %s fits (%d of %d px)"):format(label, bt.label.text, shown.content.height, view))
+    -- Each section opens from the side list (tests/fettle/page_budget.lua
+    -- checks that each fits).
+    for n, words in ipairs(shown.controls.tabs.labels) do
+        Options.subButtons[n]:Click()
+        T.eq(shown.controls.tabs.selected, n, ("%s: %s opens"):format(label, words))
     end
     return Fx
 end
-fitsAll(F, "100% text")
+opensAll(F, "100% text")
 
 -- Nothing written on the game's frames.
 T.eq(fieldsWritten(), "", "no fields written on the game's frames (secure hooks only)")
@@ -596,7 +596,7 @@ T.eq(saved.xp.text, nil, "defaults aren't")
 
 ---------------------------------------------------------------------------
 -- 130% text in windows (set before loading, as after a /reload): every
--- tab still fits.
+-- section still opens.
 ---------------------------------------------------------------------------
 T.reset()
 world()
@@ -607,7 +607,7 @@ T.addon("Fettle_DataBars")
 F = T.loadAddon("Fettle", { modulesOn = true })
 T.login()
 T.eq(F.Kit.textScale(), 1.3, "text in windows at 130%")
-fitsAll(F, "130% text")
+opensAll(F, "130% text")
 
 ---------------------------------------------------------------------------
 -- A classic-style client: the game's XP and reputation bars by their

@@ -665,6 +665,8 @@ function T.reset()
     _G.InCombatLockdown = function() return W.combat end
     _G.GetTime = function() return W.now end
     _G.time = function() return math.floor(W.now) end
+    -- The client's date(): the world's clock unless a time is given.
+    _G.date = function(fmt, t) return os.date(fmt, t or math.floor(W.now)) end
     _G.IsLoggedIn = function() return W.loggedIn end
     _G.print = function(...)
         local parts = {}

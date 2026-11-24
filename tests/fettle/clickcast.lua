@@ -197,10 +197,9 @@ local Options = T.world.addons.Fettle_Options.ns.Options
 Options.Show("Group")
 local shown = Options.pages.Group
 local tabs = shown.controls.tabs
-local names = {}
-for _, b in ipairs(tabs.buttons) do names[#names + 1] = b.label.text end
+local names = tabs.labels
 T.eq(names[#names], "Healing", "a Healing tab (heals and click-casting), last")
-tabs.buttons[#tabs.buttons]:Click()
+Options.Show("Group", #names)
 local note, button
 for i, entry in ipairs(shown.entries) do
     local w = shown.controls[i]
@@ -271,7 +270,7 @@ SlashCmdList.FETTLE("")
 Options = T.world.addons.Fettle_Options.ns.Options
 Options.Show("Group")
 shown = Options.pages.Group
-shown.controls.tabs.buttons[#shown.controls.tabs.buttons]:Click()
+Options.Show("Group", #shown.controls.tabs.labels)
 local noteIndex
 for i, entry in ipairs(shown.entries) do
     if entry.refresh and entry.type == "text" then noteIndex = i end

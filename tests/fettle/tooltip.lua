@@ -579,20 +579,21 @@ for _, e in ipairs(page.options) do
     if e.type == "text" then T.check(e.text:find("%.$"), "text is a sentence") end
 end
 
--- Every tab fits the settings window.
-local function fits(label)
+-- Every section of the page opens in the settings window.
+local function opens(label)
     SlashCmdList.FETTLE("")
     local Options = T.world.addons.Fettle_Options.ns.Options
     Options.Show("Tooltip")
     local shown = Options.pages.Tooltip
     T.check(shown and shown.controls.tabs ~= nil, label .. ": page shown with tabs")
-    local view = Options.HEIGHT - 29 - 8 - 36
-    for _, b in ipairs(shown.controls.tabs.buttons) do
-        b:Click()
-        T.check(shown.content.height <= view - 30, ("%s: %s fits (%d of %d px)"):format(label, b.label.text, shown.content.height, view))
+    -- Each section opens from the side list (tests/fettle/page_budget.lua
+    -- checks that each fits).
+    for n, words in ipairs(shown.controls.tabs.labels) do
+        Options.subButtons[n]:Click()
+        T.eq(shown.controls.tabs.selected, n, ("%s: %s opens"):format(label, words))
     end
 end
-fits("100%")
+opens("100%")
 
 -- Nothing written on the game's tooltips; nothing protected in combat.
 T.eq(fieldsWritten(), "", "no fields written on the game's tooltips (secure hooks only)")
@@ -607,7 +608,7 @@ T.eq(saved.anchor, "cursor", "a changed setting is saved")
 T.eq(saved.healthBar, nil, "defaults aren't")
 
 ---------------------------------------------------------------------------
--- 130% text in windows: every tab still fits.
+-- 130% text in windows: every section still opens.
 ---------------------------------------------------------------------------
 T.reset()
 _G.Settings = {
@@ -622,7 +623,7 @@ T.addon("Fettle_Tooltip")
 F = T.loadAddon("Fettle", { modulesOn = true })
 T.login()
 T.eq(F.Kit.textScale(), 1.3, "130% in use")
-fits("130%")
+opens("130%")
 -- The game's tooltip chosen from the start: the health bar isn't touched.
 ns = T.world.addons.Fettle_Tooltip.ns
 bar = _G.GameTooltipStatusBar

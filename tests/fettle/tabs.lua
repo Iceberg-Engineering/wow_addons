@@ -1,5 +1,7 @@
 -- Settings tabs (roadmap 2.22): long pages split into tabs instead of one
--- long scroll. Kit.Render's "tab" entries and the Unit frames page.
+-- long scroll. Kit.Render's "tab" entries, drawn as a tab row or (R3.5)
+-- listed by the caller, and the Unit frames page, whose tabs are sections
+-- in the settings window's side list.
 local T = dofile("tests/lib/wow.lua")
 _G.Settings = {
     RegisterCanvasLayoutCategory = function(frame, name) return { frame = frame, name = name } end,
@@ -128,34 +130,76 @@ T.eq(shown, lines, "a rule under each line")
 local last = c5.tabs.buttons[12].points[1]
 T.check(last[2] + c5.tabs.buttons[12]:GetWidth() <= 300 - 24 + 0.001, "and stays inside the page")
 
--- The Unit frames page: one tab per frame, cast bars and class power.
+-- Listed by the caller (opts.nav): no tab row; the panels start where the
+-- row would have, and controls.tabs picks one.
+local np = CreateFrame("Frame", nil, UIParent)
+np:SetWidth(500)
+local heardNav = {}
+local nh, nc = Kit.Render(np, entries, function() return db end, nil,
+    { nav = true, tab = 2, onTab = function(n, total) heardNav[#heardNav + 1] = { n, total } end })
+local set = nc.tabs
+T.check(set ~= nil and set.buttons == nil, "no tab row drawn")
+for _, child in ipairs(np.children) do
+    T.check(not (child.buttons and child.rules), "no tab bar among the page's frames")
+end
+T.eq(table.concat(set.labels, ","), "One,Two", "the tab names, for the caller's list")
+T.eq(set.selected, 2, "the remembered tab picked")
+local np1, np2 = nc[3]:GetParent(), nc[5]:GetParent()
+T.check(np2:IsShown() and not np1:IsShown(), "only its panel shows")
+T.eq(np1.points[1][3], -(26 + 6), "panels right under the entries above (no row, no gap for one)")
+T.eq(heardNav[1][1], 2, "told which tab at build")
+T.eq(nh, 26 + 6 + 3 * 26, "the height returned is the picked tab's")
+set:Select(1)
+T.check(np1:IsShown() and not np2:IsShown(), "Select switches")
+T.eq(heardNav[2][2], 26 + 6 + Kit.px(46), "and tells the new height")
+set:Select(7)
+T.eq(set.selected, 2, "a tab that doesn't exist: the last")
+
+-- The Unit frames page: one tab per frame, cast bars and class power,
+-- each a section under the page in the side list.
 SlashCmdList.FETTLE("")
 local Options = T.world.addons.Fettle_Options.ns.Options
 Options.Show("Units")
 local page = Options.pages.Units
 local tabs = page.controls.tabs
 T.check(tabs ~= nil, "Unit frames page has tabs")
-local names = {}
-for _, b in ipairs(tabs.buttons) do names[#names + 1] = b.label.text end
-T.eq(table.concat(names, ","), "Player,Target,Target of target,Focus,Pet,Player cast bar,Target cast bar,Focus cast bar,Class power,Heals and absorbs", "the tabs")
+T.eq(table.concat(tabs.labels, ","), "Player,Target,Target of target,Focus,Pet,Player cast bar,Target cast bar,Focus cast bar,Class power,Heals and absorbs", "the tabs")
+local subs = {}
+for _, s in ipairs(Options.subButtons) do if s:IsShown() then subs[#subs + 1] = s.label.text end end
+T.eq(table.concat(subs, ","), table.concat(tabs.labels, ","), "listed under the page in the side list")
 local first = page.content.height
-tabs.buttons[6]:Click()
+Options.subButtons[6]:Click()
+T.eq(tabs.selected, 6, "a section opens from the side list")
 T.check(page.content.height ~= first, "the scroll area follows the tab's height")
--- Every tab fits the window: no scrollbar (the window less its title bar,
--- gap and reload bar).
-local view = Options.HEIGHT - 29 - 8 - 36
-for i, b in ipairs(tabs.buttons) do
-    b:Click()
-        -- With room to spare: real fonts are wider than the mock's.
-    T.check(page.content.height <= view - 30, ("%s fits with room to spare (%d of %d px)"):format(b.label.text, page.content.height, view))
-end
-tabs.buttons[6]:Click()
+T.check(Options.subButtons[6].mark:IsShown() and not Options.subButtons[1].mark:IsShown(), "the open section marked")
+T.eq(Options.subButtons[6].label.token, "accent", "in the accent colour")
+T.eq(Options.subButtons[1].label.token, "muted", "the others muted")
 T.eq(page.tab, 6, "tab remembered")
+-- A section opens at its top, wherever the last one was scrolled to (on
+-- a small screen, where Player scrolls).
+UIParent.height = 400
+_G.FettleOptionsWindow:Hide()
+F.OpenOptions("Units")
+Options.subButtons[1]:Click()
+T.check(page.frame.bar:IsShown(), "on a small screen the section scrolls")
+page.frame.scripts.OnMouseWheel(page.frame, -1)
+T.check(page.frame:GetVerticalScroll() > 0, "scrolled down")
+Options.subButtons[2]:Click()
+T.eq(page.frame:GetVerticalScroll(), 0, "a section opens at its top")
+UIParent.height = 1080
+F.OpenOptions("Units")
+Options.subButtons[6]:Click()
+-- Another page and back: the sections follow the open page, and the
+-- remembered one is still picked.
+Options.Show("general")
+for _, s in ipairs(Options.subButtons) do T.check(not s:IsShown(), "General has no sections listed") end
+Options.navButtons[5]:Click()
+T.eq(Options.pages.Units.controls.tabs.selected, 6, "back on Unit frames, the same section")
 -- The scroll area follows: content height + 12, scroll told.
 local updates = 0
 local realUpdate = page.frame.Update
 page.frame.Update = function(...) updates = updates + 1 return realUpdate(...) end
-tabs.buttons[1]:Click()
+Options.subButtons[1]:Click()
 T.eq(updates, 1, "scroll area updated on a switch")
 page.frame.Update = realUpdate
 -- The hide switch explains itself on hover.
@@ -171,7 +215,7 @@ end
 Kit.ShowTip = realTip
 T.check(tipText and tipText:find("totem", 1, true) and tipText:find("reload", 1, true), "hide switch tooltip: what else goes, and the reload")
 -- Settings still work inside a tab: class power's frame choice.
-tabs.buttons[9]:Click()
+Options.subButtons[9]:Click()
 for i, e in ipairs(page.entries) do
     if e.label == "Bar shown" then
         T.check(page.controls[i]:IsVisible(), "class power's choice visible in its tab")

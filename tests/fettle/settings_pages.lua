@@ -1,6 +1,6 @@
 -- The settings window with the real modules installed (roadmap R1.4): the
--- General page fits the window without a scrollbar, and the Huddle and
--- Larder pages are in the side list and open their windows.
+-- Huddle and Larder pages are in the side list and open their windows.
+-- (How every page fits: tests/fettle/page_budget.lua.)
 local T = dofile("tests/lib/wow.lua")
 
 _G.Settings = {
@@ -27,10 +27,7 @@ local win = _G.FettleOptionsWindow
 T.check(win and win:IsShown(), "settings window open")
 local Options = T.world.addons.Fettle_Options.ns.Options
 
--- General fits: the window less its title bar, gap and reload bar.
-local general = Options.pages.general
-local view = Options.HEIGHT - 29 - 8 - 36
-T.check(general.content.height <= view, ("General page fits (%d of %d px)"):format(general.content.height, view))
+T.check(Options.pages.general.frame:IsShown(), "General page shown first")
 
 -- UX-05: a page taller than the window shows a scrollbar that scrolls it.
 local Kit = Fettle.Kit

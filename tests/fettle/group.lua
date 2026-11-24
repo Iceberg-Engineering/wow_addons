@@ -397,16 +397,16 @@ T.eq(#raidWhich.choices, 4, "raid frames: four choices too, now Fettle has its o
 partyWhich.set("both")
 T.eq(partyWhich.get(), "both", "party choice round-trips")
 partyWhich.set("fettle")
--- Rendered in the settings window: every tab fits.
+-- Rendered in the settings window: every section opens from the side list
+-- (tests/fettle/page_budget.lua checks that each fits).
 SlashCmdList.FETTLE("")
 local Options = T.world.addons.Fettle_Options.ns.Options
 Options.Show("Group")
 local shown = Options.pages.Group
 T.check(shown and shown.controls.tabs ~= nil, "page shown with tabs")
-local view = Options.HEIGHT - 29 - 8 - 36
-for _, b in ipairs(shown.controls.tabs.buttons) do
-    b:Click()
-    T.check(shown.content.height <= view - 30, ("%s fits (%d of %d px)"):format(b.label.text, shown.content.height, view))
+for n, words in ipairs(shown.controls.tabs.labels) do
+    Options.subButtons[n]:Click()
+    T.eq(shown.controls.tabs.selected, n, words .. " opens")
 end
 -- A setting from the page reaches the frames.
 for i, e in ipairs(shown.entries) do

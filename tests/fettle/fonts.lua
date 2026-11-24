@@ -149,8 +149,6 @@ end
 findHeader(page.content)
 T.check(headerFound, "a settings page heading in the chosen heading font")
 Th.ResetFonts()
-local view = Options.HEIGHT - 29 - 8 - 36
-T.check(page.content.height <= view, ("page fits (%d of %d px)"):format(page.content.height, view))
 
 -- Account-wide and kept; damaged values repaired.
 Th.SetChosenFont("mono", Th.FONTS.body)

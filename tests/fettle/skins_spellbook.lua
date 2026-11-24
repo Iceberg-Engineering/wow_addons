@@ -514,23 +514,23 @@ for _, t in ipairs(tabsText) do if t == "Spellbook" then found = true end end
 T.check(found, "a Spellbook tab on the Skins page")
 T.check(toggle ~= nil and toggle.label == "Spellbook in your theme", "with its on/off switch")
 
-local function fitsAll(label)
+local function opensAll(label)
     SlashCmdList.FETTLE("")
     local Options = W.addons.Fettle_Options.ns.Options
     Options.Show("Skins")
     local shown = Options.pages.Skins
     T.check(shown and shown.controls.tabs ~= nil, label .. ": page shown with tabs")
-    local view = Options.HEIGHT - 29 - 8 - 36
-    for _, bt in ipairs(shown.controls.tabs.buttons) do
-        bt:Click()
-        T.check(shown.content.height <= view - 30,
-            ("%s: %s fits (%d of %d px)"):format(label, bt.label.text, shown.content.height, view))
+    -- Each section opens from the side list (tests/fettle/page_budget.lua
+    -- checks that each fits).
+    for n, words in ipairs(shown.controls.tabs.labels) do
+        Options.subButtons[n]:Click()
+        T.eq(shown.controls.tabs.selected, n, ("%s: %s opens"):format(label, words))
     end
 end
-fitsAll("100% text")
+opensAll("100% text")
 world({ sv = { FettleDB = { windowText = 1.3 } } })
 T.eq(F.Kit.textScale(), 1.3, "text in windows at 130%")
-fitsAll("130% text")
+opensAll("130% text")
 
 ---------------------------------------------------------------------------
 -- Load on demand: the window's addon loads when the spellbook first opens

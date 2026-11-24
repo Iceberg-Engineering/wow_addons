@@ -524,20 +524,20 @@ local toggle
 for _, e in ipairs(page.options) do if e.type == "toggle" and not toggle then toggle = e end end
 T.eq(toggle.key, "tracker.enabled", "its on/off switch")
 
-local function fitsAll(label)
+local function opensAll(label)
     SlashCmdList.FETTLE("")
     local Options = W.addons.Fettle_Options.ns.Options
     Options.Show("Skins")
     local shown = Options.pages.Skins
     T.check(shown and shown.controls.tabs ~= nil, label .. ": page shown with tabs")
-    local view = Options.HEIGHT - 29 - 8 - 36
-    for _, bt in ipairs(shown.controls.tabs.buttons) do
-        bt:Click()
-        T.check(shown.content.height <= view - 30,
-            ("%s: %s fits (%d of %d px)"):format(label, bt.label.text, shown.content.height, view))
+    -- Each section opens from the side list (tests/fettle/page_budget.lua
+    -- checks that each fits).
+    for n, words in ipairs(shown.controls.tabs.labels) do
+        Options.subButtons[n]:Click()
+        T.eq(shown.controls.tabs.selected, n, ("%s: %s opens"):format(label, words))
     end
 end
-fitsAll("100% text")
+opensAll("100% text")
 
 -- Logout keeps settings small.
 T.fire("PLAYER_LOGOUT")
@@ -545,11 +545,11 @@ T.saveVariables("FettleDB")
 T.eq(W.sv.FettleDB.profiles.Default.Skins, nil, "defaults aren't saved")
 
 ---------------------------------------------------------------------------
--- 130% text in windows: the tabs still fit.
+-- 130% text in windows: the sections still open.
 ---------------------------------------------------------------------------
 world({ sv = { FettleDB = { windowText = 1.3 } } })
 T.eq(F.Kit.textScale(), 1.3, "text in windows at 130%")
-fitsAll("130% text")
+opensAll("130% text")
 
 ---------------------------------------------------------------------------
 -- A load-on-demand tracker: the skin waits for its ADDON_LOADED.

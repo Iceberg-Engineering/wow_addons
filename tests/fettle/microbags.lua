@@ -507,20 +507,20 @@ F.DB.char.override = nil
 F.SetProfileChanged()
 T.check(allIn(game.micro, ns.microBar.inner) and allIn(game.bags, ns.bagBar.inner), "and back")
 
-local function fitsAll(label)
+local function opensAll(label)
     SlashCmdList.FETTLE("")
     local Options = W.addons.Fettle_Options.ns.Options
     Options.Show("DataBars")
     local shown = Options.pages.DataBars
     T.check(shown and shown.controls.tabs ~= nil, label .. ": page shown with tabs")
-    local view = Options.HEIGHT - 29 - 8 - 36
-    for _, bt in ipairs(shown.controls.tabs.buttons) do
-        bt:Click()
-        T.check(shown.content.height <= view - 30,
-            ("%s: %s fits (%d of %d px)"):format(label, bt.label.text, shown.content.height, view))
+    -- Each section opens from the side list (tests/fettle/page_budget.lua
+    -- checks that each fits).
+    for n, words in ipairs(shown.controls.tabs.labels) do
+        Options.subButtons[n]:Click()
+        T.eq(shown.controls.tabs.selected, n, ("%s: %s opens"):format(label, words))
     end
 end
-fitsAll("100% text")
+opensAll("100% text")
 
 T.eq(W.taintedMenuLayouts, 0, "no game layout from Fettle's code in the whole session")
 T.eq(fieldsWritten(), "", "no fields written on the game's frames (secure hooks only)")
@@ -532,7 +532,7 @@ T.saveVariables("FettleDB")
 T.eq(W.sv.FettleDB.profiles.Default.DataBars, nil, "nothing changed from the defaults is saved")
 
 ---------------------------------------------------------------------------
--- 130% text in windows: every tab still fits.
+-- 130% text in windows: every section still opens.
 ---------------------------------------------------------------------------
 T.reset()
 hooked = {}
@@ -540,7 +540,7 @@ world()
 W.sv = { FettleDB = { windowText = 1.3 } }
 F = load()
 T.eq(F.Kit.textScale(), 1.3, "text in windows at 130%")
-fitsAll("130% text")
+opensAll("130% text")
 
 ---------------------------------------------------------------------------
 -- A /reload in a vehicle and in a pet battle: lent until it ends.

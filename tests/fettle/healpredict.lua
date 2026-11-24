@@ -635,32 +635,27 @@ for _, file in ipairs({ "Fettle_Group/Group.lua", "Fettle_Units/Units.lua" }) do
     end
 end
 
--- Rendered: the tabs fit the window at 100% (with room) and at 130%.
-local function fits(pageKey, tabName, slack, label)
+-- Rendered: each section opens from the side list at 100% and at 130%
+-- (tests/fettle/page_budget.lua checks that each fits).
+local function opens(pageKey, tabName, label)
     SlashCmdList.FETTLE("")
     local Options = T.world.addons.Fettle_Options.ns.Options
     Options.Show(pageKey)
     local shown = Options.pages[pageKey]
-    local view = Options.HEIGHT - 29 - 8 - 36
     local found
-    for _, bt in ipairs(shown.controls.tabs.buttons) do
-        if bt.label.text == tabName then found = bt end
+    for n, words in ipairs(shown.controls.tabs.labels) do
+        if words == tabName then found = n end
     end
-    T.check(found ~= nil, label .. ": the " .. tabName .. " tab is drawn")
+    T.check(found ~= nil, label .. ": the " .. tabName .. " section is listed")
     if not found then return end
-    found:Click()
-    T.check(shown.content.height <= view - slack, ("%s: %s fits (%d of %d px)"):format(label, tabName, shown.content.height, view - slack))
+    Options.subButtons[found]:Click()
+    T.eq(shown.controls.tabs.selected, found, label .. ": " .. tabName .. " opens")
     return shown
 end
--- Every tab of the party and raid page. (One Size tab for party and raid
--- would be 666 px tall at 100%, and a seventh tab, or a longer name such
--- as "Heals and clicks", wraps the tab row at 130%: so the size tabs stay
--- apart and heal prediction shares the Healing tab with click-casting.)
+-- Every section of the party and raid page.
 local GROUP_TABS = { "Party", "Party size", "Raid", "Raid layout", "Raid size", "Healing" }
-local shown
-for _, tab in ipairs(GROUP_TABS) do shown = fits("Group", tab, 30, "100%") end
-T.eq(shown.controls.tabs:GetHeight(), 26, "the party and raid tabs stay on one row")
-fits("Units", "Heals and absorbs", 30, "100%")
+for _, tab in ipairs(GROUP_TABS) do opens("Group", tab, "100%") end
+opens("Units", "Heals and absorbs", "100%")
 -- Toggling from the page reaches the frames.
 db.absorbs = false
 page.onChange(host, "absorbs", false)
@@ -683,9 +678,8 @@ T.world.sv = sv
 F = T.loadAddon("Fettle", { modulesOn = true })
 T.login()
 T.eq(F.Kit.textScale(), 1.3, "130% text in windows")
-for _, tab in ipairs(GROUP_TABS) do shown = fits("Group", tab, 0, "130%") end
-T.check(shown.controls.tabs:GetHeight() < 40, ("on one row at 130%% too (%d px)"):format(shown.controls.tabs:GetHeight()))
-fits("Units", "Heals and absorbs", 0, "130%")
+for _, tab in ipairs(GROUP_TABS) do opens("Group", tab, "130%") end
+opens("Units", "Heals and absorbs", "130%")
 
 ---------------------------------------------------------------------------
 -- An older client: no calculator, the plain getters

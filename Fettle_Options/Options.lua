@@ -2,9 +2,12 @@
 -- settings list) and never before, so it costs nothing until opened.
 --
 -- Left: a list of pages (General, one per loaded module that registered a
--- page, About). Right: the page, built the first time it is shown. Controls
--- read settings through functions, so after PROFILE_CHANGED a refresh is
--- enough; after THEME_CHANGED the kit restyles every widget.
+-- page, About) that scrolls; under the open page, its sections (the page's
+-- tabs) as indented entries. Right: the page, built the first time it is
+-- shown, which scrolls when it is taller than the window. The window's
+-- height comes from the screen (Options.Fit). Controls read settings
+-- through functions, so after PROFILE_CHANGED a refresh is enough; after
+-- THEME_CHANGED the kit restyles every widget.
 
 local _, ns = ...
 local F = Fettle
@@ -12,13 +15,19 @@ local Kit = F.Kit -- the core's widget kit (Fettle/Kit.lua), already themed
 
 local Options = {}
 ns.Options = Options
-Options.HEIGHT = 550 -- the window; tests check a page fits
+Options.MIN_HEIGHT, Options.MAX_HEIGHT = 550, 720
+Options.HEIGHT = Options.MIN_HEIGHT -- the window's height now (Options.Fit)
 
-local WIDTH, HEIGHT, NAV = 720, Options.HEIGHT, 170
-local window, nav, body
+local WIDTH, NAV = 720, 170
+local TITLE, GAP, BAR = 29, 8, 36 -- the title bar, the gap over a page, the reload bar's room
+local BODY_W = WIDTH - NAV - 1
+local NAV_X, NAV_W = 8, NAV - 12 - 8 - 4 -- page entries (left of the nav's scrollbar)
+local SUB_X, SUB_W = NAV_X + 12, NAV_W - 12 -- a page's sections, indented
+local window, nav, navScroll, navContent, body
 local pages, order = {}, {}   -- [key] = { title, build, frame, controls }
 Options.pages = pages -- for tests
-local navButtons = {}
+local navButtons, subButtons = {}, {}
+Options.navButtons, Options.subButtons = navButtons, subButtons -- (tests)
 local current
 local needsReload = false
 
@@ -468,9 +477,25 @@ local function collectModulePages()
     order[#order + 1] = "about"
 end
 
+-- The window's height: 85% of the screen's, in the window's own units (so
+-- a bigger window size still fits), at most 720. Never under 550 while 95%
+-- of the screen has room for it.
+function Options.WindowHeight()
+    local screen = UIParent:GetHeight() or 0
+    if screen <= 0 then screen = 768 end
+    local room = screen / (Kit.windowScale() or 1)
+    local h = math.min(Options.MAX_HEIGHT, room * 0.85)
+    h = math.max(h, math.min(Options.MIN_HEIGHT, room * 0.95))
+    return math.floor(h)
+end
+-- What a page shows without scrolling, and the side list.
+function Options.ViewHeight() return Options.HEIGHT - TITLE - GAP - BAR end
+function Options.NavHeight() return Options.HEIGHT - TITLE - 1 end
+
 local function buildPage(page)
     local scroll, content = Kit.Scroll(body)
-    scroll:SetAllPoints()
+    scroll:SetPoint("TOPLEFT")
+    scroll:SetSize(BODY_W, Options.ViewHeight())
     content:SetWidth(WIDTH - NAV - 24)
     page.frame, page.content = scroll, content
     local height
@@ -489,12 +514,14 @@ local function buildPage(page)
         local db = page.host and function() return page.host:GetDB() end or function() return {} end
         -- A data page tells its module about each change: onChange(host, key, value).
         local changed = page.onChange and function(k, v) page.onChange(page.host, k, v) end
-        -- Long pages are split into tabs; the picked one is kept
-        -- until /reload (opts.tab is for a rebuilt page) and sizes the scroll area.
-        local opts = { tab = page.tab, onTab = function(n, total)
+        -- Long pages are split into tabs, listed as sections in the side
+        -- list (nav). The picked one is kept until /reload (opts.tab is for
+        -- a rebuilt page), sizes the scroll area and opens at its top.
+        local opts = { tab = page.tab, nav = true, onTab = function(n, total)
             page.tab = n
             content:SetHeight(total + 12)
             scroll:Update()
+            scroll:ScrollTo(0)
         end }
         local ok, h, controls = pcall(Kit.Render, content, page.entries or {}, db, changed, opts)
         if not ok then
@@ -537,7 +564,8 @@ function Options.Refresh()
     updateReload()
 end
 
-function Options.Show(key)
+-- Show a page (by key), and optionally one of its sections (tab number).
+function Options.Show(key, tab)
     -- A question belongs to the page it was asked on.
     if window and window.prompt and key ~= current then window.prompt:Hide() end
     if key ~= current then Kit.ClosePicker() end
@@ -548,6 +576,11 @@ function Options.Show(key)
     end
     local page = pages[key]
     if not page.frame then buildPage(page) end
+    local tabs = page.controls and page.controls.tabs
+    if tab and tabs and tab ~= tabs.selected then
+        Kit.ClosePicker()
+        tabs:Select(tab)
+    end
     page.frame:Show()
     refreshPage(page)
     current = key
@@ -558,21 +591,59 @@ end
 -- Window
 ---------------------------------------------------------------------------
 
+-- A page's entry in the side list: its title wraps onto a second line
+-- rather than running past the button, and the button grows to hold it.
+local function pageButton(i)
+    local b = navButtons[i]
+    if b then return b end
+    b = Kit.Button(navContent, "", nil, { width = NAV_W, height = 24 })
+    b.label:ClearAllPoints()
+    b.label:SetPoint("LEFT", 10, 0)
+    b.label:SetWidth(NAV_W - 18)
+    b.label:SetJustifyH("LEFT")
+    b.label:SetWordWrap(true)
+    -- The current page: an accent bar and border as well as the colour.
+    b.mark = Kit.Fill(b, "accent", "ARTWORK")
+    b.mark:SetPoint("TOPLEFT"); b.mark:SetPoint("BOTTOMLEFT"); b.mark:SetWidth(3)
+    navButtons[i] = b
+    return b
+end
+
+-- A section of the open page (one of its tabs), indented under it: muted
+-- text, the picked one in the accent colour with an accent bar.
+local function subButton(i)
+    local s = subButtons[i]
+    if s then return s end
+    s = CreateFrame("Button", nil, navContent)
+    s:SetWidth(SUB_W)
+    s.label = Kit.Text(s, "body", 12, "muted")
+    s.label:SetPoint("LEFT", 10, 0)
+    s.label:SetWidth(SUB_W - 14)
+    s.label:SetWordWrap(true)
+    s.mark = Kit.Fill(s, "accent", "ARTWORK")
+    s.mark:SetPoint("TOPLEFT"); s.mark:SetPoint("BOTTOMLEFT"); s.mark:SetWidth(2)
+    s:SetScript("OnEnter", function(self) self.label:SetTextColor(Kit.color("text")) end)
+    s:SetScript("OnLeave", function(self) self.label:SetTextColor(Kit.color(self.label.token)) end)
+    subButtons[i] = s
+    return s
+end
+
+-- As tall as its (wrapped) label, and never under min.
+local function fitHeight(f, min, pad)
+    local h = math.max(Kit.px(min), math.ceil(f.label:GetStringHeight() or 0) + pad)
+    f:SetHeight(h)
+    return h
+end
+
 function Options.LayoutNav()
+    local y, used, focus = 8, 0, nil
     for i, key in ipairs(order) do
-        local b = navButtons[i]
-        if not b then
-            b = Kit.Button(nav, "", nil, { width = NAV - 16, height = 24 })
-            navButtons[i] = b
-        end
+        local page = pages[key]
+        local b = pageButton(i)
         b:ClearAllPoints()
-        b:SetPoint("TOPLEFT", 8, -8 - (i - 1) * (Kit.px(24) + 4)) -- the button's height, 4 apart
-        b:SetLabel(pages[key].title)
-        -- The current page: an accent bar and border as well as the colour.
-        if not b.mark then
-            b.mark = Kit.Fill(b, "accent", "ARTWORK")
-            b.mark:SetPoint("TOPLEFT"); b.mark:SetPoint("BOTTOMLEFT"); b.mark:SetWidth(3)
-        end
+        b:SetPoint("TOPLEFT", NAV_X, -y)
+        b:SetLabel(page.title)
+        local h = fitHeight(b, 24, 10)
         local selected = key == current
         b.mark:SetShown(selected)
         b.borderToken = selected and "accent" or "control"
@@ -580,19 +651,70 @@ function Options.LayoutNav()
         b.label:SetTextColor(Kit.color(selected and "accent" or "text"))
         b:SetScript("OnClick", function() Options.Show(key) end)
         b:Show()
+        b.top, b.bottom = y, y + h
+        y = y + h + 4
+        if selected then focus = b end
+        local tabs = selected and page.controls and page.controls.tabs
+        if tabs and tabs.labels then
+            for n, words in ipairs(tabs.labels) do
+                used = used + 1
+                local s = subButton(used)
+                s:ClearAllPoints()
+                s:SetPoint("TOPLEFT", SUB_X, -y)
+                s.label:SetText(words)
+                local sh = fitHeight(s, 20, 6)
+                local on = n == tabs.selected
+                s.mark:SetShown(on)
+                s.label.token = on and "accent" or "muted"
+                s.label:SetTextColor(Kit.color(s.label.token))
+                s:SetScript("OnClick", function() Options.Show(key, n) end)
+                s:Show()
+                s.top, s.bottom = y, y + sh
+                y = y + sh + 2
+                if on then focus = s end
+            end
+            y = y + 4
+        end
+    end
+    for i = #order + 1, #navButtons do navButtons[i]:Hide() end
+    for i = used + 1, #subButtons do subButtons[i]:Hide() end
+    navContent:SetHeight(y + 4)
+    navScroll:Update()
+    -- Keep what is open in view (a page picked near the bottom, or one
+    -- whose sections run past it).
+    if focus then navScroll:ScrollIntoView(focus.top - 8, focus.bottom + 8) end
+end
+
+-- Size the window from the screen, and everything in it from the window.
+function Options.Fit()
+    if not window then return end
+    Options.HEIGHT = Options.WindowHeight()
+    window:SetHeight(Options.HEIGHT)
+    navScroll:SetSize(NAV, Options.NavHeight())
+    navScroll:Update()
+    body:SetSize(BODY_W, Options.ViewHeight())
+    for _, page in pairs(pages) do
+        if page.frame then
+            page.frame:SetSize(BODY_W, Options.ViewHeight())
+            page.frame:Update()
+        end
     end
 end
 
 local function createWindow()
-    window = Kit.Window("FettleOptionsWindow", F.NAME, WIDTH, HEIGHT)
+    window = Kit.Window("FettleOptionsWindow", F.NAME, WIDTH, Options.WindowHeight())
     nav = CreateFrame("Frame", nil, window)
-    nav:SetPoint("TOPLEFT", 1, -29)
+    nav:SetPoint("TOPLEFT", 1, -TITLE)
     nav:SetPoint("BOTTOMLEFT", 1, 1)
     nav:SetWidth(NAV)
     Kit.Fill(nav, "surface"):SetAllPoints()
+    -- The side list scrolls (the wheel, or its bar) when its pages and
+    -- sections are taller than the window.
+    navScroll, navContent = Kit.Scroll(nav)
+    navScroll:SetPoint("TOPLEFT")
+    navContent:SetWidth(NAV - 12)
     body = CreateFrame("Frame", nil, window)
-    body:SetPoint("TOPLEFT", nav, "TOPRIGHT", 0, -8)
-    body:SetPoint("BOTTOMRIGHT", -1, 36)
+    body:SetPoint("TOPLEFT", nav, "TOPRIGHT", 0, -GAP)
 
     local bar = CreateFrame("Frame", nil, window)
     bar:SetPoint("BOTTOMLEFT", nav, "BOTTOMRIGHT", 0, 0)
@@ -620,6 +742,9 @@ local function createWindow()
     F.bus.On("PROFILE_CHANGED", function() Options.Refresh() end)
     F.bus.On("MODULE_LOADED", function() Options.Refresh() end)
     F.bus.On("SETTINGS_PAGE_ADDED", function() if window:IsShown() then Options.Show(current) end end)
+    -- A new window size changes how much of the screen the window may use.
+    F.bus.On("SIZES_CHANGED", function() if window:IsShown() then Options.Fit() end end)
+    Options.Fit()
 end
 
 -- A small box asking for a new profile's name.
@@ -829,7 +954,7 @@ function Options.PromptNewProfile()
 end
 
 function F.OpenOptions(page)
-    if not window then createWindow() end
+    if not window then createWindow() else Options.Fit() end
     window:Show()
     Options.Show(page)
 end

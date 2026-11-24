@@ -591,23 +591,23 @@ T.check(has["Character panel"], "the skin has its own tab")
 local keys = table.concat(toggles, ",")
 T.check(keys:find("character.enabled", 1, true) and keys:find("character.quality", 1, true), "with its switch and the quality option")
 
-local function fitsAll(label)
+local function opensAll(label)
     SlashCmdList.FETTLE("")
     local Options = W.addons.Fettle_Options.ns.Options
     Options.Show("Skins")
     local shown = Options.pages.Skins
     T.check(shown and shown.controls.tabs ~= nil, label .. ": page shown with tabs")
-    local view = Options.HEIGHT - 29 - 8 - 36
+    -- Each section opens from the side list (tests/fettle/page_budget.lua
+    -- checks that each fits).
     local seen = false
-    for _, bt in ipairs(shown.controls.tabs.buttons) do
-        bt:Click()
-        if bt.label.text == "Character panel" then seen = true end
-        T.check(shown.content.height <= view - 30,
-            ("%s: %s fits (%d of %d px)"):format(label, bt.label.text, shown.content.height, view))
+    for n, words in ipairs(shown.controls.tabs.labels) do
+        Options.subButtons[n]:Click()
+        T.eq(shown.controls.tabs.selected, n, ("%s: %s opens"):format(label, words))
+        if words == "Character panel" then seen = true end
     end
     T.check(seen, label .. ": the Character panel tab shown")
 end
-fitsAll("100% text")
+opensAll("100% text")
 
 T.fire("PLAYER_LOGOUT")
 T.saveVariables("FettleDB")
@@ -615,7 +615,7 @@ T.eq(W.sv.FettleDB.profiles.Default.Skins, nil, "defaults aren't saved")
 
 world({ sv = { FettleDB = { windowText = 1.3 } } })
 T.eq(F.Kit.textScale(), 1.3, "text in windows at 130%")
-fitsAll("130% text")
+opensAll("130% text")
 
 ---------------------------------------------------------------------------
 -- Blizzard_TokenUI loaded after the panel: its list is hooked when it loads
