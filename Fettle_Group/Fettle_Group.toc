@@ -11,4 +11,5 @@ Setup.lua
 Button.lua
 Hide.lua
 Raid.lua
+Preview.lua
 Group.lua
