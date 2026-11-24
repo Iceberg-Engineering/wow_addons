@@ -16,7 +16,7 @@ local _, ns = ...
 local DB = {}
 ns.DB = DB
 
-DB.SCHEMA = 2
+DB.SCHEMA = 3
 
 DB.ACCOUNT = {
     version = DB.SCHEMA,
@@ -496,6 +496,42 @@ DB.MIGRATIONS[2] = {
         end
     end,
 }
+
+-- 3 (roadmap R4.3): the data bars' default became "both" (the game's
+-- status bars stay, as they carry honor and other bars Fettle lacks), so
+-- DataBars.hideGame's default went from true to false. Only values that
+-- differ from a default are saved, so an old "hidden" (Fettle's bars off,
+-- the game's hidden) is stored as enabled = false alone: write hideGame
+-- so it stays hidden. "The game's" and "both" saved hideGame = false and
+-- need nothing. "Fettle's" was the old default, saved as nothing, and
+-- can't be told from a choice never made, so it becomes "both". The
+-- profile step also runs on a profile string exported before this schema
+-- (Share.Decode).
+local function keepHiddenDataBars(p)
+    local d = type(p) == "table" and p.DataBars
+    if type(d) == "table" and d.enabled == false and d.hideGame == nil then
+        d.hideGame = true
+    end
+end
+DB.MIGRATIONS[3] = {
+    profile = keepHiddenDataBars,
+    account = function(file)
+        local profiles = rawget(file, "profiles")
+        if type(profiles) ~= "table" then return end
+        for _, p in pairs(profiles) do keepHiddenDataBars(p) end
+    end,
+}
+
+-- Run the profile steps (MIGRATIONS[n].profile) a profile from schema
+-- `from` is missing, in place. For imported profiles; a step that errors
+-- is skipped (the import is checked against the defaults after).
+function DB.MigrateProfile(p, from)
+    from = (type(from) == "number" and from >= 1) and math.floor(from) or 1
+    for n = from + 1, DB.SCHEMA do
+        local step = DB.MIGRATIONS[n] and DB.MIGRATIONS[n].profile
+        if step then pcall(step, p) end
+    end
+end
 
 local function deepCopy(v)
     if type(v) ~= "table" then return v end

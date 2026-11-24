@@ -268,7 +268,10 @@ function Share.Export(name, opts)
     if not Share.Available() then return nil, "this game version can't make export strings" end
     local profile = ns.DB.GetProfile(name)
     if not profile then return nil, "no profile called " .. tostring(name) end
-    local data = { v = 1, kind = "profile", name = name, profile = rawCopy(profile) }
+    -- schema: the saved-settings schema the profile is at, so a later
+    -- Fettle runs the profile steps it is missing (DB.MigrateProfile).
+    -- Older readers ignore it; v stays 1.
+    local data = { v = 1, kind = "profile", name = name, profile = rawCopy(profile), schema = ns.DB.SCHEMA }
     local themeKey = rawget(profile, "theme")
     local custom = type(themeKey) == "string" and rawget(ns.DB.account.themes, themeKey)
     if type(custom) == "table" then data.theme = rawCopy(custom) end
@@ -445,6 +448,8 @@ function Share.Decode(text)
     if not ok or type(data) ~= "table" then return nil, "that string is damaged or incomplete" end
     if data.v ~= 1 or data.kind ~= "profile" then return nil, "that string is from a newer Fettle, or isn't a profile" end
     if type(data.profile) ~= "table" then return nil, "that string is damaged or incomplete" end
+    -- A string from before the schema went in carries none: schema 1.
+    ns.DB.MigrateProfile(data.profile, data.schema)
     local budget = { n = Share.MAX_NODES }
     local profile, modules = cleanProfile(data.profile, budget)
     if not profile or budget.n < 0 then return nil, "that string holds more than a profile can" end

@@ -965,7 +965,7 @@ end
 -- A 3.1 tester who hid the game's raid frames (and with them the tools).
 boot({ version = 1, modules = { Group = true },
     profiles = { Default = { Group = { raid = { hideGame = true } } }, Healing = {} } })
-T.eq(F.DB.account.version, 2, "migrated to schema 2")
+T.eq(F.DB.account.version, F.DB.SCHEMA, "migrated to the current schema")
 T.eq(ns.Which("raid"), "none", "3.1 hidden: still hidden, no Fettle raid frames")
 T.eq(ns.Which("raidTools"), "none", "and the raid tools still hidden with them")
 T.eq(#ns.kindButtons.raid, 0, "no raid buttons made")
@@ -979,7 +979,7 @@ T.eq(healing.Group.raid.hideGame, false, "(shown)")
 T.fire("PLAYER_LOGOUT")
 T.saveVariables("FettleDB", "FettleCharDB")
 local again = T.world.sv
-T.eq(again.FettleDB.version, 2, "saved at schema 2")
+T.eq(again.FettleDB.version, F.DB.SCHEMA, "saved at the current schema")
 T.reset()
 setup()
 T.world.sv = again
@@ -1019,7 +1019,7 @@ setup()
 T.world.sv = { FettleDB = { version = 1, modules = { Units = true }, profiles = { Default = {} } } }
 F = T.loadAddon("Fettle")
 T.login()
-T.eq(F.DB.account.version, 2, "migrated")
+T.eq(F.DB.account.version, F.DB.SCHEMA, "migrated")
 T.eq(rawget(rawget(F.DB.account.profiles, "Default"), "Group"), nil,
     "Group off in 3.1: nothing kept, so the new defaults apply once it is switched on")
 

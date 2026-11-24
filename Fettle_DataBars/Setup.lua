@@ -21,9 +21,12 @@ end
 
 -- enabled (Fettle's bars show) and hideGame (the game's status bars are
 -- hidden): the four-way choice (Fettle/Which.lua). With the module on,
--- Fettle's bars show in place of the game's.
+-- both show by default (roadmap R4.3): the game's bars also carry honor,
+-- artifact, azerite and house favor, which Fettle doesn't draw, so hiding
+-- them is the player's choice. A saved "hidden" from before keeps hiding
+-- them (Fettle/DB.lua, migration 3).
 ns.DEFAULTS = {
-    enabled = true, hideGame = true,
+    enabled = true, hideGame = false,
     xp = bar(236, "percent"),
     rep = bar(236, "percent"),
 }
