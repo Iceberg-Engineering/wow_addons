@@ -24,8 +24,25 @@ T.check(GetMacroIndexByName("Larder HP") > 0, "Larder made its macros")
 local chat = T.world.addons.Fettle_Chat.ns
 T.check(chat.Windows.Frame(1) ~= nil, "Chinwag built its windows")
 
--- Huddle loads on open: the core's load of it is not inside ADDON_LOADED,
--- but OnLoaded runs too, once.
+-- Huddle loads on open, and can be loaded inside another addon's
+-- ADDON_LOADED (the core's hook on the game's group finder panel): set up
+-- once, by the core's call.
 local lfg = T.world.addons.Fettle_LFG.ns
-T.check(F.Modules.Load("LFG"), "Huddle loads on demand")
-T.check(lfg.GetDB ~= nil, "Huddle set up")
+T.eq(lfg.setups, nil, "Huddle not set up before it is opened")
+T.world.addons.Dummy = { load = function() end }
+local nester = CreateFrame("Frame")
+nester:RegisterEvent("ADDON_LOADED")
+nester:SetScript("OnEvent", function(_, _, name)
+    if name == "Dummy" then F.Modules.Load("LFG") end
+end)
+T.doLoad("Dummy")
+T.eq(F.Modules.state.LFG.status, "loaded", "Huddle loads inside another's ADDON_LOADED")
+T.eq(lfg.setups, 1, "Huddle set up once")
+-- A late ADDON_LOADED of its own (a client that queues it) does nothing more.
+T.fire("ADDON_LOADED", "Fettle_LFG")
+T.fire("ADDON_LOADED", "Fettle_Chat")
+T.fire("ADDON_LOADED", "Fettle_Larder")
+T.eq(lfg.setups, 1, "Huddle: a late event doesn't set up again")
+T.eq(chat.setups, 1, "Chinwag set up once")
+T.eq(T.world.addons.Fettle_Larder.ns.setups, 1, "Larder set up once")
+T.done("module_onloaded")
