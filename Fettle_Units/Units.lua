@@ -29,19 +29,19 @@ local function apply()
         local on = db[def.key].enabled
         uf:Layout()
         uf:Enable(on)
-        shown[def.key] = on and db[def.key].hideGame
+        shown[def.key] = db[def.key].hideGame -- hidden with or without Fettle's
     end
     for _, def in ipairs(CASTS) do
         local cb = casts[def.key]
         local s = db.cast[def.key]
         cb:Layout()
         cb:Enable(s.enabled)
-        shown["cast." .. def.key] = s.enabled and s.hideGame
+        shown["cast." .. def.key] = s.hideGame
     end
     local cp = ns.classPower
     cp:Layout()
     cp:Enable(db.classPower.enabled)
-    shown.classPower = db.classPower.enabled and db.classPower.hideGame
+    shown.classPower = db.classPower.hideGame
     ns.Hide.Apply(shown)
 end
 ns.Apply = apply
@@ -87,16 +87,52 @@ local CARRIES = {
 }
 local RELOAD = " A game frame you hide comes back only after a reload."
 
+-- Which frame shows (Linus, 2026-11-24: every frame can be replaced or
+-- just hidden). One choice over the two settings it stands for: enabled
+-- (Fettle's frame) and hideGame (the game's frame hidden).
+local WHICH = {
+    { value = "fettle", text = "Fettle's" },
+    { value = "game", text = "The game's" },
+    { value = "both", text = "Both" },
+    { value = "none", text = "Hidden (neither)" },
+}
+local WHICH_FETTLE_ONLY = { WHICH[1], { value = "none", text = "Hidden" } }
+ns.WHICH = WHICH
+local function settingsAt(path)
+    local t = host:GetDB()
+    for part in path:gmatch("[^%.]+") do t = t[part] end
+    return t
+end
+function ns.Which(path)
+    local s = settingsAt(path)
+    if s.enabled then return s.hideGame and "fettle" or "both" end
+    return s.hideGame and "none" or "game"
+end
+function ns.SetWhich(path, v)
+    local s = settingsAt(path)
+    s.enabled = v == "fettle" or v == "both"
+    s.hideGame = v == "fettle" or v == "none"
+    ns.Apply()
+end
+-- canHide false: the game's frame can't be hidden on its own (target of
+-- target goes with the game's target frame), so only on or off.
+local function whichEntry(path, label, tip, canHide)
+    if not canHide then
+        return { type = "dropdown", label = label, choices = WHICH_FETTLE_ONLY,
+            get = function() return settingsAt(path).enabled and "fettle" or "none" end,
+            set = function(v) settingsAt(path).enabled = v == "fettle"; ns.Apply() end }
+    end
+    return { type = "dropdown", label = label, choices = WHICH, tip = tip,
+        get = function() return ns.Which(path) end,
+        set = function(v) ns.SetWhich(path, v) end }
+end
+
 -- One tab per frame (roadmap 2.22: tabs instead of one long page).
 local function frameEntries(key, title)
     local list = {
         { type = "tab", text = title },
-        { type = "toggle", label = "Show", key = key .. ".enabled" },
+        whichEntry(key, "Frame shown", (CARRIES[key] or "") .. RELOAD, ns.Hide.CanHide(key)),
     }
-    if ns.Hide.CanHide(key) then
-        list[#list + 1] = { type = "toggle", label = "Hide the game's own " .. title:lower() .. " frame", key = key .. ".hideGame",
-            tip = (CARRIES[key] or "") .. RELOAD }
-    end
     for _, e in ipairs({
         { type = "slider", label = "Width", key = key .. ".width", min = 100, max = 400, step = 2 },
         { type = "slider", label = "Height", key = key .. ".height", min = 20, max = 100, step = 1 },
@@ -120,9 +156,7 @@ for _, def in ipairs(CASTS) do
     local key = "cast." .. def.key
     for _, e in ipairs({
         { type = "tab", text = def.label },
-        { type = "toggle", label = "Show", key = key .. ".enabled" },
-        { type = "toggle", label = "Hide the game's own cast bar", key = key .. ".hideGame",
-            tip = "A game cast bar you hide comes back only after a reload." },
+        whichEntry(key, "Cast bar shown", "A game cast bar you hide comes back only after a reload.", true),
         { type = "slider", label = "Width", key = key .. ".width", min = 80, max = 400, step = 2 },
         { type = "slider", label = "Height", key = key .. ".height", min = 8, max = 40, step = 1 },
         { type = "toggle", label = "Spell icon", key = key .. ".showIcon" },
@@ -133,9 +167,7 @@ end
 for _, e in ipairs({
     { type = "tab", text = "Class power" },
     { type = "text", text = "Combo points, holy power, soul shards, chi, arcane charges and essence, for the classes and specs that have them." },
-    { type = "toggle", label = "Show", key = "classPower.enabled" },
-    { type = "toggle", label = "Hide the game's own class power bar", key = "classPower.hideGame",
-        tip = "A game bar you hide comes back only after a reload." },
+    whichEntry("classPower", "Bar shown", "A game bar you hide comes back only after a reload.", true),
     { type = "slider", label = "Width", key = "classPower.width", min = 60, max = 400, step = 2 },
     { type = "slider", label = "Height", key = "classPower.height", min = 4, max = 30, step = 1 },
 }) do options[#options + 1] = e end
