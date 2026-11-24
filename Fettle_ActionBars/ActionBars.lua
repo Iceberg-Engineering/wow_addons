@@ -60,6 +60,9 @@ end
 --   - a form change: the icons (as the game's buttons), the stance bar;
 --     SPELL_UPDATE_ICON: the icons
 --   - the stance bar's cooldown and grey, the pet bar's cooldown: alone
+--   - usable and range (2.7): the colouring alone, read again; the
+--     per-slot events (ACTION_USABLE_CHANGED, ACTION_RANGE_CHECK_UPDATE)
+--     carry their values and are drawn at once on that slot's buttons
 local UnitBars = Fettle.UnitBars
 local redraw = { queued = false }
 local dirty = {}   -- [what] = true
@@ -88,6 +91,13 @@ end
 
 function redraw.Flush()
     pass = pass + 1
+    -- A game action button hid and switched its slot's range check off:
+    -- every shown button switches its slot on again (before the redraws
+    -- below, which then do it too).
+    if dirty.recheck then
+        ns.ForgetRangeChecks()
+        eachShown("UpdateRange")
+    end
     for btn in pairs(changed) do
         changed[btn] = nil
         if btn.bar.on then
@@ -104,6 +114,8 @@ function redraw.Flush()
     if dirty.count then eachShown("UpdateCount") end
     if dirty.cooldown then eachShown("UpdateCooldown") end
     if dirty.state then eachShown("UpdateState") end
+    if dirty.usable then eachShown("UpdateUsable") end
+    if dirty.range then eachShown("UpdateRange") end
     if dirty.pet then
         bars.pet:Update()
     elseif dirty.petCooldown then
@@ -117,6 +129,8 @@ function redraw.Flush()
     end
     for k in pairs(dirty) do dirty[k] = nil end
 end
+-- Hide.lua's hook on the game's action buttons' OnHide.
+function ns.RangeLost() mark("recheck") end
 -- For tests: is a redraw waiting for the next frame?
 function ns.RedrawPending() return redraw.queued end
 
@@ -148,6 +162,18 @@ for _, e in ipairs({
     -- An event this client doesn't have is skipped rather than an error.
     pcall(events.RegisterEvent, events, e)
 end
+-- Range and usable colouring (2.7), as the game's own buttons on WoW
+-- Forever: ACTION_USABLE_CHANGED replaces ACTIONBAR_UPDATE_USABLE there
+-- (registered only where it is missing), and ACTION_RANGE_CHECK_UPDATE
+-- comes for the slots Button.lua switched range checks on for. No polling.
+if not pcall(events.RegisterEvent, events, "ACTION_USABLE_CHANGED") then
+    pcall(events.RegisterEvent, events, "ACTIONBAR_UPDATE_USABLE")
+end
+-- A new target reads range again only where there is no range event.
+if not pcall(events.RegisterEvent, events, "ACTION_RANGE_CHECK_UPDATE") then
+    pcall(events.RegisterEvent, events, "PLAYER_TARGET_CHANGED")
+end
+pcall(events.RegisterEvent, events, "PLAYER_MOUNT_DISPLAY_CHANGED")
 -- Events that only change what bar 1 shows (its page).
 local PAGE = { ACTIONBAR_PAGE_CHANGED = true, UPDATE_BONUS_ACTIONBAR = true, UPDATE_VEHICLE_ACTIONBAR = true,
     UPDATE_OVERRIDE_ACTIONBAR = true, UPDATE_SHAPESHIFT_FORM = true }
@@ -165,10 +191,56 @@ local MARKS = {
     SPELL_UPDATE_ICON = "icon",
     PET_BAR_UPDATE_COOLDOWN = "petCooldown",
     UPDATE_SHAPESHIFT_COOLDOWN = "stanceCooldown", UPDATE_SHAPESHIFT_USABLE = "stanceUsable",
+    -- Usable and range read again on every button (2.7): older clients'
+    -- usable event, mounting (the game's buttons redo usable on it), a new
+    -- target (range is per target), registered only on clients without
+    -- ACTION_RANGE_CHECK_UPDATE.
+    ACTIONBAR_UPDATE_USABLE = "usable", PLAYER_MOUNT_DISPLAY_CHANGED = "usable",
+    PLAYER_TARGET_CHANGED = "range",
 }
-events:SetScript("OnEvent", function(_, event, arg1)
+
+-- The buttons on bars that are on showing a slot from an event's payload.
+-- The slot is checked first: a secret one can't be a table key, so then
+-- every button is read again instead (what = "range" or "usable").
+local Secret = Fettle.Secret
+local function onSlot(slot, what, method, a, b)
+    local s = Secret.Number(slot)
+    if not s then
+        mark(what)
+        return
+    end
+    local set = ns.ButtonsFor(s)
+    if not set then return end
+    for btn in pairs(set) do
+        if btn.bar.on then btn[method](btn, a, b) end
+    end
+end
+
+-- ACTION_USABLE_CHANGED: a list of { slot, usable, noMana }. A secret list
+-- (or entry) can't be read at all: every button is read again.
+local function usableChanged(changes)
+    if type(changes) ~= "table" or Secret.IsSecret(changes) then
+        mark("usable")
+        return
+    end
+    for _, c in ipairs(changes) do
+        if type(c) ~= "table" or Secret.IsSecret(c) then
+            mark("usable")
+            return
+        end
+        onSlot(c.slot, "usable", "UpdateUsable", c.usable, c.noMana)
+    end
+end
+
+events:SetScript("OnEvent", function(_, event, arg1, arg2, arg3)
     if MARKS[event] then
         mark(MARKS[event])
+    elseif event == "ACTION_RANGE_CHECK_UPDATE" then
+        -- slot, isInRange, checksRange: the last two may be secret and go
+        -- straight to the FromBoolean setters.
+        onSlot(arg1, "range", "UpdateRange", arg2, arg3)
+    elseif event == "ACTION_USABLE_CHANGED" then
+        usableChanged(arg1)
     elseif event == "PET_BAR_SHOWGRID" or event == "PET_BAR_HIDEGRID" then
         -- Dragging a pet spell: show the empty pet slots to drop it on.
         ns.petGrid = event == "PET_BAR_SHOWGRID"
@@ -223,6 +295,12 @@ local function settingChanged(_, key)
     local bar = barKey and bars[barKey]
     if key == "showEmpty" then
         each("UpdateShown")
+    elseif key == "usable" then
+        each("UpdateUsable")
+    elseif key == "range" then
+        each("UpdateRange")
+    elseif key == "cooldownNumbers" then
+        for _, b in pairs(bars) do b:Style() end
     elseif not bar then
         apply()
     elseif field == "size" or field == "perRow" or field == "spacing" then
@@ -260,8 +338,21 @@ local options = {
     { type = "text", text = host.L["Move the bars in Edit Mode (Esc > Edit Mode). Settings follow your profile. Your key bindings for the game's bars work on {name}'s."] },
     { type = "button", label = "Keybind mode", onClick = function() ns.Keybind.Toggle() end,
         tip = "Point at a button and press a key to bind it. Right-click a button to clear its keys. Escape ends the mode. Also /fettle bind." },
+    -- What every action button shows, whichever bar it is on (2.7: range,
+    -- usable and cooldown numbers): a section of its own, so each bar's
+    -- section stays short.
+    { type = "tab", text = "All bars" },
     { type = "toggle", label = "Show empty buttons", key = "showEmpty",
         tip = "Empty buttons always show while you drag a spell or item." },
+    { type = "dropdown", label = "Out of range", key = "range", choices = {
+        { value = "icon", text = "Red icon" },
+        { value = "hotkey", text = "Red key text" },
+        { value = "off", text = "Not shown" },
+    }, tip = "How a button shows that your target is out of its range. Red key text needs Key bindings shown on that bar." },
+    { type = "toggle", label = "Grey when unusable", key = "usable",
+        tip = "A button you can't use now is grey; one you lack mana or another resource for is blue." },
+    { type = "toggle", label = "Cooldown numbers", key = "cooldownNumbers",
+        tip = "The time left on a cooldown, on the button. Not shown for the global cooldown." },
 }
 for _, def in ipairs(ns.BARS) do
     local key = def.key

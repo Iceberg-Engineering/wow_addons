@@ -34,7 +34,38 @@ local function quietBar(f)
     f:Hide()
 end
 
+-- The game's action buttons switch their slot's range check off when they
+-- hide (ActionBarButtonRangeCheckFrameMixin:UnregisterFrame, from OnHide),
+-- which would stop Fettle's buttons on the same slot getting
+-- ACTION_RANGE_CHECK_UPDATE. A secure hook on their OnHide (no fields, no
+-- replaced script) has Fettle forget which slots it switched on, and switch
+-- them on again at the next frame (ns.RangeLost). Hooked before the bar is
+-- held, so that hide counts too. The first hide comes while the module
+-- loads, before ns.RangeLost exists: forgetting is enough then, as
+-- PLAYER_ENTERING_WORLD redraws every button after it.
+local hooked = {} -- [button name] = true
+local function rangeLost()
+    ns.ForgetRangeChecks()
+    if ns.RangeLost then ns.RangeLost() end
+end
+
+-- Hooks the game's buttons of an action bar, once each, out of combat:
+-- for every bar Fettle hides and every bar Fettle shows (Bar:Enable), so
+-- with "Both" the game's buttons hiding on their own count too.
+function Hide.Watch(def)
+    if def.kind then return end
+    for i = 1, 12 do
+        local name = def.gameButton .. i
+        local b = _G[name]
+        if b and not hooked[name] and b.HookScript then
+            b:HookScript("OnHide", rangeLost)
+            hooked[name] = true
+        end
+    end
+end
+
 local function hideBar(def)
+    Hide.Watch(def)
     for _, name in ipairs(def.game) do
         local f = _G[name]
         if f and not hider:IsHeld(f) then

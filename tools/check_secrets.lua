@@ -35,6 +35,10 @@ local SECRET_APIS = {
     ["C_UnitAuras.GetAuraDispelTypeColor"] = true, ["C_UnitAuras.GetAuraApplicationDisplayCount"] = true,
     ["C_Spell.GetSpellCooldown"] = "struct", ["C_Spell.GetSpellCharges"] = "struct",
     ["C_ActionBar.GetActionCooldown"] = "struct", GetActionCooldown = true,
+    ["C_ActionBar.GetActionCharges"] = "struct", GetActionCharges = true,
+    -- Action range and usable (2.7): not in the probe; treated as secret.
+    ["C_ActionBar.IsActionInRange"] = true, IsActionInRange = true,
+    ["C_ActionBar.IsUsableAction"] = true, IsUsableAction = true,
     -- Item cooldowns: not known to be secret, treated like action cooldowns.
     ["C_Container.GetContainerItemCooldown"] = true,
     -- Group finder results come back secret during chat lockdown.

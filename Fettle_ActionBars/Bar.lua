@@ -126,6 +126,8 @@ function Bar:Layout()
             b:SetPoint("TOPLEFT", self.header, "TOPLEFT", col * (size + gap), -row * (size + gap))
             b:SetShown(i <= n)
             btn:RegisterClicks()
+            -- The countdown numbers are sized from the button (2.7).
+            btn:StyleCooldown()
         end
     end, "layout." .. self.key)
 end
@@ -137,6 +139,9 @@ function Bar:Enable(on)
     if on then self:Build() end
     host:RunOutOfCombat(function()
         if on then
+            -- The game's buttons for these slots switch range checks off
+            -- when they hide: watched (Hide.Watch), out of combat, once.
+            ns.Hide.Watch(self.def)
             if self.def.paging then RegisterStateDriver(self.header, "page", ns.PAGING) end
             RegisterStateDriver(self.header, "visibility", self.def.visibility or VISIBILITY)
         else
