@@ -6,9 +6,9 @@
 local _, ns = ...
 
 -- enabled (Fettle's window opens on the bag keys) and hideGame (the game's
--- bag windows are hidden): for bags the two always go together, as one
--- of two choices (Fettle/Which.lua, ONE_OF_TWO; DESIGN.md, "Hiding the
--- Blizzard frames Fettle replaces").
+-- bag windows are hidden): the four-way choice every replaced frame has
+-- (Fettle/Which.lua; DESIGN.md, "Hiding the Blizzard frames Fettle
+-- replaces"). Fettle's by default.
 ns.DEFAULTS = {
     enabled = true, hideGame = true,
     columns = 10,          -- slots per row

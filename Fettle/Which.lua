@@ -22,10 +22,6 @@ Which.FETTLE_ONLY = { Which.CHOICES[1], { value = "none", text = L["Not shown"] 
 -- For a game frame Fettle has no frame for yet (the game's raid frames
 -- until roadmap 3.2): the game's or hidden.
 Which.GAME_ONLY = { Which.CHOICES[2], Which.CHOICES[4] }
--- For a window where one of the two always shows (bags): Fettle's, with the
--- game's hidden, or the game's alone. Both would open two windows on one
--- key, and neither would leave no bags at all.
-Which.ONE_OF_TWO = { Which.CHOICES[1], Which.CHOICES[2] }
 
 -- s: the frame's settings table ({ enabled, hideGame }).
 function Which.Get(s)
@@ -51,7 +47,6 @@ end
 --   gameOnly       only the game's or hidden (Fettle has no frame for it yet)
 --   reloadNote     the whole reload sentence, in place of the one made from
 --                  noun (for a noun that reads as plural: "party frames")
---   choices        a shorter list than Which.CHOICES (Which.ONE_OF_TWO)
 function Which.Entry(o)
     if o.fettleOnly then
         return { type = "dropdown", label = o.label, choices = Which.FETTLE_ONLY, tip = o.tip,
@@ -61,7 +56,7 @@ function Which.Entry(o)
                 o.apply()
             end }
     end
-    return { type = "dropdown", label = o.label, choices = o.gameOnly and Which.GAME_ONLY or o.choices or Which.CHOICES, tip = o.tip,
+    return { type = "dropdown", label = o.label, choices = o.gameOnly and Which.GAME_ONLY or Which.CHOICES, tip = o.tip,
         get = function() return Which.Get(o.settings()) end,
         set = function(v) Which.Change(o, v) end }
 end
