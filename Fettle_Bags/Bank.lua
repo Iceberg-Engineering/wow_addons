@@ -1,0 +1,411 @@
+-- Fettle_Bags: the bank window (roadmap 3.8). It opens when you talk to a
+-- banker (BANKFRAME_OPENED, or PLAYER_INTERACTION_MANAGER_FRAME_SHOW with a
+-- banker type) and closes when the banker does; closing it yourself ends
+-- the talk with the banker, as closing the game's bank does.
+--
+-- What it shows depends on the client, read from its constants:
+--   - bank tabs (Enum.BagIndex.CharacterBankTab_1 and on): one tab at a
+--     time, with a row of tab buttons, and the warband bank's tabs
+--     (AccountBankTab_1 and on) after them where this character can use it;
+--   - an older bank: the bank itself (-1) and the bank bag slots after your
+--     bags, in one grid, and the reagent bank as a second view where it is
+--     unlocked.
+-- Each slot is the same item button as in the bag window, under a parent
+-- per bank bag or tab with SetID, so right-click moves an item between the
+-- bags and the bank: the game's template does it, not Fettle. While the
+-- game's BankFrame is hidden it is still "shown" to the game (Hide.lua),
+-- so the game's click code still knows the bank is open; right-click
+-- deposits into the bank the game's own bank window last had picked
+-- (normally the character bank). Buying bank tabs and changing a tab's
+-- settings stay in the game's bank window.
+--
+-- The deposit buttons (C_Bank.AutoDepositItemsIntoBank, or the older
+-- DepositReagentBank) run only from a click, out of combat. The bank's
+-- buttons are made the first time the bank opens, out of combat, and only
+-- for the tab you look at.
+
+local _, ns = ...
+local host = ns.host
+local L = host.L
+local Kit = host:Kit()
+
+local Bank = {}
+ns.Bank = Bank
+
+Bank.atBanker = false
+Bank.MAX_TABS = 12      -- CharacterBankTab_N and AccountBankTab_N looked for
+Bank.BESIDE_GAME = 760  -- how far right Fettle's bank starts when the game's shows too
+Bank.THROTTLE = 0.1     -- seconds: one redraw for a burst of bank slot events
+Bank.OPENER = {}        -- who opened the bags when the bank did (Bags.lua)
+
+local PAD = 10
+local views = {}        -- { kind, label, bags = { ... } }
+local current = 1
+local tabButtons = {}
+local deposit, emptyNote
+local closing = false   -- the window is closing because the banker closed
+
+local function db() return host:GetDB() end
+
+-- Enum.BankType where the client has it (Character 0, Account 2).
+local function bankType(kind)
+    if kind == "account" then return ns.EnumValue("BankType", "Account") or 2 end
+    return ns.EnumValue("BankType", "Character") or 0
+end
+
+function Bank.IsModern() return ns.EnumValue("BagIndex", "CharacterBankTab_1") ~= nil end
+
+local function canUse(kind)
+    if not (C_Bank and C_Bank.CanUseBank) then return true end
+    return ns.plain(C_Bank.CanUseBank(bankType(kind))) ~= false
+end
+
+-- The names the player gave their tabs, by bag ID, where the client has them.
+local function tabNames(kind)
+    local names = {}
+    if C_Bank and C_Bank.FetchPurchasedBankTabData then
+        local ok, data = pcall(C_Bank.FetchPurchasedBankTabData, bankType(kind))
+        if ok and type(data) == "table" then
+            for _, t in ipairs(data) do
+                local id, name = type(t) == "table" and ns.plain(t.ID), type(t) == "table" and ns.plain(t.name)
+                if type(id) == "number" and type(name) == "string" and name ~= "" then names[id] = name end
+            end
+        end
+    end
+    return names
+end
+
+local function numSlots(bag) return tonumber(C_Container.GetContainerNumSlots(bag)) or 0 end
+
+local function addTabs(out, prefix, kind, label)
+    if not canUse(kind) then return end
+    local names = tabNames(kind)
+    for i = 1, Bank.MAX_TABS do
+        local id = ns.EnumValue("BagIndex", prefix .. i)
+        if not id then break end
+        -- A tab not bought yet has no slots.
+        if numSlots(id) > 0 then
+            out[#out + 1] = { kind = kind, bags = { id }, label = names[id] or label:format(i) }
+        end
+    end
+end
+
+-- An older client's bank: the bank (-1), then the bank bag slots that
+-- follow your own bags (6 to 11 on a client with a reagent bag).
+function Bank.ClassicBags()
+    local ids = { ns.EnumValue("BagIndex", "Bank") or tonumber(BANK_CONTAINER) or -1 }
+    local first = (tonumber(NUM_TOTAL_EQUIPPED_BAG_SLOTS) or tonumber(NUM_BAG_SLOTS) or 4) + 1
+    local count = tonumber(NUM_BANKBAGSLOTS) or 7
+    for bag = first, first + count - 1 do ids[#ids + 1] = bag end
+    return ids
+end
+
+-- An older client's reagent bank, when it has one and it is unlocked.
+function Bank.ReagentBank()
+    local id = ns.EnumValue("BagIndex", "Reagentbank") or tonumber(REAGENTBANK_CONTAINER)
+    if not id then return nil end
+    if type(IsReagentBankUnlocked) == "function" and not IsReagentBankUnlocked() then return nil end
+    if numSlots(id) == 0 then return nil end
+    return id
+end
+
+-- What the bank window can show, in order.
+function Bank.Views()
+    local out = {}
+    if Bank.IsModern() then
+        addTabs(out, "CharacterBankTab_", "character", L["Tab %d"])
+        addTabs(out, "AccountBankTab_", "account", L["Warband tab %d"])
+    else
+        out[1] = { kind = "bank", bags = Bank.ClassicBags(), label = L["Bank"] }
+        local reagent = Bank.ReagentBank()
+        if reagent then out[2] = { kind = "reagent", bags = { reagent }, label = L["Reagents"] } end
+    end
+    return out
+end
+
+local function viewKey(v) return v and (v.kind .. ":" .. table.concat(v.bags, ",")) or "" end
+
+-- Read the views again (a tab bought, the reagent bank unlocked), keeping
+-- the one you look at. Returns true when they changed.
+function Bank.UpdateViews()
+    local was, before = viewKey(views[current]), {}
+    for i, v in ipairs(views) do before[i] = viewKey(v) .. "=" .. v.label end
+    views = Bank.Views()
+    current = 1
+    local after = {}
+    for i, v in ipairs(views) do
+        after[i] = viewKey(v) .. "=" .. v.label
+        if viewKey(v) == was then current = i end
+    end
+    return table.concat(before, ";") ~= table.concat(after, ";")
+end
+
+function Bank.GetViews() return views end
+function Bank.Current() return views[current], current end
+
+local function currentBags()
+    local v = views[current]
+    if not v then return {} end
+    return v.bags
+end
+
+---------------------------------------------------------------------------
+-- Deposit
+---------------------------------------------------------------------------
+
+-- What the deposit button does for the view you look at: "character"
+-- (reagents into the bank), "account" (warbound items into the warband
+-- bank), "reagent" (an older reagent bank), or nil (no button).
+function Bank.DepositKind()
+    local v = views[current]
+    if not v then return nil end
+    if (v.kind == "character" or v.kind == "account") and C_Bank and C_Bank.AutoDepositItemsIntoBank then
+        return v.kind
+    end
+    if (v.kind == "bank" or v.kind == "reagent") and type(DepositReagentBank) == "function" and Bank.ReagentBank() then
+        return "reagent"
+    end
+    return nil
+end
+
+-- From the deposit button only. Returns true when the game was asked.
+function Bank.Deposit()
+    if InCombatLockdown() then
+        host:Print(L["You can't move items into the bank in combat. Try again when combat ends."])
+        return false
+    end
+    if not Bank.atBanker then return false end
+    local kind = Bank.DepositKind()
+    if kind == "reagent" then
+        DepositReagentBank()
+    elseif kind then
+        C_Bank.AutoDepositItemsIntoBank(bankType(kind))
+    else
+        return false
+    end
+    return true
+end
+
+local function depositLabel(kind)
+    if kind == "account" then return L["Deposit warbound items"] end
+    return L["Deposit reagents"]
+end
+
+---------------------------------------------------------------------------
+-- The window
+---------------------------------------------------------------------------
+
+local BankWindow
+
+-- The tab row: one button per view, wrapped to the window's width. Shown
+-- only when there is more than one view. Returns its height.
+local function anchorTabs(win, y, width)
+    if #views < 2 then
+        for _, b in ipairs(tabButtons) do b:Hide() end
+        return 0
+    end
+    local h = Kit.px(24)
+    local x, row = 0, 0
+    for i, v in ipairs(views) do
+        local b = tabButtons[i]
+        if not b then
+            b = Kit.button(win, v.label, function(self) Bank.ShowView(self.view) end)
+            tabButtons[i] = b
+        end
+        b.view = i
+        b:setLabel(v.label)
+        local w = b:GetWidth() or 60
+        if x > 0 and x + w > width then
+            x, row = 0, row + 1
+        end
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", win, "TOPLEFT", PAD + x, -(y + row * (h + 4)))
+        b:Show()
+        b.label:SetTextColor(host:Color(i == current and "accent" or "text"))
+        x = x + w + 4
+    end
+    for i = #views + 1, #tabButtons do tabButtons[i]:Hide() end
+    return (row + 1) * (h + 4) + 2
+end
+
+local function endInteraction()
+    local close = (C_Bank and C_Bank.CloseBankFrame) or CloseBankFrame
+    if type(close) == "function" then
+        close()
+        return
+    end
+    local pim = C_PlayerInteractionManager
+    local banker = ns.EnumValue("PlayerInteractionType", "Banker")
+    if pim and pim.ClearInteraction and banker then pim.ClearInteraction(banker) end
+end
+
+BankWindow = ns.NewWindow({
+    key = "bankLayout",
+    name = "FettleBankWindow",
+    title = L["Bank"],
+    pointKey = "bankPoint",
+    defaultPoint = function(win)
+        -- Both banks show: start clear of the game's, on the left.
+        local x = db().bank.hideGame and 40 or Bank.BESIDE_GAME
+        win:SetPoint("TOPLEFT", UIParent, "TOPLEFT", x, -100)
+    end,
+    bags = currentBags,
+    columns = function() return db().bankColumns end,
+    passive = true,
+    minWidth = 320,
+    anchorExtra = anchorTabs,
+    sort = function()
+        local v = views[current]
+        if v then ns.Sort.Run(v.kind) end
+    end,
+    canSort = function()
+        local v = views[current]
+        return v ~= nil and ns.Sort.For(v.kind) ~= nil
+    end,
+    sortTip = L["Sorts the items in this part of your bank, as the game's own clean-up button does. Not in combat."],
+    onBuild = function(win)
+        deposit = Kit.button(win, L["Deposit reagents"], function() Bank.Deposit() end)
+        deposit:SetPoint("BOTTOMRIGHT", -PAD, 6)
+        deposit:Hide()
+        emptyNote = Kit.text(win, "body", 12, Kit.MUTED)
+        emptyNote:SetPoint("TOPLEFT", BankWindow.Grid(), "TOPLEFT", 0, -4)
+        emptyNote:SetWidth(300)
+        emptyNote:SetText(L["You have no bank tabs yet. To buy one, pick the game's bank under Bags in /fettle."])
+        emptyNote:Hide()
+    end,
+    onFooter = function()
+        local kind = Bank.DepositKind()
+        if kind then
+            deposit:setLabel(depositLabel(kind))
+            deposit:SetTip(kind == "account"
+                and L["Moves every warbound item in your bags into the warband bank. Not in combat."]
+                or L["Moves every reagent in your bags into the bank. Not in combat."])
+        end
+        deposit:SetShown(kind ~= nil)
+        emptyNote:SetShown(#views == 0)
+    end,
+    onHide = function()
+        -- Closed with its close button or Esc: end the talk with the
+        -- banker, as the game's bank does. (The banker closing closes
+        -- the window too; nothing more to do then.)
+        if Bank.atBanker and not closing then endInteraction() end
+    end,
+})
+ns.BankWindow = BankWindow
+
+-- Look at another view (a bank tab). Its buttons are made the first time,
+-- out of combat (in combat the change waits for combat to end).
+function Bank.ShowView(i)
+    if not views[i] then return end
+    current = i
+    BankWindow.Layout()
+end
+
+-- Does Fettle's bank window open at a banker?
+function ns.BankActive()
+    return db().bank.enabled and not ns.overlap and true or false
+end
+
+local function show()
+    if Bank.UpdateViews() then BankWindow.MarkStale() end
+    BankWindow.SetShown(true)
+    -- The game's bank, hidden, never opens the bags (its OnShow doesn't
+    -- run), so Fettle's bank opens Fettle's bags, and closes them again
+    -- with the banker if it opened them.
+    if db().bank.hideGame then ns.OpenBagsFor(Bank.OPENER) end
+end
+
+local function hide()
+    closing = true
+    BankWindow.SetShown(false)
+    closing = false
+end
+
+function Bank.OnOpen()
+    if Bank.atBanker then return end -- (both events for one banker)
+    Bank.atBanker = true
+    -- (The game's BankFrame may have been made since the last apply.)
+    Bank.ApplyHide()
+    if ns.BankActive() then show() end
+end
+
+function Bank.OnClose()
+    if not Bank.atBanker then return end
+    Bank.atBanker = false
+    hide()
+    ns.CloseBagsFor(Bank.OPENER)
+end
+
+function Bank.ApplyHide()
+    ns.Hide.ApplyBank(db().bank.hideGame and not ns.overlap)
+end
+
+-- After a settings change: the game's bank hidden or back, and Fettle's
+-- open (at a banker) or closed. Laid out again on its next open.
+function Bank.Apply()
+    Bank.ApplyHide()
+    if ns.BankActive() then
+        if BankWindow.IsLaidOut() then
+            BankWindow.MarkStale()
+            if BankWindow.IsShown() then BankWindow.Layout() end
+        end
+        if Bank.atBanker and not BankWindow.IsShown() then show() end
+    else
+        hide()
+    end
+end
+
+---------------------------------------------------------------------------
+-- Events
+---------------------------------------------------------------------------
+
+local function isBanker(kind)
+    kind = ns.plain(kind)
+    if type(kind) ~= "number" then return false end
+    for _, name in ipairs({ "Banker", "AccountBanker", "CharacterBanker" }) do
+        if ns.EnumValue("PlayerInteractionType", name) == kind then return true end
+    end
+    return false
+end
+Bank.IsBanker = isBanker
+
+-- Slot and tab events come in bursts: one redraw after a short wait.
+local pending = false
+local function changed()
+    pending = false
+    if not Bank.atBanker or not BankWindow.IsShown() then return end
+    if Bank.UpdateViews() then
+        BankWindow.Layout()
+    else
+        BankWindow.OnBagsChanged()
+    end
+end
+function Bank.Changed()
+    if pending then return end
+    pending = true
+    C_Timer.After(Bank.THROTTLE, changed)
+end
+
+local events = CreateFrame("Frame")
+for _, e in ipairs({
+    "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "PLAYER_INTERACTION_MANAGER_FRAME_SHOW",
+    "PLAYER_INTERACTION_MANAGER_FRAME_HIDE", "PLAYERBANKSLOTS_CHANGED", "PLAYERREAGENTBANKSLOTS_CHANGED",
+    "PLAYERBANKBAGSLOTS_CHANGED", "BANK_TABS_CHANGED", "BANK_TAB_SETTINGS_UPDATED",
+    "PLAYER_ACCOUNT_BANK_TAB_SLOTS_CHANGED", "REAGENTBANK_PURCHASED",
+}) do
+    -- An event this client doesn't have is skipped rather than an error.
+    pcall(events.RegisterEvent, events, e)
+end
+events:SetScript("OnEvent", function(_, event, a1)
+    if event == "BANKFRAME_OPENED" then
+        Bank.OnOpen()
+    elseif event == "BANKFRAME_CLOSED" then
+        Bank.OnClose()
+    elseif event == "PLAYER_INTERACTION_MANAGER_FRAME_SHOW" then
+        if isBanker(a1) then Bank.OnOpen() end
+    elseif event == "PLAYER_INTERACTION_MANAGER_FRAME_HIDE" then
+        if isBanker(a1) then Bank.OnClose() end
+    else
+        Bank.Changed()
+    end
+end)

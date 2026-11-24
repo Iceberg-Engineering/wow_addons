@@ -1,5 +1,5 @@
--- Fettle_Bags: opens the window on the game's bag keys, follows bag
--- events, and registers the settings page.
+-- Fettle_Bags: opens the bag window on the game's bag keys, follows bag
+-- events for the bag and bank windows, and registers the settings page.
 --
 -- The bag keys and buttons run the game's own functions (ToggleAllBags,
 -- OpenAllBags, ToggleBackpack, ToggleBag, ...). Fettle never replaces them:
@@ -11,13 +11,13 @@
 -- (the first hook heard at that moment).
 --
 -- When another bag addon is running (Bagnon and others, Wizard.OVERLAPS),
--- nothing is hooked and the game's bags are left alone, and the settings
--- page says so.
+-- nothing is hooked and the game's bags and bank are left alone, and the
+-- settings page says so.
 
 local _, ns = ...
 local host = ns.host
 local L = host.L
-local Window, Hide, Junk = ns.Window, ns.Hide, ns.Junk
+local Window, Hide, Junk, Bank, BankWindow, Sort = ns.Window, ns.Hide, ns.Junk, ns.Bank, ns.BankWindow, ns.Sort
 
 local function db() return host:GetDB() end
 
@@ -42,6 +42,9 @@ local function apply()
     -- The item buttons are made only while Fettle's bags are in use (not
     -- for the game's, Neither, or another bag addon).
     if ns.Active() then Window.Layout() else Window.SetShown(false) end
+    -- The bank: the same choice for the game's BankFrame. Its buttons are
+    -- made when the bank first opens.
+    Bank.Apply()
 end
 ns.Apply = apply
 
@@ -109,6 +112,21 @@ local function hookKeys()
     hook("OpenBag", function(id) if ns.IsOurBag(id) then open() end end)
 end
 ns.HookKeys = hookKeys
+
+-- The bank opens and closes the bags as a merchant does (Bank.lua): only
+-- bags it opened close with it.
+-- Not through press(): the bank's events are not a key press, and may come
+-- in the same frame as one.
+function ns.OpenBagsFor(who)
+    if not ns.Active() then return end
+    if not Window.IsShown() then opener = who end
+    want(true)
+end
+function ns.CloseBagsFor(who)
+    if not ns.Active() or opener ~= who then return end
+    opener = nil
+    want(false)
+end
 function ns.IsHooked() return hooked end
 
 ---------------------------------------------------------------------------
@@ -126,35 +144,41 @@ for _, e in ipairs({
 end
 local infoPending = false
 events:SetScript("OnEvent", function(_, event, a1, a2)
-    if event == "MERCHANT_SHOW" then
+    if event == "ITEM_LOCK_CHANGED" then
+        if a2 then
+            Window.UpdateSlot(a1, a2)
+            BankWindow.UpdateSlot(a1, a2)
+        end
+    elseif event == "BAG_UPDATE_COOLDOWN" then
+        Window.UpdateCooldowns()
+        BankWindow.UpdateCooldowns()
+    elseif event == "MERCHANT_SHOW" then
         Junk.OnMerchant(true)
     elseif event == "MERCHANT_CLOSED" then
         Junk.OnMerchant(false)
     elseif event == "PLAYER_REGEN_DISABLED" then
         Junk.OnCombat()
-    elseif event == "ITEM_LOCK_CHANGED" then
-        if a2 then Window.UpdateSlot(a1, a2) end
-    elseif event == "BAG_UPDATE_COOLDOWN" then
-        Window.UpdateCooldowns()
     elseif event == "PLAYER_MONEY" then
         Window.UpdateFooter()
     elseif event == "GET_ITEM_INFO_RECEIVED" then
         -- Item data arrived (gear's item level): one redraw for a burst.
-        if not infoPending and Window.IsShown() then
+        if not infoPending and (Window.IsShown() or BankWindow.IsShown()) then
             infoPending = true
             C_Timer.After(0.2, function()
                 infoPending = false
                 Window.Refresh()
+                BankWindow.Refresh()
             end)
         end
-    elseif not Window.IsLaidOut() then
-        -- Not in use yet: laid out when first opened.
-        return
     else
         -- Items moved, bags swapped, new items, entering the world: a bag
-        -- that changed size is laid out again (after combat), and the
-        -- window redraws (when it next opens, if it is closed).
-        if Window.SizesChanged() then Window.Layout() else Window.Refresh() end
+        -- that changed size (or, with categories, an item that changed
+        -- group) is laid out again (after combat), and the window redraws
+        -- (when it next opens, if it is closed). The game sends these once
+        -- per burst (BAG_UPDATE_DELAYED), so no throttle of Fettle's own.
+        -- Not laid out yet: laid out when first opened.
+        Window.OnBagsChanged()
+        BankWindow.OnBagsChanged()
     end
 end)
 
@@ -173,6 +197,15 @@ local which = {
 function ns.Which() return Which.Get(db()) end
 function ns.SetWhich(v) Which.Change(which, v) end
 
+local bankWhich = {
+    label = L["Bank shown"],
+    tip = L["Which bank opens when you talk to a banker: Fettle's window, the game's bank, or both at once. With Neither, talking to a banker opens nothing. The game's bank comes back without a reload."],
+    settings = function() return db().bank end, apply = apply, host = host, noun = L["bank"],
+    wasHidden = function() return false end,
+}
+function ns.BankWhich() return Which.Get(db().bank) end
+function ns.SetBankWhich(v) Which.Change(bankWhich, v) end
+
 -- The page is made at login, once it is known whether another bag addon
 -- runs (it says so at the top).
 local function addPage()
@@ -189,6 +222,9 @@ local function addPage()
         { type = "slider", label = L["Slot size"], key = "size", min = 24, max = 56, step = 1 },
         { type = "slider", label = L["Spacing"], key = "spacing", min = 0, max = 10, step = 1 },
         { type = "button", label = L["Put the window back"], onClick = function() Window.ResetPosition() end },
+        { type = "tab", text = L["Categories"] },
+        { type = "text", text = L["Group the items in the bag window under headings: new items, junk, quest items, equipment, consumables, trade goods and the rest, with the empty slots last. Items that change group in combat move when combat ends."] },
+        { type = "toggle", label = L["Group items by kind"], key = "categories" },
         { type = "tab", text = L["Items"] },
         { type = "toggle", label = L["Quality borders"], key = "showQuality",
             tip = L["A border in the item's quality colour, for uncommon items and better."] },
@@ -199,7 +235,25 @@ local function addPage()
         { type = "tab", text = L["Selling"] },
         { type = "text", text = L["At a merchant, the Sell junk button at the bottom of the window sells every grey item that has a price. It never sells in combat."] },
         { type = "toggle", label = L["Sell junk when a merchant opens"], key = "autoSellJunk" },
+        { type = "tab", text = L["Bank"] },
+        { type = "text", text = L["When you talk to a banker, Fettle's bank window opens with your bags. Right-click an item to move it between your bags and the bank. Buy bank tabs and change their settings in the game's bank."] },
+        Which.Entry(bankWhich),
+        { type = "slider", label = L["Bank slots per row"], key = "bankColumns", min = 7, max = 24, step = 1 },
+        { type = "button", label = L["Put the bank window back"], onClick = function() BankWindow.ResetPosition() end },
+        { type = "tab", text = L["Sorting"] },
     }) do options[#options + 1] = e end
+    if Sort.CanSortBags() then
+        options[#options + 1] = { type = "text", text = L["The Sort button at the top of the bag and bank windows tidies your items, as the game's own clean-up button does. It never sorts in combat. To leave a bag out of sorting, use the game's own menu for that bag."] }
+    else
+        options[#options + 1] = { type = "text", text = L["This game client has no sorting, so the bag and bank windows have no Sort button."] }
+    end
+    local get, set = Sort.RightToLeftAPI()
+    if get then
+        options[#options + 1] = { type = "toggle", label = L["Sort from right to left"],
+            tip = L["The game's own setting, shared with its bags: sorting fills your last bag first instead of your backpack."],
+            get = function() return ns.plain(get()) == true end,
+            set = function(v) set(v and true or false) end }
+    end
     host:AddSettingsPage({
         title = L["Bags"],
         options = options,
@@ -219,8 +273,13 @@ host:OnReady(function()
     apply()
     addPage()
 end)
-host:On("THEME_CHANGED", function() Window.Restyle() end)
--- A new text size: the title, search and footer rows change height.
+host:On("THEME_CHANGED", function()
+    Window.Restyle()
+    BankWindow.Restyle()
+end)
+-- A new text size: the title, search, tab, heading and footer rows change
+-- height.
 host:On("SIZES_CHANGED", function()
     if Window.IsLaidOut() then Window.Layout() end
+    if BankWindow.IsShown() then BankWindow.Layout() elseif BankWindow.IsLaidOut() then BankWindow.MarkStale() end
 end)
