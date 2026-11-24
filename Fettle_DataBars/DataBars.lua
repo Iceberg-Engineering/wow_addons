@@ -261,7 +261,7 @@ rep[#rep + 1] = { type = "toggle", label = L["Faction name in the text"], key = 
 Which.NeedsAfter(WHICH, xp, CHOICE)
 Which.NeedsAfter(WHICH, rep, REP_CHOICE)
 local options = {
-    { type = "text", text = L["The XP and reputation bars, the micro menu and the bag bar. Move them in Edit Mode. Settings follow your profile."] },
+    { type = "text", text = L["This page sets up the XP and reputation bars, the micro menu and the bag bar. Move them in Edit Mode. Settings follow your profile."] },
 }
 for _, e in ipairs(xp) do options[#options + 1] = e end
 for _, e in ipairs(rep) do options[#options + 1] = e end
