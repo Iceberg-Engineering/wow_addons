@@ -13,8 +13,13 @@ ns.host:AddSettingsPage({
         local words = Kit.Text(content, "body", 12, "muted")
         words:SetPoint("TOPLEFT", 12, -4)
         words:SetWidth(content:GetWidth() - 24)
-        words:SetText("Larder's options are in its own window. /larder config or the minimap button opens it too.")
-        local open = Kit.Button(content, "Open Larder options", function() ns.ToggleConfig() end, { primary = true })
+        words:SetText("Larder's options are in its own window. /larder config, or its minimap button if shown, opens it too.")
+        local open = Kit.Button(content, "Open Larder options", function()
+            -- Open (never toggle) and close the settings window, which
+            -- would otherwise cover it.
+            if _G.FettleOptionsWindow then _G.FettleOptionsWindow:Hide() end
+            ns.ShowConfig()
+        end, { primary = true })
         open:SetPoint("TOPLEFT", words, "BOTTOMLEFT", 0, -12)
         return (words:GetStringHeight() or 32) + 50
     end,

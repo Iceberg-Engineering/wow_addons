@@ -411,6 +411,11 @@ local function Build()
     return f
 end
 
+function ns.ShowConfig()
+    panel = panel or Build()
+    panel:Show()
+end
+
 function ns.ToggleConfig()
     panel = panel or Build()
     if panel:IsShown() then

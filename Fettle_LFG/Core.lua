@@ -203,7 +203,7 @@ end
 -- category, as the game's panel does.
 function Core.Search(categoryID, picked)
     if not categoryID or categoryID == 0 then return false, "Pick a category first." end
-    if Core.Locked() then return false, "Group finder is locked right now (boss fight or rated content)." end
+    if Core.Locked() then return false, "Looking For Group is locked right now (boss fight or rated content)." end
     local ids = {}
     for _, id in ipairs(Core.Activities(categoryID)) do
         if picked and picked[id] then ids[#ids + 1] = id end
