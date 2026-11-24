@@ -2,7 +2,9 @@
 -- is hidden (roadmap R3.2, review finding R3-2).
 --
 -- What the 12.x source shows (Blizzard_UIPanels_Game/Mainline, live
--- 12.1.5; the forever branch loads the same ContainerFrame.lua): the item
+-- 12.1.5; the forever branch loads its own Mainline copy of
+-- ContainerFrame.lua with a Camelot override, and the click path is
+-- identical): the item
 -- button's right-click ends in
 --   C_Container.UseContainerItem(bag, slot, nil, BankFrame:GetActiveBankType(), false)
 -- and BankFrame:GetActiveBankType() is
@@ -26,12 +28,17 @@
 --   C_Container.UseContainerItem(bag, slot, nil, bankType, false)
 -- from Fettle's code, out of combat only, with the bank type of the tab
 -- shown in Fettle's bank window (the character bank, or the warband bank
--- on a warband tab; the character bank when Fettle's bank window isn't
--- open). The game's click code never runs for that click, so nothing of
--- the game's is read or written. A modified right-click does nothing (the
--- game's own modified right-click never deposits either). In combat it
--- does nothing but say so: the bank can't be used in combat, and the
--- catcher keeps the click from using the item.
+-- on a warband tab). With Fettle's bank window closed (Neither) or empty,
+-- it falls back as the game's bank does (SelectFirstAvailableTab): the
+-- character bank if it can be used, else the warband bank (a warband
+-- banker). The game's click code never runs for that click, so nothing of
+-- the game's is read or written. While Shift, Ctrl or Alt is held the
+-- catchers hide (MODIFIER_STATE_CHANGED), so a modified right-click is the
+-- game's own (socketing, links, dress-up, split stack, and autoloot-toggle
+-- opening a lootable item, the one modified click that acts); the game's
+-- modified right-click never deposits. In combat a catcher does nothing
+-- but say so: the bank can't be used in combat, and the catcher keeps the
+-- click from using the item.
 --
 -- The catcher is a child of the item button (as Fettle's drawing overlay
 -- is): no field of the button is written and no script hooked. Catchers
@@ -75,21 +82,45 @@ function Deposit.Wanted()
     return Bank.atBanker and Bank.IsModern() and ns.Hide.IsBankHidden() and Deposit.Supported() and true or false
 end
 
+-- Shift, Ctrl or Alt held: the click is a modified one, left to the game.
+local function modifierDown()
+    if IsModifierKeyDown then return IsModifierKeyDown() and true or false end
+    return (IsShiftKeyDown and IsShiftKeyDown()) or (IsControlKeyDown and IsControlKeyDown())
+        or (IsAltKeyDown and IsAltKeyDown()) or false
+end
+
 -- Show or hide every catcher. Plain frames: fine in combat.
+local shown = false
 function Deposit.Update()
     local on = Deposit.Wanted()
     Deposit.active = on
+    local show = on and not modifierDown()
+    shown = show
     for _, p in pairs(ns.Item.parts) do
-        if p.catch then p.catch:SetShown(on) end
+        if p.catch then p.catch:SetShown(show) end
     end
+end
+function Deposit.Shown() return shown end
+
+local events = CreateFrame("Frame")
+events:RegisterEvent("MODIFIER_STATE_CHANGED")
+events:SetScript("OnEvent", function()
+    if Deposit.active and shown == modifierDown() then Deposit.Update() end
+end)
+
+local function usable(kind)
+    if not (C_Bank and C_Bank.CanUseBank) then return true end
+    return ns.plain(C_Bank.CanUseBank(ns.BankType(kind))) ~= false
 end
 
 -- The bank a right-click stores into: the tab shown in Fettle's bank
--- window, or the character bank.
+-- window; else, as the game's bank picks its first tab, the character
+-- bank if it can be used, then the warband bank.
 function Deposit.BankType()
     local Bank, BankWindow = ns.Bank, ns.BankWindow
     local v = BankWindow.IsShown() and Bank.Current() or nil
-    if v and v.kind == "account" then return ns.BankType("account") end
+    if v and (v.kind == "account" or v.kind == "character") then return ns.BankType(v.kind) end
+    if not usable("character") and usable("account") then return ns.BankType("account") end
     return ns.BankType("character")
 end
 
@@ -109,13 +140,12 @@ end
 function Deposit.Click(owner)
     local p = ns.Item.parts[owner]
     if not p or not p.bag then return false end
-    -- As the game: a modified click is not a deposit (here it does
-    -- nothing; a modified right-click is the game's again away from the
-    -- banker).
+    -- (A modifier held hides the catchers; one pressed too late for
+    -- MODIFIER_STATE_CHANGED is not a deposit either, as in the game.)
     if IsModifiedClick() then return false end
     if not C_Container.GetContainerItemInfo(p.bag, p.slot) then return false end
     if InCombatLockdown() then
-        host:Print(L["You can't move items into the bank in combat. Try again when combat ends."])
+        host:Print(L["Fettle doesn't move items into the bank in combat."])
         return false
     end
     -- (The banker closed since the catcher showed: nothing to store into.)
@@ -146,6 +176,6 @@ function Deposit.NewCatcher(owner)
     c:SetScript("OnClick", function(_, button)
         if button == "RightButton" then Deposit.Click(owner) end
     end)
-    c:SetShown(Deposit.active)
+    c:SetShown(shown)
     return c
 end

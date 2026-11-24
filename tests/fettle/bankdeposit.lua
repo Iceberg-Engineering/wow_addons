@@ -210,16 +210,38 @@ Bank.ShowView(1)
 T.mouseClick(W.Button(0, 6), "RightButton")
 T.eq(T.lastUse(n), "deposit:0", "the character bank takes it (no refund lost)")
 _G.ItemLocation, C_Item.CanBeRefunded = nil, nil
--- A modified right-click does nothing (the game's never deposits).
+-- A modifier held: the catchers hide, so a modified right-click is the
+-- game's (socket, split stack, links, dress-up), which never deposits.
 n = #T.world.useLog
+local modified = T.world.modifiedClicks
+for _, key in ipairs({ "shift", "ctrl", "alt" }) do
+    T.world.mods[key] = true
+    T.fire("MODIFIER_STATE_CHANGED", key, 1)
+    T.check(Deposit.active and not P[W.Button(0, 5)].catch:IsShown(), key .. " held: the catchers hide")
+    T.eq(T.mouseClick(W.Button(0, 5), "RightButton"), "game", key .. "-right-click is the game's")
+    T.world.mods[key] = false
+    T.fire("MODIFIER_STATE_CHANGED", key, 0)
+    T.check(P[W.Button(0, 5)].catch:IsShown(), key .. " let go: back")
+end
+T.eq(T.world.modifiedClicks, modified + 3, "each to the game's OnModifiedClick")
+T.eq(#T.world.useLog, n, "none uses or stores the item")
+-- A modifier the event hasn't told of yet: the catcher takes the click and
+-- does nothing.
 T.world.mods.shift = true
-T.eq(T.mouseClick(W.Button(0, 5), "RightButton"), "addon", "shift-right-click goes to the catcher")
+T.eq(T.mouseClick(W.Button(0, 5), "RightButton"), "addon", "(the event not yet heard)")
 T.world.mods.shift = false
-T.world.mods.ctrl = true
-T.mouseClick(W.Button(0, 5), "RightButton")
-T.world.mods.ctrl = false
-T.eq(#T.world.useLog, n, "and neither uses nor stores the item")
+T.eq(#T.world.useLog, n, "nothing used or stored")
 T.eq(whereIs("Tome of Learning"), "0:5", "the tome is not learned")
+-- In combat too (plain frames), with no protected call.
+T.enterCombat()
+T.world.mods.shift = true
+T.fire("MODIFIER_STATE_CHANGED", "LSHIFT", 1)
+T.check(not P[W.Button(0, 5)].catch:IsShown(), "hidden with shift in combat")
+T.world.mods.shift = false
+T.fire("MODIFIER_STATE_CHANGED", "LSHIFT", 0)
+T.check(P[W.Button(0, 5)].catch:IsShown(), "and back")
+T.eq(#T.world.secureCalls, 0, "no protected call")
+T.leaveCombat()
 -- An empty slot: nothing.
 T.mouseClick(W.Button(1, 1), "RightButton")
 T.eq(#T.world.useLog, n, "nothing for an empty slot")
@@ -236,7 +258,7 @@ n = #T.world.useLog
 T.eq(T.mouseClick(W.Button(0, 5), "RightButton"), "addon", "the catcher takes the click in combat")
 T.eq(#T.world.useLog, n, "no UseContainerItem in combat")
 T.eq(#T.world.secureCalls, 0, "no protected call in combat")
-T.check(printed():find("You can't move items into the bank in combat.", 1, true), "says why: " .. printed())
+T.check(printed():find("Fettle doesn't move items into the bank in combat.", 1, true), "says why: " .. printed())
 T.eq(whereIs("Tome of Learning"), "0:5", "the tome is not used")
 T.leaveCombat()
 T.mouseClick(W.Button(0, 5), "RightButton")
@@ -300,6 +322,22 @@ n = #T.world.useLog
 T.eq(T.mouseClick(W.Button(0, 9), "RightButton"), "addon", "Fettle's catcher")
 T.eq(T.lastUse(n), "deposit:0", "into the character bank")
 T.banker(false)
+-- A warband banker, where the character bank can't be used: as the game's
+-- bank picks its first tab it can use, the warband bank.
+T.world.bankUnusable[0] = true
+T.banker(true, 68)
+T.check(Deposit.active, "catchers up at the warband banker")
+T.eq(Deposit.BankType(), 2, "the warband bank")
+T.world.bags[0][9] = item(4545, "Warbound Trinket", { classID = 4 })
+W.Refresh()
+n = #T.world.useLog
+T.mouseClick(W.Button(0, 9), "RightButton")
+T.eq(T.lastUse(n), "deposit:2", "stored in the warband bank")
+T.banker(false, 68)
+T.world.bankUnusable[0] = nil
+T.banker(true)
+T.eq(Deposit.BankType(), 0, "the character bank again at a banker")
+T.banker(false)
 W.SetShown(false)
 
 ---------------------------------------------------------------------------
@@ -310,12 +348,23 @@ ns.SetWhich("both")
 T.eq(ns.BankWhich(), "fettle", "the bank choice is kept")
 T.check(not ns.BankHidesGame(), "but the game's bags show, so the game's bank does too")
 T.eq(BankFrame:GetParent(), UIParent, "put back")
+ns.host:GetDB().bankPoint = nil
+T.advance(1) -- (a new moment: no bag key press heard at this time)
 T.banker(true)
 T.check(BankFrame:IsVisible() and not Deposit.active, "the game's bank deposits")
 T.eq(BankFrame:GetActiveBankType(), 0, "with its bank type")
+T.eq(BW.Frame().points[1][4], Bank.BESIDE_GAME, "Fettle's bank starts clear of the game's")
+T.check(W.IsShown(), "the bags open")
+ns.CloseBagsFor(Bank.OPENER)
+T.check(W.IsShown(), "opened by the game's bank, not by Fettle's")
 T.banker(false)
 ns.SetWhich("game")
 T.eq(BankFrame:GetParent(), UIParent, "the game's bags alone: the same")
+T.banker(true)
+T.check(BW.IsShown() and not W.IsShown(), "Fettle's bank opens, Fettle's bags don't")
+T.eq(BW.Frame().points[1][4], Bank.BESIDE_GAME, "clear of the game's bank")
+T.check(game.open, "the game's bags open (by the game's bank)")
+T.banker(false)
 ns.SetWhich("fettle")
 T.check(BankFrame:GetParent() ~= UIParent, "Fettle's bags alone: hidden again")
 local page = {}
