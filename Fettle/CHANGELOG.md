@@ -29,7 +29,7 @@ Fettle's first release: a complete, lightweight replacement for the game's inter
 - Window size: make Fettle's windows, Huddle and Larder included, bigger or smaller (`/fettle scale 125`). Windows stay where you put them.
 - Profiles: one for your whole account to start with. On the Profiles page, make, copy, rename and delete profiles, and pick one for this character, for your spec, for each role (tank, healer, damage) and as the account default. The first that applies is used, and the page says which and why. In a group you can let the role you were given decide. `/fettle profile help` lists the same from chat.
 - Share a profile: Export gives a string to copy, with its theme and frame positions. Import shows what a pasted string holds before making it a new profile, so nothing of yours is overwritten.
-- A setting that only changes Fettle's frame is greyed out while you pick the game's frame or hidden, and its tooltip says which choice to change. For example, the tooltip options are greyed while the game's tooltip shows, and the minimap's shape and size while the game's minimap shows.
+- A setting that only changes Fettle's frame is greyed out while you pick the game's frame or hidden, and its tooltip says which choice to change. For example, the tooltip options are greyed while the game's tooltip shows, and the minimap's shape and size while the game's minimap shows. A skin's own options are greyed while that skin is off, and the coordinate decimals while the minimap's coordinates are off.
 - `/fettle perf` shows how much memory and CPU each part uses.
 - `/fettle help` gives one line per command, and the About page lists every command.
 
