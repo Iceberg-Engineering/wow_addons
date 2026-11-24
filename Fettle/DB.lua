@@ -163,6 +163,141 @@ local function prune(tbl, defaults)
 end
 DB.prune = prune
 
+---------------------------------------------------------------------------
+-- Checking stored settings (roadmap R2.5)
+---------------------------------------------------------------------------
+
+-- Repairs found this session, said once in one line (DB.ReportRepairs).
+local repairs, reported = {}, false
+function DB.NoteRepair(what)
+    if not reported then repairs[#repairs + 1] = what end
+end
+
+-- Say what was reset, in one line, at most once a session. Repairs found
+-- after that line was printed are made silently.
+local MAX_NAMED = 8
+function DB.ReportRepairs()
+    if reported or #repairs == 0 then return end
+    reported = true
+    local named = {}
+    for i = 1, math.min(#repairs, MAX_NAMED) do named[i] = repairs[i] end
+    local text = table.concat(named, ", ")
+    if #repairs > MAX_NAMED then text = text .. ns.L[" and %d more"]:format(#repairs - MAX_NAMED) end
+    repairs = {}
+    ns.Print(ns.L["Some saved settings were damaged and have been reset: %s."]:format(text))
+end
+
+-- A number that is neither NaN nor infinite.
+local function finite(v)
+    return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
+end
+DB.Finite = finite
+
+-- Make stored settings fit their defaults' shape: a value whose type
+-- differs from its default's is removed (the default shows through), as is
+-- a number that isn't finite; tables are checked key by key. Free-form maps
+-- (a default of {} or a list, and the "*" and "?" entries' own keys) are
+-- only checked for being tables. Keys the defaults don't know are kept (a
+-- setting whose default is nil, or one from a newer version). limits:
+-- [dotted path] = { min, max } clamps numbers. Notes each change under
+-- name .. path (where .. after).
+local function conform(tbl, defaults, limits, path, name, after)
+    for k, v in pairs(tbl) do
+        local d = defaultFor(defaults, k, true)
+        if d ~= nil then
+            local here = path and (path .. "." .. tostring(k)) or tostring(k)
+            local bad = false
+            if type(d) == "table" then
+                if type(v) ~= "table" then
+                    bad = true
+                elseif not isList(d) and next(d) ~= nil then
+                    conform(v, d, limits, here, name, after)
+                end
+            elseif type(v) ~= type(d) then
+                bad = true
+            elseif type(v) == "number" then
+                if not finite(v) then
+                    bad = true
+                else
+                    local lim = limits and limits[here]
+                    if lim then
+                        local c = math.min(math.max(v, lim[1]), lim[2])
+                        if c ~= v then
+                            rawset(tbl, k, c)
+                            DB.NoteRepair(name .. "." .. here .. after)
+                        end
+                    end
+                end
+            end
+            if bad then
+                rawset(tbl, k, nil)
+                DB.NoteRepair(name .. "." .. here .. after)
+            end
+        end
+    end
+end
+DB.Conform = conform
+
+DB.limits = {} -- [moduleKey] = { [dotted path] = { min, max } }
+
+-- Check one module's stored settings (every profile, for a profile-scope
+-- module) and its character data against its defaults and limits. Runs
+-- when the module registers its defaults or limits, so a profile imported
+-- while the module was off, or a hand-edited file, can't stop it loading.
+local SCOPES = {}
+function DB.CheckModule(moduleKey)
+    if not DB.account or not DB.char then return end
+    local scope = SCOPES[moduleKey]
+    local limits = DB.limits[moduleKey]
+    local function check(parent, defaults, after)
+        local t = rawget(parent, moduleKey)
+        if t == nil or type(defaults) ~= "table" then return end
+        if type(t) ~= "table" then
+            rawset(parent, moduleKey, nil)
+            DB.NoteRepair(moduleKey .. after)
+        else
+            conform(t, defaults, limits, nil, moduleKey, after)
+        end
+    end
+    if scope == "global" then
+        check(DB.account.global, DB.ACCOUNT.global[moduleKey], "")
+    elseif scope == "character" then
+        check(DB.char.char, DB.CHARACTER.char[moduleKey], "")
+    elseif scope then
+        local defaults = DB.ACCOUNT.profiles["?"][moduleKey]
+        for name, profile in pairs(DB.account.profiles) do
+            if type(profile) == "table" then
+                check(profile, defaults, ns.L[" (profile %s)"]:format(tostring(name)))
+            end
+        end
+    end
+    local data = DB.CHARACTER.data[moduleKey]
+    local t = rawget(DB.char.data, moduleKey)
+    if type(t) == "table" and data then conform(t, data, nil, nil, moduleKey, "") end
+end
+
+-- A module's number limits, { [dotted path] = { min, max } } (Fettle's
+-- host derives them from the sliders on the module's settings page).
+-- Stored values are clamped now; imports are clamped from now on.
+function DB.SetLimits(moduleKey, limits)
+    DB.limits[moduleKey] = limits
+    DB.CheckModule(moduleKey)
+end
+
+-- Saved frame positions: { point, x, y, scale }, offsets from the same
+-- point of the screen.
+DB.POINTS = {
+    CENTER = true, TOP = true, BOTTOM = true, LEFT = true, RIGHT = true,
+    TOPLEFT = true, TOPRIGHT = true, BOTTOMLEFT = true, BOTTOMRIGHT = true,
+}
+DB.MAX_OFFSET = 5000
+function DB.ValidPosition(p)
+    return type(p) == "table" and DB.POINTS[p[1]] == true
+        and finite(p[2]) and finite(p[3])
+        and math.abs(p[2]) <= DB.MAX_OFFSET and math.abs(p[3]) <= DB.MAX_OFFSET
+        and (p[4] == nil or finite(p[4]))
+end
+
 MODULE_PARENTS[DB.ACCOUNT.global] = true
 MODULE_PARENTS[DB.ACCOUNT.profiles["?"]] = true
 MODULE_PARENTS[DB.CHARACTER.char] = true
@@ -183,6 +318,8 @@ function DB.RegisterDefaults(moduleKey, scope, defaults, dataDefaults)
     end
     -- Always registered, so a loaded module's data is pruned too.
     DB.CHARACTER.data[moduleKey] = dataDefaults or {}
+    SCOPES[moduleKey] = scope or "profile"
+    DB.CheckModule(moduleKey)
 end
 
 -- Saved sections that must be tables (or, for a few fields, a given type).
@@ -241,6 +378,21 @@ function DB.Repair(account, char)
         end
     end
     repairEntries(rawget(account, "themes"), "themes.", fixed)
+    if type(layouts) == "table" then
+        for name, layout in pairs(layouts) do
+            if type(layout) == "table" then
+                for k, p in pairs(layout) do
+                    if not DB.ValidPosition(p) then
+                        layout[k] = nil
+                        fixed[#fixed + 1] = "layouts." .. tostring(name) .. "." .. tostring(k)
+                    end
+                end
+            end
+        end
+    end
+    if ns.Themes and type(rawget(account, "themes")) == "table" then
+        ns.Themes.Repair(rawget(account, "themes"), fixed)
+    end
     for _, key in ipairs({ "windowScale", "frameText", "windowText" }) do
         local scale = rawget(account, key)
         if scale ~= nil and (type(scale) ~= "number" or scale ~= scale) then
@@ -370,14 +522,13 @@ function DB.Init()
     local account, char
     account, DB.heldAccount = load(FettleDB, "account")
     char, DB.heldChar = load(FettleCharDB, "char")
-    local fixed = DB.Repair(account, char)
-    if #fixed > 0 then
-        ns.Print("some saved settings were damaged and have been reset: " .. table.concat(fixed, ", ") .. ".")
-    end
+    for _, what in ipairs(DB.Repair(account, char)) do DB.NoteRepair(what) end
     attach(account, DB.ACCOUNT)
     attach(char, DB.CHARACTER)
     DB.account, DB.char = account, char
     DB.CreateProfile("Default")
+    -- Modules that registered before the files were read (tests).
+    for key in pairs(SCOPES) do DB.CheckModule(key) end
 end
 
 -- Is either saved file held this session (changes won't be saved)?

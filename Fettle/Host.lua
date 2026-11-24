@@ -64,6 +64,17 @@ function Host:AddSettingsPage(spec)
     page.key = self.key
     page.title = page.title or self.title
     ns.settingsPages[self.key] = page
+    -- The sliders' ranges are the limits of those settings: stored and
+    -- imported numbers are clamped to them (DB.SetLimits).
+    local limits
+    for _, o in ipairs(type(spec.options) == "table" and spec.options or {}) do
+        if type(o) == "table" and o.type == "slider" and type(o.key) == "string"
+            and type(o.min) == "number" and type(o.max) == "number" then
+            limits = limits or {}
+            limits[o.key] = { o.min, o.max }
+        end
+    end
+    if limits then ns.DB.SetLimits(self.key, limits) end
     ns.bus.Fire("SETTINGS_PAGE_ADDED", self.key)
 end
 

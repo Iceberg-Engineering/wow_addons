@@ -132,6 +132,8 @@ function Modules.Reason(why)
     return REASONS[why] or tostring(why)
 end
 
+local starting = false -- in the core's ADDON_LOADED, loading the modules that are on
+
 -- Try to load one module. Returns true when it is (now) loaded.
 function Modules.Load(key)
     local m = Modules.byKey[key]
@@ -153,6 +155,8 @@ function Modules.Load(key)
     else
         Modules.state[key] = { status = "failed", reason = REASONS[why] or tostring(why) }
     end
+    -- A module loaded later in the session says what its check reset.
+    if not starting then ns.DB.ReportRepairs() end
     -- MODULE_LOADED (key, status) after every attempt, loaded or not.
     if ns.bus then ns.bus.Fire("MODULE_LOADED", key, Modules.state[key].status) end
     return ok and true or false
@@ -319,9 +323,13 @@ end
 
 ns.On("ADDON_LOADED", function(_, name)
     if name ~= ns.ADDON then return end
+    starting = true
     ns.DB.Init()
     if ns.OnDBReady then ns.OnDBReady() end
     Modules.LoadEnabled()
+    starting = false
+    -- What the files and the modules' checks reset, in one line.
+    ns.DB.ReportRepairs()
 end)
 
 ns.On("PLAYER_LOGOUT", function()

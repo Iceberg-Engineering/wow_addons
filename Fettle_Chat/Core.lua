@@ -132,6 +132,15 @@ function Core.DefaultProfile()
     }
 end
 
+-- The anchor points a saved position may name.
+local POINTS = {
+    CENTER = true, TOP = true, BOTTOM = true, LEFT = true, RIGHT = true,
+    TOPLEFT = true, TOPRIGHT = true, BOTTOMLEFT = true, BOTTOMRIGHT = true,
+}
+local function finite(v)
+    return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
+end
+
 -- Fills in anything missing (new settings in a later version, or a damaged
 -- saved file), so the rest of the code can trust the shape.
 function Core.Sanitize(p)
@@ -156,7 +165,10 @@ function Core.Sanitize(p)
             end
             if #tabs > 0 then
                 w.tabs = tabs
-                if type(w.point) ~= "table" or #w.point < 4 then w.point = { "CENTER", "CENTER", 0, 0 } end
+                local pt = w.point
+                if not (type(pt) == "table" and POINTS[pt[1]] and POINTS[pt[2]] and finite(pt[3]) and finite(pt[4])) then
+                    w.point = { "CENTER", "CENTER", 0, 0 }
+                end
                 w.width = tonumber(w.width) or 440
                 w.height = tonumber(w.height) or 190
                 w.selected = math.min(math.max(tonumber(w.selected) or 1, 1), #tabs)

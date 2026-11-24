@@ -150,8 +150,22 @@ local function SavePosition(f)
     ns.GetDB().reminderPos = { "CENTER", "BOTTOMLEFT", x * s, y * s }
 end
 
+-- The anchor points a saved position may name.
+local POINTS = {
+    CENTER = true, TOP = true, BOTTOM = true, LEFT = true, RIGHT = true,
+    TOPLEFT = true, TOPRIGHT = true, BOTTOMLEFT = true, BOTTOMRIGHT = true,
+}
+local function finite(v)
+    return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
+end
+
+-- A saved position that isn't one (hand-edited, damaged) is passed over
+-- for the default place, so the box always has an anchor.
 local function ApplyPosition(f)
     local pos = ns.GetDB().reminderPos
+    if not (type(pos) == "table" and POINTS[pos[1]] and POINTS[pos[2]] and finite(pos[3]) and finite(pos[4])) then
+        pos = nil
+    end
     local s = f:GetScale()
     f:ClearAllPoints()
     if pos and pos[1] == "CENTER" and pos[2] == "BOTTOMLEFT" then

@@ -52,6 +52,32 @@ function T.raises(fn, pattern, msg)
     T.check(not ok and (not pattern or show(err):find(pattern, 1, true)), msg .. " (got " .. show(err) .. ")")
 end
 
+-- Raw deflate (RFC 1951) of stored blocks, and its inflate (stored blocks
+-- only): the C_EncodingUtil mock's compression.
+function T.storedDeflate(s)
+    local out, i = {}, 1
+    repeat
+        local chunk = s:sub(i, i + 65534)
+        i = i + 65535
+        local last = i > #s and 1 or 0
+        local n = #chunk
+        out[#out + 1] = string.char(last, n % 256, math.floor(n / 256), (65535 - n) % 256, math.floor((65535 - n) / 256)) .. chunk
+    until i > #s
+    return table.concat(out)
+end
+
+function T.storedInflate(s)
+    local out, pos = {}, 1
+    while true do
+        local head, a, b, c, d = s:byte(pos, pos + 4)
+        if not d or head > 1 or a + b * 256 + c + d * 256 ~= 65535 then error("bad deflate") end
+        local n = a + b * 256
+        out[#out + 1] = s:sub(pos + 5, pos + 4 + n)
+        pos = pos + 5 + n
+        if head == 1 then return table.concat(out) end
+    end
+end
+
 function T.done(name)
     io.write(("%s%d passed, %d failed\n"):format(name and (name .. ": ") or "", passes, failures))
     os.exit(failures == 0 and 0 or 1)
@@ -667,7 +693,8 @@ function T.reset()
         IsEnabled = function() return true end,
     }
     -- C_EncodingUtil: CBOR as a readable Lua dump (so tests can build or
-    -- damage strings), "Z" + text for deflate, "B" + text for base64.
+    -- damage strings), real deflate made of stored blocks (so Share's size
+    -- check reads it), "B" + hex for base64.
     local function dump(v)
         local t = type(v)
         if t == "string" then return ("%q"):format(v) end
@@ -689,10 +716,13 @@ function T.reset()
             setfenv(fn, {})
             return fn()
         end,
-        CompressString = function(s) return "Z" .. s end,
-        DecompressString = function(s) if s:sub(1, 1) ~= "Z" then error("bad deflate") end return s:sub(2) end,
-        EncodeBase64 = function(s) return "B" .. s:gsub("%s", "~") end,
-        DecodeBase64 = function(s) if s:sub(1, 1) ~= "B" then error("bad base64") end return (s:sub(2):gsub("~", " ")) end,
+        CompressString = T.storedDeflate,
+        DecompressString = T.storedInflate,
+        EncodeBase64 = function(s) return "B" .. s:gsub(".", function(c) return ("%02x"):format(c:byte()) end) end,
+        DecodeBase64 = function(s)
+            if s:sub(1, 1) ~= "B" or not s:sub(2):match("^%x*$") or #s % 2 == 0 then error("bad base64") end
+            return (s:sub(2):gsub("%x%x", function(h) return string.char(tonumber(h, 16)) end))
+        end,
     }
     _G.Enum = setmetatable({
         AddOnProfilerMetric = { SessionAverageTime = 0, RecentAverageTime = 1, EncounterAverageTime = 2, LastTime = 3, PeakTime = 4 },

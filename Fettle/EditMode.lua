@@ -93,10 +93,16 @@ local function base(m)
     return m.default
 end
 
+-- A saved position that isn't one (a hand edit, a damaged file) is passed
+-- over for the default, so a frame is never left without an anchor; the
+-- scale is held to 0.5 to 2.
 function Edit.Position(key)
     local m = movables[key]
     local p = pending[key] or stored(key)
-    if p then return p[1], p[2], p[3], p[4] or 1 end
+    if p and ns.DB.ValidPosition(p) then
+        local scale = p[4] or 1
+        return p[1], p[2], p[3], math.max(0.5, math.min(2, scale))
+    end
     local d = base(m)
     return d[1], d[2], d[3], d[4] or 1
 end
