@@ -65,7 +65,7 @@ local UnitBars = Fettle.UnitBars
 -- A party: you and a tank.
 T.world.units.party1 = { name = "Tankard", class = "WARRIOR", isPlayer = true, health = 600, maxHealth = 1000,
     power = 20, maxPower = 100, powerType = 1, level = 60, role = "TANK",
-    heals = 200, myHeals = 50, absorbs = 300, healAbsorbs = 100 }
+    heals = 200, myHeals = 50, absorbs = 400, healAbsorbs = 100 }
 T.world.groupSize = 2
 T.fire("GROUP_ROSTER_UPDATE")
 T.runStateDrivers()
@@ -178,17 +178,18 @@ local function near(x, y) return math.abs(x - y) < 0.001 end
 local function at(px) return W * px / 1000 end
 
 -- Out of combat, split off: health 600 of 1000, heals 200 (50 yours),
--- absorbs 300, heal absorbs 100.
+-- absorbs 400, heal absorbs 100. The game reduces heals and heal absorbs
+-- by each other (ReducedByIncomingHeals): 100 of heals, no heal absorb.
 local hl, hr = fillRange(health)
 T.check(near(hl, 0) and near(hr, at(600)), "health fill: 0 to 600")
 local l, r = visible(p.mine)
 T.check(near(l, at(600)) and near(r, at(600)), "split off: your bar empty")
 l, r = visible(p.others)
-T.check(near(l, at(600)) and near(r, at(800)), ("all heals from 600 to 800 (got %.1f to %.1f)"):format(l, r))
+T.check(near(l, at(600)) and near(r, at(700)), ("heals less the heal absorb, 600 to 700 (got %.1f to %.1f)"):format(l, r))
 T.eq(p.others.barColor[1], F.theme.heal[1], "in the heal colour")
 l, r = visible(p.absorb)
-T.check(near(l, at(800)) and near(r, W), ("the absorb from 800, cut off at the bar's end (got %.1f to %.1f)"):format(l, r))
-T.eq(p.absorb.value, 200, "the calculator gives only the 200 missing after heals (as the game's frames draw it)")
+T.check(near(l, at(700)) and near(r, W), ("the absorb from 700 to the bar's end (got %.1f to %.1f)"):format(l, r))
+T.eq(p.absorb.value, 300, "the calculator gives only the 300 missing after heals (as the game's frames draw it)")
 T.eq(p.glow:GetAlpha(), 1, "the absorb doesn't fit: the glow lights up")
 l, r = visible(p.healAbsorb)
 T.check(near(l, r), ("200 of heals cover the heal absorb of 100: none drawn (got %.1f to %.1f)"):format(l, r))
@@ -197,27 +198,32 @@ T.check(p.mine:IsShown() and p.others:IsShown() and p.absorb:IsShown() and p.hea
 -- Split on.
 db.splitHeals = true
 ns.Apply(); T.runStateDrivers()
-l, r = visible(p.mine)
-T.check(near(l, at(600)) and near(r, at(650)), "split: yours 600 to 650")
-l, r = visible(p.others)
-T.check(near(l, at(650)) and near(r, at(800)), "others' 650 to 800")
+-- How the game divides the heal absorb's cut between yours and others'
+-- isn't documented: only that yours are no more than all, and that both
+-- together end where all heals end.
+l = visible(p.mine)
+T.check(near(l, at(600)), "split: yours from the health's end")
+_, r = visible(p.others)
+T.check(near(r, at(700)), "others' after yours, ending at 700 with all heals")
+T.check(p.mine.value <= 100, "yours no more than all heals (100)")
 T.eq(p.others.barColor[1], F.theme.healOther[1], "others' in their own colour")
 T.eq(p.mine.barColor[1], F.theme.heal[1], "yours in the heal colour")
 l = visible(p.absorb)
-T.check(near(l, at(800)), "the absorb still after all heals")
+T.check(near(l, at(700)), "the absorb still after all heals")
 
 -- A shield that fits: no glow.
 T.world.units.party1.absorbs = 100
 T.fire("UNIT_ABSORB_AMOUNT_CHANGED", "party1")
 l, r = visible(p.absorb)
-T.check(near(l, at(800)) and near(r, at(900)), "a shield of 100: 800 to 900")
+T.check(near(l, at(700)) and near(r, at(800)), "a shield of 100: 700 to 800")
 T.eq(p.glow:GetAlpha(), 0, "fits: no glow")
 -- Health changes: the overlays follow the fill with no update of their own
 -- (they are anchored to it); the glow is checked again.
-T.world.units.party1.health = 750
+T.world.units.party1.health = 850
 T.fire("UNIT_HEALTH", "party1")
-l, r = visible(p.others)
-T.check(near(l, at(800)) and near(r, at(950)), "healed to 750: the heals move along")
+l = visible(p.mine)
+_, r = visible(p.others)
+T.check(near(l, at(850)) and near(r, at(950)), "healed to 850: the heals move along")
 T.eq(p.glow:GetAlpha(), 1, "and now the shield doesn't fit: glow")
 T.world.units.party1.health = 600
 T.fire("UNIT_HEALTH", "party1")
@@ -243,6 +249,8 @@ T.world.units.party1.healAbsorbs = 300
 T.fire("UNIT_HEAL_ABSORB_AMOUNT_CHANGED", "party1")
 l, r = visible(p.healAbsorb)
 T.check(near(l, at(500)) and near(r, at(600)), "heal absorb 300 less 200 of heals: 500 to 600")
+_, r = visible(p.others)
+T.check(near(r, at(600)), "and the heals all used up by it: none drawn")
 T.world.units.party1.heals, T.world.units.party1.myHeals = 0, 0
 T.fire("UNIT_HEAL_PREDICTION", "party1")
 l, r = visible(p.healAbsorb)
@@ -257,7 +265,7 @@ T.fire("UNIT_HEAL_ABSORB_AMOUNT_CHANGED", "party1")
 ---------------------------------------------------------------------------
 
 T.enterCombat()
-T.world.units.party1.absorbs = 300
+T.world.units.party1.absorbs = 400
 T.fire("UNIT_ABSORB_AMOUNT_CHANGED", "party1")
 T.fire("UNIT_HEAL_PREDICTION", "party1")
 T.fire("UNIT_HEAL_ABSORB_AMOUNT_CHANGED", "party1")
@@ -269,10 +277,11 @@ end
 T.check(Secret.is(p.absorb:GetValue()), "reading the absorb bar back gives a secret")
 T.check(p.glow.secretAspects.Alpha, "the glow's alpha comes from the game's secret answer")
 T.eq(p.glow.alpha, 1, "which says the shield doesn't fit")
-l, r = visible(p.mine)
-T.check(near(l, at(600)) and near(r, at(650)), "the split still works in combat (the game's calculator splits)")
+l = visible(p.mine)
+_, r = visible(p.others)
+T.check(near(l, at(600)) and near(r, at(700)), "split in combat, by the game's calculator: 600 to 700 in all")
 l = visible(p.absorb)
-T.check(near(l, at(800)), "the absorb lines up the same in combat")
+T.check(near(l, at(700)), "the absorb lines up the same in combat")
 T.eq(#T.world.secureCalls, 0, "no protected calls")
 T.leaveCombat()
 
@@ -291,7 +300,7 @@ T.eq(T.world.predictionCalls, calls, "a hidden button asks the game for nothing"
 ns.header:Show()
 T.check(T.world.predictionCalls > calls, "shown again: it catches up")
 l, r = visible(p.absorb)
-T.check(near(l, at(800)) and near(r, at(850)), "with the new absorb")
+T.check(near(l, at(700)) and near(r, at(750)), "with the new absorb")
 
 -- Event cost: one call to the game per prediction event, and only for its
 -- own unit.
@@ -317,21 +326,25 @@ db.absorbs = false
 ns.Apply(); T.runStateDrivers()
 T.check(not p.absorb:IsShown(), "absorbs off: hidden, glow with them")
 -- Heals are clamped to the missing health: a health change redraws them
--- with absorbs off too.
+-- with absorbs off too. (No heal absorb here: all 200 heals count.)
+T.world.units.party1.healAbsorbs = 0
+T.fire("UNIT_HEAL_ABSORB_AMOUNT_CHANGED", "party1")
 T.world.units.party1.health = 900
 T.fire("UNIT_HEALTH", "party1")
 l = visible(p.mine)
 _, r = visible(p.others)
 T.check(near(l, at(900)) and near(r, W), ("at 900, 100 of the 200 heals fit (got %.1f to %.1f)"):format(l, r))
-T.eq(p.others.value, 50, "the game's answer worked out again: others' 50 of the 100 that fit")
+T.eq(p.mine.value + p.others.value, 100, "the game's answer worked out again: 100 of heals fit")
 T.world.units.party1.health = 700
 T.fire("UNIT_HEALTH", "party1")
 l = visible(p.mine)
 _, r = visible(p.others)
 T.check(near(l, at(700)) and near(r, at(900)), ("damage to 700: the heal bar grows to all 200 (got %.1f to %.1f)"):format(l, r))
-T.eq(p.others.value, 150, "others' back to 150")
+T.eq(p.mine.value + p.others.value, 200, "all 200 again")
 T.world.units.party1.health = 600
 T.fire("UNIT_HEALTH", "party1")
+T.world.units.party1.healAbsorbs = 100
+T.fire("UNIT_HEAL_ABSORB_AMOUNT_CHANGED", "party1")
 db.absorbs = true
 db.healAbsorbs = false
 ns.Apply(); T.runStateDrivers()

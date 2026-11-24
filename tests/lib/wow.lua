@@ -1215,14 +1215,19 @@ function T.reset()
         if not v then return 0, 0, 0, false, 0, false, 0, false end
         local health, max = v.health, v.maxHealth
         local heals, ha = v.heals, v.healAbsorbs
-        if md.healAbsorbMode == 0 then -- the heal absorb less incoming heals (the heals stay whole)
-            ha = math.max(0, v.healAbsorbs - v.heals)
+        if md.healAbsorbMode == 0 then
+            -- "Reduce heal absorb values by incoming heals, and vice versa,
+            -- clamping to zero" (the 12.1.5 API docs). How the cut to the
+            -- heals divides between yours and others' isn't documented;
+            -- here yours stay whole up to the new total.
+            heals, ha = math.max(0, v.heals - v.healAbsorbs), math.max(0, v.healAbsorbs - v.heals)
         end
         local haLimit = md.healAbsorbClamp == 0 and health or max
         local haAmount = math.min(ha, haLimit)
         local healLimit = max * md.incomingHealOverflow - (md.incomingHealClamp == 0 and health or 0)
         local healAmount = math.max(0, math.min(heals, healLimit))
         local mine = math.min(v.myHeals, healAmount)
+        -- The absorb limit, and so the glow, from the heals after both.
         local absorbLimit
         if md.damageAbsorbClamp == 0 then
             absorbLimit = max - health - healAmount
