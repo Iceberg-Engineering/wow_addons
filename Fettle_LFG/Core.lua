@@ -355,16 +355,15 @@ end
 function Core.Invalidate(id)
     if isSecret(id) then id = nil end -- an event argument; drop everything
     if id and cachedRows then
-        local fresh = not Core.Locked() and Core.ReadResult(id)
         for i, row in ipairs(cachedRows) do
             if row.id == id then
+                local fresh = not Core.Locked() and Core.ReadResult(id)
                 if fresh then cachedRows[i] = fresh else table.remove(cachedRows, i) end
                 return
             end
         end
-        -- Not in the list (it couldn't be read before): add it if it can now.
-        if fresh then cachedRows[#cachedRows + 1] = fresh end
-        return
+        -- Not in the list (the game's filter may have left it out, or it
+        -- couldn't be read): read everything again next time, which is rare.
     end
     cachedRows = nil
 end
