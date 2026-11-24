@@ -24,7 +24,7 @@ To install one, download its zip from the repository's [Releases](../../releases
 | Minimap | Square or round minimap with clock, coordinates and indicators, and a drawer for other addons' buttons |
 | Tooltips | Themed tooltips with class colours, target, health, and item level and spec of other players |
 | Data bars | XP and reputation bars, the micro menu and the bag bar |
-| Skins | The game's quest tracker, world map, character panel and talent window in your theme |
+| Skins | The game's quest tracker, world map, character panel, talent window and spellbook in your theme |
 | Chat, Huddle, Larder | Chinwag's chat, Huddle's group finder and Larder's macros, built in |
 
 Every frame Fettle replaces can be Fettle's, the game's, both or hidden. See the [design](docs/fettle/DESIGN.md) and the [roadmap](docs/fettle/ROADMAP.md) for what comes next.
