@@ -345,6 +345,15 @@ for kind, words in pairs({ contested = "(Umkämpftes Gebiet)", arena = "(PvP-Geb
     T.fire("ZONE_CHANGED")
     T.eq(Info.zone.text, "Stranglethorn Vale " .. words, kind .. ": " .. words)
 end
+-- Friendly and hostile in the game's translated reaction words
+-- (FACTION_STANDING_LABEL5 and 2), not English ones of Fettle's.
+_G.FACTION_STANDING_LABEL5, _G.FACTION_STANDING_LABEL2 = "Freundlich", "Feindselig"
+for kind, words in pairs({ friendly = "(Freundlich)", hostile = "(Feindselig)" }) do
+    pvp = kind
+    T.fire("ZONE_CHANGED")
+    T.eq(Info.zone.text, "Stranglethorn Vale " .. words, kind .. ": the game's word, " .. words)
+end
+_G.FACTION_STANDING_LABEL5, _G.FACTION_STANDING_LABEL2 = nil, nil
 _G.SANCTUARY_TERRITORY, _G.CONTESTED_TERRITORY, _G.FREE_FOR_ALL_TERRITORY, _G.COMBAT_ZONE = nil, nil, nil, nil
 T.eq(tostring(Info.zone.wordWrap) .. "," .. tostring(Info.zone.maxLines), "false,1", "the zone name on one line")
 db.size = 140
