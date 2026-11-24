@@ -40,6 +40,8 @@ local SECRET_APIS = {
     ["C_LFGList.GetSearchResultInfo"] = "struct", ["C_LFGList.GetSearchResultPlayerInfo"] = "struct",
     ["C_LFGList.GetSearchResultLeaderInfo"] = "struct", ["C_LFGList.GetSearchResultMemberCounts"] = "struct",
     ["C_LFGList.GetActiveEntryInfo"] = "struct", ["C_LFGList.GetApplicantInfo"] = "struct",
+    -- The player's position can be restricted (instances).
+    ["C_Map.GetPlayerMapPosition"] = true,
 }
 
 local function positionSecret(spec, i)

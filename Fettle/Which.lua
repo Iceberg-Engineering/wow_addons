@@ -19,7 +19,10 @@ Which.CHOICES = {
 }
 -- For a frame whose game version can't be hidden on its own: on or off.
 Which.FETTLE_ONLY = { Which.CHOICES[1], { value = "none", text = L["Not shown"] } }
--- For a game frame Fettle has no frame for yet (the game's raid frames
+-- For a game frame Fettle's version moves rather than copies (the
+-- minimap): there is only one, so no "both".
+Which.NO_BOTH = { Which.CHOICES[1], Which.CHOICES[2], Which.CHOICES[4] }
+-- For a game frame Fettle has no frame for (yet: the game's raid frames
 -- until roadmap 3.2): the game's or hidden.
 Which.GAME_ONLY = { Which.CHOICES[2], Which.CHOICES[4] }
 
@@ -44,6 +47,7 @@ end
 --   wasHidden()    true when the game's frame was hidden this session
 --   host, noun     for the reload note: "The game's <noun> comes back after a /reload."
 --   fettleOnly     only Fettle's or nothing (the game's can't be hidden alone)
+--   noBoth         Fettle's, the game's or neither (Which.NO_BOTH)
 --   gameOnly       only the game's or hidden (Fettle has no frame for it yet)
 --   reloadNote     the whole reload sentence, in place of the one made from
 --                  noun (for a noun that reads as plural: "party frames")
@@ -56,7 +60,17 @@ function Which.Entry(o)
                 o.apply()
             end }
     end
-    return { type = "dropdown", label = o.label, choices = o.gameOnly and Which.GAME_ONLY or Which.CHOICES, tip = o.tip,
+    if o.noBoth or o.gameOnly then
+        return { type = "dropdown", label = o.label, choices = o.noBoth and Which.NO_BOTH or Which.GAME_ONLY, tip = o.tip,
+            get = function()
+                local s = o.settings()
+                if o.gameOnly then return s.hideGame and "none" or "game" end
+                if s.enabled then return "fettle" end -- Fettle's moves the game's
+                return s.hideGame and "none" or "game"
+            end,
+            set = function(v) Which.Change(o, v) end }
+    end
+    return { type = "dropdown", label = o.label, choices = Which.CHOICES, tip = o.tip,
         get = function() return Which.Get(o.settings()) end,
         set = function(v) Which.Change(o, v) end }
 end

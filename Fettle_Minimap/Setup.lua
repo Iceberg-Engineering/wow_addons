@@ -1,0 +1,110 @@
+-- Fettle_Minimap: the minimap (roadmap 4.1). Fettle keeps the game's own
+-- Minimap frame (nothing else can draw the map) and gives it a home: a
+-- frame of its own that moves in Edit Mode, a square or round shape, a
+-- themed border, and its own clock, coordinates, zone text and indicators.
+-- Every piece of the game's minimap (zone text, clock, calendar, tracking,
+-- mail and the rest) can be Fettle's, the game's, both or hidden (DESIGN.md,
+-- "Hiding the Blizzard frames Fettle replaces"). Addon buttons
+-- (LibDBIcon) gather in a drawer. Settings follow the active profile.
+
+local _, ns = ...
+
+-- The game's minimap pieces. game: where the game keeps each one, as
+-- global names or paths from a global ("MinimapCluster.ZoneTextButton");
+-- whichever exist on this client are used (modern and classic-style
+-- clients name them differently). Read only: Fettle never writes a field
+-- on these frames.
+--   fettle   Fettle has its own version of the piece
+--   move     Fettle's version is the game's frame, moved (the map itself,
+--            the addon menu): there is no "both", and Fettle's never hides it
+--   noun     for the reload note (Fettle.Which)
+ns.PIECES = {
+    { key = "map", label = "Minimap shown", fettle = true, move = true, noun = "minimap",
+        game = { "MinimapCluster" },
+        tip = "Fettle's: the game's map in Fettle's frame, which moves in Edit Mode, with its shape and size. The game's: the minimap as the game has it. Neither hides the minimap and everything on it." },
+    { key = "border", label = "Border", fettle = true, noun = "border",
+        game = { "MinimapBorder", "MinimapBorderTop", "MinimapCompassTexture", "MinimapNorthTag", "MinimapCluster.BorderTop" },
+        tip = "Fettle's border follows your theme and shows on Fettle's minimap. The game's is its round frame and compass." },
+    { key = "zoom", label = "Zoom", fettle = true, noun = "zoom buttons",
+        game = { "Minimap.ZoomIn", "Minimap.ZoomOut", "MinimapZoomIn", "MinimapZoomOut" },
+        tip = "Fettle's zooms with the mouse wheel over the map. The game's are its plus and minus buttons." },
+    { key = "zone", label = "Zone name", fettle = true, noun = "zone name",
+        game = { "MinimapCluster.ZoneTextButton", "MinimapZoneTextButton" },
+        tip = "Fettle's sits at the top of the map, coloured by whether the zone is friendly, contested or hostile." },
+    { key = "difficulty", label = "Instance difficulty", fettle = true, noun = "difficulty flag",
+        game = { "MinimapCluster.InstanceDifficulty", "MiniMapInstanceDifficulty", "GuildInstanceDifficulty", "MiniMapChallengeMode" },
+        tip = "Fettle's names the difficulty in words at the top left of the map while you are in an instance." },
+    { key = "clock", label = "Clock", fettle = true, noun = "clock",
+        game = { "TimeManagerClockButton" },
+        tip = "Fettle's sits at the bottom of the map. Click it for the game's clock and alarm settings." },
+    { key = "calendar", label = "Calendar", fettle = true, noun = "calendar button",
+        game = { "GameTimeFrame" },
+        tip = "Fettle's shows today's date and lights up when you have an invitation. Click it to open the calendar." },
+    { key = "tracking", label = "Tracking", fettle = true, noun = "tracking button",
+        game = { "MinimapCluster.Tracking", "MiniMapTracking", "MiniMapTrackingFrame", "MiniMapTrackingButton" },
+        tip = "Fettle's is a small button on the map that lists what you can track." },
+    { key = "mail", label = "New mail", fettle = true, noun = "mail icon",
+        game = { "MinimapCluster.IndicatorFrame.MailFrame", "MiniMapMailFrame" },
+        tip = "Fettle's shows a letter on the map when mail is waiting. Point at it to see who sent it." },
+    { key = "compartment", label = "Addon menu", fettle = true, move = true, noun = "addon menu",
+        game = { "AddonCompartmentFrame" },
+        tip = "Fettle's: the game's addon menu moves next to Fettle's addon drawer. The game's: it stays where the game puts it." },
+    { key = "landing", label = "Expansion button", noun = "expansion button",
+        game = { "ExpansionLandingPageMinimapButton" },
+        tip = "Fettle has no version of this one: show the game's or hide it." },
+    { key = "worldmap", label = "World map button", noun = "world map button",
+        game = { "MiniMapWorldMapButton" },
+        tip = "Fettle has no version of this one: show the game's or hide it." },
+}
+ns.PIECE = {}
+for _, p in ipairs(ns.PIECES) do ns.PIECE[p.key] = p end
+
+-- enabled: Fettle's version shows; hideGame: the game's is hidden (the
+-- four-way choice, Fettle.Which). With the module on, Fettle's map and
+-- pieces show in place of the game's; the two buttons Fettle has no
+-- version of stay the game's until the player picks.
+local function piece(fettle)
+    return { enabled = fettle, hideGame = fettle }
+end
+
+ns.DEFAULTS = {
+    map = piece(true), border = piece(true), zoom = piece(true), zone = piece(true), difficulty = piece(true),
+    clock = piece(true), calendar = piece(true), tracking = piece(true), mail = piece(true),
+    compartment = piece(true), landing = piece(false), worldmap = piece(false),
+    shape = "square", -- "square" or "round"
+    size = 180,       -- Fettle's map, in pixels before its Edit Mode scale
+    clock24 = true,   -- 14:05 rather than 2:05 PM
+    realmTime = false, -- the server's time rather than your computer's
+    coords = { enabled = true, decimals = 1 },
+    drawer = {
+        enabled = true, -- gather addon buttons into Fettle's drawer
+        perRow = 4,
+        keep = { ["*"] = false }, -- [button name] = true: stays on the minimap
+    },
+}
+
+ns.host = Fettle.NewHost("Minimap", { defaults = ns.DEFAULTS })
+ns.L = ns.host.L
+
+-- Not secret, and not nil. Some minimap calls (position in an instance)
+-- can be restricted.
+function ns.readable(v)
+    return v ~= nil and not (issecretvalue and issecretvalue(v)) -- secret-ok
+end
+
+-- A game piece by path: "MinimapCluster.IndicatorFrame.MailFrame". Only
+-- reads. Returns a frame or texture, or nil.
+function ns.Resolve(path)
+    local obj
+    for part in path:gmatch("[^%.]+") do
+        if obj == nil then
+            obj = _G[part]
+        else
+            local ok, v = pcall(function() return obj[part] end)
+            obj = ok and v or nil
+        end
+        if type(obj) ~= "table" then return nil end
+    end
+    if type(obj) == "table" and type(obj.SetParent) == "function" then return obj end
+    return nil
+end

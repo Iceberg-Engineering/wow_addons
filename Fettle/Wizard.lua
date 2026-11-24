@@ -20,7 +20,7 @@ Wizard.OVERLAPS = {
     Group = { "ElvUI", "Grid2", "VuhDo", "Cell" },
     Auras = { "ElvUI" },
     Bags = { "ElvUI", "Bagnon", "AdiBags", "ArkInventory", "BetterBags", "Baganator", "Combuctor", "LiteBag" },
-    Minimap = { "ElvUI", "SexyMap" },
+    Minimap = { "ElvUI", "SexyMap", "BasicMinimap", "MinimapButtonButton", "MBB" },
     Tooltip = { "ElvUI", "TipTac" },
 }
 
