@@ -12,13 +12,18 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Superseded pull request runs are cancelled; every commit on main keeps
+  # its result (releases are only made from commits on main).
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - name: Install Lua 5.1 and luacheck
         run: |
           sudo apt-get update
@@ -36,6 +41,18 @@ jobs:
         run: lua5.1 tools/check_secrets.lua
       - name: Versions and changelogs agree
         run: lua5.1 tools/release_check.lua
+      - name: Versions change only in release PRs
+        if: github.event_name == 'pull_request'
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          changed=$(git diff "$BASE"...HEAD -U0 -- '*.toc' | grep -E '^[+-]## Version:' || true)
+          if [ -n "$changed" ] && ! printf '%s' "$TITLE" | grep -Eq '^chore\([a-z]+\): release [0-9]+\.[0-9]+\.[0-9]+'; then
+            echo "A TOC version changed, but this is not a release PR (title \"chore(<addon>): release X.Y.Z\"):"
+            echo "$changed"
+            exit 1
+          fi
       - name: Build zips
         run: lua5.1 tools/build.lua
       - name: Upload zips

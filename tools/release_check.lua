@@ -177,6 +177,9 @@ local function checkTag(tag, notesFile)
     if not list[1] or list[1].version ~= version or not list[1].date then
         problems[#problems + 1] = ("%s: the top CHANGELOG.md heading must be \"## %s (YYYY-MM-DD)\" for this release"):format(addon.folder, version)
     end
+    if list[1] and list[1].version == version and section(changelog, version) == "" then
+        problems[#problems + 1] = ("%s: the %s changelog section is empty; a release needs notes"):format(addon.folder, version)
+    end
     if #problems > 0 then fail(problems) end
     if notesFile then
         local f = assert(io.open(notesFile, "wb"))
