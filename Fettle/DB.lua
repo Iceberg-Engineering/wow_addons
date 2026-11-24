@@ -24,6 +24,8 @@ DB.ACCOUNT = {
     welcomeOffered = {}, -- [moduleKey] = true once the welcome offered it
     welcomeBlocked = false, -- said once that Fettle_Options can't load for it
     modules = {},        -- [moduleKey] = true/false (account-wide on/off)
+    textSize = 1,        -- text in Fettle's windows, as a factor (Theme.lua, Themes.Sizes)
+    windowScale = 1,     -- Fettle's windows, as a factor
     global = {},         -- [moduleKey] = settings, for global-scope modules
     profiles = { ["?"] = { theme = "raidsage" } }, -- [profileName][moduleKey] = settings; .theme = theme name
     themes = { ["?"] = {} }, -- [custom theme name] = { base = "raidsage", <token> = value, ... }
@@ -235,6 +237,13 @@ function DB.Repair(account, char)
         end
     end
     repairEntries(rawget(account, "themes"), "themes.", fixed)
+    for _, k in ipairs({ "textSize", "windowScale" }) do
+        local v = rawget(account, k)
+        if v ~= nil and (type(v) ~= "number" or v ~= v) then
+            rawset(account, k, nil)
+            fixed[#fixed + 1] = k
+        end
+    end
     repairTables(char, CHAR_TABLES, "character ", fixed)
     local o = rawget(char, "override")
     if o ~= nil and o ~= false and type(o) ~= "string" then

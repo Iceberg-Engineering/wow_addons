@@ -12,7 +12,7 @@ local Kit = F.Kit -- the core's widget kit (Fettle/Kit.lua), already themed
 
 local Options = {}
 ns.Options = Options
-Options.HEIGHT = 520 -- the window; tests check a page fits
+Options.HEIGHT = 590 -- the window; tests check a page fits
 
 local WIDTH, HEIGHT, NAV = 720, Options.HEIGHT, 170
 local window, nav, body
@@ -42,6 +42,15 @@ local function themeChoices()
     return list
 end
 
+local function sizeChoices(list)
+    local out = {}
+    for _, x in ipairs(list) do
+        local pct = math.floor(x * 100 + 0.5)
+        out[#out + 1] = { value = x, text = pct == 100 and "100% (normal)" or (pct .. "%") }
+    end
+    return out
+end
+
 -- The theme the active profile asks for (F.theme changes only out of
 -- combat).
 local function chosenTheme()
@@ -66,6 +75,14 @@ local function generalEntries()
                     w.label:SetText("Theme (saved in the active profile)")
                 end
             end },
+        -- UX-08: for everyone on the account (your eyes and screen, not
+        -- your spec).
+        { type = "dropdown", label = "Text size (all characters)", choices = function() return sizeChoices(F.Themes.TEXT_SIZES) end,
+            get = function() return (F.Themes.Sizes()) end,
+            set = function(v) F.Themes.SetSizes(v, nil) end },
+        { type = "dropdown", label = "Window size (all characters)", choices = function() return sizeChoices(F.Themes.WINDOW_SCALES) end,
+            get = function() return select(2, F.Themes.Sizes()) end,
+            set = function(v) F.Themes.SetSizes(nil, v) end },
         { type = "header", text = "Profile" },
         { type = "text", text = "", refresh = function(w)
             local now = F.DB.activeName or F.DB.ActiveProfileName()
