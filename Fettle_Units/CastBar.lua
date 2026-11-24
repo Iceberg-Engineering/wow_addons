@@ -119,6 +119,9 @@ end
 -- followed by the next one.
 local ENDED = { UNIT_SPELLCAST_INTERRUPTED = "Interrupted", UNIT_SPELLCAST_FAILED = "Failed" }
 function CastBar:OnEvent(event)
+    -- Another unit now (or a loading screen): an ending cast belonged to
+    -- the old one.
+    if event == CHANGED[self.unit] or event == "PLAYER_ENTERING_WORLD" then self.ending = false end
     local word = ENDED[event]
     -- Only a cast this bar was showing ends this way: a failed attempt
     -- while nothing was showing (or while another cast goes on) says

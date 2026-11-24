@@ -162,6 +162,19 @@ T.eq(cb.name.text, "Mind Blast", "a failed attempt during a cast leaves the cast
 T.world.units.player.cast = nil
 T.fire("UNIT_SPELLCAST_STOP", "player")
 
+-- A target interrupted, then a new target: the old "Interrupted" goes.
+local tcb = ns.casts.target
+ns.host:GetDB().cast.target.enabled = true
+ns.Apply()
+T.world.units.target = { name = "Murloc", health = 10, maxHealth = 10, cast = { name = "Mud", startMs = 900000, endMs = 901000 } }
+T.fire("UNIT_SPELLCAST_START", "target")
+T.world.units.target.cast = nil
+T.fire("UNIT_SPELLCAST_INTERRUPTED", "target")
+T.eq(tcb.name.text, "Interrupted", "target's cast interrupted")
+T.world.units.target = { name = "Gnoll", health = 10, maxHealth = 10 }
+T.fire("PLAYER_TARGET_CHANGED")
+T.check(not tcb.frame:IsShown(), "a new target clears the old target's ended cast")
+
 -- Empower stage marks (readable stage lengths).
 _G.GetUnitEmpowerStageDuration = function(_, i) return ({ 500, 500, 500 })[i + 1] end
 cb.bar.width = 200
