@@ -37,6 +37,13 @@ CB.Refresh()
 T.eq(CB.On(), false, "an error reads as off")
 C_CVar.GetCVar = get
 
+-- The game's word for a standing or reaction, else the English one.
+T.eq(CB.StandingWord(2), "Hostile", "2: Hostile")
+_G.FACTION_STANDING_LABEL2 = "Feindselig"
+T.eq(CB.StandingWord(2), "Feindselig", "the game's own word")
+_G.FACTION_STANDING_LABEL2 = nil
+T.eq(CB.StandingWord(9) .. CB.StandingWord(nil) .. CB.StandingWord(T.Secret.new(2)), "", "nothing for anything else")
+
 -- Older clients: no C_CVar and no such CVar, only the global the game set.
 T.reset()
 local F2 = T.loadAddon("Fettle")

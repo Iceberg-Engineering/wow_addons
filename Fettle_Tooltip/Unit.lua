@@ -5,6 +5,8 @@
 --     after it (only when that line is found and readable: never added),
 --   * one "Level 60 Human Priest" line in place of the game's, the level
 --     coloured by difficulty and the class by its colour,
+--   * with the game's colour-blind mode on, a creature's reaction in words
+--     ("Hostile") under a name Fettle coloured by it,
 --   * who the unit targets,
 --   * other players' item level and specialization (Inspect.lua), yours
 --     straight from the game,
@@ -66,6 +68,30 @@ local function nameColour(unit)
     return host:Color("good")
 end
 Unit.NameColour = nameColour
+
+-- The reaction in words, for a name coloured by it (not players: their
+-- names take their class colour), while the game's colour-blind mode is on
+-- (R4.4). The game's colour-blind mode is for exactly this, and a line on
+-- every creature's tooltip would only lengthen it for everyone else. Not
+-- added when the tooltip already has the word (the game's own line).
+-- The word for a creature's reaction while the mode is on, else "".
+local function reactionWord(unit)
+    if not Fettle.ColourBlind.On() then return "" end
+    local isPlayer = UnitIsPlayer(unit)
+    if not readable(isPlayer) or isPlayer then return "" end -- secret-ok (checked)
+    local reaction = UnitReaction(unit, "player")
+    if not (readable(reaction) and type(reaction) == "number") then return "" end -- secret-ok (the check itself)
+    return Fettle.ColourBlind.StandingWord(reaction) -- secret-ok (checked)
+end
+
+local function reactionLine(tip, unit, r, g, b)
+    local word = reactionWord(unit)
+    if word == "" then return end
+    for i = 2, ns.NumLines(tip) do
+        if ns.LineText(tip, i) == word then return end
+    end
+    tip:AddLine(word, r, g, b)
+end
 
 local CLASSIFICATION = {
     elite = "Elite", rareelite = "Rare elite", rare = "Rare", worldboss = "Boss",
@@ -157,6 +183,9 @@ local function targetLine(tip, unit)
         if not (readable(targetName) and type(targetName) == "string") then return end -- secret-ok (checked)
         local r, g, b = nameColour(target)
         who = r and (ns.Code(r, g, b) .. targetName .. "|r") or targetName -- secret-ok (checked above)
+        -- A creature's reaction in words too, with colour-blind mode on.
+        local word = r and reactionWord(target) or ""
+        if word ~= "" then who = L["%s (%s)"]:format(who, word) end
     end
     local r, g, b = host:Color("muted")
     tip:AddLine(L["Target: %s"]:format(who), r, g, b)
@@ -219,6 +248,7 @@ function Unit.OnTooltip(tip)
         local name = ns.Line(tip, 1)
         if name then name:SetTextColor(r, g, b) end
     end
+    if db.classNames and r and isPlayer == false then reactionLine(tip, unit, r, g, b) end
     if isPlayer and db.guild then guildLine(tip, unit, db) end
     if db.levelLine and isPlayer ~= nil then
         local text = levelText(unit, isPlayer)

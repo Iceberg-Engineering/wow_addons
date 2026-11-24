@@ -112,7 +112,9 @@ function ns.UpdateRep()
     end
     local text = ""
     if s.text ~= "none" then
-        text = d.full and d.standing or Data.Text(s.text, d.value, d.max)
+        -- The standing in words before the numbers ("Friendly 27%"), so
+        -- the colour is never the only sign of it (R4.4).
+        text = d.full and d.standing or L["%s %s"]:format(d.standing, Data.Text(s.text, d.value, d.max))
         if s.showName then text = L["%s: %s"]:format(d.name, text) end
     end
     repColour[1], repColour[2], repColour[3] = d.r, d.g, d.b
@@ -233,7 +235,7 @@ for _, e in ipairs({
         tip = L["The XP bar goes away at the level cap and while you have turned XP gain off. Untick it to keep a full bar there."] },
     { type = "tab", text = L["Reputation"] },
     { type = "toggle", label = L["Reputation bar"], key = "rep.show",
-        tip = L["The faction you watch, in its standing's colour. It goes away while you watch none."] },
+        tip = L["The faction you watch, with its standing in words and in its colour. It goes away while you watch none."] },
 }) do options[#options + 1] = e end
 for _, e in ipairs(size("rep")) do options[#options + 1] = e end
 options[#options + 1] = { type = "toggle", label = L["Faction name in the text"], key = "rep.showName" }

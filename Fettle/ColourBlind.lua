@@ -16,6 +16,9 @@
 -- changes, so modules redraw then and never poll.
 --
 --   Fettle.ColourBlind.On()  true while the game's colour-blind mode is on
+--   Fettle.ColourBlind.StandingWord(reaction)  the game's word for a
+--       standing or reaction, 1 (Hated) to 8 (Exalted): "Hostile",
+--       "Friendly"; "" for anything else
 
 local _, ns = ...
 
@@ -46,6 +49,16 @@ local function read()
 end
 
 local known -- nil until read
+
+-- The game's words (FACTION_STANDING_LABEL1 to 8), else English through L.
+local STANDING_WORDS = { "Hated", "Hostile", "Unfriendly", "Neutral", "Friendly", "Honored", "Revered", "Exalted" }
+function ColourBlind.StandingWord(reaction)
+    if not (readable(reaction) and type(reaction) == "number") then return "" end
+    local game = _G["FACTION_STANDING_LABEL" .. reaction]
+    if type(game) == "string" and game ~= "" then return game end
+    local word = STANDING_WORDS[reaction]
+    return word and ns.L[word] or ""
+end
 
 function ColourBlind.On()
     if known == nil then known = read() end
