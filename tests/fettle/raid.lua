@@ -512,7 +512,7 @@ for _, e in ipairs(page.options) do
     if e.label then byLabel[e.label] = e end
 end
 T.eq(page.title, "Party and raid frames", "one page for both")
-T.eq(table.concat(tabs, ","), "Party,Party size,Raid,Raid layout,Raid size", "party and raid tabs")
+T.eq(table.concat(tabs, ","), "Party,Party size,Raid,Raid layout,Raid size,Clicks", "party and raid tabs")
 local raidWhich, toolsWhich = byLabel["Raid frames shown"], byLabel["Raid tools shown"]
 T.eq(#raidWhich.choices, 4, "raid frames: Fettle's, the game's, both, neither")
 T.eq(raidWhich.get(), "fettle", "reads back")
@@ -540,7 +540,7 @@ local Options = T.world.addons.Fettle_Options.ns.Options
 Options.Show("Group")
 local shown = Options.pages.Group
 local view = Options.HEIGHT - 29 - 8 - 36
-T.eq(#shown.controls.tabs.buttons, 5, "five tabs drawn")
+T.eq(#shown.controls.tabs.buttons, 6, "six tabs drawn")
 T.eq(shown.controls.tabs:GetHeight(), 26, "on one row")
 for _, b in ipairs(shown.controls.tabs.buttons) do
     b:Click()

@@ -40,6 +40,8 @@ ns.anchor, ns.header = anchor, header
 header:SetAttribute("template", "SecureUnitButtonTemplate")
 header:SetAttribute("templateType", "Button")
 header:SetAttribute("initialConfigFunction", ns.INIT) -- Button.lua
+-- Buttons the header makes go to Clique's header too (the INIT snippet).
+Fettle.ClickCast.AttachHeader(header)
 -- CallMethod target (our own frame): set up the button named.
 function header.InitButton(_, name)
     local f = name and _G[name]
@@ -214,49 +216,82 @@ local SORT_CHOICES = {
     { value = "role", text = L["Tanks, then healers, then damage"] },
 }
 
+-- Click-casting (3.6): which system sets the clicks, and a way into the
+-- game's Click Bindings. The note is worked out when the page is drawn
+-- (Clique may load after this module) and again each time it shows.
+local ClickCast = Fettle.ClickCast
+local CLICK_NOTES = {
+    clique = L["Clique is loaded, so it sets the clicks on Fettle's unit, party and raid frames. Change them in Clique's settings. A frame on Clique's blacklist keeps Fettle's own clicks."],
+    addon = L["A click-casting addon is loaded, so it sets the clicks on Fettle's unit, party and raid frames. Change them in that addon's settings."],
+    game = L["The game's Click Bindings work on Fettle's unit, party and raid frames, as on the game's own frames. The button below opens them."],
+    none = L["This game has no Click Bindings of its own. A click-casting addon such as Clique works on Fettle's unit, party and raid frames."],
+}
+function ns.ClickNote() return CLICK_NOTES[ClickCast.Active()] or CLICK_NOTES.none end
+local clickNote = setmetatable({ type = "text", refresh = function(w) w:SetText(ns.ClickNote()) end }, {
+    __index = function(_, k) if k == "text" then return ns.ClickNote() end end,
+})
+function ns.OpenClickBindings()
+    local ok, why = ClickCast.OpenGame()
+    if ok then return true end
+    if why == "combat" then
+        host:Print(L["The game's Click Bindings open only out of combat. Try again once the fight is over."])
+    else
+        host:Print(L["The game's Click Bindings window could not be opened."])
+    end
+    return false
+end
+
+local options = {
+    { type = "text", text = L["Move the party and raid frames in Edit Mode (Esc > Edit Mode), or pick a Damage, Healer or Tank layout for all of Fettle's frames with /fettle wizard. Settings follow your profile."] },
+    { type = "tab", text = L["Party"] },
+    Which.Entry(which("party", L["Party frames shown"])),
+    { type = "toggle", label = L["Show yourself too"], key = "party.showPlayer" },
+    { type = "toggle", label = L["Show your frame when you are not in a group"], key = "party.showSolo",
+        tip = L["Useful for setting the frames up. While this is on, you also see yourself in your party frames."] },
+    { type = "toggle", label = L["Tanks first, then healers, then damage"], key = "party.sortByRole" },
+    { type = "dropdown", label = L["The frames line up"], key = "party.growth", choices = GROWTH_CHOICES },
+    { type = "slider", label = L["Space between frames"], key = "party.spacing", min = 0, max = 20, step = 1 },
+    { type = "tab", text = L["Party size"] },
+    { type = "slider", label = L["Width"], key = "party.width", min = 60, max = 300, step = 2 },
+    { type = "slider", label = L["Height"], key = "party.height", min = 20, max = 100, step = 1 },
+    { type = "toggle", label = L["Power bar"], key = "party.showPower" },
+    { type = "slider", label = L["Power bar height"], key = "party.powerHeight", min = 2, max = 20, step = 1 },
+    { type = "toggle", label = L["Name"], key = "party.showName" },
+    { type = "toggle", label = L["Role icon"], key = "party.showRole" },
+    { type = "toggle", label = L["Raid target marker"], key = "party.showRaidIcon" },
+    { type = "toggle", label = L["Health in class colours"], key = "classColours" },
+    { type = "tab", text = L["Raid"] },
+    Which.Entry(which("raid", L["Raid frames shown"])),
+    Which.Entry(which("raidTools", L["Raid tools shown"])),
+    { type = "dropdown", label = L["Sort the raid"], key = "raid.sortBy", choices = SORT_CHOICES,
+        tip = L["By raid group, each group has its own block. By role, the whole raid is sorted and filled into blocks of five."] },
+    { type = "toggle", label = L["Role icon"], key = "raid.showRole" },
+    { type = "toggle", label = L["Raid target marker"], key = "raid.showRaidIcon" },
+    { type = "toggle", label = L["Raid leader's crown"], key = "raid.showLeader" },
+    { type = "tab", text = L["Raid layout"] },
+    { type = "dropdown", label = L["The frames in a group line up"], key = "raid.growth", choices = GROWTH_CHOICES },
+    { type = "slider", label = L["Groups per line"], key = "raid.groupsPerLine", min = 1, max = 8, step = 1,
+        tip = L["How many groups sit next to each other before the next line starts. Frames that line up downwards or upwards put the groups side by side; frames that line up sideways stack them."] },
+    { type = "slider", label = L["Space between frames"], key = "raid.spacing", min = 0, max = 20, step = 1 },
+    { type = "slider", label = L["Space between groups"], key = "raid.groupSpacing", min = 0, max = 40, step = 1 },
+    { type = "tab", text = L["Raid size"] },
+    { type = "slider", label = L["Width"], key = "raid.width", min = 30, max = 200, step = 2 },
+    { type = "slider", label = L["Height"], key = "raid.height", min = 16, max = 80, step = 1 },
+    { type = "toggle", label = L["Power bar"], key = "raid.showPower" },
+    { type = "slider", label = L["Power bar height"], key = "raid.powerHeight", min = 2, max = 12, step = 1 },
+    { type = "toggle", label = L["Name"], key = "raid.showName" },
+    { type = "slider", label = L["Letters of the name"], key = "raid.nameLength", min = 0, max = 12, step = 1,
+        tip = L["At 0 the name shows as far as it fits. In combat the game may keep names secret, and then they show whole."] },
+    { type = "tab", text = L["Clicks"] },
+    clickNote,
+    { type = "text", text = L["Without a binding, left-click targets and right-click opens the unit menu. A click-casting binding on the same click takes its place."] },
+}
+-- The button only where the game has Click Bindings.
+if ClickCast.GameAvailable() then
+    options[#options + 1] = { type = "button", label = L["Open the game's Click Bindings"], onClick = function() ns.OpenClickBindings() end }
+end
 host:AddSettingsPage({
     title = L["Party and raid frames"],
-    options = {
-        { type = "text", text = L["Move the party and raid frames in Edit Mode (Esc > Edit Mode), or pick a Damage, Healer or Tank layout for all of Fettle's frames with /fettle wizard. Settings follow your profile."] },
-        { type = "tab", text = L["Party"] },
-        Which.Entry(which("party", L["Party frames shown"])),
-        { type = "toggle", label = L["Show yourself too"], key = "party.showPlayer" },
-        { type = "toggle", label = L["Show your frame when you are not in a group"], key = "party.showSolo",
-            tip = L["Useful for setting the frames up. While this is on, you also see yourself in your party frames."] },
-        { type = "toggle", label = L["Tanks first, then healers, then damage"], key = "party.sortByRole" },
-        { type = "dropdown", label = L["The frames line up"], key = "party.growth", choices = GROWTH_CHOICES },
-        { type = "slider", label = L["Space between frames"], key = "party.spacing", min = 0, max = 20, step = 1 },
-        { type = "tab", text = L["Party size"] },
-        { type = "slider", label = L["Width"], key = "party.width", min = 60, max = 300, step = 2 },
-        { type = "slider", label = L["Height"], key = "party.height", min = 20, max = 100, step = 1 },
-        { type = "toggle", label = L["Power bar"], key = "party.showPower" },
-        { type = "slider", label = L["Power bar height"], key = "party.powerHeight", min = 2, max = 20, step = 1 },
-        { type = "toggle", label = L["Name"], key = "party.showName" },
-        { type = "toggle", label = L["Role icon"], key = "party.showRole" },
-        { type = "toggle", label = L["Raid target marker"], key = "party.showRaidIcon" },
-        { type = "toggle", label = L["Health in class colours"], key = "classColours" },
-        { type = "tab", text = L["Raid"] },
-        Which.Entry(which("raid", L["Raid frames shown"])),
-        Which.Entry(which("raidTools", L["Raid tools shown"])),
-        { type = "dropdown", label = L["Sort the raid"], key = "raid.sortBy", choices = SORT_CHOICES,
-            tip = L["By raid group, each group has its own block. By role, the whole raid is sorted and filled into blocks of five."] },
-        { type = "toggle", label = L["Role icon"], key = "raid.showRole" },
-        { type = "toggle", label = L["Raid target marker"], key = "raid.showRaidIcon" },
-        { type = "toggle", label = L["Raid leader's crown"], key = "raid.showLeader" },
-        { type = "tab", text = L["Raid layout"] },
-        { type = "dropdown", label = L["The frames in a group line up"], key = "raid.growth", choices = GROWTH_CHOICES },
-        { type = "slider", label = L["Groups per line"], key = "raid.groupsPerLine", min = 1, max = 8, step = 1,
-            tip = L["How many groups sit next to each other before the next line starts. Frames that line up downwards or upwards put the groups side by side; frames that line up sideways stack them."] },
-        { type = "slider", label = L["Space between frames"], key = "raid.spacing", min = 0, max = 20, step = 1 },
-        { type = "slider", label = L["Space between groups"], key = "raid.groupSpacing", min = 0, max = 40, step = 1 },
-        { type = "tab", text = L["Raid size"] },
-        { type = "slider", label = L["Width"], key = "raid.width", min = 30, max = 200, step = 2 },
-        { type = "slider", label = L["Height"], key = "raid.height", min = 16, max = 80, step = 1 },
-        { type = "toggle", label = L["Power bar"], key = "raid.showPower" },
-        { type = "slider", label = L["Power bar height"], key = "raid.powerHeight", min = 2, max = 12, step = 1 },
-        { type = "toggle", label = L["Name"], key = "raid.showName" },
-        { type = "slider", label = L["Letters of the name"], key = "raid.nameLength", min = 0, max = 12, step = 1,
-            tip = L["At 0 the name shows as far as it fits. In combat the game may keep names secret, and then they show whole."] },
-    },
+    options = options,
     onChange = function() apply() end,
 })

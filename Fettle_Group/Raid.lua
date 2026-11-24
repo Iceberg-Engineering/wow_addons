@@ -48,6 +48,7 @@ for i = 1, GROUPS do
     h:SetAttribute("templateType", "Button")
     h:SetAttribute("initialConfigFunction", ns.INIT)
     h.InitButton = initButton -- CallMethod target (our own frame)
+    Fettle.ClickCast.AttachHeader(h) -- for Clique (the INIT snippet)
     ns.raidHeaders[i] = h
 end
 

@@ -6,7 +6,6 @@
 -- a bar that was given a secret.
 
 local _, ns = ...
--- luacheck: globals ClickCastFrames
 
 local UnitFrame = {}
 UnitFrame.__index = UnitFrame
@@ -32,14 +31,13 @@ function ns.NewUnitFrame(key, unit, label)
     f:SetAttribute("unit", unit)
     f:SetAttribute("*type1", "target")
     f:SetAttribute("*type2", "togglemenu")
-    f:RegisterForClicks("AnyUp")
     -- In a vehicle the player frame acts on and shows the vehicle, and the
     -- pet frame the player (ROADMAP 2.15). The secure code swaps the unit
     -- clicks go to; Fettle swaps what is shown (self.display).
     if VEHICLE_PARTNER[unit] then f:SetAttribute("toggleForVehicle", true) end
-    -- Clique and other click-casting addons look here.
-    ClickCastFrames = ClickCastFrames or {}
-    ClickCastFrames[f] = true
+    -- Clicks, then ClickCastFrames (Clique and other click-casting
+    -- addons), after the attributes above (out of combat).
+    Fettle.ClickCast.Register(f)
 
     f.bg = f:CreateTexture(nil, "BACKGROUND")
     f.bg:SetTexture(Fettle.UnitBars.WHITE)

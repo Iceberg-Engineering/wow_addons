@@ -1,7 +1,7 @@
 -- Fettle_Group: party frames (roadmap 3.1) and raid frames (3.2) on the
--- game's secure group headers. Healer tools (3.3 to 3.5) and full
--- click-casting support (3.6) come later. Settings follow the active
--- profile; the frames' places follow the Edit Mode layout (core bridge).
+-- game's secure group headers, with click-casting (3.6, the core's
+-- ClickCast). Healer tools (3.3 to 3.5) come later. Settings follow the
+-- active profile; the frames' places follow the Edit Mode layout (core bridge).
 
 local _, ns = ...
 
