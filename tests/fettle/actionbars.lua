@@ -212,7 +212,7 @@ local printed
 local realPrint = ns.host.Print
 ns.host.Print = function(_, msg) printed = msg end
 ns.SetWhich("bar6", "game")
-T.check(printed and printed:find("/reload", 1, true), "asking a hidden game bar back: reload note")
+T.eq(printed, "The game's bar comes back after a /reload.", "asking a hidden game bar back: reload note")
 T.eq(ns.Which("bar6"), "game", "reads back")
 for _, v in ipairs({ "fettle", "both", "none", "game" }) do
     ns.SetWhich("bar7", v)
@@ -288,6 +288,17 @@ for _, e in ipairs(page.options) do
     end
 end
 T.eq(tabs, 10, "a tab per bar, pet and stance too")
+-- The choice reads and writes the active profile's settings, at use.
+local entry
+for _, e in ipairs(page.options) do if e.label == "Bar shown" and not entry then entry = e end end
+F.DB.CreateProfile("Third")
+F.DB.char.override = "Third"
+F.SetProfileChanged()
+entry.set("both")
+T.eq(ns.host:GetDB().bar1.hideGame, false, "written to the profile in use")
+F.DB.char.override = nil
+F.SetProfileChanged()
+T.eq(entry.get(), "fettle", "and read from the profile in use")
 T.eq(shown, 10, "a choice per bar")
 
 -- Edit Mode movers, at the default places.

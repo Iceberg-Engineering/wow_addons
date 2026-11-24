@@ -18,7 +18,10 @@ for _, v in ipairs({ "fettle", "game", "both", "none" }) do
     T.eq(W.Get(s), v, "round trip: " .. v)
 end
 T.eq(#W.CHOICES, 4, "four choices")
-T.eq(W.CHOICES[4].text, "Neither (hidden)", "worded for players")
+local texts = {}
+for i, ch in ipairs(W.CHOICES) do texts[i] = ch.text end
+T.eq(table.concat(texts, "|"), "Fettle's|The game's|Both|Neither (hidden)", "worded for players")
+T.eq(W.FETTLE_ONLY[1].text .. "|" .. W.FETTLE_ONLY[2].text, "Fettle's|Not shown", "and the two-way choice")
 
 -- An entry: reads and writes through settings(), applies, and says when a
 -- hidden game frame needs a reload.
@@ -49,8 +52,10 @@ frame = { enabled = true, hideGame = false }
 o.fettleOnly = true
 e = W.Entry(o)
 T.eq(e.choices, W.FETTLE_ONLY, "two choices")
+applied = 0
 e.set("none")
 T.check(not frame.enabled and frame.hideGame == false, "only Fettle's frame changes")
+T.eq(applied, 1, "and it's applied")
 T.eq(e.get(), "none", "read back")
 
 T.done("which")
