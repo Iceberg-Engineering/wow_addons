@@ -150,12 +150,43 @@ local function newObject(kind, name, parent)
 end
 T.newObject = newObject
 
+-- Protected frames (made from a secure template) refuse these from addon
+-- code in combat, as the client does (ADDON_ACTION_BLOCKED): the mock
+-- records each such call in T.world.secureCalls and still carries it out.
+-- Code the game runs securely (the group header's own updates, state
+-- drivers) runs inside T.secure(fn) and is not recorded.
+local secureDepth = 0
+function T.secure(fn, ...)
+    secureDepth = secureDepth + 1
+    local ok, err = pcall(fn, ...)
+    secureDepth = secureDepth - 1
+    if not ok then error(err, 0) end
+end
+-- Addon code the secure code calls (script handlers, CallMethod) runs as
+-- addon code again: its protected calls in combat are recorded.
+function T.insecure(fn, ...)
+    local depth = secureDepth
+    secureDepth = 0
+    local ok, err = pcall(fn, ...)
+    secureDepth = depth
+    if not ok then error(err, 0) end
+end
+local function guarded(self, what)
+    if rawget(self, "protected") and T.world.combat and secureDepth == 0 then
+        T.world.secureCalls[#T.world.secureCalls + 1] = what .. "(" .. tostring(rawget(self, "name")) .. ")"
+    end
+end
+T.guarded = guarded
+
 function Frame:Show()
+    guarded(self, "Show")
     if self.shown then return end
     self.shown = true
+    if rawget(self, "groupHeader") and self:IsVisible() then T.updateHeader(self) end
     if self.scripts.OnShow then self.scripts.OnShow(self) end
 end
 function Frame:Hide()
+    guarded(self, "Hide")
     if not self.shown then return end
     self.shown = false
     if self.scripts.OnHide then self.scripts.OnHide(self) end
@@ -172,23 +203,24 @@ function Frame:IsVisible()
 end
 function Frame:GetName() return self.name end
 function Frame:GetParent() return self.parent end
-function Frame:SetParent(p) self.parent = p end
+function Frame:SetParent(p) guarded(self, "SetParent") self.parent = p end
 function Frame:GetObjectType() return self.kind end
-function Frame:SetPoint(...) self.points[#self.points + 1] = { ... } end
-function Frame:ClearAllPoints() self.points = {} end
+function Frame:SetPoint(...) guarded(self, "SetPoint") self.points[#self.points + 1] = { ... } end
+function Frame:ClearAllPoints() guarded(self, "ClearAllPoints") self.points = {} end
 function Frame:GetPoint(i)
     local p = self.points[i or 1]
     if p then return unpack(p) end
 end
 function Frame:GetNumPoints() return #self.points end
 function Frame:SetAllPoints(rel) self.points = { { "ALL", rel } } end
-function Frame:SetSize(w, h) self.width, self.height = w, h end
-function Frame:SetWidth(w) self.width = w end
-function Frame:SetHeight(h) self.height = h end
+function Frame:SetSize(w, h) guarded(self, "SetSize") self.width, self.height = w, h end
+function Frame:SetWidth(w) guarded(self, "SetWidth") self.width = w end
+function Frame:SetHeight(h) guarded(self, "SetHeight") self.height = h end
 function Frame:GetWidth() return self.width end
 function Frame:GetHeight() return self.height end
 function Frame:GetSize() return self.width, self.height end
-function Frame:SetScale(s) self.scale = s end
+function Frame:SetScale(s) guarded(self, "SetScale") self.scale = s end
+function Frame:RegisterForClicks(...) guarded(self, "RegisterForClicks") self.clicks = { ... } end
 function Frame:GetScale() return self.scale or 1 end
 function Frame:GetEffectiveScale() return self.scale or 1 end
 -- Screen position: tests set f.left and f.bottom (default 0).
@@ -213,8 +245,15 @@ function Frame:RegisterUnitEvent(e, ...) self.events[e] = { ... } end
 function Frame:UnregisterEvent(e) self.events[e] = nil end
 function Frame:UnregisterAllEvents() self.events = {} end
 function Frame:IsEventRegistered(e) return self.events[e] ~= nil end
-function Frame:SetAttribute(k, v) self.attributes[k] = v end
-function Frame:CallMethod(name, ...) local fn = rawget(self, name); if fn then return fn(self, ...) end end
+-- Like the client: OnAttributeChanged runs after each change, and a group
+-- header updates its buttons (T.updateHeader) when it is visible.
+function Frame:SetAttribute(k, v)
+    guarded(self, "SetAttribute")
+    self.attributes[k] = v
+    if self.scripts.OnAttributeChanged then T.insecure(self.scripts.OnAttributeChanged, self, k, v) end
+    if rawget(self, "groupHeader") and not rawget(self, "configuring") and self:IsVisible() then T.updateHeader(self) end
+end
+function Frame:CallMethod(name, ...) local fn = rawget(self, name); if fn then T.insecure(fn, self, ...) end end
 function Frame:GetAttribute(k) return self.attributes[k] end
 function Frame:SetText(t)
     self.secretAspects.Text = Secret.is(t) or nil
@@ -257,6 +296,7 @@ function Frame:SetDesaturated(on) self.desaturated = on end
 function Frame:SetTexture(t) self.texture = t end
 function Frame:GetTexture() return self.texture end
 function Frame:SetAtlas(a) self.atlas = a end
+function Frame:SetTexCoord(...) self.texCoord = { ... } end
 function Frame:SetAlpha(a) self.alpha = a end
 function Frame:GetAlpha()
     if self.secretAspects.Alpha then return Secret.new(self.alpha) end
@@ -439,7 +479,7 @@ function T.reset()
     _G.RAID_CLASS_COLORS = setmetatable({}, { __index = function() return { r = 1, g = 1, b = 1, colorStr = "ffffffff" } end })
 
     _G.CreateFrame = function(kind, name, parent, template)
-        if W.combat and template and SECURE[template] then
+        if W.combat and template and SECURE[template] and secureDepth == 0 then
             W.secureCalls[#W.secureCalls + 1] = "CreateFrame(" .. template .. ")"
         end
         local f = newObject(kind, name, parent)
@@ -447,14 +487,30 @@ function T.reset()
         if template then
             for t in tostring(template):gmatch("[^,%s]+") do
                 if SECURE[t] then f.protected = true end
+                if t == "SecureGroupHeaderTemplate" then
+                    -- Starts hidden, and follows the roster while shown.
+                    f.groupHeader, f.shown = true, false
+                    f.events.GROUP_ROSTER_UPDATE = true
+                    f.events.UNIT_NAME_UPDATE = true
+                    f.scripts.OnEvent = function(self)
+                        if self:IsVisible() then T.updateHeader(self) end
+                    end
+                end
             end
         end
         return f
     end
-    _G.RegisterStateDriver = function(f, state, value) f.stateDrivers = f.stateDrivers or {}; f.stateDrivers[state] = value end
-    _G.UnregisterStateDriver = function(f, state) if f.stateDrivers then f.stateDrivers[state] = nil end end
-    _G.RegisterUnitWatch = function(f) f.unitWatch = true end
-    _G.UnregisterUnitWatch = function(f) f.unitWatch = nil end
+    _G.RegisterStateDriver = function(f, state, value)
+        guarded(f, "RegisterStateDriver")
+        f.stateDrivers = f.stateDrivers or {}
+        f.stateDrivers[state] = value
+    end
+    _G.UnregisterStateDriver = function(f, state)
+        guarded(f, "UnregisterStateDriver")
+        if f.stateDrivers then f.stateDrivers[state] = nil end
+    end
+    _G.RegisterUnitWatch = function(f) guarded(f, "RegisterUnitWatch") f.unitWatch = true end
+    _G.UnregisterUnitWatch = function(f) guarded(f, "UnregisterUnitWatch") f.unitWatch = nil end
     _G.RegisterAttributeDriver = _G.RegisterStateDriver
     _G.SecureHandlerWrapScript = function() end
     _G.SecureHandlerSetFrameRef = function() end
@@ -785,7 +841,7 @@ function T.reset()
     end
     _G.UnitPowerType = function(u) local d = unit(u) return d and d.powerType or 0, "MANA" end
     _G.UnitInRange = function(u) local d = unit(u) return Secret.new(not d or d.inRange ~= false), Secret.new(true) end
-    _G.UnitIsDeadOrGhost = function(u) local d = unit(u) or (u == "player" and W.player) return d and d.dead or false end
+    _G.UnitIsDeadOrGhost = function(u) local d = unit(u) or (u == "player" and W.player) return d and (d.dead or d.ghost) or false end
     _G.UnitOnTaxi = function(u) return u == "player" and W.player.taxi == true end
     _G.UnitIsConnected = function(u) local d = unit(u) return not (d and d.offline) end
     _G.UnitIsUnit = function(a, b) return Secret.maybe(W.identitySecret and a ~= b, a == b) end
@@ -815,6 +871,8 @@ function T.reset()
             m(c.notInterruptible or false), m(c.spellID or 1), c.empowered or false, c.stages or 0, 1
     end
     _G.IsInInstance = function() return W.instance ~= nil, W.instance or "none" end
+    -- Groups: W.groupSize counts everyone, the player too (0 when solo);
+    -- W.raid for a raid. Party members are W.units.party1 .. party4.
     -- W.inGroup (when set) wins over W.groupSize, so a test can model a
     -- player alone with a group size of 1.
     _G.IsInGroup = function()
@@ -825,6 +883,21 @@ function T.reset()
     _G.UnitIsGroupAssistant = function() return false end
     _G.IsInRaid = function() return W.raid == true end
     _G.GetNumGroupMembers = function() return W.groupSize or 0 end
+    _G.GetNumSubgroupMembers = function() return math.max(0, (W.groupSize or 0) - 1) end
+    _G.UnitInParty = function(u)
+        if u == "player" then return (W.groupSize or 0) > 0 end
+        return u:find("^party%d") ~= nil and _G.UnitExists(u)
+    end
+    _G.UnitInRaid = function(u) return W.raid == true and _G.UnitExists(u) and 1 or nil end
+    _G.UnitIsGhost = function(u) local d = unit(u) return d and d.ghost or false end
+    _G.UnitIsDead = function(u) local d = unit(u) return d and d.dead and not d.ghost or false end
+    -- Raid target markers: W.units[u].marker (1 to 8), secret when
+    -- identity is.
+    _G.GetRaidTargetIndex = function(u)
+        local d = unit(u)
+        if not d or not d.marker then return nil end
+        return Secret.maybe(W.identitySecret and u ~= "player", d.marker)
+    end
     _G.UnitThreatSituation = function(u, t) return Secret.maybe(W.combat, 0) end
     _G.CreateColor = function(r, g, b, a)
         return { r = r, g = g, b = b, a = a, GetRGBA = function(c) return c.r, c.g, c.b, c.a end, GetRGB = function(c) return c.r, c.g, c.b end }
@@ -1178,6 +1251,148 @@ end
 function T.leaveCombat()
     T.world.combat = false
     T.fire("PLAYER_REGEN_ENABLED")
+end
+
+---------------------------------------------------------------------------
+-- Group headers (SecureGroupHeaderTemplate) and state drivers
+---------------------------------------------------------------------------
+
+-- The units a party header shows, as the game's header works them out
+-- (SecureGroupHeaders.lua): a raid only with showRaid; a party with
+-- showParty (the player first with showPlayer); alone with showSolo (the
+-- player). Index 0 is the player.
+local function headerUnits(h)
+    local W = T.world
+    local a = h.attributes
+    local list = {}
+    if W.raid and a.showRaid then
+        for i = 1, W.groupSize or 0 do list[#list + 1] = "raid" .. i end
+        return list
+    end
+    local kind
+    if _G.IsInGroup() and a.showParty then kind = "PARTY" elseif a.showSolo then kind = "SOLO" end
+    if not kind then return list end
+    local start = (kind == "SOLO" or a.showPlayer) and 0 or 1
+    for i = start, math.max(0, (W.groupSize or 0) - 1) do
+        list[#list + 1] = i == 0 and "player" or ("party" .. i)
+    end
+    if a.groupBy == "ASSIGNEDROLE" then
+        local rank = {}
+        for i, role in ipairs({ strsplit(",", a.groupingOrder or "TANK,HEALER,DAMAGER,NONE") }) do rank[role] = i end
+        local index = {}
+        for i, u in ipairs(list) do index[u] = i end
+        local function role(u)
+            local d = W.units[u] or (u == "player" and W.player)
+            return rank[d and d.role or "NONE"] or 99
+        end
+        table.sort(list, function(x, y)
+            if role(x) ~= role(y) then return role(x) < role(y) end
+            return index[x] < index[y]
+        end)
+    end
+    return list
+end
+T.headerUnits = headerUnits
+
+local OPPOSITE = { TOP = "BOTTOM", BOTTOM = "TOP", LEFT = "RIGHT", RIGHT = "LEFT" }
+
+-- Lay out a header's buttons, making new ones from its template and
+-- running its initialConfigFunction snippet on them (with self as the
+-- button, as the game's restricted code does). startingIndex below 1
+-- makes extra, empty buttons (how addons make them all before combat).
+function T.updateHeader(h)
+    if h.configuring then return end
+    h.configuring = true
+    T.secure(function()
+        local a = h.attributes
+        local list = headerUnits(h)
+        local first = a.startingIndex or 1
+        local count = #list - first + 1
+        local cap = (a.unitsPerColumn or 40) * (a.maxColumns or 1)
+        count = math.max(0, math.min(count, cap))
+        local point = a.point or "TOP"
+        local prev
+        for i = 1, count do
+            local b = a["child" .. i]
+            if not b then
+                local name = h.name and (h.name .. "UnitButton" .. i)
+                b = _G.CreateFrame(a.templateType or "Button", name, h, a.template)
+                b.shown = false
+                local code = a.initialConfigFunction
+                if type(code) == "string" then
+                    local fn = assert(loadstring(code))
+                    setfenv(fn, setmetatable({ self = b }, { __index = _G }))
+                    fn()
+                end
+                h.attributes["child" .. i] = b
+                h[i] = nil
+            end
+            b:ClearAllPoints()
+            if prev then
+                b:SetPoint(point, prev, OPPOSITE[point] or "BOTTOM", a.xOffset or 0, a.yOffset or 0)
+            else
+                b:SetPoint(point, h, point, 0, 0)
+            end
+            b:SetAttribute("unit", list[first + i - 1])
+            b:Show()
+            prev = b
+        end
+        local i = count + 1
+        while a["child" .. i] do
+            local b = a["child" .. i]
+            b:Hide()
+            b:ClearAllPoints()
+            b:SetAttribute("unit", nil)
+            i = i + 1
+        end
+    end)
+    h.configuring = nil
+end
+
+-- The value a macro-condition state driver gives now, for the conditions
+-- Fettle uses: group, group:party, group:raid, nogroup, nogroup:raid,
+-- nogroup:party, petbattle, combat, vehicleui, overridebar (W.petBattle,
+-- W.vehicleUI, W.overrideBar).
+local function condition(c)
+    local W = T.world
+    local negate = c:find("^no") ~= nil
+    local name, arg = c:gsub("^no", ""):match("^([%a]+):?(.*)$")
+    local on
+    if name == "group" then
+        if arg == "raid" then on = W.raid == true
+        else on = _G.IsInGroup() end
+    elseif name == "petbattle" then on = W.petBattle == true
+    elseif name == "combat" then on = W.combat == true
+    elseif name == "vehicleui" then on = W.vehicleUI == true
+    elseif name == "overridebar" then on = W.overrideBar == true
+    else error("mock state driver: unknown condition " .. c) end
+    if negate then return not on end
+    return on
+end
+function T.evalConditions(text)
+    for clause in (text .. ";"):gmatch("%s*([^;]+);") do
+        local conds, value = clause:match("^%[(.-)%]%s*(.*)$")
+        if not conds then return (clause:gsub("%s+$", "")) end
+        local all = true
+        for c in conds:gmatch("[^,]+") do
+            if not condition(c) then all = false end
+        end
+        if all then return (value:gsub("%s+$", "")) end
+    end
+end
+
+-- Run every visibility state driver, as the game does when its conditions
+-- change (securely, so in combat too).
+function T.runStateDrivers()
+    for _, f in ipairs(allFrames) do
+        local d = f.stateDrivers and f.stateDrivers.visibility
+        if d then
+            local v = T.evalConditions(d)
+            T.secure(function()
+                if v == "show" then f:Show() else f:Hide() end
+            end)
+        end
+    end
 end
 
 local function readToc(path)
