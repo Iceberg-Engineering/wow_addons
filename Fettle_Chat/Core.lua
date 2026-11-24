@@ -212,6 +212,10 @@ function Core.InitDB(db, char)
     db = type(db) == "table" and db or {}
     char = type(char) == "table" and char or {}
     if db.enabled == nil then db.enabled = true end
+    -- Which chat shows inside Fettle (Chinwag.lua, ns.ApplyShow): nil is on.
+    for _, k in ipairs({ "showWindows", "hideGame" }) do
+        if db[k] ~= nil and type(db[k]) ~= "boolean" then db[k] = nil end
+    end
     db.profile = Core.Sanitize(db.profile)
     if char.useOwn then
         char.profile = Core.Sanitize(char.profile or Core.CopyTable(db.profile))

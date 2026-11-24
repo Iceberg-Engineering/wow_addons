@@ -16,6 +16,11 @@ local ownViews = {} -- [view] = true, every Chinwag message view
 local profile -- the active settings (set by Windows.Build)
 
 Windows.onSettings = function() end -- (wi, ti) set by Chinwag.lua
+-- True when Chinwag's windows are kept hidden ("neither" in Fettle's Chat
+-- choice, roadmap R2.4): they are still built and fed, so lines and tabs
+-- are there when they show again, and the game's input box still works,
+-- in the same place, on its own.
+Windows.hideAll = false
 
 ---------------------------------------------------------------------------
 -- History
@@ -510,7 +515,7 @@ function Windows.Build(p, onlyNew)
     profile = p
     for wi, w in ipairs(profile.windows) do
       local f = frames[wi]
-      if not (onlyNew and f and f:IsShown()) then
+      if not (onlyNew and f and (f:IsShown() or Windows.hideAll)) then
         f = f or makeWindow(wi)
         frames[wi] = f
         f:ClearAllPoints()
@@ -529,7 +534,7 @@ function Windows.Build(p, onlyNew)
         end
         layoutTabs(f, w)
         applyLook(f)
-        f:Show()
+        f:SetShown(not Windows.hideAll)
         Windows.Select(wi, w.selected)
       end
     end
@@ -599,7 +604,10 @@ local function placeBox(box)
     if not f then return end
     placing = true
     local spot = boxSpot(f)
-    box:SetParent(f)
+    -- With Chinwag's windows hidden the box hangs from UIParent, still
+    -- anchored where window 1 is (a hidden frame keeps its place).
+    local parent = Windows.hideAll and UIParent or f
+    box:SetParent(parent)
     box:ClearAllPoints()
     if spot == "above" then
         box:SetPoint("BOTTOMLEFT", f, "TOPLEFT", -4, 0)
@@ -662,12 +670,13 @@ local function placeBox(box)
                 -- trades moves back and forth with another addon every frame.
                 local point, rel = box:GetPoint(1)
                 if box:GetNumPoints() == 2 and rel == frames[1] and point == placedAt[box]
-                    and box:GetParent() == frames[1] then return end
+                    and box:GetParent() == (Windows.hideAll and UIParent or frames[1]) then return end
                 placeBox(box)
             end)
         end)
     end
     local bg = boxes[box]
+    bg:SetParent(parent)
     bg:ClearAllPoints()
     if spot == "above" then
         bg:SetPoint("BOTTOMLEFT", f, "TOPLEFT", 0, 2)
