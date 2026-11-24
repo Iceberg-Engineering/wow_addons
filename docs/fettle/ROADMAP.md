@@ -73,7 +73,7 @@ Items in the first table block release 0.1.0 (1.16). The second table can follow
 | 2.5 | `Fettle_ActionBars`: main and extra bars, paging (stance, form, vehicle), hiding Blizzard's | 1.3, 1.9 | Merged |
 | 2.6 | ActionBars: pet and stance bars | 2.5 | Merged |
 | 2.7 | ActionBars: range and usable colouring, cooldown text | 2.5, 1.4b | Not started |
-| 2.8 | ActionBars: keybind mode | 2.5 | In review |
+| 2.8 | ActionBars: keybind mode | 2.5 | Merged |
 | 2.9 | `Fettle_Auras`: player buffs and debuffs on the secure aura header, weapon enchants | 1.4b, 1.9 | Not started |
 | 2.10 | Profiles: per-character override, per-spec and opt-in per-role switching; new, copy, rename and delete [UX-22] | 1.8, R1.17 | Merged |
 | 2.11 | Profiles: import/export strings with preview, validation and size cap | 2.10 | Merged |
