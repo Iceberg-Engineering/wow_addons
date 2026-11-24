@@ -8,47 +8,92 @@ local _, ns = ...
 local Welcome = {}
 ns.Welcome = Welcome
 
--- Opt-in modules that are installed, off, and not covered by a standalone
--- (those go through the takeover instead).
-function Welcome.Offered()
+local function playerName()
+    return (UnitName("player"))
+end
+
+-- Can this module's addon load as it is (installed, up to date and switched
+-- on in the AddOns list)? A module switched off there is left out: the
+-- player chose that in the game's list.
+local function canLoad(m)
+    if not C_AddOns.IsAddOnLoadable then return true end
+    local ok, why = C_AddOns.IsAddOnLoadable(m.addon, playerName(), true)
+    return ok or why == "DEMAND_LOADED"
+end
+
+-- Opt-in modules that can load, are off, and are not covered by a running
+-- standalone (those go through the takeover instead). onlyNew: just the
+-- ones no welcome has offered yet.
+function Welcome.Offered(onlyNew)
     local out = {}
     for _, m in ipairs(ns.Modules.list) do
-        if m.optIn and not ns.Modules.IsEnabled(m.key) and not ns.Modules.IsStandaloneEnabled(m)
-            and ns.Takeover.ModuleLoadable(m) then
+        if m.optIn and not ns.Modules.IsEnabled(m.key) and not ns.Modules.IsStandaloneEnabled(m) and canLoad(m)
+            and not (onlyNew and rawget(ns.DB.account.welcomeOffered, m.key)) then
             out[#out + 1] = m
         end
     end
     return out
 end
 
--- Switch the chosen modules on for the account. Returns how many.
+-- Switch the chosen modules on for the account. Returns lists of keys:
+-- loaded now, loading after combat, and failed ({ key, reason }).
 function Welcome.Apply(keys)
-    local n = 0
+    local loaded, later, failed = {}, {}, {}
     for _, key in ipairs(keys) do
-        ns.Modules.SetEnabled(key, true)
-        n = n + 1
+        local result = ns.Modules.SetEnabled(key, true)
+        if result == "loaded" or result == "unchanged" then
+            loaded[#loaded + 1] = key
+        elseif result == "after combat" then
+            later[#later + 1] = key
+        else
+            local s = ns.Modules.state[key]
+            failed[#failed + 1] = { key = key, reason = s and s.reason or result }
+        end
     end
-    return n
+    return loaded, later, failed
 end
 
--- Show the welcome now (also /fettle welcome). Returns true when shown.
-function Welcome.Show()
-    ns.Print("is on. /fettle opens its settings, where you can switch each part on or off.")
-    local list = Welcome.Offered()
-    if #list == 0 then return true end
-    ns.combat.Run(function()
-        if not ns.ShowWelcome then C_AddOns.LoadAddOn("Fettle_Options") end
-        if ns.ShowWelcome then ns.ShowWelcome(list) end
-    end, "welcome")
+-- Open the prompt for these modules. Returns false (and says so) when the
+-- settings addon can't load.
+local function prompt(list)
+    if not ns.ShowWelcome then C_AddOns.LoadAddOn("Fettle_Options") end
+    if not ns.ShowWelcome then
+        ns.Print("can't show the welcome: Fettle Options is switched off or missing in the AddOns list.")
+        return false
+    end
+    for _, m in ipairs(list) do ns.DB.account.welcomeOffered[m.key] = true end
+    ns.ShowWelcome(list)
     return true
 end
 
--- First login on this account, after the takeover prompt had its turn.
+-- The welcome (also /fettle welcome): the chat line, then the prompt for
+-- whatever is still off. The welcome counts as done once the prompt opened
+-- (or there was nothing to offer).
+function Welcome.Show(list)
+    ns.Print("welcome! Type /fettle for settings, where you can switch each part on or off.")
+    list = list or Welcome.Offered()
+    if #list == 0 then
+        ns.DB.account.welcomed = true
+        return
+    end
+    ns.combat.Run(function()
+        if prompt(list) then ns.DB.account.welcomed = true end
+    end, "welcome")
+end
+
+-- At login, after the takeover prompt had its turn: the first welcome on
+-- the account, or later just the parts no welcome offered yet (a module
+-- that was covered by a standalone on the first character, say).
 function Welcome.Maybe()
-    if ns.DB.account.welcomed then return false end
-    if #ns.Takeover.Candidates(false) > 0 then return false end -- next login
-    ns.DB.account.welcomed = true
-    return Welcome.Show()
+    if #ns.Takeover.Candidates(false) > 0 then return end -- next login
+    if not ns.DB.account.welcomed then
+        Welcome.Show()
+        return
+    end
+    local new = Welcome.Offered(true)
+    if #new > 0 then
+        ns.combat.Run(function() prompt(new) end, "welcome")
+    end
 end
 
 ns.On("PLAYER_LOGIN", function()

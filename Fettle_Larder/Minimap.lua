@@ -107,6 +107,8 @@ end
 
 ns.GetMinimapButton = function() return button end
 
+-- At login; when switched on later in the session, Larder.lua's
+-- ADDON_LOADED calls it once the settings are there.
 local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_LOGIN")
 events:SetScript("OnEvent", function()

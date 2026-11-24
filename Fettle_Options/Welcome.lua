@@ -16,7 +16,7 @@ local function build()
     window.intro = Kit.Text(window, "body", 12.5, "text")
     window.intro:SetPoint("TOPLEFT", 16, -42)
     window.intro:SetPoint("RIGHT", -16, 0)
-    window.intro:SetText("Welcome to " .. F.NAME .. ". These parts change how the game works, so they start off. Tick the ones you want; you can change this any time with /fettle.")
+    window.intro:SetText("Welcome to " .. F.NAME .. ". These parts change how the game works, so they start off. Tick the ones you want for all your characters; you can change this any time with /fettle.")
     window.note = Kit.Text(window, "body", 11, "muted")
     window.note:SetPoint("BOTTOMLEFT", 16, 50)
     window.note:SetPoint("RIGHT", -16, 0)
@@ -25,8 +25,17 @@ local function build()
         for _, m in ipairs(offered) do
             if chosen[m.key] then keys[#keys + 1] = m.key end
         end
-        F.Welcome.Apply(keys)
-        if #keys > 0 then F.Print("switched on: " .. #keys .. (#keys == 1 and " part." or " parts.")) end
+        local loaded, later, failed = F.Welcome.Apply(keys)
+        local function titles(list)
+            local out = {}
+            for i, k in ipairs(list) do out[i] = F.Modules.byKey[k].title end
+            return table.concat(out, ", ")
+        end
+        if #loaded > 0 then F.Print("switched on: " .. titles(loaded) .. ".") end
+        if #later > 0 then F.Print("switched on after combat: " .. titles(later) .. ".") end
+        for _, f in ipairs(failed) do
+            F.Print(("couldn't switch on %s: %s."):format(F.Modules.byKey[f.key].title, tostring(f.reason)))
+        end
         window:Hide()
     end, { primary = true })
     window.go:SetPoint("BOTTOMRIGHT", -12, 12)
