@@ -37,29 +37,108 @@ ns.commands.modules = function()
     if #later > 0 then ns.Print("coming in a later version: " .. table.concat(later, ", ")) end
 end
 
-ns.commands.profile = function(name)
-    if name == "" then
-        local now, next = ns.DB.activeName or ns.DB.ActiveProfileName(), ns.DB.ActiveProfileName()
-        ns.Print("active profile: " .. now .. (now ~= next and (" (" .. next .. " after combat)") or ""))
-        return
+-- Words split on spaces; "quoted words" stay together (profile names may
+-- have spaces).
+local function words(text)
+    local out = {}
+    text = text or ""
+    local pos = 1
+    while pos <= #text do
+        local s, e, quoted = text:find('^%s*"([^"]*)"', pos)
+        if s then
+            out[#out + 1] = quoted
+            pos = e + 1
+        else
+            local s2, e2, word = text:find("^%s*(%S+)", pos)
+            if not s2 then break end
+            out[#out + 1] = word
+            pos = e2 + 1
+        end
     end
-    if name == "-" then
-        ns.DB.char.override = false
-    elseif ns.DB.ProfileExists(name) then
-        ns.DB.char.override = name
+    return out
+end
+ns.SplitWords = words
+
+local function said(ok, why, done)
+    if ok then
+        if done then ns.Print(done) end
     else
-        ns.Print("no profile called " .. name .. ".")
-        return
+        ns.Print(why .. ".")
     end
-    if ns.SetProfileChanged() then
-        ns.Print("active profile: " .. ns.DB.ActiveProfileName())
+    return ok
+end
+
+local function activeLine()
+    local now, next = ns.DB.activeName or ns.DB.ActiveProfileName(), ns.DB.ActiveProfileName()
+    local _, why = ns.DB.ActiveProfileName()
+    if now ~= next then
+        return ("active profile: %s (after combat)"):format(next)
+    end
+    return ("active profile: %s (%s)"):format(now, ns.Profiles.WHY[why] or why)
+end
+
+local PROFILE_HELP = {
+    "/fettle profile - which profile is active, and why",
+    "/fettle profile list",
+    "/fettle profile <name> - this character uses it (- to follow the rules again)",
+    "/fettle profile new <name> [from <profile>]",
+    "/fettle profile rename <old> <new>, /fettle profile delete <name>",
+    "/fettle profile account <name> - the account default",
+    "/fettle profile spec <name> - your current spec uses it (- to clear)",
+    "/fettle profile role tank|healer|damager <name> (- to clear)",
+    "/fettle profile grouprole on|off - in a group, use the role you were given",
+    'Names with spaces go in quotes: /fettle profile new "My raid".',
+}
+
+local function clearing(name)
+    if name == "-" then return nil end
+    return name
+end
+
+ns.commands.profile = function(rest)
+    local w = words(rest)
+    local sub = (w[1] or ""):lower()
+    local P = ns.Profiles
+    if sub == "" then
+        ns.Print(activeLine())
+    elseif sub == "help" then
+        for _, line in ipairs(PROFILE_HELP) do ns.Print(line) end
+    elseif sub == "list" then
+        ns.Print("profiles: " .. table.concat(P.List(), ", "))
+    elseif sub == "new" then
+        local from = (w[3] or ""):lower() == "from" and w[4] or nil
+        local ok, name = P.Create(w[2], from)
+        said(ok, name, ok and ("profile " .. name .. " created" .. (from and (" from " .. from) or "") .. "."))
+    elseif sub == "rename" then
+        local ok, why = P.Rename(w[2], w[3])
+        said(ok, why, ok and ("profile " .. tostring(w[2]) .. " is now " .. why .. "."))
+    elseif sub == "delete" then
+        local ok, why = P.Delete(w[2])
+        said(ok, why, ok and ("profile " .. tostring(w[2]) .. " deleted.") or nil)
+        if ok then ns.Print(activeLine()) end
+    elseif sub == "account" then
+        if said(P.SetAccount(clearing(w[2]))) then ns.Print(activeLine()) end
+    elseif sub == "spec" then
+        if said(P.SetSpec(clearing(w[2]))) then ns.Print(activeLine()) end
+    elseif sub == "role" then
+        if said(P.SetRole((w[2] or ""):upper(), clearing(w[3]))) then ns.Print(activeLine()) end
+    elseif sub == "grouprole" then
+        local on = (w[2] or ""):lower()
+        if on ~= "on" and on ~= "off" then
+            ns.Print("/fettle profile grouprole on or off.")
+        else
+            P.SetUseGroupRole(on == "on")
+            ns.Print(activeLine())
+        end
     else
-        ns.Print("active profile: " .. ns.DB.ActiveProfileName() .. " (after combat)")
+        -- /fettle profile <name>: this character's own choice.
+        local name = #w == 1 and w[1] or strtrim(rest)
+        if said(P.SetCharacter(clearing(name))) then ns.Print(activeLine()) end
     end
 end
 
 ns.commands.help = function()
-    ns.Print("/fettle (settings), /fettle modules, /fettle profile <name> (- to clear), /fettle theme <name>, /fettle scale <percent>, /fettle perf, /fettle takeover, /fettle welcome")
+    ns.Print("/fettle (settings), /fettle modules, /fettle profile (help for more), /fettle theme <name>, /fettle scale <percent>, /fettle perf, /fettle takeover, /fettle welcome")
 end
 
 SLASH_FETTLE1 = "/fettle"
