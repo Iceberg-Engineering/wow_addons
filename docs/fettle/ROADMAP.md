@@ -147,7 +147,7 @@ From the round 2 project review (2026-11-24, at `b28d4a1`; reports in the projec
 | 4.5 | `Fettle_Skins`: quest tracker (Questie-safe) | 1.7 | Merged |
 | 4.6 | Skins: world map (theme, coordinates, windowed mode; no moving or scaling) | 4.5 | Not started |
 | 4.7 | Skins: character panel | 4.5 | Not started |
-| 4.8 | Skins: talent panel | 4.5 | Not started |
+| 4.8 | Skins: talent panel | 4.5 | Merged |
 | 4.9 | Skins: spellbook | 4.5 | Not started |
 | 4.10 | Skins: loot and group roll frames | 4.5 | Not started |
 | 4.11 | Skins: error and alert text | 4.5 | Not started |
