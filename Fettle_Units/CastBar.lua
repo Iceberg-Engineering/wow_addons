@@ -88,7 +88,6 @@ function CastBar:Layout()
     self.shield:SetPoint("BOTTOMRIGHT", self.bar, "BOTTOMRIGHT")
     self.name:ClearAllPoints()
     self.name:SetPoint("LEFT", 4, 0)
-    self.name:SetPoint("RIGHT", -40, 0)
     self.time:ClearAllPoints()
     self.time:SetPoint("RIGHT", -4, 0)
     self.time:SetShown(s.showTime)
@@ -99,8 +98,13 @@ function CastBar:Style()
     local host = ns.host
     self.frame.bg:SetVertexColor(host:Color("surface"))
     self.shield:SetVertexColor(host:Color("dim"))
-    host:SetFont(self.name, "body", 11, "OUTLINE")
-    host:SetFont(self.time, "mono", 10, "OUTLINE")
+    local s = self:Settings()
+    local max = s.height - 4 -- never taller than the bar
+    -- Room for the time, which grows with the text size (here, as a text
+    -- size change restyles without a new layout).
+    self.name:SetPoint("RIGHT", self.frame, "RIGHT", s.showTime and -math.floor(40 * host:FrameTextScale() + 0.5) or -4, 0)
+    host:SetFont(self.name, "body", 11, "OUTLINE", max)
+    host:SetFont(self.time, "mono", 10, "OUTLINE", max)
     self.name:SetTextColor(host:Color("text"))
     self.time:SetTextColor(host:Color("text"))
 end

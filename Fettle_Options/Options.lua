@@ -183,7 +183,7 @@ local function generalEntries()
             end },
         -- UX-08: for everyone on the account (your eyes and screen, not
         -- your spec); text and controls grow together.
-        { type = "dropdown", label = "Window and text size (all characters)", choices = sizeChoices,
+        { type = "dropdown", label = "Window size (all characters)", choices = sizeChoices,
             get = function() return F.Themes.WindowScale() end,
             set = function(v) F.Themes.SetWindowScale(v) end },
         { type = "toggle", label = "Minimap button (all characters)",
@@ -356,7 +356,7 @@ local function themesEntries()
     end
     entries[#entries + 1] = { type = "header", text = "Fonts" }
     entries[#entries + 1] = { type = "text", text = "", refresh = function(w)
-        w:SetText(next(F.DB.account.fonts) and "Fonts chosen on the Fonts and text page are used over these." or "")
+        w:SetText(F.Themes.AnyChosenFont() and "Fonts chosen on the Fonts and text page are used over these." or "Fonts and text sizes for all of Fettle: on the Fonts and text page.")
     end }
     for _, role in ipairs(FONT_ROLES) do
         entries[#entries + 1] = { type = "dropdown", label = role.label, choices = T.FONT_CHOICES,
@@ -386,7 +386,7 @@ end
 local function textEntries()
     local T = F.Themes
     local entries = {
-        { type = "text", text = "For all of Fettle and all your characters. A font left on \"From the theme\" follows the theme each profile uses." },
+        { type = "text", text = "For all of Fettle and all your characters. A font left on \"From the theme\" follows the theme each profile uses. Changes made in combat show when it ends." },
         { type = "header", text = "Fonts" },
     }
     for _, role in ipairs(FONT_ROLES) do
@@ -400,9 +400,9 @@ local function textEntries()
     end }
     entries[#entries + 1] = { type = "header", text = "Sizes" }
     entries[#entries + 1] = { type = "dropdown", label = "Text on frames (unit frames, cast bars)", choices = frameTextChoices,
-        get = function() return T.FrameText() end,
+        get = function() return T.FrameTextSetting() end,
         set = function(v) T.SetFrameText(v) end }
-    entries[#entries + 1] = { type = "dropdown", label = "Windows and their text", choices = sizeChoices,
+    entries[#entries + 1] = { type = "dropdown", label = "Window size (windows and their text)", choices = sizeChoices,
         get = function() return T.WindowScale() end,
         set = function(v) T.SetWindowScale(v) end }
     return entries
