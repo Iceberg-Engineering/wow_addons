@@ -2,6 +2,6 @@
 
 All notable changes to Chinwag. Versions follow [Semantic Versioning](https://semver.org/).
 
-## 0.1.0 (2026-11-23)
+## 0.1.0 (unreleased)
 
 - New addon **Chinwag**: replaces the chat window with its own tabs and windows, shared by every character on your account. It starts from your current chat tabs. Pick what each tab shows (message types and channels), move tabs into their own windows, change chat colours, and set text size, background, timestamps and where the input box goes once for all characters, and hide the game's chat buttons if you like. Copy text from a tab (or one line, by clicking its timestamp), and click web addresses in chat to copy them. Whispers can pop out into a window per conversation or one combined window. Your chat comes back after a /reload or the next login (for 1 hour to 7 days, your pick). A character can keep its own settings instead. `/chinwag` opens the settings.
