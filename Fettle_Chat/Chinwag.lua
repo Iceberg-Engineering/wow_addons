@@ -213,48 +213,61 @@ events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
 pcall(events.RegisterEvent, events, "EDIT_MODE_LAYOUTS_UPDATED")
 pcall(events.RegisterEvent, events, "UPDATE_CHAT_WINDOWS")
-events:SetScript("OnEvent", function(_, event, arg1, arg2)
-    if event == "ADDON_LOADED" and arg1 == addonName then
-        db, char = Core.InitDB(ns.host:GetDB(), ns.host:GetCharDB())
-        -- Inside Fettle the module being loaded means it is on (it is
-        -- switched off in /fettle, which keeps it from loading at all).
-        if ns.host.isFettle then db.enabled = true end
-        if not db.enabled and db.oldWhisperMode and SetCVar then
-            -- Chinwag is off: give back the player's own whisper setting.
+-- This addon's files have loaded: set up. From its own ADDON_LOADED, or
+-- (inside Fettle) from the core right after it loads the module, as the
+-- client may not pass a load-on-demand addon its own ADDON_LOADED when it
+-- is loaded during another addon's (Linus, 2026-11-24). The event, when it
+-- comes, is during the load and so first; the core's call then does nothing.
+local loaded = false
+local function onLoaded(fromEvent)
+    if loaded and not fromEvent then return end
+    loaded = true
+    db, char = Core.InitDB(ns.host:GetDB(), ns.host:GetCharDB())
+    -- Inside Fettle the module being loaded means it is on (it is
+    -- switched off in /fettle, which keeps it from loading at all).
+    if ns.host.isFettle then db.enabled = true end
+    if not db.enabled and db.oldWhisperMode and SetCVar then
+        -- Chinwag is off: give back the player's own whisper setting.
+        SetCVar("whisperMode", db.oldWhisperMode)
+        db.oldWhisperMode = nil
+    end
+    if db.enabled then
+        started = true
+        local p = active()
+        Core.DropPersonWhisperTabs(p)
+        Core.SelectGeneral(p)
+        if p.keepHistory then
+            Windows.ImportHistory(char.history, p.historyHours * 3600)
+        end
+        char.history = nil
+        Windows.hideAll = db.showWindows == false
+        if db.hideGame == false and db.oldWhisperMode and SetCVar then
+            -- The game's chat kept ("both"): an earlier session set
+            -- whispers inline for Chinwag; give back the player's own.
             SetCVar("whisperMode", db.oldWhisperMode)
             db.oldWhisperMode = nil
         end
-        if db.enabled then
-            started = true
-            local p = active()
-            Core.DropPersonWhisperTabs(p)
-            Core.SelectGeneral(p)
-            if p.keepHistory then
-                Windows.ImportHistory(char.history, p.historyHours * 3600)
-            end
-            char.history = nil
-            Windows.hideAll = db.showWindows == false
-            if db.hideGame == false and db.oldWhisperMode and SetCVar then
-                -- The game's chat kept ("both"): an earlier session set
-                -- whispers inline for Chinwag; give back the player's own.
-                SetCVar("whisperMode", db.oldWhisperMode)
-                db.oldWhisperMode = nil
-            end
-            Capture.Start(db.hideGame == false)
-            if FCF_OpenTemporaryWindow then hooksecurefunc("FCF_OpenTemporaryWindow", Windows.PopOutWhisper) end
-            if Capture.oldWhisperMode then db.oldWhisperMode = Capture.oldWhisperMode end
-            Windows.Build(active())
-            applyButtons()
-            -- Switched on in Fettle after login: the login steps now.
-            if IsLoggedIn() then
-                C_Timer.After(0, Windows.PlaceEditBoxes)
-                C_Timer.After(2, applyColors)
-                C_Timer.After(5, function()
-                    if active().needsImport then importFromGame() end
-                    joinChannels()
-                end)
-            end
+        Capture.Start(db.hideGame == false)
+        if FCF_OpenTemporaryWindow then hooksecurefunc("FCF_OpenTemporaryWindow", Windows.PopOutWhisper) end
+        if Capture.oldWhisperMode then db.oldWhisperMode = Capture.oldWhisperMode end
+        Windows.Build(active())
+        applyButtons()
+        -- Switched on in Fettle after login: the login steps now.
+        if IsLoggedIn() then
+            C_Timer.After(0, Windows.PlaceEditBoxes)
+            C_Timer.After(2, applyColors)
+            C_Timer.After(5, function()
+                if active().needsImport then importFromGame() end
+                joinChannels()
+            end)
         end
+    end
+end
+if ns.host.OnLoaded then ns.host:OnLoaded(function() onLoaded(false) end) end
+
+events:SetScript("OnEvent", function(_, event, arg1, arg2)
+    if event == "ADDON_LOADED" and arg1 == addonName then
+        onLoaded(true)
     elseif not started then
         return
     elseif event == "PLAYER_LOGIN" then

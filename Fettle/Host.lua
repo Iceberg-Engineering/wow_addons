@@ -132,6 +132,26 @@ function Host:Off(event)
     ns.bus.Off(event, self)
 end
 
+-- Run fn once this module's files have loaded: the core calls it right
+-- after its LoadAddOn of the module returns (Modules.Load). Modules set up
+-- there rather than on their own ADDON_LOADED alone: the client may not
+-- pass that event to a module loaded during the core's own ADDON_LOADED
+-- (seen in game, Linus 2026-11-24). Already loaded: now.
+function Host:OnLoaded(fn)
+    if ns.Modules.IsLoaded(self.key) then return ns.bus.Call(fn) end
+    self.loadedFns = self.loadedFns or {}
+    self.loadedFns[#self.loadedFns + 1] = fn
+end
+
+-- The core: the module's files have loaded; run what it asked for.
+function ns.RunLoaded(key)
+    local h = ns.hosts[key]
+    local list = h and h.loadedFns
+    if not list then return end
+    h.loadedFns = nil
+    for _, fn in ipairs(list) do ns.bus.Call(fn) end
+end
+
 -- Run fn once the player is in the world (now, if already logged in).
 local readyQueue = {}
 function Host:OnReady(fn) -- luacheck: ignore 212

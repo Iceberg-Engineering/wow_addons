@@ -2739,7 +2739,15 @@ function T.doLoad(name)
     a.load()
     a.loading = nil
     W.loaded[name] = true
-    T.fire("ADDON_LOADED", name)
+    -- W.nestedLoadedLost: an addon loaded during another's ADDON_LOADED
+    -- doesn't get its own (seen in game with Fettle's modules, Linus
+    -- 2026-11-24): code must not rely on that event alone.
+    if not (W.nestedLoadedLost and (W.inAddonLoaded or 0) > 0) then
+        W.inAddonLoaded = (W.inAddonLoaded or 0) + 1
+        local ok, err = pcall(T.fire, "ADDON_LOADED", name)
+        W.inAddonLoaded = W.inAddonLoaded - 1
+        if not ok then error(err, 0) end
+    end
     return true
 end
 

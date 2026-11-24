@@ -297,6 +297,28 @@ end
 -- Events
 ---------------------------------------------------------------------------
 
+-- This addon's files have loaded: set up. From its own ADDON_LOADED, or
+-- (inside Fettle) from the core right after it loads the module, as the
+-- client may not pass a load-on-demand addon its own ADDON_LOADED when it
+-- is loaded during another addon's (Linus, 2026-11-24). The event, when it
+-- comes, is during the load and so first; the core's call then does nothing.
+local loaded = false
+local function onLoaded(fromEvent)
+    if loaded and not fromEvent then return end
+    loaded = true
+    ns.GetDB()
+    -- Switched on in Fettle after login: PLAYER_LOGIN has been.
+    if IsLoggedIn() then
+        ns.HookBlizzard()
+        -- Loaded by opening the game's panel (Fettle loads Huddle
+        -- when first opened): take over as if it opened now. (If the
+        -- hook just added also runs for this opening, the second
+        -- takeover finds the panel hidden and does nothing.)
+        if LFGParentFrame and LFGParentFrame:IsShown() then ns.OnBlizzardPanelShown() end
+    end
+end
+if ns.host.OnLoaded then ns.host:OnLoaded(function() onLoaded(false) end) end
+
 local events = CreateFrame("Frame")
 ns.events = events
 events:RegisterEvent("ADDON_LOADED")
@@ -313,16 +335,7 @@ events:RegisterEvent("PLAYER_REGEN_ENABLED") -- the listing page can borrow the 
 events:SetScript("OnEvent", function(_, event, arg1)
     if event == "ADDON_LOADED" then
         if arg1 == addonName then
-            ns.GetDB()
-            -- Switched on in Fettle after login: PLAYER_LOGIN has been.
-            if IsLoggedIn() then
-                ns.HookBlizzard()
-                -- Loaded by opening the game's panel (Fettle loads Huddle
-                -- when first opened): take over as if it opened now. (If the
-                -- hook just added also runs for this opening, the second
-                -- takeover finds the panel hidden and does nothing.)
-                if LFGParentFrame and LFGParentFrame:IsShown() then ns.OnBlizzardPanelShown() end
-            end
+            onLoaded(true)
         elseif arg1 == "Blizzard_GroupFinder_VanillaStyle" then
             Core.ClearCache() -- its level-filtered activity list is there now
             ns.HookBlizzard()

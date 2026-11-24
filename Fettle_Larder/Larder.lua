@@ -341,16 +341,29 @@ local function Generic()
     end
 end
 
+-- This addon's files have loaded: set up. From its own ADDON_LOADED, or
+-- (inside Fettle) from the core right after it loads the module, as the
+-- client may not pass a load-on-demand addon its own ADDON_LOADED when it
+-- is loaded during another addon's (Linus, 2026-11-24). The event, when it
+-- comes, is during the load and so first; the core's call then does nothing.
+local loaded = false
+local function onLoaded(fromEvent)
+    if loaded and not fromEvent then return end
+    loaded = true
+    db = ns.host:GetDB()
+    -- Switched on in Fettle after login: the login events have been and
+    -- gone (and with them UPDATE_MACROS), so start as they would.
+    if IsLoggedIn() then
+        macrosLoaded = true
+        handlers.PLAYER_ENTERING_WORLD()
+        if ns.RefreshMinimap then ns.RefreshMinimap() end
+    end
+end
+if ns.host.OnLoaded then ns.host:OnLoaded(function() onLoaded(false) end) end
+
 function handlers.ADDON_LOADED(name)
     if name == addonName then
-        db = ns.host:GetDB()
-        -- Switched on in Fettle after login: the login events have been and
-        -- gone (and with them UPDATE_MACROS), so start as they would.
-        if IsLoggedIn() then
-            macrosLoaded = true
-            handlers.PLAYER_ENTERING_WORLD()
-            if ns.RefreshMinimap then ns.RefreshMinimap() end
-        end
+        onLoaded(true)
     elseif name == "Blizzard_MacroUI" then
         HookMacroUI()
     end
