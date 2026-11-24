@@ -147,6 +147,55 @@ function UnitBars.PowerColor(unit)
 end
 
 ---------------------------------------------------------------------------
+-- The unit tooltip on mouseover (R3.6, the tooltip half of R2.15)
+---------------------------------------------------------------------------
+--
+-- As the game's own unit frames show it: UnitFrame_OnEnter (which the
+-- game's CompactUnitFrame template uses too) calls
+-- GameTooltip_SetDefaultAnchor(GameTooltip, self) and then
+-- GameTooltip:SetUnit(unit), whose data handler runs the post-calls and
+-- shows it; UnitFrame_OnLeave fades it out. Fettle does the same from a
+-- HookScript on its own buttons (the secure templates have no OnEnter of
+-- their own), with no protected call, so it works in combat. What Fettle
+-- leaves out: UnitFrame_OnEnter reads self.unit and writes
+-- self.UpdateTooltip, which GameTooltip's OnUpdate then calls every 0.2 s
+-- to fill the tooltip again; the tooltip's own health bar follows its
+-- unit by itself, so Fettle skips that polling.
+--
+-- Going through GameTooltip_SetDefaultAnchor is what lets the Tooltip
+-- module place it (its secure hook moves tooltips whose owner has a
+-- "unit" attribute to Fettle's spot or the pointer) and hide it in combat
+-- by its own "In combat" setting (its post-call). Without that module, the
+-- tooltip is the game's, where the game puts it.
+
+-- Show unit's tooltip for owner. False when there is nothing to show.
+function UnitBars.ShowTooltip(owner, unit)
+    local tip, anchor = _G.GameTooltip, _G.GameTooltip_SetDefaultAnchor
+    if not tip or type(anchor) ~= "function" or type(unit) ~= "string" then return false end
+    if tip.IsForbidden and tip:IsForbidden() then return false end
+    local exists = UnitExists(unit)
+    if not (readable(exists) and exists) then return false end -- secret-ok (checked)
+    anchor(tip, owner)
+    tip:SetUnit(unit)
+    return true
+end
+
+-- Hide it when the pointer leaves, if it is still owner's.
+function UnitBars.HideTooltip(owner)
+    local tip = _G.GameTooltip
+    if not tip or (tip.IsForbidden and tip:IsForbidden()) then return end
+    if tip:GetOwner() ~= owner then return end
+    if tip.FadeOut then tip:FadeOut() else tip:Hide() end
+end
+
+-- Give one of Fettle's own unit buttons the tooltip. unitOf(frame): the
+-- unit it shows now (nil: none).
+function UnitBars.HookTooltip(frame, unitOf)
+    frame:HookScript("OnEnter", function(self) UnitBars.ShowTooltip(self, unitOf(self)) end)
+    frame:HookScript("OnLeave", UnitBars.HideTooltip)
+end
+
+---------------------------------------------------------------------------
 -- Heal prediction and absorbs (roadmap 3.3)
 ---------------------------------------------------------------------------
 --

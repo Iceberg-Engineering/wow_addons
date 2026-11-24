@@ -72,6 +72,9 @@ function ns.NewUnitFrame(key, unit, label)
     -- unit watch, or the whole UI hidden); it catches up in full when it
     -- shows.
     f:HookScript("OnShow", function() self:Update() end)
+    -- The unit's tooltip on mouseover (the core's UnitBars.HookTooltip):
+    -- the unit shown, so the vehicle while the player frame shows it.
+    UnitBars.HookTooltip(f, function() return self.display end)
     return self
 end
 

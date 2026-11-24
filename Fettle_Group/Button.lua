@@ -114,6 +114,8 @@ function ns.NewButton(f, kind)
     -- A hidden button draws nothing (its header, or the whole UI, is
     -- hidden); it catches up in full when it shows.
     f:HookScript("OnShow", function() self:Update() end)
+    -- The member's tooltip on mouseover (the core's UnitBars.HookTooltip).
+    UnitBars.HookTooltip(f, function() return self.unit end)
 
     -- Clicks, then ClickCastFrames (Clique and other click-casting
     -- addons), once out of combat. A button made in combat already went

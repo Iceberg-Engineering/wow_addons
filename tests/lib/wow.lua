@@ -2403,7 +2403,8 @@ end
 -- The game's tooltips as the modern client has them (for Fettle_Tooltip):
 -- GameTooltip, ItemRefTooltip, ShoppingTooltip1 and 2, each with lines as
 -- font strings named like the game's (GameTooltipTextLeft1, ...Right1),
--- its border (tip.NineSlice), and GetUnit, GetItem and GetSpell; the
+-- its border (tip.NineSlice), GetUnit, GetItem and GetSpell, SetUnit
+-- (as the game's data handler) and FadeOut; the
 -- health bar GameTooltipStatusBar (tip.StatusBar), whose own
 -- OnValueChanged colours it green as the game's does;
 -- GameTooltip_SetDefaultAnchor; TooltipDataProcessor with its post-calls
@@ -2490,6 +2491,21 @@ function T.installGameTooltips()
             return "Spell" .. self.spell, self.spell
         end
         tip.IsForbidden = function(self) return self.forbidden == true end
+        -- As the game's data handler (TooltipDataHandlerMixin's
+        -- InternalProcessInfo): no data hides the tooltip and answers
+        -- false; otherwise the lines, the post-calls, then Show. Counted
+        -- in tip.setUnits.
+        tip.SetUnit = function(self, u)
+            self.setUnits = (self.setUnits or 0) + 1
+            if not (W.units[u] or u == "player") then
+                self:Hide()
+                return false
+            end
+            T.tipUnit(u, self)
+            return true
+        end
+        -- The game fades it out and then hides it; here at once.
+        tip.FadeOut = function(self) self:Hide() end
         return tip
     end
     local game = make("GameTooltip")
