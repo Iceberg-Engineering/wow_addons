@@ -181,6 +181,12 @@ function Host:AddMovable(frame, key, opts)
     return ns.EditMode.Add(self.key, frame, self.key .. "." .. key, opts)
 end
 
+-- Where a movable of this module goes now: point, x, y, scale (its
+-- Edit Mode position, else its preset place or default).
+function Host:MovablePosition(key)
+    return ns.EditMode.Position(self.key .. "." .. key)
+end
+
 -- Save at logout: fn runs before the core prunes and saves (DB.OnShutdown,
 -- which runs each one protected). Never save from a module's own
 -- PLAYER_LOGOUT handler.

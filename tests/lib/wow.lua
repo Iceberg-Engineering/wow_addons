@@ -764,7 +764,15 @@ function Frame:RunAttribute(name, ...)
     return fn(...)
 end
 function Frame:GetAttribute(k) return self.attributes[k] end
+-- Like the client: a font string with no font (none set, no font object,
+-- no template) refuses text: "FontString:SetText(): Font not set".
+local function fontSet(self)
+    if rawget(self, "kind") ~= "FontString" then return end
+    if rawget(self, "font") or rawget(self, "fontObject") or rawget(self, "template") then return end
+    error("FontString:SetText(): Font not set", 3)
+end
 function Frame:SetText(t)
+    fontSet(self)
     self.secretAspects.Text = Secret.is(t) or nil
     self.text = Secret.reveal(t)
 end
@@ -773,6 +781,7 @@ function Frame:GetText()
     return self.text
 end
 function Frame:SetFormattedText(fmt, ...)
+    fontSet(self)
     local args, secret = {}, false
     for i = 1, select("#", ...) do
         local v = select(i, ...)
@@ -1004,14 +1013,15 @@ function Frame:IsForbidden() return false end
 -- Under the cursor: tests set f.mouseOver.
 function Frame:IsMouseOver() return self.mouseOver == true end
 -- Regions keep their draw layer and sublevel (T.drawOrder compares them).
+-- A font string keeps its template (a font from it: text allowed).
 function Frame:CreateTexture(name, layer, _, sublevel)
     local t = newObject("Texture", name, self)
     t.layer, t.sublevel = layer, sublevel
     return t
 end
-function Frame:CreateFontString(name, layer, _, sublevel)
+function Frame:CreateFontString(name, layer, template, sublevel)
     local t = newObject("FontString", name, self)
-    t.layer, t.sublevel = layer, sublevel
+    t.layer, t.sublevel, t.template = layer, sublevel, template
     return t
 end
 function Frame:SetDrawLayer(layer, sublevel) self.layer, self.sublevel = layer, sublevel end
@@ -2975,7 +2985,13 @@ function T.installGameTooltips()
         tip.shown, tip.numLines = false, 0
         tip.NineSlice = newObject("Frame", nil, tip)
         local function line(i, side)
-            return _G[name .. "Text" .. side .. i] or newObject("FontString", name .. "Text" .. side .. i, tip)
+            local fs = _G[name .. "Text" .. side .. i]
+            if not fs then
+                -- The game's lines come from its templates (GameTooltipText).
+                fs = newObject("FontString", name .. "Text" .. side .. i, tip)
+                fs.template = "GameTooltipText"
+            end
+            return fs
         end
         -- The game's own code writing a line (secrets allowed).
         tip.gameLine = function(self, left, right, r, g, b)
