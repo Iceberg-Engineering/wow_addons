@@ -35,7 +35,8 @@ local function boot(opts)
 end
 
 -- Fresh install: defaults, Default profile, modules load.
-local ns = boot({ modules = { { "Chat", "global" }, { "Units", "profile" } } })
+-- (Units is opt-in, so it is switched on here.)
+local ns = boot({ modules = { { "Chat", "global" }, { "Units", "profile" } }, sv = { FettleDB = { modules = { Units = true } } } })
 T.check(Fettle == ns, "Fettle global is the namespace")
 T.eq(ns.VERSION, "0.1.0", "version from the TOC")
 T.eq(FettleDB.assign.account, "Default", "account profile defaults to Default")

@@ -11,15 +11,21 @@ local _, ns = ...
 local Modules = {}
 ns.Modules = Modules
 
+-- optIn: what the module changes in the game. Such a module starts off and
+-- the player switches it on (first-login prompt, Fettle/Welcome.lua, or the
+-- takeover, which keeps a standalone's module on).
 -- key, addon folder, title, settings scope, and the standalone addon that
 -- does the same job (kept off while that standalone is enabled) with the
 -- saved variable its settings live in (copied by the takeover,
 -- Fettle/Takeover.lua).
 Modules.list = {
     { key = "Chat", addon = "Fettle_Chat", title = "Chat", scope = "global", standalone = "Chinwag" },
-    { key = "LFG", addon = "Fettle_LFG", title = "Looking for Group", scope = "global", standalone = "Huddle", savedVar = "HuddleDB" },
-    { key = "Larder", addon = "Fettle_Larder", title = "Larder (food and potion macros)", scope = "character", standalone = "Larder", savedVar = "LarderCharDB" },
-    { key = "Units", addon = "Fettle_Units", title = "Unit frames", scope = "profile" },
+    { key = "LFG", addon = "Fettle_LFG", title = "Looking for Group", scope = "global", standalone = "Huddle", savedVar = "HuddleDB",
+        optIn = "replaces the game's Looking For Group panel with a sortable list" },
+    { key = "Larder", addon = "Fettle_Larder", title = "Larder (food and potion macros)", scope = "character", standalone = "Larder", savedVar = "LarderCharDB",
+        optIn = "makes three character macros (food, drink, buff food) and a No XP buff reminder" },
+    { key = "Units", addon = "Fettle_Units", title = "Unit frames", scope = "profile",
+        optIn = "adds player, target, focus and pet frames and cast bars" },
     { key = "Group", addon = "Fettle_Group", title = "Party and raid frames", scope = "profile" },
     { key = "ActionBars", addon = "Fettle_ActionBars", title = "Action bars", scope = "profile" },
     { key = "Auras", addon = "Fettle_Auras", title = "Buffs and debuffs", scope = "profile" },
@@ -54,13 +60,21 @@ function Modules.IsStandaloneEnabled(m)
     return true
 end
 
--- Is the module switched on? Character override first, then account, then on.
+-- Is the module switched on? Character override first, then account, then
+-- on (off for an opt-in module).
 function Modules.IsEnabled(key)
     local char = ns.DB.char and rawget(ns.DB.char.modules, key)
     if type(char) == "boolean" then return char end
     local account = ns.DB.account and rawget(ns.DB.account.modules, key)
     if type(account) == "boolean" then return account end
-    return true
+    local m = Modules.byKey[key]
+    return not (m and m.optIn)
+end
+
+-- Did the player (or a takeover) switch this module on or off?
+function Modules.IsSwitched(key)
+    return type(ns.DB.char and rawget(ns.DB.char.modules, key)) == "boolean"
+        or type(ns.DB.account and rawget(ns.DB.account.modules, key)) == "boolean"
 end
 
 function Modules.IsLoaded(key)
@@ -109,6 +123,8 @@ function Modules.LoadEnabled()
     for _, m in ipairs(Modules.list) do
         if Modules.IsEnabled(m.key) then
             Modules.Load(m.key)
+        elseif Modules.IsStandaloneEnabled(m) and not Modules.IsSwitched(m.key) then
+            Modules.state[m.key] = { status = "standalone", reason = m.standalone .. " is installed and enabled" }
         else
             Modules.state[m.key] = { status = "off" }
         end

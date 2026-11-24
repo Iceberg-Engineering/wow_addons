@@ -8,7 +8,7 @@ _G.TargetFrameSpellBar:RegisterEvent("UNIT_SPELLCAST_START")
 _G.GetUnitEmpowerHoldAtMaxTime = function() return 500 end
 T.world.units.player = { name = "Tester", class = "PRIEST", isPlayer = true, health = 10, maxHealth = 10 }
 T.addon("Fettle_Units")
-local F = T.loadAddon("Fettle")
+local F = T.loadAddon("Fettle", { modulesOn = true })
 T.login()
 local ns = T.world.addons.Fettle_Units.ns
 local cb = ns.casts.player

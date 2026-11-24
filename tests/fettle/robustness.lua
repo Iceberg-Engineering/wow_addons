@@ -96,7 +96,7 @@ ns = boot({
 })
 T.check(rawget(ns.DB.account.layouts.Mine, "Units.player") == nil, "non-table position dropped")
 T.check(rawget(ns.DB.account.layouts.Mine, "Units.target") ~= nil, "good position kept")
-T.eq(ns.Modules.IsEnabled("LFG"), true, "a non-boolean switch reads as the default")
+T.eq(ns.Modules.IsEnabled("LFG"), false, "a non-boolean switch reads as the default (off: LFG is opt-in)")
 
 -- SR-3, the real case: a module with a list default empties it, then a
 -- session where it doesn't load, then the list is still empty.

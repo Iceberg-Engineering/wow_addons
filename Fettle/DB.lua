@@ -20,6 +20,7 @@ DB.SCHEMA = 1
 
 DB.ACCOUNT = {
     version = DB.SCHEMA,
+    welcomed = false,    -- the first-login welcome was shown (Welcome.lua)
     modules = {},        -- [moduleKey] = true/false (account-wide on/off)
     global = {},         -- [moduleKey] = settings, for global-scope modules
     profiles = { ["?"] = { theme = "raidsage" } }, -- [profileName][moduleKey] = settings; .theme = theme name

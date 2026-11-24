@@ -4,7 +4,7 @@
 -- loads the same module code through Standalone/Host.lua.
 local T = dofile("tests/lib/wow.lua")
 T.addon("Fettle_LFG")
-local F = T.loadAddon("Fettle")
+local F = T.loadAddon("Fettle", { modulesOn = true })
 T.eq(F.Modules.state.LFG.status, "loaded", "LFG module loads")
 local ns = T.world.addons.Fettle_LFG.ns
 T.check(ns.host.isFettle, "Fettle host in use")

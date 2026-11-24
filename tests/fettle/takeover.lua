@@ -10,6 +10,7 @@ local function setup()
     T.addon("Fettle_LFG")
     T.world.addons.Larder = { meta = {}, enabled = true }
     T.world.addons.Huddle = { meta = {}, enabled = true }
+    T.modulesOn()
     local F = T.loadAddon("Fettle")
     -- The standalones load after Fettle, with their saved variables.
     T.world.loaded.Larder, T.world.loaded.Huddle = true, true

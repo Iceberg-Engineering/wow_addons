@@ -4,7 +4,7 @@
 -- same module code through Standalone/Host.lua.
 local T = dofile("tests/lib/wow.lua")
 T.addon("Fettle_Larder")
-local F = T.loadAddon("Fettle")
+local F = T.loadAddon("Fettle", { modulesOn = true })
 T.eq(F.Modules.state.Larder.status, "loaded", "Larder module loads")
 local ns = T.world.addons.Fettle_Larder.ns
 T.check(ns.host and ns.host.isFettle, "Fettle host in use")
@@ -38,13 +38,13 @@ T.check(T.world.sv.FettleCharDB.char.Larder.enabled == nil, "defaults not saved"
 T.reset()
 T.addon("Fettle_Larder")
 T.world.addons.Larder = { meta = {}, enabled = true }
-F = T.loadAddon("Fettle")
+F = T.loadAddon("Fettle", { modulesOn = true })
 T.eq(F.Modules.state.Larder.status, "standalone", "standalone Larder keeps the module off")
 -- Switched on after login: starts without waiting for login events.
 T.reset()
 T.addon("Fettle_Larder")
 T.world.sv.FettleDB = { modules = { Larder = false } }
-F = T.loadAddon("Fettle")
+F = T.loadAddon("Fettle", { modulesOn = true })
 T.login()
 T.check(F.Modules.state.Larder.status ~= "loaded", "Larder off at login")
 T.eq(F.Modules.SetEnabled("Larder", true), "loaded", "switched on mid-session")
