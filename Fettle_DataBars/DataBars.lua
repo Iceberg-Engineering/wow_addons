@@ -9,8 +9,12 @@ local host = ns.host
 local L = ns.L
 local Data, Hide = ns.Data, ns.Hide
 
+-- Rested XP in the theme's mana colour (blue, as the game's), solid: at
+-- 50% it was 2.0:1 (RaidSage) and 1.8:1 (Neutral) against the empty bar,
+-- under the 3:1 a graphic needs (R4.4); solid it is 4.4:1 and 3.6:1.
+-- tests/fettle/databars.lua checks every built-in theme.
 local XP_COLOUR, RESTED_COLOUR, DONE_COLOUR = "accent", "mana", "dim"
-local RESTED_ALPHA = 0.5
+local RESTED_ALPHA = 1
 
 local xpBar = ns.NewBar("xp")
 local repBar = ns.NewBar("rep")
@@ -225,12 +229,12 @@ local options = {
     CHOICE,
     { type = "tab", text = L["XP"] },
     { type = "toggle", label = L["XP bar"], key = "xp.show",
-        tip = L["Your progress to the next level, with rested XP as a lighter part past it."] },
+        tip = L["Your progress to the next level, with rested XP as a blue part past it (the theme's mana colour)."] },
 }
 for _, e in ipairs(size("xp")) do options[#options + 1] = e end
 for _, e in ipairs({
     { type = "toggle", label = L["Rested XP"], key = "xp.rested",
-        tip = L["Rested XP shows as a lighter part past your XP, and as a percent in the text."] },
+        tip = L["Rested XP shows as a blue part past your XP (the theme's mana colour), and as a percent in the text."] },
     { type = "toggle", label = L["Hide at the highest level"], key = "xp.hideAtMax",
         tip = L["The XP bar goes away at the level cap and while you have turned XP gain off. Untick it to keep a full bar there."] },
     { type = "tab", text = L["Reputation"] },

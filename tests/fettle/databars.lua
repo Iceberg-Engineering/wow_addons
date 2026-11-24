@@ -95,7 +95,23 @@ T.eq(xp.fill.min .. "," .. xp.fill.max .. "," .. xp.fill.value, "0,4000,1200", "
 T.eq(xp.text.text, "30% (25% rested)", "percent, with rested XP")
 T.check(xp.rested:IsShown(), "rested XP shows past the fill")
 T.eq(xp.rested.value .. "/" .. xp.rested.max, "2200/4000", "as far as XP plus rested")
-T.eq(xp.rested.alpha, 0.5, "lighter")
+-- Rested XP stands out from the empty bar by at least 3:1 (WCAG, for
+-- graphics; R4.4) in every built-in theme: the colours and alpha the bar
+-- really got, drawn over the empty bar's colour.
+local checked = 0
+for key in pairs(F.Themes.builtin) do
+    checked = checked + 1
+    F.Themes.Set(key)
+    T.eq(ns.host:Theme().key, key, key .. " in use")
+    local c = xp.rested.barColor
+    local alpha = (c[4] or 1) * (xp.rested.alpha or 1)
+    local empty = xp.body.bg.color
+    T.eq(empty[4] or 1, 1, key .. ": the empty bar is opaque")
+    local ratio = T.contrast(T.over(c, alpha, empty), empty)
+    T.check(ratio >= 3, ("%s: rested XP %.2f:1 against the empty bar, at least 3:1"):format(key, ratio))
+end
+T.check(checked >= 2, "every built-in theme checked")
+F.Themes.Set("raidsage")
 local r, g, b = host:Color("accent")
 T.eq(colour(xp.fill), table.concat({ r, g, b }, ","), "XP in the theme's accent")
 -- Rested past the level's end stops at its end.
