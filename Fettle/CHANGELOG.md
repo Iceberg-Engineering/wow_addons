@@ -134,7 +134,7 @@ Fettle's first release: a complete, lightweight replacement for the game's inter
 - With Fettle's bag bar (or the bag bar hidden), Edit Mode no longer shows the game's empty "Bags" box as well: while Edit Mode is open, the game's bag bar is put out of sight, and it is back when Edit Mode closes. Pick the game's bag bar again and it comes back at once, no /reload.
 - Hiding the game's XP and reputation bars no longer gives errors when the bars change or when Edit Mode opens. Fettle now hides the game's whole status bar frame instead of each bar on its own, so the game's code still finds what it needs.
 - On the Data bars settings page, the "XP and reputation bars shown" choice now sits at the top of the XP and Reputation tabs only, instead of above every tab, so the Micro menu and Bag bar tabs show just their own choice.
-- With the bag buttons in Fettle's bar or hidden, the game's bag bar no longer leaves its empty border and the gold lines between the bags behind.
+- With the bag or micro menu buttons in Fettle's bars or hidden, the game's bag bar and micro menu no longer leave their empty borders (and the gold lines between the bags) behind.
 
 ### Chat, group finder and Larder
 

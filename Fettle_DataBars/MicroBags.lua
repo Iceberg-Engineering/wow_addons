@@ -158,7 +158,22 @@ local function bagBox() return _G.BagsBar end
 local editing = Fettle.EditMode and Fettle.EditMode.IsActive and Fettle.EditMode.IsActive() == true or false
 local function inEditMode() return editing end
 
-local micro = ns.NewButtonBar("micro", ns.MicroButtons, microHome, { petBattle = "empty" })
+-- The same for the micro menu (Linus, 2026-11-24): WoW Forever's MicroMenu
+-- (Camelot MainMenuBarMicroMenu.xml) has a border (BorderArt) and a
+-- background (BackgroundArt). MicroMenu stays shown in its container (see
+-- above), so with its buttons away it would be an empty box. Drawn again
+-- while the vehicle bar or pet battle frame borrows the menu with its
+-- buttons. SetAlpha on the two textures only.
+local function microArt(away)
+    local m = _G.MicroMenu
+    if type(m) ~= "table" then return end
+    local a = away and 0 or 1
+    for _, key in ipairs({ "BorderArt", "BackgroundArt" }) do
+        local t = rawget(m, key)
+        if type(t) == "table" and type(t.SetAlpha) == "function" then t:SetAlpha(a) end
+    end
+end
+local micro = ns.NewButtonBar("micro", ns.MicroButtons, microHome, { petBattle = "empty", art = microArt })
 -- The game's bag bar's own art, left behind when its buttons leave it
 -- (Linus, 2026-11-24, /fstack: BagsBar.BorderArt): WoW Forever's bag bar
 -- (Camelot MainMenuBarBagButtons.xml) has a border (BorderArt) and
@@ -171,7 +186,7 @@ local micro = ns.NewButtonBar("micro", ns.MicroButtons, microHome, { petBattle =
 local artAway = false
 local function dividersAlpha(box, a)
     for _, key in ipairs({ "HorizontalDividersPool", "VerticalDividersPool" }) do
-        local pool = box[key]
+        local pool = rawget(box, key)
         if type(pool) == "table" and type(pool.EnumerateActive) == "function" then
             for d in pool:EnumerateActive() do
                 if type(d) == "table" and type(d.SetAlpha) == "function" then d:SetAlpha(a) end
@@ -183,15 +198,17 @@ local artHooked = false
 local function boxArt(box, away)
     artAway = away
     local a = away and 0 or 1
-    if type(box.BorderArt) == "table" and type(box.BorderArt.SetAlpha) == "function" then box.BorderArt:SetAlpha(a) end
+    local border = rawget(box, "BorderArt")
+    if type(border) == "table" and type(border.SetAlpha) == "function" then border:SetAlpha(a) end
     dividersAlpha(box, a)
     if not artHooked and type(box.UpdateDividers) == "function" then
         artHooked = true
+        -- Every time, either way: a pooled divider keeps the alpha it had
+        -- when it went back (the pool's resetter hides it and clears its
+        -- anchors only).
         hooksecurefunc(box, "UpdateDividers", function(self)
-            if artAway then
-                local ok, err = pcall(dividersAlpha, self, 0)
-                if not ok then geterrorhandler()(err) end
-            end
+            local ok, err = pcall(dividersAlpha, self, artAway and 0 or 1)
+            if not ok then geterrorhandler()(err) end
         end)
     end
 end
