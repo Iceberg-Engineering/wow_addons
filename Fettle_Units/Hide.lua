@@ -20,7 +20,8 @@
 --   (their code calls methods on GetParent()). When the game's target frame
 --   is hidden and its cast bar kept, the frame stays where it is but is
 --   emptied: its art and bars (TargetFrameContainer, TargetFrameContent)
---   are hidden, its own events stop and it no longer takes the mouse.
+--   are hidden, its own events stop, it no longer takes the mouse, and it
+--   is kept shown (nothing else would show it again) so the cast bar can.
 
 local _, ns = ...
 
@@ -114,7 +115,11 @@ local function hideFrame(name)
 end
 
 -- Hide a frame's art, bars and mouse but keep the frame (and its cast bar)
--- where it is.
+-- where it is. The game's target and focus frames show and hide themselves
+-- only from PLAYER_TARGET_CHANGED and PLAYER_FOCUS_CHANGED, which stop here,
+-- so an emptied frame is shown and kept shown (it has nothing left to
+-- see or click); the cast bar's own events then show and hide the bar.
+local showHooked = {}
 local function emptyFrame(name)
     local f = _G[name]
     if not f or done[name] then return end
@@ -126,6 +131,19 @@ local function emptyFrame(name)
     f:EnableMouse(false)
     done[name] = true
     emptied[name] = true
+    f:Show()
+    if not showHooked[name] then
+        -- The game's code may still hide it (its Update with no target, run
+        -- from Edit Mode): show it again, after combat if need be.
+        showHooked[name] = true
+        hooksecurefunc(f, "Hide", function()
+            if emptied[name] then
+                ns.host:RunOutOfCombat(function()
+                    if emptied[name] then f:Show() end
+                end, "reshow." .. name)
+            end
+        end)
+    end
 end
 
 -- The player frame's bottom container: lifted out to UIParent while the
