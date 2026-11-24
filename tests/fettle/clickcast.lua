@@ -160,17 +160,22 @@ for _, e in ipairs(clique.viaTable) do
     T.check(not e.combat, "ClickCastFrames only out of combat")
 end
 
--- A button the header makes in combat: the header's snippet registers it
+-- Buttons the header makes in combat: the header's snippet registers each
 -- securely at once; ClickCastFrames and its clicks wait for combat to end.
 T.enterCombat()
 T.world.secureCalls = {}
-local late
-T.secure(function()
-    late = CreateFrame("Button", "FettleGroup_PartyUnitButton6", ns.header, "SecureUnitButtonTemplate")
-    local fn = assert(loadstring(init))
-    setfenv(fn, setmetatable({ self = late }, { __index = _G }))
-    fn()
-end)
+local function makeInCombat(name)
+    local b
+    T.secure(function()
+        b = CreateFrame("Button", name, ns.header, "SecureUnitButtonTemplate")
+        local fn = assert(loadstring(init))
+        setfenv(fn, setmetatable({ self = b }, { __index = _G }))
+        fn()
+    end)
+    return b
+end
+local late = makeInCombat("FettleGroup_PartyUnitButton6")
+local late2 = makeInCombat("FettleGroup_PartyUnitButton7")
 T.eq(#T.world.secureCalls, 0, "no protected calls in combat: " .. table.concat(T.world.secureCalls, ", "))
 local e = find(clique.viaHeader, late)
 T.check(e ~= nil and e.combat, "Clique's header registered it in combat")
@@ -181,6 +186,9 @@ T.leaveCombat()
 T.eq(count(clique.viaTable, late), 1, "in ClickCastFrames after combat")
 T.eq(find(clique.viaTable, late).clicks, "AnyUp", "after its clicks")
 T.eq(late.clicks[1], "AnyDown", "and Clique has the last word on clicks")
+-- Each button its own queued call: the second doesn't replace the first.
+T.eq(count(clique.viaTable, late2), 1, "a second button made in the same fight reaches ClickCastFrames too")
+T.check(find(clique.viaHeader, late2) ~= nil, "and Clique's header")
 
 -- The settings page: a Click-casting tab saying Clique is in charge, and
 -- the game's Click Bindings button.
@@ -226,13 +234,17 @@ _G.ClickBindingFrame = T.newObject("Frame", "ClickBindingFrame", UIParent)
 _G.ClickBindingFrame:Show()
 T.eq(CC.OpenGame(), true, "already open: fine")
 T.eq(opened, 1, "and not toggled shut")
--- Loaded but closed: shown as a panel.
-local panels = 0
-_G.ShowUIPanel = function(f) panels = panels + 1; f:Show() end
+-- Loaded but closed: the game's own toggle opens it again; Fettle never
+-- shows the panel or loads the window itself.
+_G.ShowUIPanel = function() error("ShowUIPanel called from Fettle") end
+_G.C_AddOns.LoadAddOn = function(name) error("LoadAddOn(" .. tostring(name) .. ") called from Fettle") end
 _G.ClickBindingFrame:Hide()
-T.eq(CC.OpenGame(), true, "loaded and closed: shown")
-T.eq(panels, 1, "as a UI panel")
-T.check(_G.ClickBindingFrame:IsShown(), "it shows")
+T.eq(CC.OpenGame(), true, "loaded and closed: opened")
+T.eq(opened, 2, "through the game's toggle")
+-- No toggle in this client: nothing else is tried.
+_G.ToggleClickBindingFrame = nil
+local ok2, why2 = CC.OpenGame()
+T.check(not ok2 and why2 == "missing", "without the game's toggle, it says it couldn't")
 
 ---------------------------------------------------------------------------
 -- No Clique at first (the game's Click Bindings), then Clique loads in
@@ -254,6 +266,31 @@ local f1 = ns.kindButtons.party[1].frame
 T.check(ClickCastFrames[f1] and ClickCastFrames[units.frames.player.frame], "Fettle's frames listed in it")
 T.check(ns.header:GetFrameRef("clickcast_header") == nil, "no clickcast_header without an addon")
 T.check(ns.ClickNote():find("game's Click Bindings work", 1, true), "the note says the game's Click Bindings")
+-- The page drawn before Clique loads: room kept for the longest note.
+SlashCmdList.FETTLE("")
+Options = T.world.addons.Fettle_Options.ns.Options
+Options.Show("Group")
+shown = Options.pages.Group
+shown.controls.tabs.buttons[#shown.controls.tabs.buttons]:Click()
+local noteIndex
+for i, entry in ipairs(shown.entries) do
+    if entry.refresh and entry.type == "text" then noteIndex = i end
+end
+note = shown.controls[noteIndex]
+T.check(note.text:find("game's Click Bindings work", 1, true), "the drawn note: the game's Click Bindings")
+local below = shown.controls[noteIndex + 1]
+local room = note.points[1][5] - below.points[1][5]
+local probe = F.Kit.Text(UIParent, "body", 12, "muted")
+probe:SetWidth(note:GetWidth())
+local need = 0
+for _, v in ipairs({ "Clique is loaded, so it sets the clicks on Fettle's unit, party and raid frames. Change them in Clique's settings. A frame on Clique's blacklist keeps Fettle's own clicks.", ns.ClickNote() }) do
+    probe:SetText(v)
+    need = math.max(need, probe:GetStringHeight())
+end
+T.check(room >= need + 6, ("room for the longest note (%d of %d px)"):format(room, need + 6))
+probe:SetText("Clique is loaded, so it sets the clicks on Fettle's unit, party and raid frames. Change them in Clique's settings. A frame on Clique's blacklist keeps Fettle's own clicks.")
+T.check(probe:GetStringHeight() > (function() probe:SetText(ns.ClickNote()) return probe:GetStringHeight() end)(),
+    "the Clique note is taller than the one drawn (the room matters)")
 -- Clique loads (in combat): the refs wait for combat to end.
 T.enterCombat()
 T.world.secureCalls = {}
@@ -270,6 +307,8 @@ for i, h in ipairs(ns.raidHeaders) do
 end
 T.eq(CC.Active(), "clique", "now Clique")
 T.check(ns.ClickNote():find("Clique is loaded", 1, true), "and the note follows")
+Options.Show("Group")
+T.check(note.text:find("Clique is loaded", 1, true), "the drawn note now says Clique")
 -- Another addon loading changes nothing.
 local before = ns.header.attributes["frameref-clickcast_header"]
 T.fire("ADDON_LOADED", "Other")
@@ -303,5 +342,21 @@ _G.ClickCastFrames = setmetatable({}, { __newindex = function() end })
 T.eq(CC.Active(), "addon", "another click-casting addon")
 T.check(ns.ClickNote():find("that addon's settings", 1, true), "the note points to it")
 _G.ClickCastFrames = old
+-- A click-casting header set up only at login, with ClickCastHeader and
+-- Clique.header different frames: ClickCastHeader is the one used.
+local generic = T.newObject("Frame", "GenericClickCastHeader", UIParent)
+local other = T.newObject("Frame", "OtherCliqueHeader", UIParent)
+_G.ClickCastHeader = generic
+_G.Clique = { header = other }
+T.eq(CC.Header(), generic, "ClickCastHeader before Clique.header")
+T.check(ns.header:GetFrameRef("clickcast_header") == nil, "no ref before login")
+T.fire("PLAYER_LOGIN")
+T.eq(ns.header:GetFrameRef("clickcast_header"), generic, "given at login: ClickCastHeader")
+T.eq(ns.raidHeaders[8]:GetFrameRef("clickcast_header"), generic, "on the raid headers too")
+-- Only Clique.header (no ClickCastHeader global): that one.
+_G.ClickCastHeader = nil
+T.eq(CC.Header(), other, "Clique.header when there is no ClickCastHeader")
+T.fire("ADDON_LOADED", "Clique")
+T.eq(ns.header:GetFrameRef("clickcast_header"), other, "and the headers follow")
 
 T.done("clickcast")

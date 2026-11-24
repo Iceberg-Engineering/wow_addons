@@ -3,6 +3,7 @@
 ## Notes: A lightweight, modular replacement for the whole game UI. Modules you switch off are never loaded.
 ## Author: lisberg
 ## Version: 0.1.0
+## OptionalDeps: Clique
 ## SavedVariables: FettleDB
 ## SavedVariablesPerCharacter: FettleCharDB
 ## Category: User Interface

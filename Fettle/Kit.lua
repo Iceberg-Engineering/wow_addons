@@ -1138,9 +1138,17 @@ function Kit.Render(parent, entries, db, changed, opts)
         elseif e.type == "text" then
             w = Kit.Text(target, "body", 12, "muted")
             w:SetWidth(width - indent)
+            -- A text that can change (refresh) may list every text it can
+            -- show in e.variants: the tallest is measured, so the space
+            -- kept for it fits whichever shows later.
+            local tallest = 0
+            for _, v in ipairs(e.variants or {}) do
+                w:SetText(v)
+                tallest = math.max(tallest, w:GetStringHeight() or 0)
+            end
             w:SetText(e.text)
             if e.refresh then Kit.Call(e.refresh, w) end
-            h = math.max(16, (w:GetStringHeight() or 16)) + 6
+            h = math.max(16, tallest, (w:GetStringHeight() or 16)) + 6
         elseif e.type == "toggle" then
             w, h = Kit.Toggle(target, e.label, get, set, width - indent), Kit.px(26)
         elseif e.type == "slider" then
