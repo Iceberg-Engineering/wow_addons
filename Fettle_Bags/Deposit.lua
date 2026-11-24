@@ -165,15 +165,30 @@ end
 
 events:SetScript("OnEvent", function() Deposit.Resync() end)
 
--- Can this bank be used here? Unknown (an older client, a secret or no
--- answer) counts as yes: the game's own click would send it too.
+-- Can this bank take an item here? Not when the banker gives no access
+-- to it (CanUseBank false), when it is locked (FetchBankLockedReason not
+-- nil, as BankPanelMixin:IsBankTypeLocked has it), or when none of its
+-- tabs is bought (FetchNumPurchasedBankTabs 0, as the game's sort button
+-- checks). Unknown (an older client without the call, a secret, or no
+-- answer where one is expected) counts as yes: the game's own click would
+-- send it too. Nil is never handed to issecretvalue (its argument is not
+-- nilable).
 local function usable(kind)
-    if not (C_Bank and C_Bank.CanUseBank) then return true end
-    -- (No answer is never handed to issecretvalue, whose argument is not
-    -- nilable.)
-    local can = C_Bank.CanUseBank(ns.BankType(kind))
-    if can == nil then return true end
-    return ns.plain(can) ~= false
+    if not C_Bank then return true end
+    local bankType = ns.BankType(kind)
+    if C_Bank.CanUseBank then
+        local can = C_Bank.CanUseBank(bankType)
+        if can ~= nil and ns.plain(can) == false then return false end
+    end
+    if C_Bank.FetchBankLockedReason then
+        local reason = C_Bank.FetchBankLockedReason(bankType)
+        if reason ~= nil and ns.plain(reason) ~= nil then return false end
+    end
+    if C_Bank.FetchNumPurchasedBankTabs then
+        local n = C_Bank.FetchNumPurchasedBankTabs(bankType)
+        if n ~= nil and type(ns.plain(n)) == "number" and n == 0 then return false end
+    end
+    return true
 end
 
 -- The bank a right-click stores into: the tab shown in Fettle's bank

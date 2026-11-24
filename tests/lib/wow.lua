@@ -1607,7 +1607,9 @@ function T.reset()
     -- (Enum.BagIndex.CharacterBankTab_1 to 6 are 6 to 11, AccountBankTab_1
     -- to 5 are 12 to 16) in W.bags like any other; a tab not bought has no
     -- slots. W.bankTabNames[bagID] names a tab (FetchPurchasedBankTabData);
-    -- W.bankUnusable[bankType] (CanUseBank false); W.deposits lists
+    -- W.bankUnusable[bankType] (CanUseBank false); W.bankLocked[bankType]
+    -- (FetchBankLockedReason's reason, nil when not locked);
+    -- FetchNumPurchasedBankTabs counts the tabs with slots; W.deposits lists
     -- AutoDepositItemsIntoBank calls (the bank type); W.sorted lists the
     -- sort calls ("bags", "bank", "account"); W.sortRightToLeft is the
     -- game's sort setting. T.banker(open) opens or closes the banker the
@@ -1616,6 +1618,7 @@ function T.reset()
     W.names, W.spells, W.prices, W.uncached, W.descs, W.spellNames = {}, {}, {}, {}, {}, {}
     W.money, W.used = 0, {}
     W.bankTabNames, W.bankUnusable, W.deposits, W.sorted, W.sortRightToLeft = {}, {}, {}, {}, false
+    W.bankLocked = {}
     _G.NUM_BAG_SLOTS, _G.NUM_TOTAL_EQUIPPED_BAG_SLOTS, _G.NUM_CONTAINER_FRAMES = 4, 5, 13
     _G.Enum.BagIndex = { Backpack = 0, Bag_1 = 1, Bag_2 = 2, Bag_3 = 3, Bag_4 = 4, ReagentBag = 5,
         CharacterBankTab_1 = 6, CharacterBankTab_2 = 7, CharacterBankTab_3 = 8, CharacterBankTab_4 = 9,
@@ -1745,6 +1748,15 @@ function T.reset()
     _G.GetMoney = function() return W.money end
     _G.C_Bank = {
         CanUseBank = function(kind) return W.bankOpen == true and not W.bankUnusable[kind] end,
+        -- BankLockedReason (nil when not locked), from W.bankLocked.
+        FetchBankLockedReason = function(kind) return W.bankLocked[kind] end,
+        -- The tabs bought: the bank's tab bags that have slots.
+        FetchNumPurchasedBankTabs = function(kind)
+            local n, first, last = 0, 6, 11
+            if kind == 2 then first, last = 12, 16 end
+            for id = first, last do if bagSize(id) > 0 then n = n + 1 end end
+            return n
+        end,
         FetchPurchasedBankTabData = function(kind)
             local out = {}
             local first, last = 6, 11
