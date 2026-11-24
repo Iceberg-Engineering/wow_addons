@@ -287,8 +287,8 @@ for _, e in ipairs(page.options) do
         T.eq(#e.choices, 4, "four choices")
     end
 end
-T.eq(tabs, 8, "a tab per bar")
-T.eq(shown, 8, "a choice per bar")
+T.eq(tabs, 10, "a tab per bar, pet and stance too")
+T.eq(shown, 10, "a choice per bar")
 
 -- Edit Mode movers, at the default places.
 T.check(F.EditMode.Position("ActionBars.bar1") == "BOTTOM", "bar 1 movable, at the bottom")

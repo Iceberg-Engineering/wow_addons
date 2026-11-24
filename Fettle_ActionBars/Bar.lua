@@ -1,4 +1,4 @@
--- Fettle_ActionBars: one bar. A secure state header holds the buttons:
+-- Fettle_ActionBars: one bar (action, pet or stance). A secure state header holds the buttons:
 --   - visibility: hidden in pet battles and while the game shows its
 --     override or vehicle bar (those stay the game's, DESIGN.md), else shown
 --   - bar 1 only: a page driver, as the game's main bar pages: possess,
@@ -49,8 +49,9 @@ local ON_CHILD_PAGE = [[
 function ns.NewBar(def)
     local header = CreateFrame("Frame", "FettleActionBars_" .. def.key, UIParent, "SecureHandlerStateTemplate")
     local self = setmetatable({ def = def, key = def.key, header = header, buttons = {} }, Bar)
-    for i = 1, 12 do
-        local btn = ns.NewButton(self, i)
+    local new = def.kind == "pet" and ns.NewPetButton or def.kind == "stance" and ns.NewStanceButton or ns.NewButton
+    for i = 1, def.count or 12 do
+        local btn = new(self, i)
         self.buttons[i] = btn
         if def.paging then btn.frame:SetAttribute("_childupdate-page", ON_CHILD_PAGE) end
     end
@@ -69,7 +70,9 @@ end
 function Bar:Layout()
     host:RunOutOfCombat(function()
         local s = self:Settings()
-        local n = math.max(1, math.min(12, s.buttons))
+        local n = math.max(1, math.min(#self.buttons, s.buttons))
+        -- The stance bar shows as many buttons as the character has forms.
+        if self.def.kind == "stance" then n = math.max(1, math.min(n, GetNumShapeshiftForms())) end
         local perRow = math.max(1, math.min(n, s.perRow))
         local size, gap = s.size, s.spacing
         local rows = math.ceil(n / perRow)
@@ -93,7 +96,7 @@ function Bar:Enable(on)
     host:RunOutOfCombat(function()
         if on then
             if self.def.paging then RegisterStateDriver(self.header, "page", ns.PAGING) end
-            RegisterStateDriver(self.header, "visibility", VISIBILITY)
+            RegisterStateDriver(self.header, "visibility", self.def.visibility or VISIBILITY)
         else
             if self.def.paging then UnregisterStateDriver(self.header, "page") end
             UnregisterStateDriver(self.header, "visibility")

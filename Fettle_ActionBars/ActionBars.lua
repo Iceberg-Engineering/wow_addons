@@ -43,7 +43,7 @@ end
 local function updateSlot(slot)
     for _, def in ipairs(ns.BARS) do
         local bar = bars[def.key]
-        if bar.on then
+        if bar.on and not def.kind then
             for _, btn in ipairs(bar.buttons) do
                 if btn.slot == slot then btn:Update() end
             end
@@ -58,6 +58,9 @@ for _, e in ipairs({
     "ACTIONBAR_UPDATE_STATE", "SPELL_UPDATE_CHARGES", "UPDATE_BINDINGS",
     "ACTIONBAR_SHOWGRID", "ACTIONBAR_HIDEGRID", "START_AUTOREPEAT_SPELL", "STOP_AUTOREPEAT_SPELL",
     "BAG_UPDATE_DELAYED", "PET_BATTLE_OPENING_START", "PET_BATTLE_CLOSE",
+    -- Pet and stance bars.
+    "PET_BAR_UPDATE", "PET_BAR_UPDATE_COOLDOWN", "PET_BAR_UPDATE_USABLE", "PET_UI_UPDATE", "PLAYER_CONTROL_LOST",
+    "PLAYER_CONTROL_GAINED", "UPDATE_SHAPESHIFT_FORMS", "UPDATE_SHAPESHIFT_COOLDOWN", "UPDATE_SHAPESHIFT_USABLE",
 }) do
     -- An event this client doesn't have is skipped rather than an error.
     pcall(events.RegisterEvent, events, e)
@@ -65,8 +68,22 @@ end
 -- Events that only change what bar 1 shows (its page).
 local PAGE = { ACTIONBAR_PAGE_CHANGED = true, UPDATE_BONUS_ACTIONBAR = true, UPDATE_VEHICLE_ACTIONBAR = true,
     UPDATE_OVERRIDE_ACTIONBAR = true, UPDATE_SHAPESHIFT_FORM = true }
+pcall(events.RegisterUnitEvent, events, "UNIT_PET", "player")
+pcall(events.RegisterUnitEvent, events, "UNIT_FLAGS", "pet")
+local PET = { PET_BAR_UPDATE = true, PET_BAR_UPDATE_COOLDOWN = true, PET_BAR_UPDATE_USABLE = true, PET_UI_UPDATE = true,
+    PLAYER_CONTROL_LOST = true, PLAYER_CONTROL_GAINED = true, UNIT_PET = true, UNIT_FLAGS = true }
+local STANCE = { UPDATE_SHAPESHIFT_COOLDOWN = true, UPDATE_SHAPESHIFT_USABLE = true }
 events:SetScript("OnEvent", function(_, event, arg1)
-    if event == "ACTIONBAR_SLOT_CHANGED" then
+    if PET[event] then
+        bars.pet:Update()
+    elseif STANCE[event] then
+        bars.stance:Update()
+    elseif event == "UPDATE_SHAPESHIFT_FORMS" then
+        -- Forms learned or lost: as many stance buttons as forms (out of combat).
+        bars.stance:Layout()
+        bars.stance:Update()
+        bars.bar1:Update()
+    elseif event == "ACTIONBAR_SLOT_CHANGED" then
         if arg1 and arg1 > 0 then updateSlot(arg1) else each("Update") end
     elseif event == "ACTIONBAR_UPDATE_COOLDOWN" or event == "SPELL_UPDATE_CHARGES" then
         each("UpdateCooldown")
@@ -83,6 +100,7 @@ events:SetScript("OnEvent", function(_, event, arg1)
         each("UpdateHotkey")
     elseif PAGE[event] then
         bars.bar1:Update()
+        if event == "UPDATE_SHAPESHIFT_FORM" then bars.stance:Update() end -- the active form
     elseif event == "ACTIONBAR_SHOWGRID" or event == "ACTIONBAR_HIDEGRID" then
         ns.grid = event == "ACTIONBAR_SHOWGRID"
         each("UpdateShown")
@@ -127,18 +145,20 @@ local options = {
 }
 for _, def in ipairs(ns.BARS) do
     local key = def.key
+    local tab = def.label:gsub("Action bar ", "Bar ")
     for _, e in ipairs({
-        { type = "tab", text = def.label:gsub("Action bar ", "Bar ") },
+        { type = "tab", text = tab },
         { type = "dropdown", label = "Bar shown", choices = WHICH,
             tip = "A game bar you hide comes back only after a reload. With Neither, the bar's keys still work the game's hidden bar. The game's vehicle and override bars always stay the game's.",
             get = function() return ns.Which(key) end,
             set = function(v) ns.SetWhich(key, v) end },
-        { type = "slider", label = "Buttons", key = key .. ".buttons", min = 1, max = 12, step = 1 },
-        { type = "slider", label = "Buttons per row", key = key .. ".perRow", min = 1, max = 12, step = 1 },
+        { type = "slider", label = def.kind == "stance" and "Buttons (at most your number of forms)" or "Buttons", key = key .. ".buttons",
+            min = 1, max = def.count or 12, step = 1 },
+        { type = "slider", label = "Buttons per row", key = key .. ".perRow", min = 1, max = def.count or 12, step = 1 },
         { type = "slider", label = "Button size", key = key .. ".size", min = 20, max = 64, step = 1 },
         { type = "slider", label = "Spacing", key = key .. ".spacing", min = 0, max = 12, step = 1 },
         { type = "toggle", label = "Key bindings", key = key .. ".showHotkeys" },
-        { type = "toggle", label = "Macro names", key = key .. ".showMacroText" },
+        not def.kind and { type = "toggle", label = "Macro names", key = key .. ".showMacroText" } or nil,
     }) do options[#options + 1] = e end
 end
 

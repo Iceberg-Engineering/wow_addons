@@ -38,15 +38,13 @@ local function text(parent, which, size, point, x, y)
     return fs
 end
 
--- index: 1..12 on its bar. The frame is named so key bindings can click it.
-function ns.NewButton(bar, index)
-    local def = bar.def
-    local b = CreateFrame("CheckButton", "FettleActionBars_" .. def.key .. "_" .. index, bar.header,
+-- The frame and everything drawn on it, for every kind of button (action,
+-- pet, stance). Named so key bindings can click it.
+function Button.Create(class, bar, index)
+    local b = CreateFrame("CheckButton", "FettleActionBars_" .. bar.def.key .. "_" .. index, bar.header,
         "SecureActionButtonTemplate")
-    local self = setmetatable({ bar = bar, index = index, frame = b }, Button)
-    b:SetAttribute("type", "action")
+    local self = setmetatable({ bar = bar, index = index, frame = b }, class)
     b:SetAttribute("index", index)
-    b:SetAttribute("action", def.slot + index - 1)
     b:RegisterForDrag("LeftButton", "RightButton")
 
     b.bg = b:CreateTexture(nil, "BACKGROUND")
@@ -69,6 +67,15 @@ function ns.NewButton(bar, index)
         b["Set" .. which .. "Texture"](b, t)
         self[which:lower()] = t
     end
+    b:HookScript("OnLeave", function() GameTooltip:Hide() end)
+    return self, b
+end
+
+-- An action button: index 1..12 on its bar.
+function ns.NewButton(bar, index)
+    local self, b = Button.Create(Button, bar, index)
+    b:SetAttribute("type", "action")
+    b:SetAttribute("action", bar.def.slot + index - 1)
 
     -- Drag spells on and off, out of combat, as the game's bars do (the
     -- "Lock action bars" option needs the pick-up modifier).
@@ -89,7 +96,6 @@ function ns.NewButton(bar, index)
         GameTooltip:SetAction(self.slot)
         GameTooltip:Show()
     end)
-    b:HookScript("OnLeave", function() GameTooltip:Hide() end)
     -- Called from the secure page snippet when bar 1 changes page.
     b.Refresh = function() self:Update() end
     self:Style()
