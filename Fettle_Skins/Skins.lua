@@ -4,6 +4,8 @@
 --       id = "tracker",                    -- its settings table (ns.DEFAULTS[id] = { enabled = true, ... })
 --       tab = L["Quest tracker"],          -- its tab on the Skins page
 --       label = L["..."], tip = L["..."],  -- its on/off switch
+--       switch = false,                    -- optional: no switch on the page (the
+--                                          -- skin's own choices keep enabled)
 --       notes = { L["..."] },              -- whole sentences under the switch (optional)
 --       options = { ... },                 -- more settings entries on its tab (optional)
 --       addon = "Blizzard_ObjectiveTracker", -- the ADDON_LOADED name (or a list of
