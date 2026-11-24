@@ -68,8 +68,7 @@ local function hideFrame(name)
 end
 
 -- Hide the game's frames for each key set in keys (party, raid,
--- raidTools), whether
--- or not Fettle's frames show.
+-- raidTools), whether or not Fettle's frames show.
 function Hide.Apply(keys)
     for key in pairs(FRAMES) do wanted[key] = keys[key] and true or nil end
     host:RunOutOfCombat(function()

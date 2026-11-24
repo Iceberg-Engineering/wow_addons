@@ -53,8 +53,13 @@ end
 
 -- Make a header's five buttons (out of combat, once): shown with everyone
 -- allowed in (raid, party or alone, you included, no group filter), a
--- starting index of -3 asks for five whoever is there.
-local spawned = false
+-- starting index of -3 asks for five whoever is there. The header only
+-- works while it can be seen: with the whole UI hidden (Alt+Z) nothing is
+-- made, so a header counts as done only once its fifth button exists, and
+-- the mover's OnShow tries again (out of combat).
+local function spawned(h)
+    return h:GetAttribute("child" .. PER_GROUP) ~= nil
+end
 local function spawn(h)
     h:SetAttribute("groupFilter", nil)
     h:SetAttribute("showRaid", true)
@@ -137,15 +142,13 @@ local function configure()
         hd:SetAttribute("buttonWidth", w)
         hd:SetAttribute("buttonHeight", h)
     end
-    -- Made only once Fettle's raid frames are on.
-    local make = s.enabled and not spawned
-    if make then spawned = true end
     for i, hd in ipairs(ns.raidHeaders) do
         -- The header updates on each change while shown: hide it meanwhile.
         UnregisterStateDriver(hd, "visibility")
         hd:Hide()
         attributes(hd, i)
-        if make then
+        -- Made only once Fettle's raid frames are on.
+        if s.enabled and not spawned(hd) then
             spawn(hd)
             attributes(hd, i)
         end
@@ -158,12 +161,24 @@ local function configure()
 end
 ns.ConfigureRaid = configure
 
+-- Buttons not made yet (the UI was hidden): try again once it shows.
+anchor:HookScript("OnShow", function()
+    if not host:GetDB().raid.enabled then return end
+    for _, hd in ipairs(ns.raidHeaders) do
+        if not spawned(hd) then
+            host:RunOutOfCombat(configure, "raid")
+            return
+        end
+    end
+end)
+
 -- Where the raid frames go: top left by default (the wizard's Damage
--- layout), right of where the party frames sit; low in the middle for
--- healers (the middle the Healer layout leaves to group frames); at the
--- top left edge for tanks, out of the way of the fight.
+-- layout), right of the party frames and clear of the game's raid tools
+-- panel (top left, about 200 px wide when open); low in the middle for
+-- healers (the middle the Healer layout leaves to group frames); higher up
+-- at the top left for tanks, out of the way of the fight.
 ns.RAID_PRESETS = {
     Healer = { "BOTTOM", 0, 100 },
-    Tank = { "TOPLEFT", 20, -120 },
+    Tank = { "TOPLEFT", 240, -120 },
 }
-host:AddMovable(anchor, "raid", { label = L["Raid frames"], point = "TOPLEFT", x = 160, y = -200, presets = ns.RAID_PRESETS })
+host:AddMovable(anchor, "raid", { label = L["Raid frames"], point = "TOPLEFT", x = 240, y = -200, presets = ns.RAID_PRESETS })

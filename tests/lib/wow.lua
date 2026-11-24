@@ -1774,7 +1774,7 @@ function T.modulesOn()
     T.world.sv.FettleDB = T.world.sv.FettleDB or {}
     T.world.sv.FettleDB.modules = T.world.sv.FettleDB.modules or {}
     -- The opt-in keys, from Fettle's module list (the file run on a stub).
-    local stub = { On = function() end }
+    local stub = { On = function() end, L = setmetatable({}, { __index = function(_, k) return k end }) }
     assert(loadfile("Fettle/Modules.lua"))("Fettle", stub)
     local keys = {}
     for _, m in ipairs(stub.Modules.list) do

@@ -29,6 +29,11 @@ local host = ns.host
 local db = host:GetDB()
 local headers = ns.raidHeaders
 local party = ns.header
+-- Apply the settings, and let the state drivers run as the game does at once.
+local function apply()
+    ns.Apply()
+    T.runStateDrivers()
+end
 
 ---------------------------------------------------------------------------
 -- The headers, made before any combat
@@ -148,7 +153,7 @@ T.fire("GROUP_ROSTER_UPDATE")
 
 -- By role: the whole raid sorted, five a block.
 db.raid.sortBy = "role"
-ns.Apply()
+apply()
 T.runStateDrivers()
 for i, h in ipairs(headers) do
     T.eq(h:GetAttribute("groupFilter"), "1,2,3,4,5,6,7,8", "by role: header " .. i .. " sees every group")
@@ -177,7 +182,7 @@ T.eq(lists[8], "raid36,raid37,raid38,raid39,raid40", "forty: the last block full
 T.eq(lists[1], "raid1,raid2,raid3,raid4,raid5", "your healer role first (no tanks), then damage")
 -- Back by group.
 db.raid.sortBy = "group"
-ns.Apply()
+apply()
 T.runStateDrivers()
 lists = allLists()
 T.eq(lists[8], "raid36,raid37,raid38,raid39,raid40", "group 8")
@@ -205,13 +210,13 @@ T.eq(pin(1), "TOPLEFT,TOPLEFT,0,0", "group 1 at the top left")
 T.eq(pin(2), "TOPLEFT,TOPLEFT,78,0", "group 2 next to it")
 T.eq(pin(5), "TOPLEFT,TOPLEFT,0,-194", "group 5 starts the second line")
 db.raid.growth = "up"
-ns.Apply()
+apply()
 T.eq(headers[1]:GetAttribute("point"), "BOTTOM", "up: first frame at the bottom")
 T.eq(headers[1]:GetAttribute("yOffset"), 2, "the next above")
 T.eq(pin(5), "BOTTOMLEFT,BOTTOMLEFT,0,194", "lines stack upwards")
 db.raid.growth = "right"
 db.raid.groupsPerLine = 8
-ns.Apply()
+apply()
 T.eq(headers[1]:GetAttribute("point"), "LEFT", "right: first frame on the left")
 T.eq(headers[1]:GetAttribute("xOffset"), 2, "the next to the right")
 T.eq(headers[1]:GetAttribute("yOffset"), 0, "on one line")
@@ -220,22 +225,34 @@ T.eq(A.height, 8 * 36 + 7 * 6, "eight groups stacked")
 T.eq(pin(3), "TOPLEFT,TOPLEFT,0,-84", "group 3 third from the top")
 db.raid.growth = "left"
 db.raid.groupsPerLine = 4
-ns.Apply()
+apply()
 T.eq(headers[1]:GetAttribute("point"), "RIGHT", "left: first frame on the right")
 T.eq(headers[1]:GetAttribute("xOffset"), -2, "the next to the left")
 T.eq(pin(5), "TOPRIGHT,TOPRIGHT,-374,0", "the second column of groups to the left")
 T.eq(A.width, 2 * (5 * 72 + 4 * 2) + 6, "two columns of groups")
+-- Groups per line out of range (an old or hand-edited profile): 1 to 8.
+db.raid.growth, db.raid.groupsPerLine = "down", 0
+apply()
+T.eq(A.width, 72, "0 per line: one group a line")
+T.eq(A.height, 8 * (5 * 36 + 4 * 2) + 7 * 6, "eight lines")
+db.raid.groupsPerLine = 99
+apply()
+T.eq(A.width, 8 * 72 + 7 * 6, "99 per line: all eight side by side")
+T.eq(pin(8), "TOPLEFT,TOPLEFT,546,0", "group 8 on the first line")
+db.raid.groupsPerLine = 2.5
+apply()
+T.eq(A.width, 2 * 72 + 6, "2.5 per line: two")
 db.raid.growth, db.raid.groupsPerLine = "down", 4
 db.raid.width, db.raid.height = 90, 40
-ns.Apply()
+apply()
 T.eq(r1.frame.width, 90, "a new width reaches the buttons")
 T.eq(headers[4]:GetAttribute("buttonWidth"), 90, "and buttons made later")
 T.eq(r1:HealthHeight(), 38, "no power bar: health fills the button")
 db.raid.showPower = true
-ns.Apply()
+apply()
 T.check(r1.power:IsShown(), "power bar on")
 db.raid.width, db.raid.height, db.raid.showPower = 72, 36, false
-ns.Apply()
+apply()
 
 ---------------------------------------------------------------------------
 -- What each button shows
@@ -253,6 +270,33 @@ T.eq(tank.name.text, "Tankar", "a short name: six letters by default")
 T.eq(nordic.name.text, "Åsaßjö", "six letters, not six bytes")
 T.eq(ns.Shorten("Bob", 6), "Bob", "a short name stays whole")
 T.eq(ns.Shorten("Tankardsonovich", 0), "Tankardsonovich", "0: the whole name")
+-- A secret name may report itself as a string: only readable() keeps it
+-- from being cut (gmatch or sub on it would error).
+do
+    local realType = _G.type
+    local secretName = T.Secret.new("Secretname")
+    _G.type = function(v)
+        if T.Secret.is(v) then return "string" end
+        return realType(v)
+    end
+    local ok, out = pcall(ns.Shorten, secretName, 6)
+    _G.type = realType
+    T.check(ok, "a secret name that says it is a string: no error")
+    T.check(out == secretName, "and it comes back whole")
+end
+-- Where things sit and how big (raid buttons are smaller than the party's).
+T.eq(tank.leader.points[1][1], "BOTTOMRIGHT", "the crown in the bottom right corner")
+T.eq(tank.leader.points[1][2], tank.health, "of the health bar")
+T.eq(tank.marker.points[1][1], "TOPRIGHT", "the marker top right")
+T.eq(tank.role.points[1][1], "TOPLEFT", "the role icon top left")
+T.eq(tank.role.width, 12, "raid icons 12 px")
+T.eq(tank.leader.width, 12, "the crown too")
+T.eq(tank.marker.height, 12, "and the marker")
+local pb = ns.kindButtons.party[1]
+T.eq(pb.role.width, 14, "party icons stay 14 px")
+T.eq(tank.name.font[2], 10, "raid names at 10")
+T.eq(tank.status.font[2], 9, "raid status words at 9")
+T.eq(pb.name.font[2], 11, "party names stay 11")
 T.eq(tank.health.value, 200, "health")
 T.eq(tank.health.max, 5000, "max health")
 local hr, hg, hb = host:Color("health")
@@ -267,15 +311,15 @@ T.world.units.raid1.leader, T.world.units.raid2.leader = nil, true
 T.fire("PARTY_LEADER_CHANGED")
 T.check(not me.leader:IsShown() and tank.leader:IsShown(), "the crown moves on PARTY_LEADER_CHANGED")
 db.raid.showLeader = false
-ns.Apply()
+apply()
 T.check(not tank.leader:IsShown(), "crown off in settings")
 db.raid.showLeader = true
-ns.Apply()
+apply()
 db.raid.nameLength = 0
-ns.Apply()
+apply()
 T.eq(tank.name.text, "Tankardsonovich", "name length 0: the whole name (the button cuts it)")
 db.raid.nameLength = 6
-ns.Apply()
+apply()
 -- Offline, ghost, dead.
 T.world.units.raid3.offline = true
 T.fire("UNIT_CONNECTION", "raid3")
@@ -298,12 +342,63 @@ T.fire("UNIT_HEALTH", "raid2")
 T.eq(tank.health.value, 50, "its health event updates it")
 T.eq(me.health.value, 100, "and no other")
 db.raid.showPower = true
-ns.Apply()
+apply()
 T.eq(tank.events.events.UNIT_POWER_FREQUENT and tank.events.events.UNIT_POWER_FREQUENT[1], "raid2",
     "power events once the power bar shows")
 db.raid.showPower = false
-ns.Apply()
+apply()
 T.check(not tank.events.events.UNIT_POWER_FREQUENT, "and gone again without it")
+
+-- One redraw per roster change: the header setting the unit again does it,
+-- Fettle's own handler doesn't redraw on GROUP_ROSTER_UPDATE too.
+local draws = 0
+tank.Update = function(self)
+    draws = draws + 1
+    return ns.Button.Update(self)
+end
+T.fire("GROUP_ROSTER_UPDATE")
+T.eq(draws, 1, "one full redraw per roster change")
+-- The safety net: the same token now someone else, and the header doesn't
+-- set the unit again (no OnAttributeChanged). The GUID check redraws it.
+local headerEvents = {}
+for i, h in ipairs(headers) do
+    headerEvents[i] = h.scripts.OnEvent
+    h.scripts.OnEvent = function() end
+end
+local oldName = T.world.units.raid2.name
+T.world.units.raid2.name = "Newcomer"
+draws = 0
+T.fire("GROUP_ROSTER_UPDATE")
+T.eq(draws, 1, "a new person behind the same token: redrawn")
+T.eq(tank.name.text, "Newcom", "with the new name")
+draws = 0
+T.fire("GROUP_ROSTER_UPDATE")
+T.eq(draws, 0, "the same person: no redraw from the safety net")
+-- A secret GUID can't be compared: redrawn anyway.
+T.world.identitySecret = true
+T.fire("GROUP_ROSTER_UPDATE")
+T.check(draws >= 1, "secret GUID: redrawn")
+T.world.identitySecret = false
+for i, h in ipairs(headers) do h.scripts.OnEvent = headerEvents[i] end
+T.world.units.raid2.name = oldName
+T.fire("GROUP_ROSTER_UPDATE")
+-- A hidden button draws nothing, and catches up in full when it shows.
+T.secure(function() tank.frame:Hide() end)
+draws = 0
+T.world.units.raid2.health = 4000
+T.world.units.raid2.marker = 1
+T.fire("UNIT_HEALTH", "raid2")
+T.fire("RAID_TARGET_UPDATE")
+T.fire("PLAYER_ROLES_ASSIGNED")
+T.eq(tank.health.value, 50, "hidden: no health update")
+T.eq(table.concat(tank.marker.texCoord, ","), "0.75,1,0.25,0.5", "hidden: no marker update")
+T.eq(draws, 0, "hidden: no redraws")
+T.secure(function() tank.frame:Show() end)
+T.eq(draws, 1, "shown: one full redraw")
+T.eq(tank.health.value, 4000, "with the health it missed")
+T.eq(table.concat(tank.marker.texCoord, ","), "0,0.25,0,0.25", "and the marker")
+tank.Update = nil
+T.world.units.raid2.marker = 8
 
 -- Secret values: identity secret in combat. Everything still draws.
 T.enterCombat()
@@ -345,7 +440,7 @@ T.fire("PARTY_LEADER_CHANGED")
 db.raid.sortBy = "role"
 db.raid.width = 100
 db.raid.growth = "right"
-ns.Apply()
+apply()
 SlashCmdList.FETTLE("")
 T.eq(#T.world.secureCalls, 0, "no protected calls in combat: " .. table.concat(T.world.secureCalls, ", "))
 T.eq(headers[2]:GetAttribute("groupFilter"), "2", "sorting waits for combat to end")
@@ -355,7 +450,7 @@ T.eq(headers[2]:GetAttribute("groupBy"), "ASSIGNEDROLE", "sorted by role after c
 T.eq(r1.frame.width, 100, "resized after combat")
 T.eq(headers[1]:GetAttribute("point"), "LEFT", "growth after combat")
 db.raid.sortBy, db.raid.width, db.raid.growth = "group", 72, "down"
-ns.Apply()
+apply()
 
 ---------------------------------------------------------------------------
 -- Which shows: Fettle's, the game's, both or neither; the raid tools
@@ -387,7 +482,7 @@ T.check(db.raid.enabled and asked.raid and not asked.raidTools, "Fettle's: on, t
 ns.SetWhich("raidTools", "none")
 T.check(asked.raidTools, "raid tools hidden when asked")
 ns.Hide.Apply = realApply
-ns.Apply()
+apply()
 T.check(M.parent ~= UIParent and not M:IsVisible(), "the raid tools panel hidden for real")
 T.check(not M:IsEventRegistered("GROUP_ROSTER_UPDATE"), "and stops listening")
 local printed
@@ -456,7 +551,7 @@ db.raid.height = 40
 page.onChange(host, "raid.height", 40)
 T.eq(r1.frame.height, 40, "a change from the page applies")
 db.raid.height = 36
-ns.Apply()
+apply()
 
 ---------------------------------------------------------------------------
 -- Edit Mode and presets
@@ -464,7 +559,7 @@ ns.Apply()
 
 local E = F.EditMode
 local point, x, y = E.Position("Group.raid")
-T.eq(table.concat({ point, x, y }, ","), "TOPLEFT,160,-200", "default (Damage): top left, right of the party frames")
+T.eq(table.concat({ point, x, y }, ","), "TOPLEFT,240,-200", "default (Damage): top left, right of the party frames and the game's raid tools")
 T.eq(A.points[1][1], "TOPLEFT", "placed there")
 T.check(E.ApplyPreset("Healer"), "the Healer layout applies")
 point, x, y = E.Position("Group.raid")
@@ -472,15 +567,20 @@ T.eq(table.concat({ point, x, y }, ","), "BOTTOM,0,100", "healer: low in the mid
 T.eq(A.points[1][1], "BOTTOM", "the raid frames moved")
 E.ApplyPreset("Tank")
 point, x, y = E.Position("Group.raid")
-T.eq(table.concat({ point, x, y }, ","), "TOPLEFT,20,-120", "tank: top left, out of the fight")
+T.eq(table.concat({ point, x, y }, ","), "TOPLEFT,240,-120", "tank: higher at the top left, clear of the raid tools")
 T.enterCombat()
 T.world.secureCalls = {}
 E.ApplyPreset("DPS")
 T.eq(#T.world.secureCalls, 0, "no protected calls placing in combat")
 T.eq(A.points[1][1], "TOPLEFT", "not moved in combat")
-T.eq(A.points[1][4], 20, "still the tank place")
+T.eq(A.points[1][5], -120, "still the tank place")
 T.leaveCombat()
-T.eq(A.points[1][4], 160, "moved after combat")
+T.eq(A.points[1][5], -200, "moved after combat")
+-- The game's raid tools panel sits at TOPLEFT -7, -140, about 200 px wide
+-- when open: Fettle's top-left places stay clear of it.
+for _, p in ipairs({ { "TOPLEFT", 240, -200 }, ns.RAID_PRESETS.Tank }) do
+    if p[1] == "TOPLEFT" then T.check(p[2] >= 230, ("TOPLEFT %d, %d clear of the raid tools"):format(p[2], p[3])) end
+end
 for _, key in ipairs({ "Healer", "Tank" }) do
     local p = ns.RAID_PRESETS[key]
     T.check(type(p[1]) == "string" and type(p[2]) == "number" and type(p[3]) == "number", key .. " preset as { point, x, y }")
@@ -491,7 +591,7 @@ end
 ---------------------------------------------------------------------------
 
 db.raid.width = 140
-ns.Apply()
+apply()
 F.DB.CreateProfile("Raider")
 F.DB.char.override = "Raider"
 F.SetProfileChanged()
@@ -534,4 +634,88 @@ for _, b in ipairs(shown.controls.tabs.buttons) do
     b:Click()
     T.check(shown.content.height <= view, ("%s fits at 130%% (%d of %d px)"):format(b.label.text, shown.content.height, view))
 end
+
+---------------------------------------------------------------------------
+-- Saved settings from 3.1 (schema 1): each keeps what it showed
+---------------------------------------------------------------------------
+
+-- Load with this saved account file (and the opt-in modules on).
+local function boot(file)
+    T.reset()
+    setup()
+    T.world.sv = { FettleDB = file }
+    F = T.loadAddon("Fettle", { modulesOn = true })
+    T.login()
+    ns = T.world.addons.Fettle_Group.ns
+end
+-- A 3.1 tester who hid the game's raid frames (and with them the tools).
+boot({ version = 1, modules = { Group = true },
+    profiles = { Default = { Group = { raid = { hideGame = true } } }, Healing = {} } })
+T.eq(F.DB.account.version, 2, "migrated to schema 2")
+T.eq(ns.Which("raid"), "none", "3.1 hidden: still hidden, no Fettle raid frames")
+T.eq(ns.Which("raidTools"), "none", "and the raid tools still hidden with them")
+T.eq(#ns.kindButtons.raid, 0, "no raid buttons made")
+T.check(_G.CompactRaidFrameContainer.parent ~= UIParent, "the game's raid frames hidden")
+T.check(_G.CompactRaidFrameManager.parent ~= UIParent, "the game's raid tools hidden")
+T.eq(ns.Which("party"), "fettle", "the party choice untouched")
+local healing = rawget(F.DB.account.profiles, "Healing")
+T.eq(healing.Group.raid.enabled, false, "another profile of a Group player keeps the game's raid frames")
+T.eq(healing.Group.raid.hideGame, false, "(shown)")
+-- Saved as it is now: the same at the next login.
+T.fire("PLAYER_LOGOUT")
+T.saveVariables("FettleDB", "FettleCharDB")
+local again = T.world.sv
+T.eq(again.FettleDB.version, 2, "saved at schema 2")
+T.reset()
+setup()
+T.world.sv = again
+F = T.loadAddon("Fettle")
+T.login()
+ns = T.world.addons.Fettle_Group.ns
+T.eq(ns.Which("raid") .. "," .. ns.Which("raidTools"), "none,none", "kept over the next login")
+
+-- A 3.1 tester who left the default, the game's raid frames: nothing of
+-- Group's saved, the module on account-wide.
+boot({ version = 1, modules = { Group = true }, profiles = { Default = {} } })
+T.eq(ns.Which("raid"), "game", "3.1 default: the game's raid frames stay")
+T.eq(ns.Which("raidTools"), "game", "and the raid tools")
+T.eq(#ns.kindButtons.raid, 0, "no raid buttons made")
+T.check(_G.CompactRaidFrameContainer.parent == UIParent, "the game's raid frames not hidden")
+-- A profile made after the update gets the new defaults; picked while the
+-- whole UI is hidden (Alt+Z), its buttons are made once it shows again.
+UIParent:Hide()
+F.DB.CreateProfile("Fresh")
+F.DB.char.override = "Fresh"
+F.SetProfileChanged()
+T.eq(ns.Which("raid"), "fettle", "a new profile: Fettle's raid frames")
+T.eq(ns.Which("raidTools"), "game", "with the game's raid tools")
+T.eq(#ns.kindButtons.raid, 0, "UI hidden: the headers make nothing yet")
+T.eq(ns.raidHeaders[1].stateDrivers.visibility, "[group:raid] show; hide", "but are set up")
+UIParent:Show()
+T.enterCombat()
+ns.raidAnchor.scripts.OnShow(ns.raidAnchor) -- the game runs OnShow on children shown with UIParent
+T.eq(#ns.kindButtons.raid, 0, "shown in combat: waits")
+T.leaveCombat()
+T.eq(#ns.kindButtons.raid, 40, "made once the UI shows, out of combat")
+ns.raidAnchor.scripts.OnShow(ns.raidAnchor)
+T.eq(#ns.kindButtons.raid, 40, "and only once")
+
+-- Group never on in 3.1: its profiles get the new defaults.
+T.reset()
+setup()
+T.world.sv = { FettleDB = { version = 1, modules = { Units = true }, profiles = { Default = {} } } }
+F = T.loadAddon("Fettle")
+T.login()
+T.eq(F.DB.account.version, 2, "migrated")
+T.eq(rawget(rawget(F.DB.account.profiles, "Default"), "Group"), nil,
+    "Group off in 3.1: nothing kept, so the new defaults apply once it is switched on")
+
+-- A brand-new install: Fettle's raid frames.
+T.reset()
+setup()
+F = T.loadAddon("Fettle", { modulesOn = true })
+T.login()
+ns = T.world.addons.Fettle_Group.ns
+T.eq(ns.Which("raid"), "fettle", "a new install: Fettle's raid frames")
+T.eq(#ns.kindButtons.raid, 40, "made at load")
 T.done("raid")

@@ -101,6 +101,9 @@ function ns.NewButton(f, kind)
     f:HookScript("OnAttributeChanged", function(_, name, value)
         if name == "unit" then self:SetUnit(value) end
     end)
+    -- A hidden button draws nothing (its header, or the whole UI, is
+    -- hidden); it catches up in full when it shows.
+    f:HookScript("OnShow", function() self:Update() end)
 
     -- Clique and other click-casting addons look here.
     ClickCastFrames = ClickCastFrames or {}
@@ -198,7 +201,9 @@ function Button:RegisterUnitEvents()
     end
 end
 
--- A new unit (or none) from the header.
+-- A new unit (or none) from the header. The header sets the unit again
+-- on each of its roster updates, so this is also the redraw after a
+-- roster change (Group.lua doesn't redraw on GROUP_ROSTER_UPDATE).
 function Button:SetUnit(unit)
     if type(unit) ~= "string" then unit = nil end
     self.unit = unit
@@ -207,6 +212,7 @@ function Button:SetUnit(unit)
 end
 
 function Button:OnEvent(event)
+    if not self.frame:IsVisible() then return end -- redrawn in full on OnShow
     if event == "UNIT_HEALTH" or event == "UNIT_MAXHEALTH" then
         self:UpdateHealth()
     elseif event == "UNIT_POWER_FREQUENT" or event == "UNIT_MAXPOWER" then
@@ -221,10 +227,14 @@ function Button:OnEvent(event)
     end
 end
 
--- Everything, when the unit or the group changes.
+-- Everything, when the unit or the group changes, or the button shows.
+-- Only while the button can be seen: OnShow catches up.
 function Button:Update()
     local unit = self.unit
-    if not unit or not UnitExists(unit) then return end
+    if not unit or not self.frame:IsVisible() or not UnitExists(unit) then return end
+    -- Who was drawn (Group.lua's roster check); nil when secret.
+    local guid = UnitGUID(unit)
+    self.guid = readable(guid) and guid or nil -- secret-ok (checked)
     self:UpdateName()
     self:UpdateHealth(true)
     self:UpdatePower(true)
