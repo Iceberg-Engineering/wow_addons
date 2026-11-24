@@ -44,8 +44,8 @@ Modules.list = {
         optIn = L["moves the minimap into Fettle's frame, square or round, with a clock, coordinates and a drawer for addon buttons"] },
     { key = "Tooltip", addon = "Fettle_Tooltip", title = "Tooltips", scope = "profile",
         optIn = L["restyles the game's tooltips in your theme and moves them to a spot you choose, with class colours, guild, target and other players' item level"] },
-    { key = "DataBars", addon = "Fettle_DataBars", title = "XP and reputation bars", scope = "profile",
-        optIn = "adds XP and reputation bars that move in Edit Mode and hides the game's status bars" },
+    { key = "DataBars", addon = "Fettle_DataBars", title = "Data bars", scope = "profile",
+        optIn = L["adds XP and reputation bars in place of the game's status bars, and moves the game's micro menu and bag buttons into bars you place in Edit Mode"] },
     { key = "Skins", addon = "Fettle_Skins", title = "Skins", scope = "profile",
         optIn = L["gives the game's own quest tracker your theme's colours and fonts, without moving it"] },
 }
