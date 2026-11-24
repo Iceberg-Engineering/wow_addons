@@ -118,10 +118,15 @@ function UnitFrame:Layout()
         else
             self.name:SetPoint("LEFT", self.health, "LEFT", 6, 0)
         end
-        -- Room for the health text only when there is one.
-        self.name:SetPoint("RIGHT", self.health, "RIGHT", s.healthText == "none" and -6 or -60, 0)
         self.healthText:ClearAllPoints()
         self.healthText:SetPoint("RIGHT", self.health, "RIGHT", -6, 0)
+        -- The name ends where the health text starts (it sizes to its own
+        -- text, so no maths on the secret values), or at the bar's end.
+        if s.healthText == "none" then
+            self.name:SetPoint("RIGHT", self.health, "RIGHT", -6, 0)
+        else
+            self.name:SetPoint("RIGHT", self.healthText, "LEFT", -4, 0)
+        end
         self.status:ClearAllPoints()
         self.status:SetPoint("CENTER", self.health, "CENTER")
         self.name:SetShown(s.showName)
