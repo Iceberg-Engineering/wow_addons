@@ -399,6 +399,23 @@ T.eq(db.point, nil, "the bags' position untouched")
 BW.ResetPosition()
 T.eq(db.bankPoint, nil, "reset")
 T.banker(false)
+-- A saved bank position that isn't one (R2.5) gives the default place.
+T.banker(true)
+local home = { bwin.points[1][1], bwin.points[1][4], bwin.points[1][5] }
+T.banker(false)
+for _, bad in ipairs({ { "NOWHERE", "TOPLEFT", 1, 2 }, { "TOPLEFT", "SIDEWAYS", 1, 2 }, { "TOPLEFT", "TOPLEFT", "x", 0 },
+    { "TOPLEFT", "TOPLEFT", 0 / 0, 0 }, "TOPLEFT" }) do
+    db.bankPoint = bad
+    T.banker(true)
+    T.check(bwin.points[1][1] == home[1] and bwin.points[1][4] == home[2] and bwin.points[1][5] == home[3],
+        "a bad saved bank position gives the default place")
+    T.banker(false)
+end
+db.bankPoint = { "TOPLEFT", "TOPLEFT", 200, -70, 1 }
+T.banker(true)
+T.eq(bwin.points[1][4], 200, "a good one is still used")
+T.banker(false)
+db.bankPoint = nil
 
 ---------------------------------------------------------------------------
 -- Sorting
