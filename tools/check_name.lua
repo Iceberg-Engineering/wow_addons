@@ -26,7 +26,7 @@ end
 
 local config = dofile(root .. "/" .. R.NAME_FILE)
 local NAME, FORMER = config.name, config.former or {}
-assert(type(NAME) == "string" and NAME:match("^%u[%w]*$"), R.NAME_FILE .. ": name must be a capitalised word")
+assert(type(NAME) == "string" and R.validName(NAME), R.NAME_FILE .. ": name must be a capitalised word of letters")
 
 local problems = {}
 local function bad(fmt, ...) problems[#problems + 1] = fmt:format(...) end
@@ -134,7 +134,13 @@ R.strings = strings
 -- Folders of the addon that never ship (tools/build.lua, NOT_SHIPPED): test
 -- tools whose text no player reads.
 local DEV_ONLY = { [NAME .. "_Probe"] = true }
-local word = "%f[%w_]" .. NAME .. "%f[^%w_]"
+-- The name as a word; "Name.Field" is the global namespace in a developer
+-- message (an identifier, renamed like any other), not text.
+local function spells(text)
+    for pos, after in text:gmatch("%f[%w_]()" .. NAME .. "%f[^%w_](..?)") do
+        if not after:match("^%.[%a_]") then return pos end
+    end
+end
 for _, path in ipairs(files) do
     local top = path:match("^([^/]+)/")
     if path:match("%.lua$") and top and (top == NAME or top:find("^" .. NAME .. "_")) and not DEV_ONLY[top] then
@@ -144,7 +150,7 @@ for _, path in ipairs(files) do
         for _, s in ipairs(strings(src)) do
             local l = srcLines[s.line] or ""
             local definition = path == NAME .. "/Init.lua" and l:find("^ns%.NAME = ")
-            if s.text:find(word) and not definition then
+            if spells(s.text) and not definition then
                 bad('%s:%d: "%s" spells the name: use ns.NAME (or "{name}" in L text)', path, s.line,
                     #s.text > 60 and (s.text:sub(1, 57) .. "...") or s.text)
             end
