@@ -174,19 +174,59 @@ function Kit.Window(name, title, width, height)
 end
 
 -- A vertical scroll area; returns the scroll frame and its content frame
--- (set the content's height after filling it).
+-- (set the content's height after filling it, then call scroll:Update()).
+-- A thin scrollbar shows whenever the content is taller than the view; drag
+-- it, click the track or use the mouse wheel.
+local BAR = 8
 function Kit.Scroll(parent)
     local scroll = CreateFrame("ScrollFrame", nil, parent)
     local content = CreateFrame("Frame", nil, scroll)
     content:SetSize(1, 1)
     scroll:SetScrollChild(content)
+    local bar = CreateFrame("Slider", nil, scroll)
+    bar:SetOrientation("VERTICAL")
+    bar:SetPoint("TOPRIGHT", 0, 0)
+    bar:SetPoint("BOTTOMRIGHT", 0, 0)
+    bar:SetWidth(BAR)
+    bar:EnableMouse(true)
+    Kit.Fill(bar, "surface"):SetAllPoints()
+    local thumb = Kit.Fill(bar, "control", "OVERLAY")
+    thumb:SetSize(BAR, 40)
+    bar:SetThumbTexture(thumb)
+    bar:SetValueStep(1)
+    bar:SetObeyStepOnDrag(true)
+    bar:Hide()
+    scroll.bar = bar
+    local function maxScroll()
+        return math.max(0, (content:GetHeight() or 0) - (scroll:GetHeight() or 0))
+    end
+    local quiet = false
+    local function setScroll(v)
+        v = math.min(maxScroll(), math.max(0, v))
+        scroll:SetVerticalScroll(v)
+        quiet = true
+        bar:SetValue(v)
+        quiet = false
+    end
+    bar:SetScript("OnValueChanged", function(_, v) if not quiet then setScroll(v) end end)
+    function scroll:Update()
+        local max = maxScroll()
+        bar:SetMinMaxValues(0, max)
+        bar:SetShown(max > 0)
+        local view = self:GetHeight() or 0
+        local total = content:GetHeight() or 0
+        if total > 0 then thumb:SetHeight(math.max(24, view * view / total)) end
+        setScroll(self:GetVerticalScroll() or 0)
+    end
     scroll:EnableMouseWheel(true)
     scroll:SetScript("OnMouseWheel", function(self, delta)
-        local max = math.max(0, content:GetHeight() - self:GetHeight())
-        local v = math.min(max, math.max(0, self:GetVerticalScroll() - delta * 40))
-        self:SetVerticalScroll(v)
+        setScroll((self:GetVerticalScroll() or 0) - delta * 40)
     end)
-    scroll:SetScript("OnSizeChanged", function(self, w) content:SetWidth(w) end)
+    scroll:SetScript("OnSizeChanged", function(self, w)
+        content:SetWidth(w - BAR - 4)
+        self:Update()
+    end)
+    content:SetScript("OnSizeChanged", function() scroll:Update() end)
     return scroll, content
 end
 
@@ -354,8 +394,11 @@ function Kit.Input(parent, width, opts)
     return box
 end
 
--- A picker: a button showing the current choice; clicking lists the
--- choices. choices() -> { { value = v, text = "..." }, ... }.
+-- A picker: a button with an arrow showing the current choice; clicking
+-- lists the choices. choices() -> { { value = v, text = "..." }, ... }.
+-- Esc closes the list only; a long list shows ten rows and scrolls.
+local ARROW = "Interface\\Buttons\\Arrow-Down-Up"
+local ROW, MAX_ROWS = 22, 10
 local popup
 local function ensurePopup()
     if popup then return popup end
@@ -363,18 +406,58 @@ local function ensurePopup()
     popup:SetFrameStrata("FULLSCREEN_DIALOG")
     popup:SetClampedToScreen(true)
     popup:EnableMouse(true)
+    popup:EnableMouseWheel(true)
+    popup:EnableKeyboard(true)
     Kit.Fill(popup, "surface"):SetAllPoints()
-    Kit.Border(popup, "line2")
+    Kit.Border(popup, "control")
     popup.rows = {}
+    popup.offset = 0
     -- Close on a click anywhere else (listened for only while open).
     popup:SetScript("OnShow", function(self) self:RegisterEvent("GLOBAL_MOUSE_DOWN") end)
     popup:SetScript("OnHide", function(self) self:UnregisterEvent("GLOBAL_MOUSE_DOWN") end)
     popup:SetScript("OnEvent", function(self)
         if not self:IsMouseOver() and not (self.owner and self.owner:IsMouseOver()) then self:Hide() end
     end)
+    -- Esc closes this list, not the window under it.
+    popup:SetScript("OnKeyDown", function(self, key)
+        if key == "ESCAPE" then
+            self:SetPropagateKeyboardInput(false)
+            self:Hide()
+        else
+            self:SetPropagateKeyboardInput(true)
+        end
+    end)
+    popup:SetScript("OnMouseWheel", function(self, delta)
+        local most = math.max(0, #self.list - MAX_ROWS)
+        self.offset = math.max(0, math.min(most, self.offset - delta))
+        self:Fill()
+    end)
+    function popup:Fill()
+        local shown = math.min(#self.list, MAX_ROWS)
+        for i = 1, shown do
+            local ch = self.list[self.offset + i]
+            local row = self.rows[i]
+            if not row then
+                row = Kit.Button(self, "", nil, { height = ROW })
+                self.rows[i] = row
+            end
+            row:ClearAllPoints()
+            row:SetPoint("TOPLEFT", 1, -1 - (i - 1) * ROW)
+            row:SetPoint("TOPRIGHT", -1, -1 - (i - 1) * ROW)
+            row:SetLabel(ch.text)
+            row:SetScript("OnClick", function()
+                self:Hide()
+                self.pick(ch.value)
+            end)
+            row:Show()
+        end
+        for i = shown + 1, #self.rows do self.rows[i]:Hide() end
+        self:SetHeight(shown * ROW + 2)
+    end
     popup:Hide()
     return popup
 end
+Kit.DropdownPopup = function() return popup end -- (tests)
 
 function Kit.Dropdown(parent, label, choices, get, set, width)
     local f = CreateFrame("Frame", nil, parent)
@@ -393,31 +476,27 @@ function Kit.Dropdown(parent, label, choices, get, set, width)
         local p = ensurePopup()
         if p:IsShown() and p.owner == button then p:Hide() return end
         local list = choices()
+        p.list, p.offset, p.owner = list, 0, button
         for i, ch in ipairs(list) do
-            local row = p.rows[i]
-            if not row then
-                row = Kit.Button(p, "", nil, { height = 22 })
-                p.rows[i] = row
-            end
-            row:ClearAllPoints()
-            row:SetPoint("TOPLEFT", 1, -1 - (i - 1) * 22)
-            row:SetPoint("TOPRIGHT", -1, -1 - (i - 1) * 22)
-            row:SetLabel(ch.text)
-            row:SetScript("OnClick", function()
-                p:Hide()
-                set(ch.value)
-                f:Refresh()
-            end)
-            row:Show()
+            if ch.value == get() and i > MAX_ROWS then p.offset = math.min(i - 1, #list - MAX_ROWS) end
         end
-        for i = #list + 1, #p.rows do p.rows[i]:Hide() end
-        p.owner = button
-        p:SetSize(button:GetWidth(), #list * 22 + 2)
+        p.pick = function(value)
+            set(value)
+            f:Refresh()
+        end
+        p:SetWidth(button:GetWidth())
+        p:Fill()
         p:ClearAllPoints()
         p:SetPoint("TOPLEFT", button, "BOTTOMLEFT", 0, -2)
         p:Show()
     end, { width = width or 300 })
     button:SetPoint("BOTTOMLEFT")
+    button.label:ClearAllPoints()
+    button.label:SetPoint("LEFT", 8, 0)
+    button.label:SetPoint("RIGHT", -22, 0)
+    button.label:SetJustifyH("LEFT")
+    button.arrow = Kit.icon(button, ARROW, 12, "muted")
+    button.arrow:SetPoint("RIGHT", -6, -1)
     f.button = button
     function f:Refresh() button:SetLabel(textFor(get())) end
     f:Refresh()

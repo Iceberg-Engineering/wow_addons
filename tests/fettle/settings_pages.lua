@@ -32,6 +32,27 @@ local general = Options.pages.general
 local view = Options.HEIGHT - 29 - 8 - 36
 T.check(general.content.height <= view, ("General page fits (%d of %d px)"):format(general.content.height, view))
 
+-- UX-05: a page taller than the window shows a scrollbar that scrolls it.
+local Kit = Fettle.Kit
+local scroll, content = Kit.Scroll(UIParent)
+scroll:SetHeight(100)
+content:SetHeight(80)
+scroll:Update()
+T.check(not scroll.bar:IsShown(), "no scrollbar when everything fits")
+content:SetHeight(400)
+scroll:Update()
+T.check(scroll.bar:IsShown(), "a scrollbar when the content is taller")
+local lo, hi = scroll.bar:GetMinMaxValues()
+T.eq(hi - lo, 300, "it covers the hidden part")
+scroll.scripts.OnMouseWheel(scroll, -1)
+T.eq(scroll:GetVerticalScroll(), 40, "the wheel scrolls")
+T.eq(scroll.bar:GetValue(), 40, "and moves the bar")
+scroll.bar:SetValue(250)
+scroll.bar.scripts.OnValueChanged(scroll.bar, 250)
+T.eq(scroll:GetVerticalScroll(), 250, "dragging the bar scrolls")
+for _ = 1, 20 do scroll.scripts.OnMouseWheel(scroll, -1) end
+T.eq(scroll:GetVerticalScroll(), 300, "never past the end")
+
 local function findButton(frame, words)
     for _, child in ipairs(frame.children) do
         if child.label and child.label.text == words then return child end
@@ -67,5 +88,36 @@ T.check(not win:IsShown(), "settings window closed so it doesn't cover Larder")
 win:Show()
 open:Click()
 T.check(larder.GetConfigFrame():IsShown(), "clicking again keeps Larder options open")
+
+-- Dropdowns (UX-19): an arrow, ten rows at most with the wheel for the
+-- rest, Esc closes the list only, and a pick sets the value.
+local Kit = _G.Fettle.Kit
+local choices, value = {}, 1
+for i = 1, 15 do choices[i] = { value = i, text = "Choice " .. i } end
+local dd = Kit.Dropdown(UIParent, "Pick", function() return choices end,
+    function() return value end, function(v) value = v end, 200)
+T.check(dd.button.arrow ~= nil, "dropdown shows an arrow")
+T.eq(dd.button.label.text, "Choice 1", "shows the current choice")
+dd.button:Click()
+local pop = Kit.DropdownPopup()
+T.check(pop:IsShown(), "list opens")
+local shownRows = 0
+for _, r in ipairs(pop.rows) do if r:IsShown() then shownRows = shownRows + 1 end end
+T.eq(shownRows, 10, "a long list shows ten rows")
+for _ = 1, 20 do pop.scripts.OnMouseWheel(pop, -1) end
+T.eq(pop.offset, 5, "the wheel scrolls to the last choice and no further")
+T.eq(pop.rows[10].label.text, "Choice 15", "last row is the last choice")
+win:Show()
+pop.scripts.OnKeyDown(pop, "ESCAPE")
+T.check(not pop:IsShown(), "Esc closes the list")
+T.check(win:IsShown(), "and not the window under it")
+dd.button:Click()
+pop.rows[3]:Click()
+T.eq(value, 3, "a pick sets the value")
+T.eq(dd.button.label.text, "Choice 3", "and shows it")
+T.check(not pop:IsShown(), "and closes the list")
+dd.button:Click()
+dd.button:Click()
+T.check(not pop:IsShown(), "clicking the button again closes the list")
 
 T.done("settings_pages")
