@@ -230,6 +230,27 @@ T.eq(headers[1]:GetAttribute("point"), "RIGHT", "left: first frame on the right"
 T.eq(headers[1]:GetAttribute("xOffset"), -2, "the next to the left")
 T.eq(pin(5), "TOPRIGHT,TOPRIGHT,-374,0", "the second column of groups to the left")
 T.eq(A.width, 2 * (5 * 72 + 4 * 2) + 6, "two columns of groups")
+-- Growth changed in a raid (headers shown): the game's header sets each
+-- shown button's point without clearing old ones, so Fettle clears them;
+-- each button keeps only the anchor for the growth now.
+makeRaid(10)
+for _, growth in ipairs({ "down", "right", "up", "left" }) do
+    db.raid.growth = growth
+    apply()
+    T.runStateDrivers()
+    local point = headers[1]:GetAttribute("point")
+    for g = 1, 2 do
+        for i = 1, 5 do
+            local b = headers[g]:GetAttribute("child" .. i)
+            T.check(b:IsShown(), growth .. ": group " .. g .. " button " .. i .. " shown")
+            T.eq(b:GetNumPoints(), 1, growth .. ": group " .. g .. " button " .. i .. " has one anchor")
+            T.eq((b:GetPoint(1)), point, growth .. ": group " .. g .. " button " .. i .. " at " .. point)
+        end
+    end
+end
+T.world.raid, T.world.groupSize = nil, 0
+T.fire("GROUP_ROSTER_UPDATE")
+T.runStateDrivers()
 -- Groups per line out of range (an old or hand-edited profile): 1 to 8.
 db.raid.growth, db.raid.groupsPerLine = "down", 0
 apply()

@@ -147,6 +147,7 @@ local function configure()
         -- The header updates on each change while shown: hide it meanwhile.
         UnregisterStateDriver(hd, "visibility")
         hd:Hide()
+        ns.ClearButtonPoints(hd) -- Group.lua: no old anchors kept
         attributes(hd, i)
         -- Made only once Fettle's raid frames are on.
         if s.enabled and not spawned(hd) then
