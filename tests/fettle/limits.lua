@@ -6,6 +6,7 @@
 -- stored and redraws the module, after combat for secure frames. The
 -- standalone host does the same.
 local T = dofile("tests/lib/wow.lua")
+dofile("tests/lib/alerts.lua")(T)
 
 local function settingsStub()
     _G.Settings = {
@@ -101,20 +102,38 @@ T.eq((size(_G.FettleGroup_PartyAnchor)), 300, "the party anchor is clamped at lo
 T.eq(select(2, size(_G.FettleActionBars_bar2)), 20, "a negative size is clamped to the bottom")
 T.eq(F.hosts.ActionBars:GetDB().bar2.perRow, 11, "a count is held to a whole number")
 
+-- Skins: the error text's height from a hand-edited file is clamped before
+-- the skin first places the game's error text.
+local placed
+F = boot({ FettleDB = { profiles = { Default = { Skins = { alerts = { errorsY = 1e9 } } } } } }, true, { "Fettle_Skins" },
+    function()
+        T.installAlerts()
+        local realSetPoint = UIErrorsFrame.SetPoint
+        UIErrorsFrame.SetPoint = function(self, ...)
+            if placed == nil and select(5, ...) ~= -122 then placed = select(5, ...) end
+            return realSetPoint(self, ...)
+        end
+    end)
+T.eq(F.Modules.state.Skins.status, "loaded", "Skins loads at login")
+T.eq(F.hosts.Skins:GetDB().alerts.errorsY, 110, "the error text's height is clamped")
+T.eq(placed, -122 + 110, "and the error text is first placed at the clamped height")
+
 ---------------------------------------------------------------------------
 -- Every module declares its limits up front, and every slider's range is
 -- its declared limit.
 ---------------------------------------------------------------------------
 
-F = boot({}, true, { "Fettle_Units", "Fettle_Group", "Fettle_ActionBars", "Fettle_DataBars", "Fettle_Bags", "Fettle_Minimap" },
+F = boot({}, true, { "Fettle_Units", "Fettle_Group", "Fettle_ActionBars", "Fettle_DataBars", "Fettle_Bags", "Fettle_Minimap",
+    "Fettle_Skins" },
     function()
         T.installDataBars()
+        T.installAlerts()
         _G.MinimapCluster = T.newObject("Frame", "MinimapCluster", UIParent)
         T.installMinimap()
         _G.date = function(fmt) return os.date(fmt, 0) end
     end)
 local checked = 0
-for _, key in ipairs({ "Units", "Group", "ActionBars", "DataBars", "Bags", "Minimap" }) do
+for _, key in ipairs({ "Units", "Group", "ActionBars", "DataBars", "Bags", "Minimap", "Skins" }) do
     T.eq(F.Modules.state[key].status, "loaded", key .. " loads")
     local host, page = F.hosts[key], F.settingsPages[key]
     T.check(page ~= nil, key .. " has its settings page")

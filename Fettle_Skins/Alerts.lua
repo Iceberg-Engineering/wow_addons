@@ -93,10 +93,8 @@ local Which = Fettle.Which
 
 -- UIErrorsFrame.xml: anchored TOP of its parent (UIParent) at 0, -122.
 local HOME_Y = -122
--- How far the error text may move: down to well past the middle of the
--- smallest screen (768 high), up to 12 px under the top edge (it is 60
--- high and anchored by its top).
-local MOVE_MIN, MOVE_MAX = -400, 110
+-- How far the error text may move (Setup.lua, ns.LIMITS).
+local MOVE_MIN, MOVE_MAX = ns.LIMITS["alerts.errorsY"][1], ns.LIMITS["alerts.errorsY"][2]
 -- Older clients' fixed raid warning and boss emote lines and frames.
 local SLOTS = { "RaidWarningFrameSlot1", "RaidWarningFrameSlot2", "RaidBossEmoteFrameSlot1", "RaidBossEmoteFrameSlot2" }
 local RAID_FRAMES = { "RaidWarningFrame", "RaidBossEmoteFrame" }

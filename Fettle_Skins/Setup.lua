@@ -41,7 +41,14 @@ ns.DEFAULTS = {
     },
 }
 
-ns.host = Fettle.NewHost("Skins", { defaults = ns.DEFAULTS })
+-- Number limits: the ranges of the settings page's sliders (they take them
+-- from here), known before the first skin draws (roadmap R3.1).
+-- alerts.errorsY: how far the error text may move, down to well past the
+-- middle of the smallest screen (768 high), up to 12 px under the top
+-- edge (it is 60 high and anchored by its top).
+ns.LIMITS = { ["alerts.errorsY"] = { -400, 110 } }
+
+ns.host = Fettle.NewHost("Skins", { defaults = ns.DEFAULTS, limits = ns.LIMITS })
 ns.L = ns.host.L
 
 -- Not secret, and not nil.
