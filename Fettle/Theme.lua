@@ -169,10 +169,20 @@ end
 -- Copy a theme (built-in or custom) into a new custom theme, which stores
 -- only what differs from its base. Returns the new name, or nil and a
 -- reason.
+Themes.MAX_NAME = 48
+-- Words /fettle theme uses itself, so a theme can't be called that.
+local RESERVED = { help = true, list = true, copy = true, delete = true, edit = true }
+
 function Themes.Copy(from, newName)
     newName = type(newName) == "string" and strtrim(newName) or ""
     if newName == "" then return nil, "a theme needs a name" end
+    if #newName > Themes.MAX_NAME then return nil, "that name is too long" end
+    if RESERVED[newName:lower()] then return nil, "pick another name (" .. newName .. " is a command word)" end
+    if newName:find("|", 1, true) then return nil, "a name can't have | in it" end
     if Themes.Find(newName) then return nil, "a theme called " .. newName .. " already exists" end
+    for _, t in pairs(Themes.builtin) do
+        if t.name:lower() == newName:lower() then return nil, "a theme called " .. t.name .. " already exists" end
+    end
     local source = Themes.Find(from)
     if not source then return nil, "no theme called " .. tostring(from) end
     local custom
@@ -217,6 +227,30 @@ function Themes.SetValue(name, key, value)
     if ns.theme and ns.theme.key == name then Themes.Apply(true) end
     return true
 end
+
+-- Put one value of a custom theme back to its base's (a font role when
+-- which is given).
+function Themes.ResetValue(name, key, which)
+    local custom = rawget(ns.DB.account.themes, name)
+    if not custom or DERIVED[key] then return false end
+    if key == "fonts" then
+        if custom.fonts and which then custom.fonts[which] = nil end
+        if not which or (custom.fonts and next(custom.fonts) == nil) then custom.fonts = nil end
+    else
+        custom[key] = nil
+    end
+    if ns.theme and ns.theme.key == name then Themes.Apply(true) end
+    return true
+end
+
+-- Font files offered in the theme editor.
+Themes.FONT_CHOICES = {
+    { value = FONTS.body, text = "Figtree" },
+    { value = FONTS.bodyBold, text = "Figtree SemiBold" },
+    { value = FONTS.head, text = "Familjen Grotesk" },
+    { value = FONTS.mono, text = "JetBrains Mono" },
+    { value = STANDARD_TEXT_FONT, text = "The game's font" },
+}
 
 function Themes.Delete(name)
     if not rawget(ns.DB.account.themes, name) then return false end
@@ -331,19 +365,50 @@ ns.commands.scale = function(arg)
 end
 
 -- /fettle theme [name]: list themes, or use one in the active profile.
+-- /fettle theme copy <from> <name>, delete <name>, help. Names with spaces
+-- go in quotes.
+local function themeName(key)
+    return Themes.builtin[key] and Themes.builtin[key].name or key
+end
+
+local THEME_HELP = {
+    "/fettle theme: say which theme is used and list them",
+    "/fettle theme <name>: use a theme in the active profile",
+    "/fettle theme copy <from> <name>: make your own theme from one (change it in /fettle, Themes)",
+    "/fettle theme delete <name>: delete one of your own themes",
+}
+
 ns.commands = ns.commands or {}
-ns.commands.theme = function(name)
-    if name == "" then
+ns.commands.theme = function(arg)
+    arg = arg or ""
+    local w = ns.SplitWords and ns.SplitWords(arg) or {}
+    local sub = w[1] and w[1]:lower()
+    if arg == "" or sub == "list" then
         local names = {}
-        for _, t in ipairs(Themes.List()) do names[#names + 1] = t.key end
+        for _, t in ipairs(Themes.List()) do names[#names + 1] = t.name end
         ns.Print("theme: " .. ns.theme.name .. " (themes: " .. table.concat(names, ", ") .. ")")
         return
+    elseif sub == "help" then
+        for _, line in ipairs(THEME_HELP) do ns.Print(line) end
+        return
+    elseif sub == "copy" then
+        if #w ~= 3 then return ns.Print("usage: " .. THEME_HELP[3]) end
+        local name, why = Themes.Copy(w[2], w[3])
+        if not name then return ns.Print(why .. ".") end
+        return ns.Print(("made %s from %s. Change it in /fettle, Themes; use it with /fettle theme %s"):format(
+            name, themeName(Themes.Find(w[2])), name:find(" ") and ('"' .. name .. '"') or name))
+    elseif sub == "delete" then
+        if #w ~= 2 then return ns.Print("usage: " .. THEME_HELP[4]) end
+        local key = Themes.Find(w[2])
+        if key and Themes.builtin[key] then return ns.Print("built-in themes can't be deleted.") end
+        if not key or not Themes.Delete(key) then return ns.Print("no theme called " .. w[2] .. ".") end
+        return ns.Print("deleted " .. key .. ".")
     end
+    -- A name (quoted, or several words as typed).
+    local name = (#w == 1 and w[1]) or strtrim(arg)
     if not Themes.Set(name) then
-        ns.Print("no theme called " .. name .. ".")
+        ns.Print("no theme called " .. name .. ". /fettle theme help lists what you can do.")
         return
     end
-    local key = Themes.Find(name)
-    ns.Print("theme: " .. (Themes.builtin[key] and Themes.builtin[key].name or key)
-        .. (InCombatLockdown() and " (after combat)" or ""))
+    ns.Print("theme: " .. themeName(Themes.Find(name)) .. (InCombatLockdown() and " (after combat)" or ""))
 end

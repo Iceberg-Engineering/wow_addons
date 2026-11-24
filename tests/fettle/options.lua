@@ -198,7 +198,7 @@ for _, child in ipairs(win.children) do
 end
 T.eq(navOrder[1], "General", "General first")
 T.eq(navOrder[#navOrder], "About", "About last")
-T.eq(table.concat(navOrder, ","), "General,Profiles,Unit frames,Bags,XP, reputation and menu bars,About", "General, Profiles, modules in list order")
+T.eq(table.concat(navOrder, ","), "General,Profiles,Themes,Unit frames,Bags,XP, reputation and menu bars,About", "General, Profiles, modules in list order")
 -- Module code that throws never breaks the window.
 errors = {}
 F.NewHost("Minimap", {}):AddSettingsPage({ options = {
@@ -329,6 +329,68 @@ for key, t in pairs(palettes) do
         T.check(contrast(t.control, t[back]) >= 3, ("%s: control on %s at least 3:1"):format(key, back))
     end
 end
+
+-- Themes page (2.18): copy, change colours and fonts, delete.
+local picker = { }
+_G.ColorPickerFrame = picker
+function picker:SetupColorPickerAndShow(info) self.info = info end
+function picker:GetColorRGB() return self.r, self.g, self.b end
+function picker:GetColorAlpha() return self.a end
+local function swatch(words)
+    local function walk(frame)
+        for _, child in ipairs(frame.children) do
+            if child.text == words and child:GetParent().chip then return child:GetParent() end
+            local found = walk(child)
+            if found then return found end
+        end
+    end
+    return walk(win)
+end
+F.Themes.Set("raidsage")
+F.OpenOptions("themes")
+T.check(findText(win, "RaidSage is built in") ~= nil, "a built-in says so")
+local accent = swatch("Accent")
+T.check(accent ~= nil, "a swatch per colour")
+T.eq(accent.chip.color[1], F.Themes.builtin.raidsage.accent[1], "showing the theme's colour")
+-- Changing a built-in asks to copy it first.
+accent:Click()
+picker.r, picker.g, picker.b, picker.a = 0, 1, 0, 1
+picker.info.swatchFunc()
+T.check(win.prompt:IsShown() and win.prompt.label.text:find("can't be changed", 1, true), "built-in: asks for a copy")
+T.eq(win.prompt.input:GetText(), "RaidSage copy", "suggests a name")
+win.prompt.input:SetText("Mine")
+win.prompt.input.scripts.OnEnterPressed(win.prompt.input)
+T.check(rawget(F.DB.account.themes, "Mine") ~= nil, "copy made")
+T.eq(F.Themes.Resolve("Mine").accent[2], 1, "and the change applied to it")
+T.check(findText(win, "Based on RaidSage") ~= nil, "the page now edits the copy")
+-- Change and cancel.
+accent:Click()
+picker.r, picker.g, picker.b = 1, 0, 0
+picker.info.swatchFunc()
+T.eq(F.Themes.Resolve("Mine").accent[1], 1, "picked colour saved")
+picker.info.cancelFunc()
+T.eq(F.Themes.Resolve("Mine").accent[2], 1, "cancel puts back the colour it started with")
+accent:Click("RightButton")
+T.eq(F.Themes.Resolve("Mine").accent[1], F.Themes.builtin.raidsage.accent[1], "right-click puts it back to the base")
+T.check(F.DB.account.themes.Mine.accent == nil, "and stores nothing for it")
+-- Fonts.
+local headDrop = findExact(win, "Headings"):GetParent()
+headDrop.button:Click()
+for _, row in ipairs(F.Kit.DropdownPopup().rows) do
+    if row:IsShown() and row.label.text == "JetBrains Mono" then row:Click() break end
+end
+T.eq(F.Themes.Resolve("Mine").fonts.head, F.Themes.FONTS.mono, "heading font changed")
+-- Use it, then delete it.
+findButton(win, "Use this theme"):Click()
+T.eq(F.theme.key, "Mine", "the edited theme is used")
+findButton(win, "Delete this theme"):Click()
+win.prompt.input:SetText("Mine")
+win.prompt.input.scripts.OnEnterPressed(win.prompt.input)
+T.check(rawget(F.DB.account.themes, "Mine") == nil, "deleted")
+T.eq(F.theme.key, "raidsage", "the profile goes back to RaidSage")
+-- Deleting a built-in is refused.
+findButton(win, "Delete this theme"):Click()
+T.check(not win.prompt:IsShown(), "no question for a built-in")
 
 -- Status words never repeat themselves.
 F.Modules.state.Units = { status = "missing", reason = "not installed" }
