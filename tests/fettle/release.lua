@@ -96,6 +96,22 @@ files["Larder/CHANGELOG.md"] = "## 0.2.3 (unreleased)\n\n## 0.2.2 (2026-11-25)\n
 ok, err = pcall(RC.checkTag, "larder-v0.2.2")
 T.check(not ok and err:find("top CHANGELOG.md heading must be", 1, true), "a release tag needs its version dated on top")
 
+-- Fettle's first release (roadmap "Release 0.1.0 (Beta)"): one version
+-- whose notes are grouped under "### " area headings, which are not
+-- version headings and go into the release notes as they are.
+use({
+    ["Fettle/Fettle.toc"] = toc("0.1.0"),
+    ["Fettle/CHANGELOG.md"] = "# Fettle\n\n## 0.1.0 (2026-12-01)\n\nFirst.\n\n### Getting started\n\n- one\n\n### Skins\n\n- two\n",
+    ["Fettle_Skins/Fettle_Skins.toc"] = toc("0.1.0"),
+})
+T.eq(#problems("Fettle"), 0, "area headings inside a version are allowed")
+notes = os.tmpname()
+ok, folder = pcall(RC.checkTag, "fettle-v0.1.0", notes)
+T.check(ok and folder == "Fettle", "fettle-v0.1.0 passes and names Fettle")
+text = assert(io.open(notes)):read("*a")
+os.remove(notes)
+T.eq(text, "First.\n\n### Getting started\n\n- one\n\n### Skins\n\n- two\n", "the area headings are kept in the release notes")
+
 -- The real repository agrees with itself.
 RC.io.read = function(path)
     local f = io.open(path, "rb")
