@@ -8,6 +8,10 @@
 -- readable; a channel with secret times fills instead, and so does an
 -- empowered channel (Evoker), as in the game's own bar. "Is it casting?" is
 -- answered by castBarID, which is never secret.
+--
+-- A cast that is interrupted or fails stays up for a moment in red with
+-- the word, then fades (roadmap 2.16). Empowered casts with readable times
+-- show a mark at each stage.
 
 local _, ns = ...
 
@@ -55,6 +59,7 @@ function ns.NewCastBar(key, unit, label)
     self.time:SetJustifyH("RIGHT")
     self.events = CreateFrame("Frame", nil, UIParent)
     self.events:SetScript("OnEvent", function(_, event) self:OnEvent(event) end)
+    self.ticks = {} -- empower stage marks, made as needed
     return self
 end
 
@@ -112,8 +117,21 @@ end
 -- Every event (start, stop, delay, interruptible, a new target) comes down
 -- to "what is the unit casting now?": a stopped cast may already have been
 -- followed by the next one.
-function CastBar:OnEvent()
+local ENDED = { UNIT_SPELLCAST_INTERRUPTED = "Interrupted", UNIT_SPELLCAST_FAILED = "Failed" }
+function CastBar:OnEvent(event)
+    local word = ENDED[event]
+    -- Only a cast this bar was showing ends this way: a failed attempt
+    -- while nothing was showing (or while another cast goes on) says
+    -- nothing.
+    if word and self.frame:IsShown() and not self.ending and not self:Casting() then
+        return self:Ended(word)
+    end
     self:Check()
+end
+
+-- Is the unit casting or channelling now? (castBarID is never secret.)
+function CastBar:Casting()
+    return select(10, UnitCastingInfo(self.unit)) ~= nil or select(11, UnitChannelInfo(self.unit)) ~= nil
 end
 
 -- Show whatever the unit is casting or channelling now, or hide.
@@ -126,9 +144,67 @@ function CastBar:Check()
     local cname, _, cicon, cstart, cend, _, cNotInterruptible, _, isEmpowered, _, ccastBarID = UnitChannelInfo(unit)
     if ccastBarID ~= nil then
         -- isEmpowered is never secret.
-        return self:Start(true, isEmpowered and true or false, cname, cicon, cstart, cend, cNotInterruptible)
+        local stages = select(10, UnitChannelInfo(unit))
+        return self:Start(true, isEmpowered and true or false, cname, cicon, cstart, cend, cNotInterruptible, stages)
     end
-    self:Stop()
+    -- An ended cast fades out on its own; the stop event after it waits.
+    if not self.ending then self:Stop() end
+end
+
+-- Interrupted or failed: full bar in the "bad" colour with the word, held
+-- briefly, then faded out.
+local HOLD, FADE = 0.4, 0.4
+local function fadeUpdate(f, elapsed)
+    local self = f.owner
+    self.fadeLeft = self.fadeLeft - (elapsed or 0)
+    if self.fadeLeft <= 0 then return self:Stop() end
+    f:SetAlpha(math.min(1, self.fadeLeft / FADE))
+end
+function CastBar:Ended(word)
+    local host = ns.host
+    self.ending = true
+    self.bar:SetMinMaxValues(0, 1)
+    self.bar:SetValue(1)
+    self.bar:SetStatusBarColor(host:Color("bad"))
+    self.name:SetText(word)
+    self.time:SetText("")
+    self.shield:SetAlpha(0)
+    self:HideTicks()
+    self.fadeLeft = HOLD + FADE
+    self.frame:SetAlpha(1)
+    self.frame:SetScript("OnUpdate", fadeUpdate)
+end
+
+function CastBar:HideTicks()
+    for _, t in ipairs(self.ticks) do t:Hide() end
+end
+
+-- Marks where each empower stage begins (after the first), when the stage
+-- lengths can be read.
+function CastBar:Ticks(stages, totalMs)
+    self:HideTicks()
+    if type(stages) ~= "number" or stages < 2 or not GetUnitEmpowerStageDuration or not (totalMs and totalMs > 0) then return end
+    local width = self.bar:GetWidth() or 0
+    if width <= 0 then return end
+    local at = 0
+    for i = 0, stages - 2 do
+        local d = GetUnitEmpowerStageDuration(self.unit, i)
+        if not readable(d) or type(d) ~= "number" then return self:HideTicks() end
+        at = at + d
+        local t = self.ticks[i + 1]
+        if not t then
+            t = self.bar:CreateTexture(nil, "OVERLAY")
+            t:SetTexture(WHITE)
+            t:SetWidth(2)
+            self.ticks[i + 1] = t
+        end
+        t:SetVertexColor(ns.host:Color("text"))
+        t:SetAlpha(0.8)
+        t:ClearAllPoints()
+        t:SetPoint("TOP", self.bar, "TOPLEFT", width * at / totalMs, 0)
+        t:SetPoint("BOTTOM", self.bar, "BOTTOMLEFT", width * at / totalMs, 0)
+        t:Show()
+    end
 end
 
 -- One OnUpdate for every bar, set only while a cast shows. State lives on
@@ -163,8 +239,10 @@ end
 
 -- empowered: an empowered channel (Evoker), which fills like a cast and
 -- holds at full for the hold-at-max time.
-function CastBar:Start(channel, empowered, name, icon, startMs, endMs, notInterruptible)
+function CastBar:Start(channel, empowered, name, icon, startMs, endMs, notInterruptible, stages)
     local s, host = self:Settings(), ns.host
+    self.ending = false
+    self.frame:SetAlpha(1)
     local open = readable(startMs, endMs)
     if empowered and open and GetUnitEmpowerHoldAtMaxTime then
         local hold = GetUnitEmpowerHoldAtMaxTime(self.unit)
@@ -186,6 +264,7 @@ function CastBar:Start(channel, empowered, name, icon, startMs, endMs, notInterr
         self.startMs, self.endMs = nil, nil
     end
     if not self.showTime then self.time:SetText("") end
+    if empowered and open then self:Ticks(stages, endMs - startMs) else self:HideTicks() end
     self.textWait, self.checkWait = 0, CHECK_EVERY
     onUpdate(self.frame, 0)
     self.frame:SetScript("OnUpdate", onUpdate)
@@ -193,6 +272,8 @@ function CastBar:Start(channel, empowered, name, icon, startMs, endMs, notInterr
 end
 
 function CastBar:Stop()
+    self.ending = false
     self.frame:SetScript("OnUpdate", nil)
     self.frame:Hide()
+    self.frame:SetAlpha(1)
 end
