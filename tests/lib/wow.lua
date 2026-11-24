@@ -2620,6 +2620,10 @@ end
 -- nextReactionThreshold, currentStanding }. T.world.paragon[factionID] =
 -- { value, threshold, rewardPending, tooLow } and T.world.renown[factionID] =
 -- { renownLevel, renownReputationEarned, renownLevelThreshold, maxed }.
+-- T.world.friendship[factionID] = { reaction = "Good Friend", ... } makes
+-- it a friendship faction: C_GossipInfo.GetFriendshipReputation gives a
+-- FriendshipReputationInfo (live GossipInfoDocumentation.lua) with its
+-- friendshipFactionID, and one with friendshipFactionID 0 for any other.
 -- opts.classic: no C_Reputation, only GetWatchedFactionInfo (older
 -- clients); opts.bare: none of the XP or reputation calls (not even
 -- IsXPUserDisabled or the level cap).
@@ -2627,7 +2631,7 @@ function T.installDataBars(opts)
     opts = opts or {}
     local W = T.world
     W.xp = { cur = 1200, max = 4000, rested = nil, maxLevel = 60 }
-    W.paragon, W.renown = {}, {}
+    W.paragon, W.renown, W.friendship = {}, {}, {}
     if opts.bare then
         _G.IsXPUserDisabled, _G.GetMaxLevelForPlayerExpansion, _G.IsResting = nil, nil, nil
         return
@@ -2651,6 +2655,18 @@ function T.installDataBars(opts)
             return p.value, p.threshold, 123, p.rewardPending, p.tooLow == true
         end,
         IsMajorFaction = function(id) return W.renown[id] ~= nil end,
+    }
+    _G.C_GossipInfo = {
+        GetFriendshipReputation = function(id)
+            local f = W.friendship[id]
+            if not f then
+                return { friendshipFactionID = 0, standing = 0, maxRep = 0, text = "", texture = 0, reaction = "",
+                    reactionThreshold = 0 }
+            end
+            return { friendshipFactionID = id, standing = f.standing or 0, maxRep = f.maxRep or 0, name = f.name,
+                text = f.text or "", texture = 0, reaction = f.reaction, reactionThreshold = f.reactionThreshold or 0,
+                nextThreshold = f.nextThreshold }
+        end,
     }
     _G.C_MajorFactions = {
         GetMajorFactionData = function(id) return W.renown[id] end,

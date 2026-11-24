@@ -132,7 +132,25 @@ local function renown(id)
     return level, number(d.renownReputationEarned), number(d.renownLevelThreshold), readable(maxed) and maxed and true or false
 end
 
---   name, id, reaction, standing (words), kind ("standing", "paragon",
+-- A friendship faction's rank in words ("Good Friend"), from
+-- C_GossipInfo.GetFriendshipReputation (live: a FriendshipReputationInfo
+-- whose friendshipFactionID is above 0 for a friendship, and whose
+-- reaction is the rank's text, as the game's reputation panel shows it).
+-- Returns nil for a faction that isn't one, "" for one whose rank can't be
+-- read (so no wrong word shows), else the text.
+local function friendshipWord(id)
+    local G = _G.C_GossipInfo
+    if not (G and id) then return nil end
+    local info = call(G.GetFriendshipReputation, id)
+    if type(info) ~= "table" then return nil end
+    local fid = number(info.friendshipFactionID)
+    if not fid or fid <= 0 then return nil end
+    local word = info.reaction
+    if readable(word) and type(word) == "string" then return word end
+    return ""
+end
+
+--   name, id, reaction, standing (words; "" when none can be read), kind ("standing", "paragon",
 --   "renown"), value and max (the bar: 0 to max), full (the top reached:
 --   no more to earn), reward (a paragon reward waits), renownLevel,
 --   r, g, b (the bar's colour)
@@ -145,7 +163,9 @@ function Data.Rep()
     reaction = number(reaction)
     low, high, value = number(low), number(high), number(value)
     rep.name, rep.id, rep.reaction = name, id, reaction
-    rep.standing = Data.StandingLabel(reaction)
+    -- A friendship faction's standing is its rank, not the reaction
+    -- (R4.4): its own word, or none.
+    rep.standing = friendshipWord(id) or Data.StandingLabel(reaction)
     rep.kind, rep.reward, rep.renownLevel, rep.full = "standing", false, nil, false
     rep.r, rep.g, rep.b = Data.StandingColour(reaction)
     -- The top standing is capped even when the client still gives it a
