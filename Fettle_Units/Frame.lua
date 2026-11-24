@@ -278,6 +278,10 @@ function UnitFrame:OnEvent(event, eventUnit)
     elseif event == "UNIT_DISPLAYPOWER" then
         self.dPower, self.dPowerColour = true, true
     else
+        -- A frame that can't be seen draws nothing: OnShow draws it in
+        -- full. A new target or focus comes before its unit watch shows
+        -- the frame, so drawing here too would draw it twice.
+        if not self.frame:IsVisible() then return end
         if event == "UNIT_NAME_UPDATE" then
             self:UpdateName()
         elseif event == "UNIT_LEVEL" then
