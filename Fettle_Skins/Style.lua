@@ -213,7 +213,9 @@ end
 -- of the frame, so it draws with the frame (layer BACKGROUND: under the
 -- frame's own art, at sublevel -8; HIGHLIGHT: only while the frame is
 -- pointed at) and shows and hides with it, with no script hooked. dx, dy:
--- inset from the frame's edges (0: all of it). alpha: the fill's own
+-- inset from the frame's edges (0: all of it); or dx a table { left, top,
+-- right, bottom } for an inset per side (read when the fill is made).
+-- alpha: the fill's own
 -- alpha (default 1). Made once per frame and layer, reused, hidden on
 -- restore. Returns the texture, or nil while it has to wait.
 function Style:Fill(f, token, layer, dx, dy, alpha)
@@ -224,8 +226,14 @@ function Style:Fill(f, token, layer, dx, dy, alpha)
         if not self:CanAdd(f) then return end
         t = f:CreateTexture(nil, layer, nil, layer == "BACKGROUND" and -8 or 0)
         t:SetTexture(WHITE)
-        t:SetPoint("TOPLEFT", f, "TOPLEFT", dx or 0, -(dy or 0))
-        t:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -(dx or 0), dy or 0)
+        local l, top, r, b
+        if type(dx) == "table" then
+            l, top, r, b = dx[1], dx[2], dx[3], dx[4]
+        else
+            l, top, r, b = dx or 0, dy or 0, dx or 0, dy or 0
+        end
+        t:SetPoint("TOPLEFT", f, "TOPLEFT", l, -top)
+        t:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -r, b)
         mine = mine or {}
         mine[layer] = t
         self.fills[f] = mine

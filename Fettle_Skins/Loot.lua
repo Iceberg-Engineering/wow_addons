@@ -22,13 +22,17 @@
 -- What changes: the loot window's NineSlice and Bg fade out and a backdrop
 -- of Fettle's takes their place; its title takes the heading face and the
 -- accent colour. Each loot element's card art (NameFrame, BorderFrame)
--- fades out and it gets a card of Fettle's in surface, with a 1 px edge in
--- the item's quality colour (uncommon and better; line2 otherwise, and
--- whenever the quality can't be read); its name and quality label take the
--- body face and keep the game's quality colours. Each roll frame's
--- toast art (Background, Border) fades out, it gets a card with the same
--- quality edge, its item name takes the body face and its timer a flat
--- accent fill. The bonus roll prompt gets the same card, faces and timer.
+-- fades out and it gets a card drawn by the style kit on the element
+-- itself: a flat surface Fill (BACKGROUND, sublevel -8, under the
+-- element's own art and text) and 1 px Edges in the item's quality colour
+-- (uncommon and better; line2 otherwise, and whenever the quality can't
+-- be read); its name and quality label take the body face and keep the
+-- game's quality tints. Each roll frame's toast art (Background, Border)
+-- fades out and it gets the same card, inset clear of its timer strip
+-- (the game puts the Timer one frame level under the roll frame, so any
+-- region of the frame drawn over the strip would hide it), its item name
+-- the body face and its timer a flat accent fill. The bonus roll prompt
+-- gets the same card above its timer, faces and timer.
 --
 -- What never changes, by design: the item buttons (Item on a loot element,
 -- IconFrame on a roll frame) and the need, greed, transmog, pass and bonus
@@ -37,7 +41,7 @@
 -- anchored to. Also left alone: where the frames are and how big (Edit
 -- Mode and the alert container own that), the quality stripe and the
 -- hover and pushed highlights, the need roll animation, the scroll bar,
--- the close button, and the loot history.
+-- the close button, empty slots, and the loot history.
 --
 -- Taint and hooks. The frames are restyled once out of combat when the
 -- skin is switched on (and on theme and profile changes). After that, two
@@ -47,39 +51,39 @@
 --     initialises loot elements (SetDataProvider, scrolling, a resize)
 --     calls self:Update() on the scroll box, a method the mixin copied onto
 --     the frame, and runs the elements' initialisers inside it; the hook
---     runs after them and restyles the elements shown.
+--     runs after them and restyles the elements shown whose data changed
+--     (it runs on every smooth-scroll step).
 --   GroupLootContainer_AddFrame, a global the game calls by name to show a
---     roll frame or the bonus roll prompt (GroupLootContainer_OpenNewFrame,
---     BonusRollFrame_StartBonusRoll). It ends with frame:Show(), so the
---     game's OnShow (which sets the item, its quality and the timer's
---     frame level) has run when the hook does. The OnShow scripts are not
---     hooked: the XML captures GroupLootFrame_OnShow, so a hook on the
---     global would never run, and no script is hooked on any game frame.
+--     roll frame (GroupLootContainer_OpenNewFrame). It ends with
+--     frame:Show(), so the game's OnShow (which sets the item and its
+--     quality) has run when the hook does, and the roll frame's card takes
+--     that roll's quality edge. The OnShow scripts are not hooked: the XML captures
+--     GroupLootFrame_OnShow, so a hook on the global would never run, and
+--     no script is hooked on any game frame.
 -- The hooks read parentKeys and fields only, call widget methods that
 -- aren't protected on regions and frames that aren't explicitly
--- protected, and two read-only lookups: an element's GetElementData
+-- protected, and three read-only lookups: an element's GetElementData
 -- accessor (a closure the scroll view gives each element, which returns
--- its data table) and GetLootRollItemInfo for a roll's quality. A quality
--- is used only after ns.readable says it isn't secret. Fettle's cards are
--- children of the game's frames below their art (as the game itself puts
--- a roll frame's timer below the frame), so they show, hide, fade and
--- slide with them, and a pooled element reused for another slot keeps its
--- one card. A card is never made inside a protected frame in combat; it
--- waits for the end of combat.
+-- its data table), GetLootRollItemInfo for a roll's quality and
+-- C_Item.GetItemQualityColor. A quality is used only after ns.readable
+-- says it isn't secret. The cards are regions of the game's frames, so
+-- they show, hide, fade and slide with them, and a pooled element reused
+-- for another slot keeps its one card. Nothing is added inside a
+-- protected frame in combat; it waits for the end of combat.
 
 local _, ns = ...
 local L = ns.L
 local Skins = ns.Skins
-local Kit = ns.host:Kit()
 
 local ROLLS = { "GroupLootFrame1", "GroupLootFrame2", "GroupLootFrame3", "GroupLootFrame4" }
 local BONUS = "BonusRollFrame"
 
--- Frame levels Fettle's cards sit below the frame they belong to: a loot
--- element's art is on the element (1 below); a roll frame's timer is put
--- 1 below the frame by its OnShow (2 below); the bonus roll prompt's
--- timer is 1 below and its black timer backing 2 below (3 below).
-local BELOW_ELEMENT, BELOW_ROLL, BELOW_BONUS = 1, 2, 3
+-- Card insets (left, top, right, bottom) that keep the timer strips
+-- clear: a roll frame's Timer is 8 px high, 2 px above its bottom edge;
+-- the bonus prompt's is 9 px high, 6 px above it, with a black backing
+-- the same size.
+local ROLL_CARD = { 0, 0, 0, 11 }
+local BONUS_CARD = { 0, 0, 0, 16 }
 
 -- Quality colours where the client has no C_Item.GetItemQualityColor.
 local QUALITY = {
@@ -93,6 +97,10 @@ local function frame(name)
 end
 
 local skin
+
+-- [element] = the data it was last styled for (weak keys: the pool's
+-- frames). Emptied at every full restyle (a theme change).
+local styled = setmetatable({}, { __mode = "k" })
 
 ---------------------------------------------------------------------------
 -- Cards and quality edges
@@ -110,26 +118,21 @@ local function qualityColour(q)
     if not q or q < 2 then return nil end
     if C_Item and C_Item.GetItemQualityColor then
         local r, g, b = C_Item.GetItemQualityColor(q)
-        if ns.readable(r) and ns.readable(g) and ns.readable(b) then return r, g, b end
+        if r and ns.readable(r) and ns.readable(g) and ns.readable(b) then return r, g, b end
     end
     local c = QUALITY[q]
     if c then return c[1], c[2], c[3] end
 end
 
--- A card of Fettle's inside the game frame f, `below` levels under it (so
--- under all of f's own art and text), shown while f is (a child of f).
-local function card(style, f, below, bg, quality)
-    local bd = style:Backdrop(f, f, 0, bg, "line2")
-    if not bd then return end
-    local level = f:GetFrameLevel() - below
-    bd:SetFrameLevel(level > 0 and level or 0)
-    bd:Show()
-    Kit.SetBorder(bd.edge, "line2")
+-- A card on the game frame f: a surface Fill (inset, or all of f) and
+-- Edges round it, in the quality's colour or line2. False while it has
+-- to wait (a protected frame in combat).
+local function card(style, f, inset, quality)
+    local fill = style:Fill(f, "surface", "BACKGROUND", inset)
+    if not fill then return false end
     local r, g, b = qualityColour(quality)
-    if r then
-        for i = 1, 4 do bd.edge[i]:SetVertexColor(r, g, b, 1) end
-    end
-    return bd
+    if r then style:Edges(f, fill, r, g, b) else style:Edges(f, fill, "line2") end
+    return true
 end
 
 ---------------------------------------------------------------------------
@@ -139,14 +142,10 @@ end
 -- The window's own chrome: done at apply (it never changes).
 local function window(style, f)
     if not ns.Plain(f) then return end
-    local c = f.TitleContainer
-    local title = type(c) == "table" and c.TitleText or nil
-    if title then
-        -- GameFontNormal is shared by the whole interface: on the string.
-        style:Font(title, "head")
-        style:TextColour(title, "accent")
-    end
-    if not ns.Usable(f.NineSlice) then return end
+    -- GameFontNormal is shared by the whole interface: on the string.
+    local title = f.TitleContainer.TitleText
+    style:Font(title, "head")
+    style:TextColour(title, "accent")
     style:Dim(f.NineSlice, 1)
     style:Dim(f.Bg, 1)
     -- Inside the window at its own level: under the title, the close
@@ -156,20 +155,22 @@ local function window(style, f)
     if bd then bd:Show() end
 end
 
--- One loot element (pooled; any template that has the card art).
+-- One loot element (pooled). An empty slot's element
+-- (LootFrameBaseElementTemplate) has no art and is left alone.
 local function element(style, e)
-    if not ns.Plain(e) or not e:IsShown() then return end
-    if not ns.Usable(e.NameFrame) or not ns.Usable(e.Text) then return end
+    if not e.NameFrame then return end
     -- A released element has no accessor (the view takes it away).
     local get = e.GetElementData
     if type(get) ~= "function" then return end
     local data = get(e)
-    local quality = type(data) == "table" and plainQuality(data.quality) or nil
+    if styled[e] == data then return end
     style:Dim(e.NameFrame, 1)
     style:Dim(e.BorderFrame, 1)
     style:Font(e.Text, "body")
-    if e.QualityText then style:Font(e.QualityText, "body") end
-    card(style, e, BELOW_ELEMENT, "surface", quality)
+    style:Font(e.QualityText, "body")
+    if card(style, e, nil, type(data) == "table" and plainQuality(data.quality) or nil) then
+        styled[e] = data
+    end
 end
 
 -- Every element the scroll box shows, walked as varargs (no table).
@@ -179,9 +180,8 @@ end
 
 local function lootElements(style, f)
     local box = f.ScrollBox
-    local target = type(box) == "table" and box.ScrollTarget or nil
-    if not ns.Plain(box) or not ns.Plain(target) then return end
-    elements(style, target:GetChildren())
+    if not ns.Plain(box) or not ns.Plain(box.ScrollTarget) then return end
+    elements(style, box.ScrollTarget:GetChildren())
 end
 
 -- After the scroll box has acquired and initialised its elements.
@@ -207,37 +207,28 @@ local function roll(style, f)
     if not ns.Plain(f) then return end
     style:Dim(f.Background, 1)
     style:Dim(f.Border, 1)
-    if f.Name then style:Font(f.Name, "body") end
-    if f.Timer then style:Bar(f.Timer, "accent") end
-    card(style, f, BELOW_ROLL, "surface", f:IsShown() and rollQuality(f) or nil)
+    style:Font(f.Name, "body")
+    style:Bar(f.Timer, "accent")
+    card(style, f, ROLL_CARD, f:IsShown() and rollQuality(f) or nil)
 end
 
 local function bonus(style, f)
     if not ns.Plain(f) then return end
     style:Dim(f.Background, 1)
     local prompt = f.PromptFrame
-    if type(prompt) == "table" then
-        local info = prompt.InfoFrame
-        if type(info) == "table" then
-            if info.Label then style:Font(info.Label, "head") end
-            if info.Cost then style:Font(info.Cost, "body") end
-        end
-        if prompt.Timer then style:Bar(prompt.Timer, "accent") end
-    end
-    local rolling = f.RollingFrame
-    if type(rolling) == "table" then
-        if rolling.Label then style:Font(rolling.Label, "head") end
-        if rolling.LootSpinnerFinalText then style:Font(rolling.LootSpinnerFinalText, "head") end
-    end
-    local count = f.CurrentCountFrame
-    if type(count) == "table" and count.Text then style:Font(count.Text, "body") end
-    card(style, f, BELOW_BONUS, "surface")
+    style:Font(prompt.InfoFrame.Label, "head")
+    style:Font(prompt.InfoFrame.Cost, "body")
+    style:Bar(prompt.Timer, "accent")
+    style:Font(f.RollingFrame.Label, "head")
+    style:Font(f.RollingFrame.LootSpinnerFinalText, "head")
+    style:Font(f.CurrentCountFrame.Text, "body")
+    card(style, f, BONUS_CARD)
 end
 
--- After the game shows a roll frame or the bonus roll prompt.
+-- After the game shows a roll frame (for its roll's quality). The bonus
+-- roll prompt it also shows needs nothing more: its card, faces and timer
+-- were set at apply and don't change.
 local function rollAdded(_, f)
-    if type(f) ~= "table" then return end
-    if f == frame(BONUS) then return bonus(skin.style, f) end
     for _, name in ipairs(ROLLS) do
         if f == frame(name) then return roll(skin.style, f) end
     end
@@ -249,6 +240,7 @@ end
 
 local function restyle()
     local style = skin.style
+    wipe(styled)
     local f = frame("LootFrame")
     if f then
         window(style, f)
@@ -277,7 +269,7 @@ skin = Skins.Register({
     IsLoaded = function() return frame("LootFrame") ~= nil or frame(ROLLS[1]) ~= nil end,
     Apply = function(self)
         local f = frame("LootFrame")
-        if f and type(f.ScrollBox) == "table" then Skins.Hook(self, f.ScrollBox, "Update", boxUpdated) end
+        if f then Skins.Hook(self, f.ScrollBox, "Update", boxUpdated) end
         Skins.HookGlobal(self, "GroupLootContainer_AddFrame", rollAdded)
         restyle()
     end,
