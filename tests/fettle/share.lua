@@ -35,7 +35,9 @@ T.check(S.Describe(d):find("Profile Raid: settings for Units; its own theme, Dus
 T.check(not DB.ProfileExists("Raid (2)"), "nothing written by decoding")
 
 -- Import into a new profile, with a theme name that doesn't clash.
+local before = layout()["Units.player"]
 local name = assert(S.Import(d, "Raid (2)", { layout = false }))
+T.eq(layout()["Units.player"], before, "positions untouched unless asked")
 T.eq(name, "Raid (2)", "imported under the new name")
 local p = DB.GetProfile("Raid (2)")
 T.eq(p.Units.player.width, 300, "settings copied")
@@ -60,7 +62,7 @@ d = assert(S.Decode(make({ v = 1, kind = "profile", name = "Evil|cff", profile =
     theme = "neutral",
     Units = { player = { width = "wide", height = 50, bogus = true }, classColours = false },
     ["bad key!"] = { x = 1 },
-    Later = { anything = { 1, 2, 3 }, deep = { a = { b = { c = { d = { e = { f = { g = { h = { i = 1 } } } } } } } } } },
+    Group = { anything = { 1, 2, 3 }, deep = { a = { b = { c = { d = { e = { f = { g = { h = { i = 1 } } } } } } } } } },
 }, theme = { base = "nope", accent = { 2, 0, 0 }, bad = { 1, 0, 0 }, fonts = { body = "C:\\evil.ttf" } },
     layout = { ["Units.player"] = { "NOWHERE", 1, 2 }, ok = { "TOP", 10, -10, 9 } } })))
 T.eq(d.name, "Imported", "a name with | is replaced")
@@ -69,8 +71,8 @@ T.eq(d.profile.Units.player.height, 50, "right type kept")
 T.eq(d.profile.Units.player.bogus, nil, "unknown key dropped")
 T.eq(d.profile.Units.classColours, false, "known key kept")
 T.eq(d.profile["bad key!"], nil, "odd module names dropped")
-T.eq(d.profile.Later.anything[2], 2, "a module not loaded here keeps plain data")
-T.eq(d.profile.Later.deep.a.b.c.d.e.f.g, nil, "but not too deep")
+T.eq(d.profile.Group.anything[2], 2, "a known module not loaded here keeps plain data")
+T.eq(d.profile.Group.deep.a.b.c.d.e.f.g, nil, "but not too deep")
 T.eq(d.theme, nil, "a theme only travels with a profile that uses it")
 d = assert(S.Decode(make({ v = 1, kind = "profile", name = "T", profile = { theme = "X" },
     theme = { base = "nope", accent = { 2, 0, 0 }, bad = { 1, 0, 0 }, fonts = { body = "C:\\evil.ttf" } },
@@ -82,8 +84,40 @@ T.eq(d.theme.fonts, nil, "only offered fonts")
 T.eq(d.layout["Units.player"], nil, "unknown anchor dropped")
 T.eq(d.layout.ok[4], 2, "scale clamped")
 local big = {}
-for i = 1, 5100 do big[i] = 1 end
-T.eq(select(2, S.Decode(make({ v = 1, kind = "profile", profile = { Later = big } }))), "that string holds more than a profile can", "too many values")
+for i = 1, 600 do big[i] = 1 end
+S.MAX_NODES = 500 -- (real strings compress far better than the test's)
+T.eq(select(2, S.Decode(make({ v = 1, kind = "profile", profile = { Group = big } }))), "that string holds more than a profile can", "too many values")
+S.MAX_NODES = 5000
+-- More of the rules.
+d = assert(S.Decode(make({ v = 1, kind = "profile", name = "  ", profile = {
+    Units = { player = { hideGame = true, width = 1e300, height = -0.5, [5] = true } },
+    Junk = { a = 1 }, Larder = { b = 2 }, theme = "?",
+}, layout = { far = { "TOP", 9000, 0 } } })))
+T.eq(d.profile.Units.player.hideGame, true, "a setting whose default is false comes through")
+T.eq(d.profile.Units.player.width, nil, "absurd numbers dropped")
+T.eq(d.profile.Units.player.height, -0.5, "ordinary ones kept")
+T.eq(d.profile.Units.player[5], nil, "number keys in a map dropped")
+T.eq(d.profile.Junk, nil, "unknown modules dropped")
+T.eq(d.profile.Larder, nil, "modules that don't keep settings in a profile dropped")
+T.eq(d.profile.theme, nil, "a wildcard theme name dropped")
+T.eq(d.name, "Imported", "an empty name gets one")
+T.eq(d.layout, nil, "positions far off the screen dropped")
+T.eq(select(2, S.Decode(make({ v = 1, kind = "profile", profile = 5 }))), "that string is damaged or incomplete", "a profile that isn't a table")
+d = assert(S.Decode(make({ v = 1, kind = "profile", name = ("n"):rep(60), profile = {} })))
+T.eq(#d.name, 36, "long names shortened so a suffix fits")
+d = assert(S.Decode(make({ v = 1, kind = "profile", name = "Raid", profile = {}, theme = { base = "neutral", fonts = { head = F.Themes.FONTS.mono } } })))
+-- The compression call uses only the method (no level).
+local seen
+local real = C_EncodingUtil.CompressString
+C_EncodingUtil.CompressString = function(src, method, level) seen = { method, level } return real(src) end
+S.Export("Raid")
+C_EncodingUtil.CompressString = real
+T.check(seen[1] == Enum.CompressionMethod.Deflate and seen[2] == nil, "deflate at the default level")
+-- Fonts travel with a theme when they are offered ones.
+d = assert(S.Decode(make({ v = 1, kind = "profile", name = "T", profile = { theme = "Mine" },
+    theme = { base = "neutral", fonts = { head = F.Themes.FONTS.mono, body = "C:\\x.ttf" } } })))
+T.eq(d.theme.fonts.head, F.Themes.FONTS.mono, "an offered font travels")
+T.eq(d.theme.fonts.body, nil, "another file doesn't")
 
 -- A client without C_EncodingUtil says so.
 local saved = C_EncodingUtil

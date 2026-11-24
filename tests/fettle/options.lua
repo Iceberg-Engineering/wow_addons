@@ -509,6 +509,9 @@ T.check(not tp:IsShown() and win.prompt:IsShown(), "asks for a name")
 T.eq(win.prompt.input:GetText(), "Share me (imported)", "suggests one that's free")
 win.prompt.input.scripts.OnEnterPressed(win.prompt.input)
 T.eq(F.DB.GetProfile("Share me (imported)").theme, "neutral", "imported")
+-- The positions switch shows its real state on the next import.
+findButton(win, "Import a profile"):Click()
+T.eq(tp.withLayout, false, "positions off for a new import")
 
 -- Status words never repeat themselves.
 F.Modules.state.Units = { status = "missing", reason = "not installed" }
