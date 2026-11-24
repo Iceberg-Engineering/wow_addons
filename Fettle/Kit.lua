@@ -82,9 +82,8 @@ function Kit.Restyle()
     for _, fn in pairs(styled) do fn() end
 end
 
--- Windows, fonts and self-sizing buttons, so a text or window size change
--- (UX-08) reaches the ones already built without touching colours.
-local windows, fonted, labelled = {}, {}, {}
+-- Windows, so a window size change (UX-08) reaches the ones already built.
+local windows = {}
 local function scaled(f)
     windows[#windows + 1] = f
     f:SetScale(Kit.windowScale())
@@ -92,12 +91,26 @@ local function scaled(f)
 end
 Kit.scaled = scaled
 
--- New sizes: fonts set again, buttons measured again, windows rescaled.
+-- Rescale a frame where it stands: point offsets are in the frame's own
+-- scaled units, so they are converted to keep it in the same place.
+local function rescale(f, new)
+    local old = f:GetScale() or 1
+    if old == new then return end
+    if f:GetNumPoints() == 1 then
+        local point, rel, relPoint, x, y = f:GetPoint(1)
+        f:ClearAllPoints()
+        f:SetPoint(point, rel, relPoint, (x or 0) * old / new, (y or 0) * old / new)
+    end
+    f:SetScale(new)
+end
+Kit.Rescale = rescale
+
+-- A new window size: open and closed windows (and an open list) rescale.
 function Kit.Resize()
-    for _, fn in pairs(fonted) do fn() end
-    for _, b in ipairs(labelled) do b:SetLabel(b.label:GetText() or "") end
-    if Kit.Refont then Kit.Refont() end
-    for _, f in ipairs(windows) do f:SetScale(Kit.windowScale()) end
+    local new = Kit.windowScale()
+    for _, f in ipairs(windows) do rescale(f, new) end
+    local list = Kit.DropdownPopup and Kit.DropdownPopup()
+    if list and list:IsShown() then list:Hide() end
 end
 
 ---------------------------------------------------------------------------
@@ -146,9 +159,8 @@ function Kit.Text(parent, which, size, token, justify)
     local fs = parent:CreateFontString(nil, "OVERLAY")
     fs:SetJustifyH(justify or "LEFT")
     fs.token = token or "text"
-    fonted[fs] = function() Kit.setFont(fs, which or "body", size or 12) end
     remember(fs, function()
-        fonted[fs]()
+        Kit.setFont(fs, which or "body", size or 12)
         fs:SetTextColor(c(fs.token))
     end)
     return fs
@@ -269,7 +281,6 @@ function Kit.Button(parent, label, onClick, opts)
         self.label:SetText(words)
         if not opts.width then self:SetWidth(math.max(24, 24 + self.label:GetStringWidth())) end
     end
-    labelled[#labelled + 1] = b
     b:SetLabel(label)
     if opts.width then b:SetWidth(opts.width) end
     local function hover(on)

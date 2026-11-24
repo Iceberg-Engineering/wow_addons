@@ -870,7 +870,8 @@ local function build()
         self:StopMovingOrSizing()
         if docked then return end
         local point, _, relPoint, px, py = self:GetPoint(1)
-        db().point = { point, relPoint, px, py }
+        -- With the scale: offsets are in the window's own scaled units.
+        db().point = { point, relPoint, px, py, self:GetScale() }
     end)
     f:SetScript("OnDragStart", function(self)
         if not docked then self:StartMoving() end
@@ -892,7 +893,8 @@ local function place(how)
     end
     local p = db().point
     if p then
-        frame:SetPoint(p[1], UIParent, p[2], p[3], p[4])
+        local k = (tonumber(p[5]) or 1) / (frame:GetScale() or 1)
+        frame:SetPoint(p[1], UIParent, p[2], (tonumber(p[3]) or 0) * k, (tonumber(p[4]) or 0) * k)
     else
         frame:SetPoint("CENTER")
     end
