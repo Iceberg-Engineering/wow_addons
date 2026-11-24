@@ -110,6 +110,21 @@ end
 Options.tabChanged = function(wi, ti) if started then Windows.RefreshTab(wi, ti) end end
 Options.tabRenamed = function(wi) if started then Windows.Relayout(wi) end end
 
+-- Which chat shows (Fettle's Chat page, roadmap R2.4): Chinwag's windows
+-- (db.showWindows) and the game's chat windows (db.hideGame hides them).
+-- Applied at once, except that the game's chat windows, once hidden, come
+-- back only after a /reload. Returns true in that case.
+function ns.ApplyShow()
+    if not started then return false end
+    Windows.hideAll = db.showWindows == false
+    if db.hideGame ~= false then
+        Capture.HideGame()
+        if Capture.oldWhisperMode and not db.oldWhisperMode then db.oldWhisperMode = Capture.oldWhisperMode end
+    end
+    rebuild()
+    return db.hideGame == false and Capture.GameHidden()
+end
+
 ---------------------------------------------------------------------------
 -- Slash command
 ---------------------------------------------------------------------------
@@ -216,7 +231,8 @@ events:SetScript("OnEvent", function(_, event, arg1, arg2)
                 Windows.ImportHistory(char.history, p.historyHours * 3600)
             end
             char.history = nil
-            Capture.Start()
+            Windows.hideAll = db.showWindows == false
+            Capture.Start(db.hideGame == false)
             if FCF_OpenTemporaryWindow then hooksecurefunc("FCF_OpenTemporaryWindow", Windows.PopOutWhisper) end
             if Capture.oldWhisperMode then db.oldWhisperMode = Capture.oldWhisperMode end
             Windows.Build(active())

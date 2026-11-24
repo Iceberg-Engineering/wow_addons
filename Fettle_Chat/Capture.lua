@@ -39,6 +39,12 @@ local current -- the record being built while the formatter runs
 local dedupe = Core.NewDeduper()
 local hidden -- parent for the game's chat windows
 local handledFrames = {} -- Blizzard chat frames we hid and hooked
+local watchedFrames = {} -- Blizzard chat frames whose AddMessage we hooked
+-- True while the game's chat windows are kept (Fettle's "both" choice,
+-- roadmap R2.4): Chinwag still reads every line, but leaves the game's
+-- windows, their input box, buttons and whisper setting alone. Hiding them
+-- later works at once; showing them again needs a /reload.
+local keepGame = false
 local editBoxes = {} -- the game's input boxes we moved
 
 Capture.sink = function() end -- set by Chinwag.lua: sink(text, r, g, b, rec)
@@ -262,14 +268,17 @@ end
 local function onBlizzardAddMessage(frame, text, r, g, b, id, _, _, event, eventArgs)
     if isCombatLog(frame) then return end -- the combat log isn't chat
     if type(event) == "string" and event:sub(1, 9) == "CHAT_MSG_" then
-        if GAME_FORMATS[event] and frame == DEFAULT_CHAT_FRAME then
+        if GAME_FORMATS[event] and (frame == DEFAULT_CHAT_FRAME or keepGame) then
+            -- Kept game windows: a whisper shown in two of them is one line.
+            if keepGame and dedupe(GetTime(), frame, text, id) then return end
             local partner = type(eventArgs) == "table" and eventArgs[2] or nil
             emit(text, r, g, b, tagWhisper({ groups = eventGroups[event] or { "WHISPER" } }, event, partner))
             return
         end
-        -- Shouldn't happen (we silenced it), but if the game re-registered
-        -- an event, Chinwag already has this line from its own frame.
-        silence(frame)
+        -- Chinwag already has this line from its own frame. A hidden window
+        -- shouldn't print it (we silenced it), but if the game re-registered
+        -- an event, silence it again.
+        if not keepGame then silence(frame) end
         return
     end
     if dedupe(GetTime(), frame, text, id) then return end
@@ -289,14 +298,21 @@ local function takeEditBox(frame)
     end
 end
 
+-- Hear what a game chat window prints (once per window).
+local function watchFrame(frame)
+    if not frame or watchedFrames[frame] then return end
+    watchedFrames[frame] = true
+    hooksecurefunc(frame, "AddMessage", onBlizzardAddMessage)
+end
+
 local function handleFrame(frame)
     if not frame or handledFrames[frame] then return end
     handledFrames[frame] = true
+    watchFrame(frame)
     frame:SetParent(hidden)
     local tab = _G[(frame:GetName() or "") .. "Tab"]
     if tab then tab:SetParent(hidden) end
     silence(frame)
-    hooksecurefunc(frame, "AddMessage", onBlizzardAddMessage)
     -- The game sets a window's message types again on some events; silence
     -- it again right after.
     for _, method in ipairs({ "RegisterForMessages", "AddMessageGroup", "AddSingleMessageType",
@@ -306,15 +322,51 @@ local function handleFrame(frame)
     takeEditBox(frame)
 end
 
-function Capture.HideGameChat()
-    for _, name in ipairs(CHAT_FRAMES or {}) do handleFrame(_G[name]) end
+local function eachGameChat(fn)
+    for _, name in ipairs(CHAT_FRAMES or {}) do fn(_G[name]) end
     local max = (Constants and Constants.ChatFrameConstants and Constants.ChatFrameConstants.MaxChatWindows) or NUM_CHAT_WINDOWS or 10
-    for i = 1, max do handleFrame(_G["ChatFrame" .. i]) end
+    for i = 1, max do fn(_G["ChatFrame" .. i]) end
+end
+
+function Capture.HideGameChat()
+    if keepGame then
+        -- Kept: only hear what they print.
+        eachGameChat(watchFrame)
+        return
+    end
+    eachGameChat(handleFrame)
     for _, name in ipairs({ "GeneralDockManager", "QuickJoinToastButton", "CombatLogQuickButtonFrame_Custom" }) do
         local f = _G[name]
         if f then f:SetParent(hidden) end
     end
 end
+
+-- Inline whispers: Chinwag shows whispers in its tabs, and "pop out"
+-- whisper windows would land in the hidden frame. (Chinwag.lua keeps the
+-- old value and puts it back on /chinwag off.)
+local function inlineWhispers()
+    if GetCVar and SetCVar and GetCVar("whisperMode") ~= "inline" then
+        Capture.oldWhisperMode = GetCVar("whisperMode")
+        SetCVar("whisperMode", "inline")
+    end
+end
+
+-- Hide the game's chat windows now, after they were kept ("both" changed
+-- to Chinwag's or neither). Safe at any time: chat windows aren't protected.
+function Capture.HideGame()
+    if not keepGame or not capture then return end
+    keepGame = false
+    Capture.HideGameChat()
+    inlineWhispers()
+end
+
+-- True when the game's chat windows were hidden this session (they come
+-- back only after a /reload).
+function Capture.GameHidden()
+    return next(handledFrames) ~= nil
+end
+
+function Capture.KeepsGame() return keepGame end
 
 ---------------------------------------------------------------------------
 -- Start
@@ -328,7 +380,8 @@ local GAME_BUTTONS = { "ChatFrameMenuButton", "ChatFrameChannelButton", "ChatFra
     "ChatFrameToggleVoiceMuteButton", "TextToSpeechButtonFrame" }
 
 function Capture.SetGameButtonsShown(on, anchor)
-    if not hidden then return end
+    -- Kept game windows keep their own buttons.
+    if not hidden or keepGame then return end
     on = on and anchor ~= nil
     for _, name in ipairs(GAME_BUTTONS) do
         local b = _G[name]
@@ -357,8 +410,10 @@ function Capture.SetGameButtonsShown(on, anchor)
     end
 end
 
-function Capture.Start()
+-- keep: leave the game's chat windows as they are (Fettle's "both").
+function Capture.Start(keep)
     if capture then return end
+    keepGame = keep and true or false
     eventGroups = Core.BuildEventGroups(ChatTypeGroup)
     buildIdMap()
     hidden = CreateFrame("Frame", nil, UIParent)
@@ -377,12 +432,7 @@ function Capture.Start()
     -- Whisper windows the game opens later, and any window made later.
     if FCF_OpenTemporaryWindow then hooksecurefunc("FCF_OpenTemporaryWindow", Capture.HideGameChat) end
     if FCF_OpenNewWindow then hooksecurefunc("FCF_OpenNewWindow", Capture.HideGameChat) end
-    -- Chinwag shows whispers in its tabs; "pop out" whisper windows would land in the hidden frame.
-    -- (Chinwag.lua keeps the old value and puts it back on /chinwag off.)
-    if GetCVar and SetCVar and GetCVar("whisperMode") ~= "inline" then
-        Capture.oldWhisperMode = GetCVar("whisperMode")
-        SetCVar("whisperMode", "inline")
-    end
+    if not keepGame then inlineWhispers() end
 end
 
 -- Test hooks.
