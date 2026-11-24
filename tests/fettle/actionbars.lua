@@ -103,12 +103,13 @@ local function onPage(newstate)
         for _, btn in ipairs(bar1.buttons) do
             local f = btn.frame
             local child = setfenv(assert(loadstring(f:GetAttribute("_childupdate-" .. what))),
-                { self = f, message = msg })
-            child()
+                { self = f, message = msg, GetActionInfo = GetActionInfo,
+                    IsPressHoldReleaseSpell = C_Spell.IsPressHoldReleaseSpell })
+            T.secure(child) -- a secure snippet, as in the client
         end
         updates[#updates + 1] = msg
     end }
-    setfenv(assert(loadstring(bar1.header:GetAttribute("_onstate-page"))), env)()
+    T.secure(setfenv(assert(loadstring(bar1.header:GetAttribute("_onstate-page"))), env))
     return bar1.header:GetAttribute("page"), updates
 end
 local page = onPage("3")
@@ -116,6 +117,17 @@ T.eq(page, 3, "page 3")
 T.eq(b1:GetAttribute("action"), 25, "page 3: button 1 is slot 25")
 T.eq(bar1.buttons[12].frame:GetAttribute("action"), 36, "button 12 is slot 36")
 T.eq(bar1.buttons[1].slot, 25, "and the button redrew from the snippet")
+-- A page change (it can come in combat) marks a press-and-hold spell on
+-- the new slot in the snippet itself.
+T.world.holdSpells = { [357208] = true }
+T.world.actions[37] = { texture = 5, spell = 357208 }
+T.enterCombat()
+onPage("4")
+T.eq(b1:GetAttribute("pressAndHoldAction"), true, "page change in combat: press-and-hold spell marked")
+onPage("3")
+T.eq(b1:GetAttribute("pressAndHoldAction"), false, "and unmarked on a page without one")
+T.leaveCombat()
+T.world.actions[37], T.world.holdSpells = nil, nil
 special.vehicle = true
 T.eq(onPage("possess"), 16, "possess with a vehicle bar: the vehicle page")
 special.vehicle, special.override = false, true
