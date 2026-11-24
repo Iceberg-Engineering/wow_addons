@@ -3688,6 +3688,9 @@ function T.installMicroBags(opts)
 
     container = newObject("Frame", "MicroMenuContainer", UIParent)
     menu = newObject("Frame", "MicroMenu", container)
+    -- WoW Forever's MicroMenu art (Camelot MainMenuBarMicroMenu.xml).
+    menu.BorderArt = menu:CreateTexture()
+    menu.BackgroundArt = menu:CreateTexture()
     home = menu
     local eye = newObject("Button", "QueueStatusButton", container)
     eye:SetSize(45, 45)

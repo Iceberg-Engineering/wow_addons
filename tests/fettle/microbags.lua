@@ -250,6 +250,8 @@ T.check(allIn(game.micro, Hidden), "hidden: under Fettle's hidden frame")
 ns.SetMicroWhich("fettle")
 ns.SetMicroWhich("game")
 T.check(allIn(game.micro, MicroMenu), "the game's: back in MicroMenu")
+T.eq(MicroMenu.BorderArt:GetAlpha(), 1, "the game's: its border drawn")
+T.eq(MicroMenu.BackgroundArt:GetAlpha(), 1, "and its background")
 for _, b in ipairs(game.micro) do
     for _, p in ipairs(b.points) do
         T.check(p[2] ~= micro.inner and p[2] ~= Hidden, b.name .. " anchored where the game put it, not to Fettle's frames")
@@ -267,6 +269,8 @@ T.eq(W.taintedMenuLayouts, 0, "and no game layout ran from Fettle's code on the 
 ---------------------------------------------------------------------------
 ns.SetMicroWhich("none")
 T.check(allIn(game.micro, Hidden), "hidden again")
+T.eq(MicroMenu.BorderArt:GetAlpha(), 0, "hidden: the game's empty micro menu border not drawn")
+T.eq(MicroMenu.BackgroundArt:GetAlpha(), 0, "nor its background")
 T.check(Hidden:IsVisible() and Hidden.alpha == 0, "the hidden frame is shown, at zero alpha")
 T.eq(Hidden.points[1][1] .. " " .. Hidden.points[1][4], "TOPRIGHT -10000", "and off the screen")
 T.eq(Hidden.mouse, false, "taking no mouse")
@@ -281,6 +285,7 @@ T.eq(size(micro), "384x40", "laid out")
 ---------------------------------------------------------------------------
 T.enterVehicle()
 T.check(allIn(game.micro, MicroMenu), "in a vehicle the buttons are lent back to MicroMenu")
+T.eq(MicroMenu.BorderArt:GetAlpha(), 1, "in a vehicle the menu's art shows with its buttons")
 T.eq(MicroMenu:GetParent(), OverrideActionBar, "which the vehicle bar has")
 T.eq(game.micro[2].points[1][2], MicroMenu, "laid out by the game's own code")
 T.eq(game.micro[2].points[1][4], 27, "in the game's grid")
@@ -295,6 +300,7 @@ db.micro.fade = false
 ns.Apply()
 T.leaveVehicle()
 T.check(allIn(game.micro, micro.inner), "out of the vehicle they come back")
+T.eq(MicroMenu.BorderArt:GetAlpha(), 0, "and the empty menu's art goes again")
 T.eq(at(game.micro[1]), "CENTER micro TOPLEFT 16,-20", "to their places")
 T.eq(W.taintedMenuLayouts, 0, "still none of the game's layout from Fettle's code")
 
@@ -430,8 +436,19 @@ local function dividersAlpha()
 end
 T.eq(BagsBar.BorderArt:GetAlpha(), 0, "Fettle's: the game's bag bar border not drawn")
 T.eq(dividersAlpha(), 0, "nor its dividers")
+-- A divider the pool hasn't made yet (one more bag shown) while away.
+-- (These shows and hides are the test's own, not counted below.)
+local flips0 = flips
+CharacterBag3Slot:Hide()
+T.secure(function() BagsBar:Layout() end)
+CharacterBag3Slot:Show()
+BagsBar.HorizontalDividersPool.free = {}
 T.secure(function() BagsBar:Layout() end)
 T.eq(dividersAlpha(), 0, "nor dividers the game makes again")
+-- One back in the pool while away (a bag hidden), for the return below.
+CharacterBag3Slot:Hide()
+T.secure(function() BagsBar:Layout() end)
+flips = flips0
 T.check(allIn(game.bags, bags.inner), "its buttons in Fettle's bar")
 editMode(true)
 T.check(bagsBarHeld(), "Edit Mode open: the game's empty BagsBar held, out of sight (and its Edit Mode box)")
@@ -444,8 +461,17 @@ ns.SetBagsWhich("game")
 T.check(bagsBarFree(), "the game's: BagsBar back under UIParent, shown, no reload")
 T.check(allIn(game.bags, BagsBar), "with its buttons")
 T.eq(BagsBar.BorderArt:GetAlpha(), 1, "the game's: its border drawn again")
+flips0 = flips
+CharacterBag3Slot:Show()
+flips = flips0
 T.secure(function() BagsBar:Layout() end)
-T.eq(dividersAlpha(), 1, "and its dividers")
+T.eq(dividersAlpha(), 1, "and its dividers, also one taken back from the pool")
+ns.SetBagsWhich("none")
+editMode(false)
+T.eq(BagsBar.BorderArt:GetAlpha(), 0, "hidden, Edit Mode closed: the shown, empty BagsBar draws no border")
+T.eq(dividersAlpha(), 0, "nor dividers")
+editMode(true)
+ns.SetBagsWhich("game")
 ns.SetBagsWhich("none")
 T.check(bagsBarHeld(), "hidden: held again")
 T.check(allIn(game.bags, Hidden), "its buttons in Fettle's off-screen frame")
