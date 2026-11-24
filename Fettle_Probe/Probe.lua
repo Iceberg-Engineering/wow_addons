@@ -252,6 +252,15 @@ local function calculatorChecks()
     if bars then
         local why = bars.calculatorDropped
         record("Fettle heal prediction calculator dropped", type(why) == "string" and why or "no")
+        -- R3.4: a failed call no longer drops it; the last errors kept.
+        -- describeOne checks for a secret first: "nil", "SECRET", "string"...
+        local function lastError(err)
+            local kind = describeOne(err)
+            if kind == "string" then return err:sub(1, 140) end
+            return kind == "nil" and "none" or kind
+        end
+        record("Fettle heal prediction calculator last error", lastError(bars.calculatorError))
+        record("Fettle heal prediction getters last error", lastError(bars.gettersError))
     end
     local ok, calc = try("CreateUnitHealPredictionCalculator()", CreateUnitHealPredictionCalculator)
     if not ok or calc == nil then return end
@@ -374,7 +383,35 @@ local function unitChecks(unit)
     auraChecks(unit)
 end
 
+-- R3.4, for 1.4b: does the client let addon code compare a secret with
+-- nil? Lua itself would answer false; a client that refuses it raises.
+-- Fettle checks issecretvalue first either way; this settles whether that
+-- order matters. Recorded only when the value really is secret (in combat
+-- health is); "not secret here" otherwise.
+local function secretNilCheck(label, get)
+    local ok, out = pcall(function()
+        local v = get()
+        if not (issecretvalue and issecretvalue(v)) then return "not secret here" end
+        local a = v == nil -- secret-ok: this comparison is what the probe tests
+        local b = v ~= nil -- secret-ok: likewise
+        return "allowed: == nil gives " .. shown(a) .. ", ~= nil gives " .. shown(b)
+    end)
+    if ok then
+        record(label, out)
+    else
+        local msg = describeOne(out) == "string" and out:gsub("^.-:%d+: ", "") or "non-string error"
+        record(label, "ERROR: " .. msg:sub(1, 140))
+    end
+end
+
 local function generalChecks()
+    secretNilCheck("secret == nil (number, UnitHealth(player))", function() return UnitHealth("player") end)
+    secretNilCheck("secret == nil (boolean, calculator clamped)", function()
+        local calc = CreateUnitHealPredictionCalculator()
+        UnitGetDetailedHealPrediction("player", "player", calc)
+        local _, clamped = calc:GetDamageAbsorbs()
+        return clamped
+    end)
     try("C_Secrets.HasSecretRestrictions()", function() return C_Secrets.HasSecretRestrictions() end)
     try("C_Secrets.GetPowerTypeSecrecy(ComboPoints)", function() return C_Secrets.GetPowerTypeSecrecy(Enum.PowerType.ComboPoints) end)
     try("type() of a secret", function() return type(UnitHealth("player")) end)
