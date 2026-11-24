@@ -133,8 +133,10 @@ function Item.New(parent, deposit)
     p.level = over:CreateFontString(nil, "OVERLAY")
     p.level:SetPoint("TOPRIGHT", -2, -2)
     p.level:SetJustifyH("RIGHT")
-    p.deposit = deposit and true or nil -- (a bag window slot)
-    if deposit then p.catch = ns.Deposit.NewCatcher(b) end
+    -- A bag slot gets its catcher only once catchers are in use (the
+    -- game's bank hidden at a banker; Deposit.lua makes them then).
+    p.deposit = deposit and true or nil
+    if deposit then ns.Deposit.Attach(b) end
     Item.Style(b)
     b:HookScript("OnLeave", onLeave)
     return b

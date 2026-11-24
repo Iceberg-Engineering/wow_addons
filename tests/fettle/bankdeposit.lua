@@ -129,8 +129,11 @@ T.eq(BankFrame:GetActiveBankType(), 0, "its OnShow picked the character bank")
 T.check(W.IsShown(), "Fettle's bags open")
 T.check(not Deposit.active, "no catchers: the game's click works")
 local potion = W.Button(0, 1)
-T.check(P[potion].catch ~= nil, "the bag slot has a catcher")
-T.check(not P[potion].catch:IsShown(), "hidden")
+-- (R4-P3) "Both" never shows a catcher, so none is made, and the modifier
+-- keys are not followed.
+T.eq(P[potion].catch, nil, "no catcher made for the bag slot")
+T.check(not Deposit.Made(), "none made at all")
+T.check(not Deposit.watcher:IsEventRegistered("MODIFIER_STATE_CHANGED"), "MODIFIER_STATE_CHANGED not registered")
 T.eq(T.mouseClick(potion, "RightButton"), "game", "the right-click is the game's")
 T.eq(T.lastUse(), "deposit:0", "and stores the potion in the character bank")
 T.check(T.world.useLog[#T.world.useLog].secure, "from the game's own code")
@@ -168,6 +171,14 @@ T.check(BankFrame:IsShown() and not BankFrame:IsVisible(), "shown to the game, n
 -- (It ran its OnShow while it was visible earlier; the stale tab is still
 -- there, but Fettle's click doesn't read it.)
 T.check(Deposit.active, "catchers up at the banker")
+-- (R4-P3) Made now, the first time they are wanted: one per bag slot.
+local catchers, slots = 0, 0
+W.EachButton(function(b)
+    slots = slots + 1
+    if P[b].catch then catchers = catchers + 1 end
+end)
+T.check(Deposit.Made() and slots > 0 and catchers == slots, ("a catcher for every bag slot (%d of %d)"):format(catchers, slots))
+T.check(Deposit.watcher:IsEventRegistered("MODIFIER_STATE_CHANGED"), "the modifier keys followed now")
 T.check(W.IsShown() and BW.IsShown(), "Fettle's bags and bank open")
 local bread = W.Button(0, 4)
 local c = P[bread].catch
@@ -323,6 +334,7 @@ T.eq(T.lastUse(n), "deposit:0", "after combat it is stored")
 T.banker(false)
 T.check(not Deposit.active, "no catchers away from the banker")
 T.check(not P[W.Button(0, 1)].catch:IsShown(), "hidden")
+T.check(not Deposit.watcher:IsEventRegistered("MODIFIER_STATE_CHANGED"), "and the modifier keys no longer followed")
 W.SetShown(true)
 T.world.bags[0][7] = item(4541, "Freshly Baked Bread", { classID = 0 })
 W.Refresh()
