@@ -12,6 +12,7 @@
 --   Skins.lua    the skin registry: on and off, load-on-demand targets,
 --                theme and profile changes, hooks
 --   Tracker.lua  the quest tracker skin (4.5)
+--   Talents.lua  the talent window skin (4.8): outer chrome only
 --   Page.lua     the settings page and the first refresh
 
 local _, ns = ...
@@ -19,6 +20,7 @@ local _, ns = ...
 -- One table per skin, keyed by its id. A new skin adds its line here.
 ns.DEFAULTS = {
     tracker = { enabled = true },
+    talents = { enabled = true },
 }
 
 ns.host = Fettle.NewHost("Skins", { defaults = ns.DEFAULTS })
