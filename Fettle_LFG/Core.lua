@@ -209,6 +209,7 @@ function Core.Search(categoryID, picked)
         if picked and picked[id] then ids[#ids + 1] = id end
     end
     if #ids == 0 then ids = Core.Activities(categoryID) end
+    Core.Invalidate() -- the old results go
     C_LFGList.Search(categoryID, 0, 0, nil, false, nil, ids)
     return true
 end
@@ -262,6 +263,8 @@ function Core.ReadResult(id)
     }
     if row.mood == 0 then row.mood = nil end
     if not row.name or row.name == "" then return nil end
+    row.readAt = GetTime()
+    row.nameLower = row.name:lower()
 
     if solo then
         local r = who and who.lfgRoles -- secret-ok: checked first
@@ -307,6 +310,7 @@ function Core.ReadResult(id)
     else
         row.activity = ""
     end
+    row.activityLower = row.activity:lower()
     return row
 end
 
@@ -325,8 +329,16 @@ function Core.Members(id, size)
 end
 
 -- Every result we can read: rows, total found (or nil and why).
+-- Rows are read once and kept until the results change: Core.Invalidate()
+-- on a new search or results, Core.Invalidate(id) when one result updates.
+-- Callers must not change the returned list (Filter makes a new one).
+local cachedRows, cachedTotal
 function Core.Collect()
-    if Core.Locked() then return nil, "locked" end
+    if Core.Locked() then
+        cachedRows = nil
+        return nil, "locked"
+    end
+    if cachedRows then return cachedRows, cachedTotal end
     local get = C_LFGList.GetFilteredSearchResults or C_LFGList.GetSearchResults
     local total, results = get()
     local rows = {}
@@ -334,7 +346,28 @@ function Core.Collect()
         local row = Core.ReadResult(id)
         if row then rows[#rows + 1] = row end
     end
-    return rows, total or #rows
+    cachedRows, cachedTotal = rows, total or #rows
+    return cachedRows, cachedTotal
+end
+
+-- Forget the read rows (all, or just result id, which is read again now).
+function Core.Invalidate(id)
+    if id and cachedRows then
+        for i, row in ipairs(cachedRows) do
+            if row.id == id then
+                local fresh = not Core.Locked() and Core.ReadResult(id)
+                if fresh then cachedRows[i] = fresh else table.remove(cachedRows, i) end
+                return
+            end
+        end
+    end
+    cachedRows = nil
+end
+
+-- How long a row has been listed, counted on from when it was read.
+function Core.Age(row)
+    if not row.age then return nil end
+    return row.age + (GetTime() - (row.readAt or GetTime()))
 end
 
 ---------------------------------------------------------------------------
@@ -352,7 +385,7 @@ Core.AnyTrue = anyTrue
 
 -- Does a row pass the filters? f = {show, minLevel, maxLevel, roles, moods,
 -- classes, activities, text, hideDelisted}. Your own listing always shows.
-function Core.Matches(row, f)
+function Core.Matches(row, f, text)
     if row.self then return true end
     if f.hideDelisted and row.delisted then return false end
     if f.show == "players" and not row.solo then return false end
@@ -390,23 +423,34 @@ function Core.Matches(row, f)
         if not ok then return false end
     end
 
-    local text = f.text and f.text:lower():gsub("^%s+", ""):gsub("%s+$", "") or ""
+    text = text or Core.FilterText(f)
     if text ~= "" then
-        local hay = (row.name .. "\n" .. (row.comment or "") .. "\n" .. (row.activity or "")):lower()
-        for _, id in ipairs(row.activities) do
-            hay = hay .. "\n" .. Core.ActivityName(id):lower()
-            local info = Core.ActivityInfo(id)
-            if info and info.fullName then hay = hay .. "\n" .. info.fullName:lower() end
+        local hay = row.hay
+        if not hay then
+            -- Built once per row, the first time a text filter needs it.
+            hay = (row.name .. "\n" .. (row.comment or "") .. "\n" .. (row.activity or "")):lower()
+            for _, id in ipairs(row.activities) do
+                hay = hay .. "\n" .. Core.ActivityName(id):lower()
+                local info = Core.ActivityInfo(id)
+                if info and info.fullName then hay = hay .. "\n" .. info.fullName:lower() end
+            end
+            row.hay = hay
         end
         if not hay:find(text, 1, true) then return false end
     end
     return true
 end
 
+-- The search text as matched: lower case, trimmed.
+function Core.FilterText(f)
+    return f.text and f.text:lower():gsub("^%s+", ""):gsub("%s+$", "") or ""
+end
+
 function Core.Filter(rows, f)
     local out = {}
+    local text = Core.FilterText(f)
     for _, row in ipairs(rows) do
-        if Core.Matches(row, f) then out[#out + 1] = row end
+        if Core.Matches(row, f, text) then out[#out + 1] = row end
     end
     return out
 end
@@ -424,11 +468,11 @@ end
 
 -- Sort keys and how to read each from a row (nil sorts last either way).
 Core.SORT_KEYS = {
-    name = function(r) return r.name:lower() end,
+    name = function(r) return r.nameLower end,
     level = function(r) return r.level end,
     class = function(r) return r.class and Core.ClassName(r.class):lower() or nil end,
     role = function(r) local k = roleRank(r); return k < 4 and k or nil end,
-    dungeon = function(r) return r.activity ~= "" and r.activity:lower() or nil end,
+    dungeon = function(r) return r.activity ~= "" and r.activityLower or nil end,
     mood = function(r) return r.mood end,
     size = function(r) return r.size end,
     age = function(r) return r.age end,
@@ -448,7 +492,7 @@ function Core.Sort(rows, key, desc)
             if desc then return va > vb end
             return va < vb
         end
-        local na, nb = a.name:lower(), b.name:lower()
+        local na, nb = a.nameLower, b.nameLower
         if na ~= nb then return na < nb end
         return a.id < b.id
     end)

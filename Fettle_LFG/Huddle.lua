@@ -306,21 +306,29 @@ events:SetScript("OnEvent", function(_, event, arg1)
     elseif event == "LFG_LIST_SEARCH_RESULTS_RECEIVED" then
         ns.searching = false
         ns.searchFailed = false
+        Core.Invalidate()
+        ns.RequestRefresh()
+    elseif event == "LFG_LIST_SEARCH_RESULT_UPDATED" then
+        Core.Invalidate(arg1) -- just that result is read again
         ns.RequestRefresh()
     elseif event == "LFG_LIST_AVAILABILITY_UPDATE" or event == "PLAYER_LEVEL_UP"
         or (event == "CVAR_UPDATE" and arg1 == "disableSuggestedLevelActivityFilter") then
         Core.ClearCache()
+        Core.Invalidate()
         ns.RequestRefresh()
     elseif event == "CVAR_UPDATE" then
         return
     elseif event == "LFG_LIST_ACTIVE_ENTRY_UPDATE" then
         ns.Listing.OnEntryUpdate()
+        Core.Invalidate() -- "your listing" may have changed
         ns.RequestRefresh()
     elseif event == "LFG_LIST_SEARCH_FAILED" then
         ns.searching = false
         ns.searchFailed = true
+        Core.Invalidate()
         ns.RequestRefresh()
     else
+        if event == "GROUP_ROSTER_UPDATE" then Core.Invalidate() end
         ns.RequestRefresh()
     end
 end)

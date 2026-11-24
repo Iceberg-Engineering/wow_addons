@@ -27,8 +27,14 @@ function UI.color(hex, alpha)
 end
 local color = UI.color
 
--- Our font, or the game's text font when the file is refused.
+-- Our font, or the game's text font when the file is refused. Key
+-- "player" is the game's own font, for text players write (names, notes):
+-- it has the fallbacks for every script; ours cover Latin only.
 function UI.setFont(fs, key, size)
+    if key == "player" then
+        fs:SetFont(STANDARD_TEXT_FONT, size, "")
+        return
+    end
     fs:SetFont(UI.FONTS[key], size, "")
     if not fs:GetFont() then fs:SetFont(STANDARD_TEXT_FONT, size, "") end
 end
@@ -218,12 +224,13 @@ function UI.chip(parent, label, get, set)
 end
 
 -- A flat one-line text box.
-function UI.textBox(parent, width, mono)
+-- player: the box takes text players write (the game's font, see setFont).
+function UI.textBox(parent, width, mono, player)
     local box = CreateFrame("EditBox", nil, parent)
     box:SetSize(width, 22)
     UI.fill(box, "BACKGROUND", UI.SURFACE):SetAllPoints()
     UI.border(box, UI.LINE2)
-    local font = mono and UI.FONTS.mono or UI.FONTS.body
+    local font = player and STANDARD_TEXT_FONT or mono and UI.FONTS.mono or UI.FONTS.body
     box:SetFont(font, 12, "")
     if not box:GetFont() then box:SetFont(STANDARD_TEXT_FONT, 12, "") end
     box:SetTextColor(color(UI.INK))
