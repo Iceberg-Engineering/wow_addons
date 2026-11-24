@@ -637,6 +637,44 @@ for _, e in ipairs(page.options) do
     if e.type == "text" then T.check(e.text:find("%.$"), "text is a sentence") end
 end
 T.eq(table.concat(tabs, ","), "XP,Reputation,Micro menu,Bag bar", "four tabs")
+-- Each tab's entries; "" holds those before the first tab, which Kit
+-- shows above every tab: only the intro.
+local inTab, current = { [""] = {} }, ""
+for _, e in ipairs(page.options) do
+    if e.type == "tab" then
+        current = e.text
+        inTab[current] = {}
+    else
+        local t = inTab[current]
+        t[#t + 1] = e.label or (e.type .. ":" .. tostring(e.text))
+    end
+end
+T.eq(#inTab[""], 1, "only the intro above the tabs")
+T.eq(page.options[1].type, "text", "the intro")
+T.check(page.options[1].text:find("micro menu", 1, true) and page.options[1].text:find("bag bar", 1, true),
+    "the intro names all four bars")
+local function tabList(name) return table.concat(inTab[name] or {}, "|") end
+-- The XP and reputation choice opens the XP tab and the Reputation tab
+-- (one tab for both is too tall: tests/fettle/page_budget.lua).
+T.eq(tabList(""), "text:" .. page.options[1].text, "no choice above the tabs")
+T.check(tabList("XP"):find("^XP and reputation bars shown|XP bar|") ~= nil, "the XP tab opens with the choice")
+T.check(tabList("Reputation"):find("^XP and reputation bars shown|Reputation bar|") ~= nil, "so does the Reputation tab")
+for _, name in ipairs({ "Micro menu", "Bag bar" }) do
+    T.check(not tabList(name):find("XP and reputation bars shown", 1, true), name .. ": no XP and reputation choice")
+end
+T.check(tabList("Micro menu"):find("^Micro menu shown") ~= nil, "the micro menu tab opens with its own choice")
+T.check(tabList("Bag bar"):find("^Bag bar shown") ~= nil, "the bag bar tab with its own")
+-- The two dropdowns are one setting; neither is greyed by the other.
+local choices = {}
+for _, e in ipairs(page.options) do
+    if e.label == "XP and reputation bars shown" then choices[#choices + 1] = e end
+end
+T.eq(#choices, 2, "the choice twice")
+T.check(not choices[1].enabledWhen and not choices[2].enabledWhen, "never greyed")
+choices[2].set("game")
+T.eq(choices[1].get(), "game", "set on the Reputation tab, read on the XP tab")
+choices[1].set("fettle")
+T.eq(choices[2].get(), "fettle", "and back")
 local which = entry("XP and reputation bars shown")
 T.eq(which.choices, F.Which.CHOICES, "the four choices")
 which.set("game")
