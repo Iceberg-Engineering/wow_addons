@@ -509,6 +509,28 @@ do
     rawset(tip, "GetName", nil)
     T.check(T.tipLines():find("Item level 80", 1, true), "the item level on a long tooltip")
     T.eq(named, 0, "the second read builds no line names")
+    -- An item whose data isn't loaded yet: no level now, and the line
+    -- once GET_ITEM_INFO_RECEIVED has filled it in (the game refreshes).
+    ns.Item.Forget()
+    levels[19019] = nil
+    T.tipItem(19019)
+    T.check(not T.tipLines():find("Item level", 1, true), "not loaded yet: no item level line")
+    levels[19019] = 80
+    T.tipItem(19019)
+    T.check(T.tipLines():find("Item level 80", 1, true), "loaded: the item level line appears")
+    -- A comparison tooltip beside it, refreshed with it: each keeps its own
+    -- item, so neither asks the game again.
+    local shop = _G.ShoppingTooltip1
+    T.tipItem(6948, shop)
+    asked = 0
+    C_Item.GetItemInfo = function(...) asked = asked + 1 return realInfo(...) end
+    C_Item.GetItemInfoInstant = function(...) asked = asked + 1 return realInstant(...) end
+    C_Item.GetDetailedItemLevelInfo = function(...) asked = asked + 1 return realLevel(...) end
+    T.tipItem(19019)
+    T.tipItem(6948, shop)
+    C_Item.GetItemInfo, C_Item.GetItemInfoInstant, C_Item.GetDetailedItemLevelInfo = realInfo, realInstant, realLevel
+    T.eq(asked, 0, "the hovered and the comparison tooltip refresh with no new questions")
+    T.check(T.tipLines():find("Item level 80", 1, true), "the hovered item keeps its level")
     T.tipItem(19019)
 end
 T.check(not T.tipLines():find("Item ID", 1, true), "item ID off by default")

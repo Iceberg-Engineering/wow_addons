@@ -42,34 +42,50 @@ end
 
 local GEAR = { [2] = true, [4] = true } -- weapons, armour
 
--- The last item asked about and what the game said of it. The game
--- refreshes a hovered item's tooltip every 0.2 s, running the post-call
--- each time for the same item; one entry is enough to answer those from
--- here. Only readable answers are kept (a quality not loaded yet is asked
--- again). Item.Forget() empties it (tests).
-local last = {}
-function Item.Forget() last = {} end
+-- Per tooltip, the last item asked about and what the game said of it.
+-- The game refreshes a hovered item's tooltip every 0.2 s, running the
+-- post-call each time for the same item (the comparison tooltips beside
+-- it for theirs), so one entry per tooltip answers those from here. Only
+-- final answers are kept: a quality or item level not loaded yet (nil,
+-- secret, or a level of 1 or less) is asked again next time, so the line
+-- appears once GET_ITEM_INFO_RECEIVED has filled it in; "not gear" is
+-- kept only when the item's class was read. Item.Forget() empties it
+-- (tests).
+local lasts = setmetatable({}, { __mode = "k" })
+function Item.Forget() lasts = setmetatable({}, { __mode = "k" }) end
 
-local function quality(item)
-    if last.item == item and last.quality then return last.quality end
+-- The entry for tip and item, made fresh when the item changed.
+local function entry(tip, item)
+    local last = lasts[tip]
+    if not last or last.item ~= item then
+        last = { item = item }
+        lasts[tip] = last
+    end
+    return last
+end
+
+local function quality(tip, item)
+    local last = lasts[tip]
+    if last and last.item == item and last.quality then return last.quality end
     local q = select(3, C_Item.GetItemInfo(item))
     if not (readable(q) and type(q) == "number") then return nil end
-    if last.item ~= item then last = { item = item } end
-    last.quality = q
+    entry(tip, item).quality = q
     return q
 end
 
--- The item level to show for gear, or nil (false kept: not gear, or none).
-local function gearLevel(item)
-    if last.item == item and last.level ~= nil then return last.level or nil end
-    local level = false
+-- The item level to show for gear, or nil (false kept: not gear).
+local function gearLevel(tip, item)
+    local last = lasts[tip]
+    if last and last.item == item and last.level ~= nil then return last.level or nil end
     local _, _, _, _, _, classID = C_Item.GetItemInfoInstant(item)
-    if readable(classID) and GEAR[classID] then -- secret-ok (checked)
+    if not (readable(classID) and type(classID) == "number") then return nil end -- unknown: ask again
+    local level = false
+    if GEAR[classID] then -- secret-ok (checked)
         local l = C_Item.GetDetailedItemLevelInfo(item)
-        if readable(l) and type(l) == "number" and l > 1 then level = l end
+        if not (readable(l) and type(l) == "number" and l > 1) then return nil end -- not loaded yet: ask again
+        level = l
     end
-    if last.item ~= item then last = { item = item } end
-    last.level = level
+    entry(tip, item).level = level
     return level or nil
 end
 
@@ -82,14 +98,14 @@ function Item.OnItem(tip, data)
     local link = linkOf(tip, data)
     local item = link or id
     if db.qualityBorder and item and C_Item.GetItemInfo then
-        local q = quality(item)
+        local q = quality(tip, item)
         if q and q >= 2 and C_Item.GetItemQualityColor then
             local r, g, b = C_Item.GetItemQualityColor(q)
             if r then ns.Style.Border(tip, r, g, b) end
         end
     end
     if db.itemLevel and item and not hasLineStarting(tip, ITEM_LEVEL_WORD) then
-        local level = gearLevel(item)
+        local level = gearLevel(tip, item)
         if level then
             local r, g, b = host:Color("warn")
             tip:AddLine(L["Item level %d"]:format(level), r, g, b)
