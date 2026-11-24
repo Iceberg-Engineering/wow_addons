@@ -1,13 +1,24 @@
 -- Fettle_Units: cast bars for the player, target and focus (roadmap 2.3;
 -- docs/fettle/DESIGN.md, "Cast bars").
 --
--- Cast times may be secret. The bar takes them as its min and max (allowed
--- with secrets) and an OnUpdate, which exists only while a cast shows, sets
--- the value to GetTime() in milliseconds. Remaining-time text and draining
--- channels need maths on the times, so they only happen when the times are
--- readable; a channel with secret times fills instead, and so does an
--- empowered channel (Evoker), as in the game's own bar. "Is it casting?" is
--- answered by castBarID, which is never secret.
+-- The bar is driven the way the game's own timer bars are (12.x): a
+-- duration object (UnitCastingDuration, UnitChannelDuration,
+-- UnitEmpoweredChannelDuration) handed to StatusBar:SetTimerDuration, which
+-- animates the bar in C, smoothly, even when the times are secret. Casts
+-- fill, channels drain (RemainingTime), empowered channels fill and hold, as
+-- on the game's bar. Clients without those APIs, or one that refuses the
+-- duration, fall back to values relative to the cast start (0 to the
+-- cast's length), set from an OnUpdate: never the raw millisecond times,
+-- which are so large (milliseconds since the computer started) that the
+-- bar's 32-bit floats can only step in 8-64 ms, and the bar jumps. With
+-- secret times and no duration API, the times go to the bar as they are
+-- (allowed with secrets) and it fills from the clock, as before.
+--
+-- Remaining-time text needs maths on the times, so it only shows when they
+-- are readable. "Is it casting?" is answered by castBarID, which is never
+-- secret. The OnUpdate, which exists only while a cast shows, does that
+-- check every 0.25 s and the text every 0.1 s, plus the bar on the fallback
+-- path.
 --
 -- A cast that is interrupted or fails stays up for a moment in red with
 -- the word, then fades (roadmap 2.16). Empowered casts with readable times
@@ -218,7 +229,8 @@ end
 function CastBar:Ended(word)
     local host = ns.host
     self.ending = true
-    self.bar:SetMinMaxValues(0, 1)
+    self.mode = nil
+    self.bar:SetMinMaxValues(0, 1) -- also stops a timer duration
     self.bar:SetValue(1)
     self.bar:SetStatusBarColor(host:Color("bad"))
     self.name:SetText(word)
@@ -275,29 +287,76 @@ end
 local CHECK_EVERY = 0.25 -- seconds between "still casting?" checks
 local function onUpdate(f, elapsed)
     local self = f.owner
-    local nowMs = GetTime() * 1000
-    if self.drain then
-        self.bar:SetValue(self.startMs + self.endMs - nowMs)
-    else
-        self.bar:SetValue(nowMs)
+    elapsed = elapsed or 0
+    local mode = self.mode
+    -- "timer": the game moves the bar. "relative": readable times, values
+    -- from 0 to the cast's length. "clock": secret times as the bar's
+    -- range, value from the clock (no maths on the times).
+    if mode == "relative" then
+        local nowMs = GetTime() * 1000
+        if self.drain then
+            self.bar:SetValue(self.endMs - nowMs)
+        else
+            self.bar:SetValue(nowMs - self.startMs)
+        end
+    elseif mode == "clock" then
+        self.bar:SetValue(GetTime() * 1000)
     end
     if self.showTime then
-        self.textWait = self.textWait - (elapsed or 0)
+        self.textWait = self.textWait - elapsed
         if self.textWait <= 0 then
             self.textWait = TEXT_EVERY
-            local left = (self.endMs - nowMs) / 1000
+            local left = self.endMs / 1000 - GetTime()
             self.time:SetFormattedText("%.1f", left > 0 and left or 0)
         end
     end
     -- A missed stop event must not leave the bar up (and this OnUpdate
     -- running): look again every CHECK_EVERY. castBarID is never secret.
-    self.checkWait = self.checkWait - (elapsed or 0)
+    self.checkWait = self.checkWait - elapsed
     if self.checkWait <= 0 then
         self.checkWait = CHECK_EVERY
         if select(10, UnitCastingInfo(self.display)) == nil and select(11, UnitChannelInfo(self.display)) == nil then
             self:Stop()
         end
     end
+end
+
+-- StatusBar enums (12.x), with their documented values for safety.
+local function enumValue(enum, key, default)
+    local e = Enum and Enum[enum]
+    return e and e[key] or default
+end
+
+-- Hands the cast's duration object to the bar, which then animates itself.
+-- False when the client has no such API, or it or the bar refuses (the
+-- duration is passed straight on: never tested or read here, as it may be
+-- secret).
+local function setTimer(bar, unit, channel, empowered, direction, immediate)
+    local duration
+    if empowered then
+        duration = UnitEmpoweredChannelDuration(unit, true) -- with the hold at max, as the game's bar
+    elseif channel then
+        duration = UnitChannelDuration(unit)
+    else
+        duration = UnitCastingDuration(unit)
+    end
+    bar:SetTimerDuration(duration, immediate, direction)
+end
+function CastBar:Timer(channel, empowered)
+    local bar = self.bar
+    if not bar.SetTimerDuration then return false end
+    if empowered then
+        if not UnitEmpoweredChannelDuration then return false end
+    elseif channel then
+        if not UnitChannelDuration then return false end
+    elseif not UnitCastingDuration then
+        return false
+    end
+    -- Channels drain, casts and empowered channels fill, as on the game's bar.
+    local direction = channel and not empowered and enumValue("StatusBarTimerDirection", "RemainingTime", 1)
+        or enumValue("StatusBarTimerDirection", "ElapsedTime", 0)
+    return (pcall(setTimer, bar, self.display, channel, empowered, direction,
+        enumValue("StatusBarInterpolation", "Immediate", 0)))
 end
 
 -- empowered: an empowered channel (Evoker), which fills like a cast and
@@ -316,9 +375,17 @@ function CastBar:Start(channel, empowered, name, icon, startMs, endMs, notInterr
     self.shield:SetAlphaFromBoolean(notInterruptible, 0.6, 0)
     local colour = channel and not empowered and "good" or "accent"
     self.bar:SetStatusBarColor(host:Color(colour))
-    self.bar:SetMinMaxValues(startMs, endMs)
-    -- Draining a channel and showing time left need the times in Lua.
+    -- Draining a channel without a duration object needs the times in Lua.
     self.drain = channel and open and not empowered
+    if self:Timer(channel, empowered) then
+        self.mode = "timer" -- no SetMinMaxValues after this: it clears the timer
+    elseif open then
+        self.mode = "relative"
+        self.bar:SetMinMaxValues(0, endMs - startMs)
+    else
+        self.mode = "clock"
+        self.bar:SetMinMaxValues(startMs, endMs)
+    end
     self.showTime = s.showTime and open
     -- Secret times are kept only by the bar; the OnUpdate never reads them.
     if open then
