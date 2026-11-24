@@ -15,6 +15,9 @@ T.world.actions[61] = { texture = 136224 }
 T.world.bindings.ACTIONBUTTON1 = { "1" }
 T.world.bindings.ACTIONBUTTON2 = { "SHIFT-MOUSEWHEELUP", "2" }
 T.world.bindings.MULTIACTIONBAR1BUTTON1 = { "CTRL-1" }
+-- The hooks ActionBars puts on the game's bars run as Fettle's code (the
+-- mock's hooksecurefunc); hookCount says which and how often.
+local _, hookCount = T.trackHooks()
 T.addon("Fettle_ActionBars")
 local F = T.loadAddon("Fettle", { modulesOn = true })
 T.login()
@@ -234,12 +237,19 @@ T.check(_G.MultiBar5.parent == UIParent, "game bar 6 kept by default")
 -- Every hidden game bar has the core's SetParent guard (R2.10), not only
 -- the pet and stance bars: a bar the game moves (Edit Mode putting a
 -- managed bar back in its container) is hidden again after combat.
+-- The bar holds the game's secure action buttons, so it is protected in
+-- combat: the hook makes no protected call then (R4.10).
 local hiddenBars = _G.MultiBarBottomLeft.parent
+T.eq(hookCount[_G.MultiBarBottomLeft] and hookCount[_G.MultiBarBottomLeft].SetParent, 1, "its SetParent hooked once")
+rawset(_G.MultiBarBottomLeft, "protected", true)
+local callsBefore = #T.world.secureCalls
 T.enterCombat()
 T.secure(function() _G.MultiBarBottomLeft:SetParent(UIParent) end)
 T.check(_G.MultiBarBottomLeft.parent == UIParent, "the game's move stands in combat")
 T.leaveCombat()
+T.eq(#T.world.secureCalls, callsBefore, "the SetParent hook makes no protected call in combat")
 T.check(_G.MultiBarBottomLeft.parent == hiddenBars, "game bar 2 hidden again after combat")
+rawset(_G.MultiBarBottomLeft, "protected", nil)
 T.check(not bar6.on, "Fettle's bar 6 off by default")
 T.eq(T.world.overrideBindings["MULTIBAR5"], nil, "no bindings taken for a bar that's off")
 

@@ -54,6 +54,9 @@ T.world.sv.FettleDB = { profiles = { Default = { Units = {
     pet = keep(), classPower = { enabled = false, hideGame = false },
     cast = { target = keep(), focus = keep() },
 } } } }
+-- The hooks Units puts on the game's frames run as Fettle's code (the
+-- mock's hooksecurefunc); hookCount says which and how often.
+local _, hookCount = T.trackHooks()
 T.addon("Fettle_Units")
 local F = T.loadAddon("Fettle", { modulesOn = true })
 T.login()
@@ -96,6 +99,19 @@ T.check(PetFrame:IsVisible(), "the pet frame shows again inside the lifted conta
 T.check(near(container:GetScale(), 1.2), "container at its own scale times the player frame's")
 PlayerFrame:SetScale(1.2)
 T.check(near(container:GetScale(), 0.96), "and follows a new frame size")
+T.eq(hookCount[PlayerFrame] and hookCount[PlayerFrame].SetScale, 1, "the player frame's SetScale hooked once")
+-- A new frame size in combat (the game's code): the hook makes no
+-- protected call; the container, which holds the protected pet frame,
+-- follows after combat.
+rawset(container, "protected", true)
+T.enterCombat()
+T.secure(function() PlayerFrame:SetScale(1.0) end)
+T.check(near(container:GetScale(), 0.96), "in combat: waits")
+T.leaveCombat()
+T.eq(#T.world.secureCalls, 0, "the SetScale hook makes no protected call in combat")
+T.check(near(container:GetScale(), 0.8), "followed after combat")
+rawset(container, "protected", nil)
+PlayerFrame:SetScale(1.2)
 
 -- Class power hidden, pet kept: only class power goes.
 ns.SetWhich("classPower", "fettle")
@@ -156,6 +172,7 @@ T.check(not TargetFrame:IsShown(), "not in combat")
 T.leaveCombat()
 T.check(TargetFrame:IsShown(), "after combat")
 T.eq(#T.world.secureCalls, 0, "with no protected calls in combat")
+T.eq(hookCount[TargetFrame] and hookCount[TargetFrame].Hide, 1, "its Hide hooked once")
 -- Then the cast bar hidden too: the whole frame goes.
 ns.SetWhich("cast.target", "fettle")
 T.check(not spellbar:IsVisible() and not spellbar:IsEventRegistered("UNIT_SPELLCAST_START"), "cast bar hidden")
@@ -163,6 +180,15 @@ T.check(TargetFrame.parent ~= UIParent and not ns.Hide.Emptied("TargetFrame"), "
 local hiddenParent = TargetFrame.parent
 TargetFrame:SetParent(UIParent)
 T.check(TargetFrame.parent == hiddenParent, "and put back under the hidden frame if the game moves it")
+T.eq(hookCount[TargetFrame] and hookCount[TargetFrame].SetParent, 1, "its SetParent hooked once")
+-- The game moving it in combat: the hook makes no protected call; it goes
+-- back under the hidden frame after combat.
+T.enterCombat()
+T.secure(function() TargetFrame:SetParent(UIParent) end)
+T.check(TargetFrame.parent == UIParent, "moved by the game in combat: left until combat ends")
+T.leaveCombat()
+T.eq(#T.world.secureCalls, 0, "the SetParent hook makes no protected call in combat")
+T.check(TargetFrame.parent == hiddenParent, "then put back under the hidden frame")
 TargetFrame:Hide()
 T.check(not TargetFrame:IsShown(), "no longer shown again once hidden whole")
 -- Focus: its game frame is hidden by default, so with its cast bar kept it
