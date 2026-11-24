@@ -250,33 +250,55 @@ for _, event in ipairs(UNIT_EVENTS) do IS_UNIT_EVENT[event] = true end
 for _, event in ipairs(UnitBars.PREDICTION_EVENTS) do IS_UNIT_EVENT[event] = true end
 local IS_PREDICTION_EVENT = UnitBars.IS_PREDICTION_EVENT
 
+-- Health, power and heal prediction events only mark what changed and
+-- queue the frame (UnitBars.Queue, the game's own pattern): Flush draws
+-- each once at the next frame, however many came in between. The rest
+-- are rare and draw at once.
 function UnitFrame:OnEvent(event, eventUnit)
     -- A unit event for the other of the pair (the player while the vehicle
     -- is shown, say) is not for this frame now.
     if IS_UNIT_EVENT[event] and eventUnit ~= nil and eventUnit ~= self.display then return end
     if IS_PREDICTION_EVENT[event] then
-        self:UpdatePrediction()
+        self.dPredict = true
     elseif event == "UNIT_MAXHEALTH" then
-        self:UpdateHealth()
-        self:UpdatePrediction(true)
+        self.dHealth, self.dMax, self.dPredict = true, true, true
     elseif event == "UNIT_HEALTH" then
-        self:UpdateHealth()
+        self.dHealth = true
         -- The game clamps heals, absorbs and heal absorbs to the health
         -- (and the glow depends on it), so they are worked out again.
-        if self.predict and UnitBars.PredictionWanted(ns.host:GetDB()) then self:UpdatePrediction() end
+        if self.predict and UnitBars.PredictionWanted(ns.host:GetDB()) then self.dPredict = true end
     elseif event == "UNIT_POWER_FREQUENT" or event == "UNIT_MAXPOWER" then
-        self:UpdatePower()
+        self.dPower = true
     elseif event == "UNIT_DISPLAYPOWER" then
-        self:UpdatePower(true)
-    elseif event == "UNIT_NAME_UPDATE" then
-        self:UpdateName()
-    elseif event == "UNIT_LEVEL" then
-        self:UpdateLevel()
-    elseif event == "UNIT_FLAGS" or event == "UNIT_FACTION" then
-        self:UpdateColour()
+        self.dPower, self.dPowerColour = true, true
     else
-        self:Update()
+        if event == "UNIT_NAME_UPDATE" then
+            self:UpdateName()
+        elseif event == "UNIT_LEVEL" then
+            self:UpdateLevel()
+        elseif event == "UNIT_FLAGS" or event == "UNIT_FACTION" then
+            self:UpdateColour()
+        else
+            self:Update()
+        end
+        return
     end
+    UnitBars.Queue(self)
+end
+
+-- The flush (UnitBars.Queue): each marked part once. Marks are cleared
+-- first, so a part that fails is not retried every frame.
+function UnitFrame:Flush()
+    local health, max, predict, power, powerColour = self.dHealth, self.dMax, self.dPredict, self.dPower, self.dPowerColour
+    self:ClearMarks()
+    if not UnitExists(self.display) then return end
+    if health then self:UpdateHealth() end
+    if power then self:UpdatePower(powerColour) end
+    if predict then self:UpdatePrediction(max) end
+end
+
+function UnitFrame:ClearMarks()
+    self.dHealth, self.dMax, self.dPredict, self.dPower, self.dPowerColour = false, false, false, false, false
 end
 
 -- The polled update (target of target): bars and status only; name,
@@ -289,6 +311,7 @@ function UnitFrame:Poll()
 end
 
 function UnitFrame:Update()
+    self:ClearMarks() -- anything marked is drawn here already
     self.display = self:DisplayUnit()
     if not UnitExists(self.display) then return end
     self:UpdateName()

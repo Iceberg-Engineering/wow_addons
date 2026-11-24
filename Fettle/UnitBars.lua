@@ -27,6 +27,37 @@ function UnitBars.NewBar(parent)
     return b
 end
 
+-- Once-per-frame redraws, the game's own pattern for its raid frames
+-- (CompactUnitFrame_SetHealthDirty and CompactUnitFrame_OnUpdate): a unit
+-- event only marks what changed on the frame and queues it here; the
+-- frame's :Flush() redraws it once, at the next OnUpdate. A heal that
+-- sends UNIT_HEALTH and UNIT_HEAL_PREDICTION in the same frame is drawn
+-- once. One flush frame for every unit and group frame, with an OnUpdate
+-- only while something is queued: nothing runs while nothing changed.
+-- Two lists swapped at each flush, so queueing makes no tables; obj.queued
+-- keeps an object in a list at most once.
+local queue, spare, count = {}, {}, 0
+local flusher = CreateFrame("Frame") -- no parent: runs with the UI hidden too
+local function flush(f)
+    f:SetScript("OnUpdate", nil)
+    local list, n = queue, count
+    queue, spare, count = spare, list, 0
+    -- All taken off first, so one failing Flush can't strand the others
+    -- (their marks stay set, and the next event queues them again).
+    for i = 1, n do list[i].queued = false end
+    for i = 1, n do list[i]:Flush() end
+end
+function UnitBars.Queue(obj)
+    if obj.queued then return end
+    obj.queued = true
+    count = count + 1
+    queue[count] = obj
+    if count == 1 then flusher:SetScript("OnUpdate", flush) end
+end
+-- For tests and /fettle perf: is a flush waiting?
+function UnitBars.FlushPending() return count > 0 end
+UnitBars.flusher = flusher
+
 -- Health as 0 to 100, for text: UnitHealthPercent scaled by a curve, so
 -- no maths happens on the (secret) value in Lua. Nil without that API.
 local percentCurve

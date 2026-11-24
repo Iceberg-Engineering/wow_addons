@@ -141,16 +141,13 @@ end)
 -- button's own unit events.
 --
 -- Roster changes (the same unit token now someone else): each header sets
--- its buttons' unit again on GROUP_ROSTER_UPDATE, which redraws them
--- (Button:SetUnit). As a safety net in case it doesn't, a shown button is
--- redrawn here only when its unit's GUID differs from the one it drew, or
--- when either is secret or unknown, so the usual cost stays one redraw a
--- change.
-local readable = Fettle.UnitBars.Readable
-local function rosterCheck(b)
-    local guid = UnitGUID(b.unit)
-    if b.guid == nil or not readable(guid) or guid ~= b.guid then b:Update() end -- secret-ok (checked)
-end
+-- its buttons' unit again on GROUP_ROSTER_UPDATE, and Button:SetUnit
+-- redraws only a button whose person changed. As a safety net in case the
+-- client skips OnAttributeChanged for an unchanged value, each shown
+-- button is also checked once at the next frame (Button:MarkRoster, so a
+-- burst of roster events is one check): redrawn only when its unit's GUID
+-- differs from the one it drew, or either is secret or unknown. A roster
+-- event where nobody changed redraws nothing.
 local events = CreateFrame("Frame")
 for _, e in ipairs({ "GROUP_ROSTER_UPDATE", "PLAYER_ROLES_ASSIGNED", "RAID_TARGET_UPDATE", "PARTY_LEADER_CHANGED",
     "PLAYER_ENTERING_WORLD" }) do
@@ -160,7 +157,7 @@ events:SetScript("OnEvent", function(_, event)
     for _, b in ipairs(ns.buttons) do
         if b.unit and b.frame:IsVisible() then
             if event == "GROUP_ROSTER_UPDATE" then
-                rosterCheck(b)
+                b:MarkRoster()
             elseif event == "RAID_TARGET_UPDATE" then
                 b:UpdateMarker()
             elseif event == "PARTY_LEADER_CHANGED" then

@@ -109,7 +109,35 @@ T.check(type(player.events.events.UNIT_HEALTH) == "table" and player.events.even
     "unit events registered per unit")
 T.world.units.player.health = 300
 T.fire("UNIT_HEALTH", "player")
+T.nextFrame()
 T.eq(player.health.value, 300, "health event updates the bar")
+-- Once per frame (R3.3): health, power and prediction events only mark
+-- the frame; the shared flush draws each part once at the next frame.
+do
+    local UnitBars = F.UnitBars
+    local health, power = 0, 0
+    local realHealth, realPower = ns.UnitFrame.UpdateHealth, ns.UnitFrame.UpdatePower
+    player.UpdateHealth = function(self, ...) health = health + 1 return realHealth(self, ...) end
+    player.UpdatePower = function(self, ...) power = power + 1 return realPower(self, ...) end
+    for i = 1, 10 do
+        T.world.units.player.health = 300 + i
+        T.fire("UNIT_HEALTH", "player")
+        T.fire("UNIT_POWER_FREQUENT", "player")
+    end
+    T.eq(health, 0, "player frame: nothing drawn while the events come in")
+    T.check(UnitBars.flusher.scripts.OnUpdate ~= nil, "the flush frame waits for the next frame")
+    T.nextFrame()
+    T.eq(health, 1, "ten health events in a frame: one draw")
+    T.eq(power, 1, "ten power events: one draw")
+    T.eq(player.health.value, 310, "with the last value")
+    T.eq(UnitBars.flusher.scripts.OnUpdate, nil, "and the OnUpdate gone once idle")
+    T.nextFrame()
+    T.eq(health, 1, "an idle frame draws nothing")
+    player.UpdateHealth, player.UpdatePower = nil, nil
+    T.world.units.player.health = 300
+    T.fire("UNIT_HEALTH", "player")
+    T.nextFrame()
+end
 
 -- The game's player and target frames stay by default (they carry class
 -- resources and target auras Fettle doesn't have yet); hiding them is a
@@ -148,15 +176,18 @@ T.eq(focus.name.text, "Boss", "focus updated on change")
 T.eq(focus.level.text, "??", "boss level")
 T.world.units.pet = { name = "Shadowfiend", health = 10, maxHealth = 10, level = 60 }
 T.fire("UNIT_PET", "player")
+T.nextFrame()
 T.eq(pet.name.text, "Shadowfiend", "pet updated on UNIT_PET")
 T.check(_G.FocusFrame.parent ~= UIParent and _G.PetFrame.parent ~= UIParent, "game focus and pet frames hidden")
 T.check(_G.TargetFrameToT.parent == UIParent, "game target of target stays with the game's target frame")
 T.check(ns.Hide.CanHide("target") and not ns.Hide.CanHide("targettarget"), "no separate hide switch for target of target")
 T.world.units.targettarget = { name = "Rogue", health = 1, maxHealth = 1, level = 60 }
 T.fire("UNIT_TARGET", "target")
+T.nextFrame()
 T.eq(tot.name.text, "Rogue", "UNIT_TARGET on the target updates target of target")
 T.world.units.pet.name = "Mechano-Hog"
 T.fire("UNIT_EXITED_VEHICLE", "player")
+T.nextFrame()
 T.eq(pet.name.text, "Mechano-Hog", "pet frame follows vehicle changes")
 ns.host:GetDB().targettarget.enabled = false
 ns.Apply()
@@ -175,6 +206,7 @@ T.eq(pet.events.events.UNIT_HEALTH[2], "player", "pet frame listens for the play
 T.world.units.vehicle = { name = "Siege Engine", health = 300, maxHealth = 500, level = 60 }
 T.world.inVehicle = true
 T.fire("UNIT_ENTERED_VEHICLE", "player")
+T.nextFrame()
 T.eq(pl.name.text, "Siege Engine", "player frame shows the vehicle")
 T.eq(pl.health.value, 300, "and its health")
 T.eq(pet.name.text, T.world.units.player.name, "pet frame shows the player")
@@ -183,19 +215,23 @@ local updates = 0
 local realUpdate = pl.UpdateHealth
 pl.UpdateHealth = function(...) updates = updates + 1 return realUpdate(...) end
 T.fire("UNIT_HEALTH", "player")
+T.nextFrame()
 T.eq(updates, 0, "player health events don't update the vehicle frame")
 T.eq(pl.health.value, 300, "player health doesn't reach the vehicle frame")
 T.eq(pet.health.value, 7, "it reaches the pet frame showing the player")
 T.world.units.vehicle.health = 250
 T.fire("UNIT_HEALTH", "vehicle")
+T.nextFrame()
 T.eq(pl.health.value, 250, "vehicle health updates the player frame")
 T.world.inVehicle = false
 T.world.units.vehicle = nil
 T.fire("UNIT_EXITED_VEHICLE", "player")
+T.nextFrame()
 T.eq(pl.name.text, T.world.units.player.name, "back to the player after the vehicle")
 T.eq(pet.name.text, "Mechano-Hog", "and the pet")
 updates = 0
 T.fire("UNIT_HEALTH", "vehicle")
+T.nextFrame()
 T.eq(updates, 0, "a stray vehicle event is ignored")
 T.eq(pl.health.value, 7, "player health shown again")
 pl.UpdateHealth = nil
@@ -213,6 +249,7 @@ T.eq(pl.name.text, T.world.units.player.name, "a seat change back to no vehicle 
 T.world.vehicleUI = nil
 T.world.units.vehicle = nil
 T.fire("UNIT_EXITED_VEHICLE", "player")
+T.nextFrame()
 
 -- Settings changes in combat wait for combat to end.
 T.enterCombat()
