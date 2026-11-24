@@ -31,6 +31,17 @@ Kit.FALLBACK = FALLBACK
 Kit.theme = function() return FALLBACK end
 Kit.setFont = function(fs, _, size) fs:SetFont(STANDARD_TEXT_FONT, size or 12, "") end
 Kit.windowScale = function() return 1 end
+-- Text size in windows, apart from the window size (roadmap 2.20): every
+-- font size and the heights that hold text grow with it. Layouts are
+-- worked out when a window is built, so a new size shows after a /reload.
+Kit.textScale = function() return 1 end
+-- A height that holds text, grown with the text size (never shrunk: the
+-- smaller sizes still fit the normal heights).
+function Kit.px(n)
+    return math.ceil(n * math.max(1, Kit.textScale()) - 0.001)
+end
+local function sized(size) return (size or 12) * Kit.textScale() end
+Kit.sized = sized
 -- Inside Fettle the core's theme drives the kit (Theme.lua loads first).
 if ns.Themes and ns.Themes.WireKit then ns.Themes.WireKit(Kit) end
 
@@ -166,7 +177,7 @@ function Kit.Text(parent, which, size, token, justify)
     fs:SetJustifyH(justify or "LEFT")
     fs.token = token or "text"
     remember(fs, function()
-        Kit.setFont(fs, which or "body", size or 12)
+        Kit.setFont(fs, which or "body", sized(size))
         fs:SetTextColor(c(fs.token))
     end)
     return fs
@@ -200,7 +211,7 @@ function Kit.Window(name, title, width, height)
     local bar = Kit.Fill(f, "surface", "BORDER")
     bar:SetPoint("TOPLEFT", 1, -1)
     bar:SetPoint("TOPRIGHT", -1, -1)
-    bar:SetHeight(28)
+    bar:SetHeight(Kit.px(28))
     f.title = Kit.Text(f, "head", 14, "text")
     f.title:SetPoint("TOPLEFT", 12, -8)
     f.title:SetText(title)
@@ -277,7 +288,7 @@ end
 function Kit.Button(parent, label, onClick, opts)
     opts = opts or {}
     local b = CreateFrame("Button", nil, parent)
-    b:SetHeight(opts.height or 24)
+    b:SetHeight(Kit.px(opts.height or 24))
     local bg = not opts.plain and Kit.Fill(b, opts.primary and "accent" or "surface2") or nil
     if bg then bg:SetAllPoints() end
     local border = not opts.plain and Kit.Border(b, opts.primary and "accent" or "control") or nil
@@ -310,7 +321,7 @@ end
 -- An on/off switch with a label. get() -> bool, set(bool).
 function Kit.Toggle(parent, label, get, set, width)
     local b = CreateFrame("Button", nil, parent)
-    b:SetSize(width or 300, 22)
+    b:SetSize(width or 300, Kit.px(22))
     local track = b:CreateTexture(nil, "BACKGROUND")
     track:SetTexture(WHITE)
     track:SetSize(28, 14)
@@ -350,7 +361,7 @@ Kit.pickerOwner = nil -- the swatch the open picker belongs to
 function Kit.Swatch(parent, label, get, set, opts)
     opts = opts or {}
     local b = CreateFrame("Button", nil, parent)
-    b:SetSize(opts.width or 300, 22)
+    b:SetSize(opts.width or 300, Kit.px(22))
     b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     local edge = b:CreateTexture(nil, "BACKGROUND")
     edge:SetTexture(WHITE)
@@ -447,7 +458,7 @@ end
 -- A number slider with a label and value. opts: min, max, step, format.
 function Kit.Slider(parent, label, get, set, opts)
     local f = CreateFrame("Frame", nil, parent)
-    f:SetSize(opts.width or 300, 40)
+    f:SetSize(opts.width or 300, Kit.px(40))
     f.label = Kit.Text(f, "body", 12.5, "text")
     f.label:SetPoint("TOPLEFT")
     f.label:SetText(label)
@@ -509,14 +520,14 @@ end
 function Kit.Input(parent, width, opts)
     opts = opts or {}
     local box = CreateFrame("EditBox", nil, parent)
-    box:SetSize(width, 22)
+    box:SetSize(width, Kit.px(22))
     box:SetAutoFocus(false)
     box:SetTextInsets(6, 6, 0, 0)
     box:SetMaxLetters(opts.maxLetters or 64)
     Kit.Fill(box, "surface"):SetAllPoints()
     Kit.Border(box, "control")
     remember(box, function()
-        Kit.setFont(box, opts.mono and "mono" or "body", 12)
+        Kit.setFont(box, opts.mono and "mono" or "body", sized(12))
         box:SetTextColor(c("text"))
     end)
     local before, skip
@@ -606,8 +617,8 @@ local function ensurePopup()
                 self.rows[i] = row
             end
             row:ClearAllPoints()
-            row:SetPoint("TOPLEFT", 1, -1 - (i - 1) * ROW)
-            row:SetPoint("TOPRIGHT", -1, -1 - (i - 1) * ROW)
+            row:SetPoint("TOPLEFT", 1, -1 - (i - 1) * Kit.px(ROW))
+            row:SetPoint("TOPRIGHT", -1, -1 - (i - 1) * Kit.px(ROW))
             row:SetLabel(ch.text)
             row:SetScript("OnClick", function()
                 self:Hide()
@@ -616,7 +627,7 @@ local function ensurePopup()
             row:Show()
         end
         for i = shown + 1, #self.rows do self.rows[i]:Hide() end
-        self:SetHeight(shown * ROW + 2)
+        self:SetHeight(shown * Kit.px(ROW) + 2)
     end
     popup:Hide()
     return popup
@@ -625,7 +636,7 @@ Kit.DropdownPopup = function() return popup end -- (tests)
 
 function Kit.Dropdown(parent, label, choices, get, set, width)
     local f = CreateFrame("Frame", nil, parent)
-    f:SetSize(width or 300, 44)
+    f:SetSize(width or 300, Kit.px(44))
     f.label = Kit.Text(f, "body", 12.5, "text")
     f.label:SetPoint("TOPLEFT")
     f.label:SetText(label)
@@ -697,9 +708,9 @@ Kit.WARN, Kit.BAD, Kit.GOOD = "warn", "bad", "good"
 -- notes, search): it covers every script; the theme fonts cover Latin.
 local function setFontKey(fs, key, size)
     if key == "player" then
-        fs:SetFont(STANDARD_TEXT_FONT, size, "")
+        fs:SetFont(STANDARD_TEXT_FONT, sized(size), "")
     else
-        Kit.setFont(fs, key or "body", size)
+        Kit.setFont(fs, key or "body", sized(size))
     end
 end
 Kit.setFontKey = setFontKey
@@ -795,7 +806,7 @@ Kit.SetTip = tip
 -- A flat button; `primary` is the accent one. b:setLabel(words) sizes it.
 function Kit.button(parent, label, onClick, primary)
     local b = CreateFrame("Button", nil, parent)
-    b:SetHeight(24)
+    b:SetHeight(Kit.px(24))
     local base, hover = primary and "accent" or "surface2", primary and "accentHi" or "line2"
     local bg = Kit.fill(b, "BACKGROUND", base)
     bg:SetAllPoints()
@@ -851,7 +862,7 @@ end
 -- An on/off switch with a label. b.IsOn() reads it, b.refresh() redraws.
 function Kit.toggle(parent, label, width, get, set)
     local b = CreateFrame("Button", nil, parent)
-    b:SetSize(width, 20)
+    b:SetSize(width, Kit.px(20))
     local track = b:CreateTexture(nil, "BACKGROUND")
     track:SetSize(28, 14)
     track:SetPoint("LEFT")
@@ -882,7 +893,7 @@ end
 -- A small on/off pill for filters (Tank, Relaxed, ...). b.refresh() redraws.
 function Kit.chip(parent, label, get, set)
     local b = CreateFrame("Button", nil, parent)
-    b:SetHeight(20)
+    b:SetHeight(Kit.px(20))
     local bg = b:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints()
     local edge = Kit.Border(b, "control")
@@ -909,7 +920,7 @@ end
 -- A flat one-line text box. mono: numbers; player: text players write.
 function Kit.textBox(parent, width, mono, player)
     local box = CreateFrame("EditBox", nil, parent)
-    box:SetSize(width, 22)
+    box:SetSize(width, Kit.px(22))
     Kit.fill(box, "BACKGROUND", "surface"):SetAllPoints()
     Kit.Border(box, "control")
     remember(box, function()
@@ -926,7 +937,7 @@ end
 -- A flat number box (mono font, centred, five digits).
 function Kit.numberBox(parent, width)
     local box = Kit.textBox(parent, width, true)
-    box:SetHeight(20)
+    box:SetHeight(Kit.px(20))
     box:SetJustifyH("CENTER")
     box:SetTextInsets(4, 4, 0, 0)
     box:SetMaxLetters(5)
@@ -976,9 +987,10 @@ end
 -- underline, the rest muted. bar:Fit(width) wraps the row (a rule under
 -- each line) and returns its height. A theme change re-measures the
 -- labels and fits the row again; bar.onRefit(height) hears of a new height.
-local TAB_H = 26
+local TAB_ROW = 26 -- a tab row's height at the normal text size
 Kit.TAB_GAP = 8 -- between the tab row and what's under it
 function Kit.Tabs(parent, labels, onSelect)
+    local TAB_H = Kit.px(TAB_ROW)
     local bar = CreateFrame("Frame", nil, parent)
     bar:SetHeight(TAB_H)
     bar.buttons, bar.rules = {}, {}
@@ -1050,7 +1062,7 @@ function Kit.Tabs(parent, labels, onSelect)
         if not bar.width then return end
         local before = bar:GetHeight()
         for _, b in ipairs(bar.buttons) do
-            Kit.setFont(b.label, "bodyBold", 12.5)
+            Kit.setFont(b.label, "bodyBold", sized(12.5))
             measure(b)
         end
         local h = bar:Fit(bar.width)
@@ -1107,7 +1119,7 @@ function Kit.Render(parent, entries, db, changed, opts)
             target, ty = panel, 0
         elseif e.type == "header" then
             w = Kit.Header(target, e.text)
-            h = 26
+            h = Kit.px(26)
             if (target == parent and y > 0) or (target ~= parent and ty > 0) then
                 if target == parent then y = y + 10 else ty = ty + 10 end
             end
@@ -1118,18 +1130,18 @@ function Kit.Render(parent, entries, db, changed, opts)
             if e.refresh then Kit.Call(e.refresh, w) end
             h = math.max(16, (w:GetStringHeight() or 16)) + 6
         elseif e.type == "toggle" then
-            w, h = Kit.Toggle(target, e.label, get, set, width - indent), 26
+            w, h = Kit.Toggle(target, e.label, get, set, width - indent), Kit.px(26)
         elseif e.type == "slider" then
-            w, h = Kit.Slider(target, e.label, get, set, { min = e.min, max = e.max, step = e.step, format = e.format, width = math.min(width - indent, 320) }), 46
+            w, h = Kit.Slider(target, e.label, get, set, { min = e.min, max = e.max, step = e.step, format = e.format, width = math.min(width - indent, 320) }), Kit.px(46)
         elseif e.type == "dropdown" then
             local choices = type(e.choices) == "function" and protect(e.choices) or function() return e.choices end
             local safe = function() return choices() or {} end
-            w, h = Kit.Dropdown(target, e.label, safe, get, set, math.min(width - indent, 260)), 50
+            w, h = Kit.Dropdown(target, e.label, safe, get, set, math.min(width - indent, 260)), Kit.px(50)
         elseif e.type == "colour" then
             w, h = Kit.Swatch(target, e.label, get, set, { reset = protect(e.reset), bind = e.bind, locked = e.locked,
-                alpha = e.alpha, tip = e.tip, width = math.min(width - indent, 320) }), 24
+                alpha = e.alpha, tip = e.tip, width = math.min(width - indent, 320) }), Kit.px(24)
         elseif e.type == "button" then
-            w, h = Kit.Button(target, e.label, protect(e.onClick), { primary = e.primary }), 30
+            w, h = Kit.Button(target, e.label, protect(e.onClick), { primary = e.primary }), Kit.px(30)
         end
         if w then
             controls[i] = w

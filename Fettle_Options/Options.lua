@@ -383,10 +383,20 @@ local function frameTextChoices()
     return out
 end
 
+local function windowTextChoices()
+    local out = {}
+    for _, x in ipairs(F.Themes.WINDOW_TEXT_SCALES) do
+        local pct = math.floor(x * 100 + 0.5)
+        out[#out + 1] = { value = x, text = pct == 100 and "100% (normal)" or (pct .. "%") }
+    end
+    return out
+end
+
 local function textEntries()
     local T = F.Themes
     local entries = {
         { type = "text", text = "For all of Fettle and all your characters. A font left on \"From the theme\" follows the theme each profile uses. Changes made in combat show when it ends." },
+        { type = "tab", text = "Fonts" },
         { type = "header", text = "Fonts" },
     }
     for _, role in ipairs(FONT_ROLES) do
@@ -398,10 +408,17 @@ local function textEntries()
         T.ResetFonts()
         Options.Refresh()
     end }
+    entries[#entries + 1] = { type = "tab", text = "Sizes" }
     entries[#entries + 1] = { type = "header", text = "Sizes" }
     entries[#entries + 1] = { type = "dropdown", label = "Text on frames (unit frames, cast bars)", choices = frameTextChoices,
         get = function() return T.FrameTextSetting() end,
         set = function(v) T.SetFrameText(v) end }
+    entries[#entries + 1] = { type = "dropdown", label = "Text in windows", choices = windowTextChoices,
+        tip = "Only the text and the rows it sits in grow, not the whole window. Shows after a /reload.",
+        get = function() return T.WindowTextSetting() end,
+        set = function(v)
+            if T.SetWindowText(v) then F.Print(F.L["The new text size shows after a /reload."]) end
+        end }
     entries[#entries + 1] = { type = "dropdown", label = "Window size (windows and their text)", choices = sizeChoices,
         get = function() return T.WindowScale() end,
         set = function(v) T.SetWindowScale(v) end }
