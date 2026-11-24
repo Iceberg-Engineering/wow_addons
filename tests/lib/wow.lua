@@ -533,9 +533,38 @@ function T.reset()
         GetApplicationMetric = function(metric) return (W.appCpu or {})[metric] or 0 end,
         IsEnabled = function() return true end,
     }
+    -- C_EncodingUtil: CBOR as a readable Lua dump (so tests can build or
+    -- damage strings), "Z" + text for deflate, "B" + text for base64.
+    local function dump(v)
+        local t = type(v)
+        if t == "string" then return ("%q"):format(v) end
+        if t == "number" or t == "boolean" then return tostring(v) end
+        if t ~= "table" then error("can't serialize " .. t) end
+        local keys = {}
+        for k in pairs(v) do keys[#keys + 1] = k end
+        table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
+        local parts = {}
+        for _, k in ipairs(keys) do parts[#parts + 1] = "[" .. dump(k) .. "]=" .. dump(v[k]) end
+        return "{" .. table.concat(parts, ",") .. "}"
+    end
+    T.cbor = dump
+    _G.C_EncodingUtil = W.noEncoding and nil or {
+        SerializeCBOR = function(v) return "CBOR" .. dump(v) end,
+        DeserializeCBOR = function(s)
+            if s:sub(1, 4) ~= "CBOR" then error("bad cbor") end
+            local fn = assert(loadstring("return " .. s:sub(5)))
+            setfenv(fn, {})
+            return fn()
+        end,
+        CompressString = function(s) return "Z" .. s end,
+        DecompressString = function(s) if s:sub(1, 1) ~= "Z" then error("bad deflate") end return s:sub(2) end,
+        EncodeBase64 = function(s) return "B" .. s:gsub("%s", "~") end,
+        DecodeBase64 = function(s) if s:sub(1, 1) ~= "B" then error("bad base64") end return (s:sub(2):gsub("~", " ")) end,
+    }
     _G.Enum = setmetatable({
         AddOnProfilerMetric = { SessionAverageTime = 0, RecentAverageTime = 1, EncounterAverageTime = 2, LastTime = 3, PeakTime = 4 },
         PowerType = { Mana = 0, Rage = 1, Energy = 3, ComboPoints = 4 },
+        CompressionMethod = { Deflate = 0, Zlib = 1 },
     }, { __index = function() return setmetatable({}, { __index = function() return 0 end }) end })
 
     _G.EventRegistry = {

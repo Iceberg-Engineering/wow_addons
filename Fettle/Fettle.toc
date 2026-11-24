@@ -17,6 +17,7 @@ Profiles.lua
 Theme.lua
 Kit.lua
 EditMode.lua
+Share.lua
 Slash.lua
 Perf.lua
 Takeover.lua

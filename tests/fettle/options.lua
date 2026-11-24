@@ -474,6 +474,41 @@ end
 SlashCmdList.FETTLE("theme delete Gone")
 opts.Options.Refresh()
 T.eq(themeDropT.button.label.text, "RaidSage", "after a delete elsewhere the page shows the theme in use")
+-- Export and import (2.11).
+F.DB.CreateProfile("Share me").theme = "neutral"
+F.OpenOptions("profiles")
+local manage = findExact(win, "Profile"):GetParent()
+manage.button:Click()
+for _, row in ipairs(F.Kit.DropdownPopup().rows) do
+    if row:IsShown() and row.label.text == "Share me" then row:Click() break end
+end
+findButton(win, "Export this profile"):Click()
+local tp = win.textPanel
+T.check(tp:IsShown(), "export shows the string")
+local exported = tp.box:GetText()
+T.eq(exported:sub(1, 6), "!FTL1!", "a Fettle string")
+T.check(not tp.go:IsShown(), "nothing to import while exporting")
+tp.box:SetText("typed over")
+tp.box.scripts.OnTextChanged(tp.box, true)
+T.eq(tp.box:GetText(), exported, "the export can't be typed over")
+tp.close:Click()
+findButton(win, "Import a profile"):Click()
+T.eq(tp.box:GetText(), "", "import starts empty")
+T.eq(tp.go.label.text, "Check", "first it checks")
+tp.box:SetText("nonsense")
+tp.box.scripts.OnTextChanged(tp.box, true)
+tp.go:Click()
+T.check(tp.status.text:find("isn't a Fettle profile string", 1, true), "a bad string is explained")
+tp.box:SetText(exported)
+tp.box.scripts.OnTextChanged(tp.box, true)
+tp.go:Click()
+T.check(tp.status.text:find("Profile Share me", 1, true), "what it holds is shown")
+T.eq(tp.go.label.text, "Import", "then it imports")
+tp.go:Click()
+T.check(not tp:IsShown() and win.prompt:IsShown(), "asks for a name")
+T.eq(win.prompt.input:GetText(), "Share me (imported)", "suggests one that's free")
+win.prompt.input.scripts.OnEnterPressed(win.prompt.input)
+T.eq(F.DB.GetProfile("Share me (imported)").theme, "neutral", "imported")
 
 -- Status words never repeat themselves.
 F.Modules.state.Units = { status = "missing", reason = "not installed" }
