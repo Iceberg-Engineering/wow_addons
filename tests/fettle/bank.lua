@@ -333,8 +333,23 @@ T.eq(BankFrame:GetParent(), UIParent, "the game's bank not moved while it shows"
 T.check(T.world.bankOpen and T.world.bankEndedByHide == 0, "so the banker talk goes on")
 T.check(printed():find("The game's bank hides when you leave the banker.", 1, true), "says so: " .. printed())
 T.check(Bank.IsHidePending(), "waiting")
-T.banker(false)
-T.check(BankFrame:GetParent() ~= UIParent, "hidden once the banker closed")
+-- The client's order: BANKFRAME_CLOSED, the interaction manager's hide,
+-- then the game hides its bank. Fettle moves it only after that.
+T.fire("BANKFRAME_CLOSED")
+T.check(not Bank.atBanker, "the banker closed")
+T.advance(0)
+T.eq(BankFrame:GetParent(), UIParent, "the game's bank, still visible, not moved on BANKFRAME_CLOSED")
+T.check(Bank.IsHidePending(), "still waiting")
+T.fire("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", 8)
+T.advance(0)
+T.eq(BankFrame:GetParent(), UIParent, "nor on the interaction manager's hide")
+T.world.bankOpen = false
+BankFrame:Hide()
+T.eq(BankFrame:GetParent(), UIParent, "not inside the game's own hide either")
+T.advance(0)
+T.check(BankFrame:GetParent() ~= UIParent, "hidden on the next frame, once the game hid it")
+T.eq(T.world.bankReparentedVisible, 0, "never moved while it was visible")
+T.eq(T.world.bankEndedByHide, 0, "so its OnHide never ran from Fettle")
 T.check(not Bank.IsHidePending(), "done")
 T.banker(true)
 bankEntry.set("game")
@@ -633,7 +648,7 @@ T.world.bags[6], T.world.bags[12] = { size = 0 }, { size = 0 }
 T.banker(true)
 T.eq(#ns.Bank.GetViews(), 0, "no tabs bought")
 local bankWin = ns.BankWindow.Frame()
-local note = findText(bankWin, "You have no bank tabs yet. To buy one, pick the game's bank under Bags in /fettle.")
+local note = findText(bankWin, "You have no bank tabs yet. Buy one in the game's bank, which shows next to this window unless you picked Fettle's bank alone under Bags in /fettle.")
 T.check(note and note:IsShown(), "the window says how to buy one")
 -- It fits at the largest text size: as wide as the window, the grid as
 -- tall as the note.
