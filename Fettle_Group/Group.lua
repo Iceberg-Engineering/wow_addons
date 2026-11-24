@@ -112,6 +112,7 @@ local function apply()
     for _, b in ipairs(ns.buttons) do b:Layout() end
     host:RunOutOfCombat(configure, "party")
     host:RunOutOfCombat(ns.ConfigureRaid, "raid")
+    ns.Preview.Refresh() -- plain frames of Fettle's: no need to wait
     -- The game's frames hide with or without Fettle's.
     ns.Hide.Apply({ party = db.party.hideGame, raid = db.raid.hideGame, raidTools = db.raidTools.hideGame })
 end
@@ -133,6 +134,7 @@ host:On("PROFILE_CHANGED", apply)
 host:On("LIMITS_CHANGED", apply) -- a limit clamped a setting (Host:SetLimits)
 host:On("THEME_CHANGED", function()
     for _, b in ipairs(ns.buttons) do b:Style() end
+    ns.Preview.Refresh()
 end)
 
 -- Group changes: roles, markers and the leader change. These are rare
@@ -257,10 +259,22 @@ function ns.OpenClickBindings()
     return false
 end
 
+-- What the party and raid frames don't do yet (R3.6, review finding
+-- R3UX-01), at the top of the Party and Raid sections, where the choice
+-- between Fettle's frames and the game's is made.
+local NOT_YET = { type = "text", text = L["Not there yet: range fading, debuffs, dispel highlights and status icons (ready check, resurrect, summon). They come in a later version, once they are tested in the game. Until then the game's frames have them: set \"Party frames shown\" or \"Raid frames shown\" to Both or The game's to keep them."] }
+
+-- The raid frames' preview (Preview.lua): not a saved setting.
+local PREVIEW = { type = "toggle", label = L["Preview the raid frames"],
+    get = function() return ns.Preview.IsOn() end, set = function(v) ns.Preview.Set(v) end,
+    refresh = function(w) ns.Preview.SetToggle(w) end,
+    tip = L["Shows 40 placeholder frames where your raid frames go, laid out as a full raid, so you can set them up outside a raid. It turns off when combat starts or you join a raid, and is never saved."] }
+
 -- The sliders' ranges are ns.LIMITS (Setup.lua).
 local options = {
     { type = "text", text = L["Move the party and raid frames in Edit Mode (Esc > Edit Mode), or pick a Damage, Healer or Tank layout for all of Fettle's frames with /fettle wizard. Settings follow your profile."] },
     { type = "tab", text = L["Party"] },
+    NOT_YET,
     Which.Entry(which("party", L["Party frames shown"])),
     { type = "toggle", label = L["Show yourself too"], key = "party.showPlayer" },
     { type = "toggle", label = L["Show your frame when you are not in a group"], key = "party.showSolo",
@@ -278,6 +292,7 @@ local options = {
     { type = "toggle", label = L["Raid target marker"], key = "party.showRaidIcon" },
     { type = "toggle", label = L["Health in class colours"], key = "classColours" },
     { type = "tab", text = L["Raid"] },
+    NOT_YET,
     Which.Entry(which("raid", L["Raid frames shown"])),
     Which.Entry(which("raidTools", L["Raid tools shown"])),
     { type = "dropdown", label = L["Sort the raid"], key = "raid.sortBy", choices = SORT_CHOICES,
@@ -286,6 +301,7 @@ local options = {
     { type = "toggle", label = L["Raid target marker"], key = "raid.showRaidIcon" },
     { type = "toggle", label = L["Raid leader's crown"], key = "raid.showLeader" },
     { type = "tab", text = L["Raid layout"] },
+    PREVIEW,
     { type = "dropdown", label = L["The frames in a group line up"], key = "raid.growth", choices = GROWTH_CHOICES },
     { type = "slider", label = L["Groups per line"], key = "raid.groupsPerLine", step = 1,
         tip = L["How many groups sit next to each other before the next line starts. Frames that line up downwards or upwards put the groups side by side; frames that line up sideways stack them."] },
@@ -323,6 +339,7 @@ do
         elseif k == "raid" then Which.Needs(raid, e)
         elseif SHARED[e.key] then Which.Needs(either, e) end
     end
+    Which.Needs(raid, PREVIEW) -- placeholders for Fettle's raid frames
 end
 host:AddSettingsPage({
     title = L["Party and raid frames"],
