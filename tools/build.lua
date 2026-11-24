@@ -14,7 +14,13 @@
 -- here: module code builds them at run time from ns.host.prefix, and each
 -- build ships its own Bindings.xml.
 --
--- Needs: a POSIX shell with cp, mkdir, rm, find and zip.
+-- Builds are reproducible: the same commit gives the same zip bytes. Every
+-- staged file gets the commit's time (or SOURCE_DATE_EPOCH) and fixed
+-- permissions, files go into the zip in sorted order without extra
+-- attributes, and dist/SHA256SUMS lists every zip's checksum.
+--
+-- Needs: a POSIX shell with cp, mkdir, rm, find, sort, touch, chmod, zip
+-- and sha256sum (or shasum).
 
 local DIST = "dist"
 
@@ -109,14 +115,52 @@ local function fettleFolders()
     return out
 end
 
--- Files never shipped: editor and OS junk.
-local ZIP_EXCLUDE = "-x '*.DS_Store' -x '*.swp' -x '*/.*'"
+-- Files never shipped, in any build: listing docs and source art that stay
+-- in the repo, editor and OS junk. Patterns match a file's name.
+local NEVER_SHIPPED = {
+    "^CURSEFORGE%.md$", "^DESCRIPTION%.md$", "%.svg$", "^icon%-400%.png$",
+    "^%.", "%.swp$",
+}
+
+local function shippable(name)
+    for _, pattern in ipairs(NEVER_SHIPPED) do
+        if name:find(pattern) then return false end
+    end
+    return true
+end
+
+-- Drop never-shipped files from a staged folder.
+local function prune(dir)
+    for _, path in ipairs(lines("cd " .. quote(dir) .. " && find . -mindepth 1 | LC_ALL=C sort -r")) do
+        if not shippable(path:match("([^/]+)$")) then sh("rm -rf " .. quote(dir .. "/" .. path:gsub("^%./", ""))) end
+    end
+end
+
+-- The time every zipped file gets: SOURCE_DATE_EPOCH, else the commit's
+-- time, else a fixed date (a folder that isn't a git checkout).
+local function buildTime()
+    local env = tonumber(os.getenv("SOURCE_DATE_EPOCH") or "")
+    if env then return env end
+    local out = lines("git log -1 --format=%ct 2>/dev/null")[1]
+    return tonumber(out or "") or 946684800 -- 2000-01-01
+end
 
 local function zipFolders(dir, zip, folders)
     local quoted = {}
     for i, f in ipairs(folders) do quoted[i] = quote(f) end
-    sh(("cd %s && rm -f %s && zip -qr %s %s %s"):format(quote(dir), quote("../" .. zip), quote("../" .. zip),
-        table.concat(quoted, " "), ZIP_EXCLUDE))
+    local list = table.concat(quoted, " ")
+    local stamp = os.date("!%Y%m%d%H%M.%S", buildTime())
+    sh(("cd %s && find %s -type d -exec chmod 755 {} + && find %s -type f -exec chmod 644 {} +"
+        .. " && TZ=UTC find %s -exec touch -h -t %s {} +"):format(quote(dir), list, list, list, stamp))
+    sh(("cd %s && rm -f %s && find %s | LC_ALL=C sort | TZ=UTC zip -qX -@ %s"):format(quote(dir),
+        quote("../" .. zip), list, quote("../" .. zip)))
+end
+
+-- dist/SHA256SUMS for every zip in dist/.
+local function writeSums()
+    local tool = succeeded(os.execute("command -v sha256sum >/dev/null 2>&1")) and "sha256sum" or "shasum -a 256"
+    sh(("cd %s && rm -f SHA256SUMS && if ls *.zip >/dev/null 2>&1; then %s $(ls *.zip | LC_ALL=C sort) > SHA256SUMS; fi")
+        :format(quote(DIST), tool))
 end
 
 local function buildFettle()
@@ -138,14 +182,25 @@ local function buildFettle()
         end
         sh("cp -R " .. quote(folder) .. " " .. quote(stage .. "/" .. folder))
     end
+    prune(stage)
     local zip = ("Fettle-%s.zip"):format(version)
     zipFolders(stage, zip, folders)
     print(("Fettle %s: %s (%d folders)"):format(version, DIST .. "/" .. zip, #folders))
     return { stage = stage, folders = folders }
 end
 
--- Docs that stay in the repo and are not shipped inside the zip.
-local SKIP = { ["CURSEFORGE.md"] = true, ["DESCRIPTION.md"] = true }
+-- Copy every file under from/ into to/, failing on a name both have.
+local function merge(from, to, name)
+    for _, path in ipairs(lines("cd " .. quote(from) .. " && find . -type f | LC_ALL=C sort")) do
+        path = path:gsub("^%./", "")
+        local target = to .. "/" .. path
+        if exists(target) then
+            error(("%s: %s is in both %s/ and the standalone folder"):format(name, path, from))
+        end
+        sh("mkdir -p " .. quote(target:match("^(.*)/[^/]+$")))
+        sh("cp " .. quote(from .. "/" .. path) .. " " .. quote(target))
+    end
+end
 
 local function buildStandalone(spec)
     local name = spec.name
@@ -161,7 +216,7 @@ local function buildStandalone(spec)
     sh("mkdir -p " .. quote(stage))
     -- 1. The standalone's own folder: TOC, setup, docs, media.
     for _, entry in ipairs(lines("ls -A " .. quote(name))) do
-        if not SKIP[entry] and not entry:find("^%.") then
+        if shippable(entry) then
             sh("cp -R " .. quote(name .. "/" .. entry) .. " " .. quote(stage .. "/" .. entry))
         end
     end
@@ -179,6 +234,14 @@ local function buildStandalone(spec)
             sh("cp -R " .. quote(spec.module .. "/" .. entry) .. " " .. quote(target))
         end
     end
+    -- 2b. Media kept once in the repo: the module's media/ (logo, dot) and
+    --     the shared fonts, into the standalone's media/.
+    if spec.module and isDir(spec.module .. "/media") then
+        merge(spec.module .. "/media", stage .. "/media", name)
+    end
+    if spec.fonts then
+        merge(spec.fonts, stage .. "/media/fonts", name)
+    end
     -- 3. Shared files (standalone host, widget kit), under Shared/.
     if spec.shared and #spec.shared > 0 then
         if isDir(stage .. "/Shared") then
@@ -193,6 +256,7 @@ local function buildStandalone(spec)
             sh("cp " .. quote(file) .. " " .. quote(stage .. "/Shared/" .. base))
         end
     end
+    prune(stage)
     checkToc(stage, name .. ".toc")
     local version = tocVersion(stage .. "/" .. name .. ".toc")
     local zip = ("%s-%s.zip"):format(name, version)
@@ -255,6 +319,7 @@ local function main(args)
     if not matched then
         error("--only " .. only .. " matches no build target")
     end
+    writeSums()
     if installPath then
         for _, r in pairs(results) do
             install(r, installPath)

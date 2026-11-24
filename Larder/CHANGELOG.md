@@ -7,6 +7,7 @@ All notable changes to Larder. Versions follow [Semantic Versioning](https://sem
 - The "No XP buff" reminder and buff food choice now notice Well Fed in every game language, not only English. `/larder status` lists the buff names the reminder looks for.
 - Uses less memory and CPU: gear in your bags is no longer checked on every update, buff changes that only refresh a timer are ignored, and the XP reminder reads each buff's text once instead of on every spell the game loads.
 - Small grey text is a little brighter and easier to read, and buttons light up more clearly under the mouse.
+- A smaller download: an unused font and the listing artwork are no longer in the zip. Each release now lists its checksum, so you can check the zip you downloaded.
 
 ## 0.2.1 (2026-11-24)
 
