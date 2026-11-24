@@ -159,6 +159,7 @@ function Modules.Load(key)
     local ok, why = C_AddOns.LoadAddOn(m.addon)
     if ok then
         Modules.state[key] = { status = "loaded" }
+        ns.RunLoaded(key)
     elseif why == "MISSING" then
         Modules.state[key] = { status = "missing", reason = REASONS.MISSING }
     else
