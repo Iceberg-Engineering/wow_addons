@@ -758,8 +758,10 @@ local function suite(build)
         -- replace
         db.mode = "replace"
         LFGParentFrame:Show(); LFGBrowseFrame:Show()
+        eq(LFGParentFrame:GetAlpha(), 0, "replace: the game's panel is see-through until its tab is known (no flash)")
         runTimers()
         eq(LFGParentFrame:IsShown(), false, "replace: the game's panel closes")
+        eq(LFGParentFrame:GetAlpha(), 1, "and is solid again for next time")
         eq(B.IsShown(), true, "replace: Huddle opens")
         -- Opening the panel again while Huddle is open closes both (a toggle).
         LFGBrowseFrame:Hide()
@@ -783,6 +785,7 @@ local function suite(build)
         LFGParentFrame:Show()
         runTimers()
         eq(LFGParentFrame:IsShown(), true, "who tab: the game's panel stays")
+        eq(LFGParentFrame:GetAlpha(), 1, "who tab: and is drawn")
         eq(B.IsShown(), false, "who tab: Huddle stays closed")
         LFGParentFrame:Hide()
         db.mode = "beside"
