@@ -169,7 +169,11 @@ events:SetScript("OnEvent", function() Deposit.Resync() end)
 -- answer) counts as yes: the game's own click would send it too.
 local function usable(kind)
     if not (C_Bank and C_Bank.CanUseBank) then return true end
-    return ns.plain(C_Bank.CanUseBank(ns.BankType(kind))) ~= false
+    -- (No answer is never handed to issecretvalue, whose argument is not
+    -- nilable.)
+    local can = C_Bank.CanUseBank(ns.BankType(kind))
+    if can == nil then return true end
+    return ns.plain(can) ~= false
 end
 
 -- The bank a right-click stores into: the tab shown in Fettle's bank

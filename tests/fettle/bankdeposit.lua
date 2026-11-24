@@ -419,6 +419,20 @@ T.eq(whereIs("Unbound Ring"), "0:9", "the ring stays in the bags, not equipped")
 T.check(printed():find("can't be used here", 1, true), "says why: " .. printed())
 T.banker(false, 68)
 T.world.bankUnusable[0], T.world.bankUnusable[2] = nil, nil
+-- No answer from CanUseBank: usable, as the game's click would send it,
+-- and nil is never handed to issecretvalue (its argument is not nilable).
+local canUseBank = C_Bank.CanUseBank
+C_Bank.CanUseBank = function() return nil end
+T.world.strictIsSecret = true
+local nilCalls = T.world.isSecretNilCalls
+T.banker(true)
+n = #T.world.useLog
+T.mouseClick(W.Button(0, 9), "RightButton")
+T.eq(T.lastUse(n), "deposit:0", "no answer: stored in the character bank")
+T.eq(T.world.isSecretNilCalls, nilCalls, "issecretvalue never given nil")
+T.world.strictIsSecret = false
+C_Bank.CanUseBank = canUseBank
+T.banker(false)
 T.banker(true)
 T.eq(Deposit.BankType(), 0, "the character bank again at a banker")
 T.banker(false)
