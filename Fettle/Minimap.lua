@@ -158,13 +158,22 @@ function Minimap_.Button() return button end
 local cover
 function Minimap_.SetCover(fn) cover = fn end
 
--- Can the player see Fettle's button, and Fettle in the addon menu?
+-- Can the player see Fettle's button, and Fettle in the addon menu? The
+-- menu counts only while the game shows it (it can hide it itself).
 function Minimap_.WaysBack()
     local mapHidden, menuHidden = false, false
     if cover then mapHidden, menuHidden = cover() end
     local shown = not settings().hide and not mapHidden
-    local menu = _G.AddonCompartmentFrame ~= nil and not mapHidden and not menuHidden
+    local f = _G.AddonCompartmentFrame
+    local menu = type(f) == "table" and type(f.IsShown) == "function" and f:IsShown() and not mapHidden
+        and not menuHidden and true or false
     return shown, menu
+end
+
+-- Either way back.
+function Minimap_.AnyWayBack()
+    local shown, menu = Minimap_.WaysBack()
+    return shown or menu
 end
 
 local function noWay()
@@ -172,10 +181,20 @@ local function noWay()
 end
 
 -- After a change that may have hidden the button or the addon menu: say
--- how to get back when neither is left. Returns true when it spoke.
-function Minimap_.SayWayBack()
-    local shown, menu = Minimap_.WaysBack()
-    if shown or menu then return false end
+-- how to get back, only when a way back was there before (had, from
+-- AnyWayBack before the change) and none is left, so a change that leaves
+-- things as hidden as they were says nothing again. Returns true when it
+-- spoke.
+function Minimap_.SayWayBack(had)
+    if not had or Minimap_.AnyWayBack() then return false end
+    noWay()
+    return true
+end
+
+-- After the button was asked back: say so when it still can't be seen
+-- (the minimap is hidden) and nothing else is left.
+function Minimap_.SayIfUnseen()
+    if Minimap_.AnyWayBack() then return false end
     noWay()
     return true
 end
@@ -200,12 +219,14 @@ function Fettle_OnAddonCompartmentLeave() GameTooltip:Hide() end
 local function openPage()
     if ns.settingsPages.Minimap then return ns.Open("Minimap") end
     ns.Open()
-    ns.Print(ns.L["The Minimap part is off: switch it on under Modules on the General page."])
+    -- Why there is no page: off, kept off, not installed or can't load.
+    ns.Print(("%s: %s."):format(ns.Modules.byKey.Minimap.title, (ns.Modules.StatusText("Minimap"))))
 end
 
 -- /fettle minimap button [on|off]: Fettle's minimap button (no word
 -- toggles it).
 local function setButton(word)
+    local had = Minimap_.AnyWayBack()
     if word == "on" or word == "show" then
         Minimap_.SetShown(true)
     elseif word == "off" or word == "hide" then
@@ -217,10 +238,10 @@ local function setButton(word)
     end
     if Minimap_.IsShown() then
         ns.Print(ns.L["Minimap button shown."])
-        Minimap_.SayWayBack() -- on, but on a hidden minimap
+        Minimap_.SayIfUnseen() -- on, but on a hidden minimap
     else
         ns.Print(ns.L["Minimap button hidden. /fettle minimap button on brings it back."])
-        Minimap_.SayHidden()
+        if had then Minimap_.SayHidden() end
     end
 end
 

@@ -95,7 +95,11 @@ local printedBefore = #T.world.printed
 SlashCmdList.FETTLE("minimap")
 T.eq(opened, "general", "no Minimap part: the General page")
 T.check(b:IsShown(), "the button is untouched")
-T.check(lastSays("Minimap part is off"), "and says why")
+T.check(lastSays(": Minimap: " .. F.Modules.StatusText("Minimap") .. "."), "and says why, in the part's own status")
+F.Modules.state.Minimap = { status = "missing" }
+SlashCmdList.FETTLE("minimap")
+T.check(lastSays(": Minimap: not installed."), "not installed: says so, not \"off\"")
+F.Modules.state.Minimap = nil
 F.settingsPages.Minimap = { title = "Minimap" } -- as Fettle_Minimap registers it
 opened = nil
 printedBefore = #T.world.printed
@@ -136,32 +140,49 @@ T.check(lastSays("Usage: /fettle minimap [button on or off]."), "usage for a bad
 SlashCmdList.FETTLE("minimap button sideways")
 T.check(lastSays("Usage: /fettle minimap [button on or off]."), "usage for a bad button word")
 T.check(b:IsShown(), "and nothing changed")
+SlashCmdList.FETTLE("minimap button off extra")
+T.check(lastSays("Usage: /fettle minimap [button on or off]."), "usage for a word too many")
+T.check(b:IsShown(), "and the button not hidden")
+SlashCmdList.FETTLE("minimap button on extra")
+T.check(lastSays("Usage: /fettle minimap [button on or off]."), "usage for on and a word too many")
 local helpLine
 for _, l in ipairs(F.HelpLines()) do if l:find("^/fettle minimap") then helpLine = l end end
 T.eq(helpLine, "/fettle minimap [button on or off] - open the Minimap settings, or show or hide Fettle's minimap button", "help names both")
 
 -- A cover (Fettle_Minimap's hidden map or addon menu) takes the ways
--- back away; with neither left, Fettle says how to reach it.
+-- back away. Fettle speaks only when a change took the last one away.
 local mapHidden, menuHidden = false, false
 M.SetCover(function() return mapHidden, menuHidden end)
-T.check(not M.SayWayBack(), "button shown: nothing to say")
+T.check(not M.SayWayBack(true), "button shown: nothing to say")
 menuHidden = true
-T.check(not M.SayWayBack(), "addon menu hidden, button shown: nothing to say")
+T.check(not M.SayWayBack(true), "addon menu hidden, button shown: nothing to say")
 local shown, menu = M.WaysBack()
 T.check(shown and not menu, "the button is the way back")
 mapHidden = true
 shown, menu = M.WaysBack()
 T.check(not shown and not menu, "a hidden map takes the button and the menu")
-T.check(M.SayWayBack() and lastSays("/fettle opens the settings"), "said")
+T.check(M.SayWayBack(true) and lastSays("/fettle opens the settings"), "a way before, none after: said")
+local count = #T.world.printed
+T.check(not M.SayWayBack(false), "no way before either: nothing said again")
+T.eq(#T.world.printed, count, "no line")
 menuHidden = false
 shown, menu = M.WaysBack()
 T.check(not menu, "the menu lives on the hidden map too")
 mapHidden = false
+-- The addon menu counts only while the game shows it.
+AddonCompartmentFrame:Hide()
+shown, menu = M.WaysBack()
+T.check(not menu, "the game's addon menu hidden by the game: not a way back")
+AddonCompartmentFrame:Show()
 SlashCmdList.FETTLE("minimap button off")
 T.check(lastSays("still lists Fettle"), "button off, menu shown: the menu named")
+SlashCmdList.FETTLE("minimap button on")
 menuHidden = true
 SlashCmdList.FETTLE("minimap button off")
 T.check(lastSays("/fettle opens the settings, as does Esc"), "button off and menu hidden: /fettle named")
+count = #T.world.printed
+SlashCmdList.FETTLE("minimap button off")
+T.eq(#T.world.printed, count + 1, "off again with no way left: only the hidden line, no repeat")
 mapHidden = true
 SlashCmdList.FETTLE("minimap button on")
 T.check(lastSays("/fettle opens the settings"), "button on, on a hidden map: still no way, said")
