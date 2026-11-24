@@ -16,6 +16,8 @@ T.world.actions[63] = { texture = 63, count = 2, consumable = true }
 for i = 1, 12 do T.world.bindings["ACTIONBUTTON" .. i] = { "SHIFT-" .. i } end
 T.world.bindings.MULTIACTIONBAR5BUTTON1 = { "F5" }
 T.world.bindings.MULTIACTIONBAR6BUTTON1 = { "F6" }
+T.world.bindings.MULTIACTIONBAR7BUTTON1 = { "F7" }
+T.world.bindings.MULTIACTIONBAR2BUTTON7 = { "F9" }
 T.addon("Fettle_ActionBars")
 local F = T.loadAddon("Fettle", { modulesOn = true })
 T.login()
@@ -76,9 +78,18 @@ for _, key in ipairs({ "bar6", "bar7", "bar8" }) do
 end
 T.eq(_G.FettleActionBars_bar6_1, nil, "no button frame for bar 6")
 T.check(F.EditMode.Position("ActionBars.bar6") == "BOTTOM", "bar 6 is still movable")
+T.eq(bars.bar6.header.width, 12 * 36 + 11 * 4, "an unmade bar's mover has the size of its 12 buttons")
+-- Switched on out of combat (keybind mode on: the new buttons take keys too).
+ns.Keybind.Start()
+local binder
+for _, f in ipairs(T.frames) do if f.scripts.OnKeyDown then binder = f end end
+T.check(binder and not binder:IsShown(), "keybind mode on, pointing at nothing")
 ns.SetWhich("bar6", "fettle")
 T.eq(#bars.bar6.buttons, 12, "bar 6 switched on: its buttons are made")
 local b61 = bars.bar6.buttons[1].frame
+b61.scripts.OnEnter(b61)
+T.check(binder:IsShown(), "a button made in keybind mode takes keys")
+ns.Keybind.Stop()
 T.eq(b61:GetAttribute("action"), 145, "on its slots")
 T.eq(b61.template, "SecureActionButtonTemplate", "secure")
 T.eq(T.world.overrideBindings.F5.click, b61:GetName(), "its key binding")
@@ -92,9 +103,11 @@ T.eq(b61.icon.texture, 145, "and drawn from its events")
 ns.SetWhich("bar6", "game")
 ns.SetWhich("bar6", "fettle")
 T.check(bars.bar6.buttons[1].frame == b61, "switched on again: the same buttons")
--- Switched on in combat: made after it, then laid out, bound and drawn.
+-- Switched on in combat after UPDATE_BINDINGS queued its bindings: made
+-- after combat, then laid out, bound and drawn all the same.
 T.world.actions[157] = { texture = 157 }
 T.enterCombat()
+T.fire("UPDATE_BINDINGS")
 ns.SetWhich("bar7", "fettle")
 T.eq(#bars.bar7.buttons, 0, "in combat: not made yet")
 T.eq(#T.world.secureCalls, 0, "nothing secure in combat")
@@ -102,13 +115,32 @@ T.leaveCombat()
 T.eq(#bars.bar7.buttons, 12, "made when combat ends")
 local b71 = bars.bar7.buttons[1].frame
 T.eq(b71:GetAttribute("action"), 157, "on its slots")
-T.eq(b71.width, 36, "laid out")
+T.eq(b71.width, 36, "laid out, though its bindings were queued first")
+T.check((b71.points or {})[1] ~= nil, "anchored")
 T.check(b71:IsShown(), "shown")
 T.eq(b71.icon.texture, 157, "drawn")
 T.eq(b71.hotkey.text, "F6", "with its hotkey")
-T.eq(T.world.overrideBindings.F6.click, b71:GetName(), "and its key binding")
-ns.SetWhich("bar8", "both")
-T.eq(bars.bar8.buttons[1].frame:GetAttribute("action"), 169, "bar 8 is slots 169 to 180")
+T.eq((T.world.overrideBindings.F6 or {}).click, b71:GetName(), "and its key binding")
+-- Another bar's change in combat queued this one's layout first: still
+-- laid out and bound.
+T.enterCombat()
+ns.SetWhich("bar6", "game") -- applies every bar: bar 8's layout is queued
+ns.SetWhich("bar8", "fettle")
+T.leaveCombat()
+local b81 = bars.bar8.buttons[1].frame
+T.eq(b81:GetAttribute("action"), 169, "bar 8 is slots 169 to 180")
+T.eq(b81.width, 36, "laid out, though its layout was queued first")
+T.check((b81.points or {})[1] ~= nil, "anchored")
+T.eq((T.world.overrideBindings.F7 or {}).click, b81:GetName(), "and bound")
+-- A paging bar made after its page driver picked a page starts on it.
+local def = {}
+for k, v in pairs(ns.BARS[1]) do def[k] = v end
+def.key = "pagetest"
+local paging = ns.NewBar(def)
+paging.header:SetAttribute("page", 3)
+paging:Build()
+T.eq(paging.buttons[1].frame:GetAttribute("action"), 25, "a new bar 1 starts on the page already picked")
+T.eq(paging.buttons[12].frame:GetAttribute("action"), 36, "every button")
 for _, key in ipairs({ "bar6", "bar7", "bar8" }) do ns.SetWhich(key, "game") end
 T.nextFrame()
 
@@ -126,6 +158,7 @@ T.eq(calls.count, 60, "the count pass looks at each shown action button")
 T.eq(bars.bar1.buttons[3].frame.count.text, 3, "the new count drawn")
 T.eq(calls.shortKey, nil, "no hotkey text redone")
 T.eq(calls.cooldown, nil, "no cooldown read")
+T.eq(bars.bar1.buttons[1].frame.count.text, "", "a button with no count shows none")
 T.check(not ns.RedrawPending(), "nothing waits once drawn")
 T.eq(T.nextFrame(), 0, "no OnUpdate at all while nothing changed")
 
@@ -251,6 +284,14 @@ T.eq(bars.stance.buttons[1].frame.cooldown.cooldown[1], 30, "secret form cooldow
 T.check(not bars.stance.buttons[1].frame.cooldown.secretAspects.Cooldown, "no secret given to the cooldown")
 T.world.forms[1].cooldown = nil
 
+-- A spell's icon changed: icons only.
+reset()
+T.world.actions[1].texture = 112
+T.fire("SPELL_UPDATE_ICON")
+T.nextFrame()
+T.eq(bars.bar1.buttons[1].frame.icon.texture, 112, "SPELL_UPDATE_ICON: the new icon")
+T.eq(total(full), 0, "no full redraw")
+
 ---------------------------------------------------------------------------
 -- Hotkeys: only with the bindings
 ---------------------------------------------------------------------------
@@ -259,6 +300,10 @@ T.world.bindings.ACTIONBUTTON2 = { "CTRL-2" }
 T.fire("UPDATE_BINDINGS")
 T.eq(bars.bar1.buttons[2].frame.hotkey.text, "C2", "a new binding shown")
 T.eq(total(full), 0, "no full redraw for bindings")
+-- Entering the world: everything, hotkeys too.
+T.world.bindings.ACTIONBUTTON3 = { "ALT-3" }
+T.fire("PLAYER_ENTERING_WORLD")
+T.eq(bars.bar1.buttons[3].frame.hotkey.text, "A3", "entering the world redraws the hotkeys")
 
 ---------------------------------------------------------------------------
 -- Settings: only the changed bar, only what the setting changes
@@ -287,6 +332,10 @@ T.eq(calls.layouts, 1, "button count: one layout")
 T.eq(full.bar3, 12, "bar 3 redrawn")
 T.eq(total(full), 12, "no other bar")
 T.check(not bars.bar3.buttons[7].frame:IsShown(), "button 7 hidden")
+T.eq(T.world.overrideBindings.F9, nil, "and its key given back")
+set("bar3.buttons", 12)
+T.check(bars.bar3.buttons[7].frame:IsShown(), "button 7 back")
+T.eq((T.world.overrideBindings.F9 or {}).click, bars.bar3.buttons[7].frame:GetName(), "and bound again")
 reset()
 set("bar1.showHotkeys", false)
 T.eq(bars.bar1.buttons[1].frame.hotkey.text, "", "hotkeys hidden")
