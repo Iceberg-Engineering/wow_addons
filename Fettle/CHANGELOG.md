@@ -56,7 +56,7 @@ Fettle's first release: a complete, lightweight replacement for the game's inter
 - Heal prediction and absorbs on the player, target and focus frames (see Party and raid frames).
 - Point at a unit frame to see the unit's tooltip, as on the game's frames. With Fettle's tooltips on, it shows where you set them and follows their "In combat" choice.
 - The target and focus frames are drawn once when they appear, not twice.
-- New starting places so nothing of Fettle's overlaps on a smaller screen: the unit frames, cast bars and class power now sit just above the action bars, and in the Healer layout the party and raid frames start above the pet and stance bars. The raid frames start a little higher. Frames you have moved in Edit Mode stay where you put them.
+- New starting places so nothing of Fettle's overlaps at a 768-tall widescreen UI, and none of it covers the game's own player and target frames: in the Damage and Tank layouts the unit frames, cast bars and class power sit together in the middle, between the game's two frames, with focus above the game's target frame; in the Healer layout they sit above the game's frames, and the party and raid frames start just above the pet and stance bars. The raid frames start higher, near the top left. Frames you have moved in Edit Mode stay where you put them.
 
 ### Party and raid frames
 

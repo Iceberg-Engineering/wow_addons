@@ -123,10 +123,10 @@ ns.Apply = apply
 -- layout); in its other layout presets (Fettle/Wizard.lua, the core's
 -- EditMode.ApplyPreset) lower centre for healers, in the middle the
 -- Healer layout leaves to group frames, and left of centre for tanks,
--- near the fight.
+-- near the fight, above the game's player frame.
 ns.PRESETS = {
     Healer = { "BOTTOM", 0, 207 }, -- just above the pet and stance bars (R4.10)
-    Tank = { "CENTER", -480, 0 },
+    Tank = { "CENTER", -416, 88 }, -- above the game's player frame (R4.10)
 }
 host:AddMovable(anchor, "party", { label = L["Party frames"], point = "TOPLEFT", x = 20, y = -200, presets = ns.PRESETS })
 

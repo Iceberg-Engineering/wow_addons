@@ -7,17 +7,22 @@ local host = ns.host
 local frames, casts = {}, {}
 ns.frames, ns.casts = frames, casts
 
--- Default places (R4.10): at a 768-tall UI nothing here overlaps another
--- Fettle frame shown by default, in any of the three layouts: the bottom
--- of the screen up to y 201 is the action bars' (bars 1 to 3, then the pet
--- and stance bars), and the frames, cast bars and class power sit above it
--- (tests/fettle/layout.lua).
+-- Default places (R4.10): at a 768-tall widescreen UI (1366 wide) nothing
+-- here overlaps another Fettle frame shown by default, the game's XP and
+-- reputation bars, or the game's player and target frames (which stay by
+-- default: BOTTOMRIGHT and BOTTOMLEFT of the screen's bottom centre at x
+-- -300 and 300, y 250, 232 x 100, live EditModePresetLayouts.lua), in any
+-- of the three layouts (tests/fettle/layout.lua). The bottom of the screen
+-- up to y 201 is the action bars'. Damage and Tank: the frames, cast bars
+-- and class power in the middle, between the game's two frames; focus and
+-- its cast bar above the game's target frame. Healer: everything above the
+-- game's frames, out to the sides of the group frames.
 local LIST = {
-    { key = "player", unit = "player", label = "Player", x = -260, y = -144, healer = { -340, -120 }, tank = { -200, -150 } },
-    { key = "target", unit = "target", label = "Target", x = 260, y = -144, healer = { 340, -120 }, tank = { 200, -150 } },
-    { key = "targettarget", unit = "targettarget", label = "Target of target", x = 440, y = -144, healer = { 520, -120 }, tank = { 380, -150 } },
-    { key = "focus", unit = "focus", label = "Focus", x = 260, y = -40, healer = { 340, -10 }, tank = { 200, -40 } },
-    { key = "pet", unit = "pet", label = "Pet", x = -440, y = -144, healer = { -420, -170 }, tank = { -380, -150 } },
+    { key = "player", unit = "player", label = "Player", x = -180, y = -144, healer = { -340, 8 }, tank = { -160, -144 } },
+    { key = "target", unit = "target", label = "Target", x = 180, y = -144, healer = { 340, 8 }, tank = { 160, -144 } },
+    { key = "targettarget", unit = "targettarget", label = "Target of target", x = 230, y = -108, healer = { 520, 8 }, tank = { 210, -108 } },
+    { key = "focus", unit = "focus", label = "Focus", x = 416, y = 8, healer = { 340, 72 }, tank = { 380, 8 } },
+    { key = "pet", unit = "pet", label = "Pet", x = -230, y = -108, healer = { -520, 8 }, tank = { -210, -108 } },
 }
 
 -- Layout presets (the wizard): Healer moves the frames out and up, leaving
@@ -31,9 +36,9 @@ local function presets(def)
 end
 
 local CASTS = {
-    { key = "player", unit = "player", label = "Player cast bar", x = 0, y = -160, healer = { -340, -86 }, tank = { 0, -96 } },
-    { key = "target", unit = "target", label = "Target cast bar", x = 260, y = -110, healer = { 340, -170 }, tank = { 200, -118 } },
-    { key = "focus", unit = "focus", label = "Focus cast bar", x = 260, y = -70, healer = { 340, -50 }, tank = { 200, -74 } },
+    { key = "player", unit = "player", label = "Player cast bar", x = 0, y = -110, healer = { -340, 42 }, tank = { 0, -110 } },
+    { key = "target", unit = "target", label = "Target cast bar", x = 180, y = -83, healer = { 340, -22 }, tank = { 160, -83 } },
+    { key = "focus", unit = "focus", label = "Focus cast bar", x = 416, y = -20, healer = { 340, 44 }, tank = { 380, -20 } },
 }
 
 local function apply()
@@ -74,8 +79,8 @@ for _, def in ipairs(CASTS) do
 end
 
 ns.classPower = ns.NewClassPower()
-host:AddMovable(ns.classPower.frame, "classPower", { label = "Class power", point = "CENTER", x = -260, y = -172,
-    presets = presets({ healer = { -340, -152 }, tank = { -200, -176 } }) })
+host:AddMovable(ns.classPower.frame, "classPower", { label = "Class power", point = "CENTER", x = -180, y = -172,
+    presets = presets({ healer = { -340, -25 }, tank = { -160, -172 } }) })
 
 apply()
 host:On("PROFILE_CHANGED", apply)

@@ -896,7 +896,7 @@ apply()
 
 local E = F.EditMode
 local point, x, y = E.Position("Group.raid")
-T.eq(table.concat({ point, x, y }, ","), "TOPLEFT,240,-120", "default (Damage): top left, right of the party frames and the game's raid tools")
+T.eq(table.concat({ point, x, y }, ","), "TOPLEFT,240,-32", "default (Damage): top left, right of the party frames and the game's raid tools")
 T.eq(A.points[1][1], "TOPLEFT", "placed there")
 T.check(E.ApplyPreset("Healer"), "the Healer layout applies")
 point, x, y = E.Position("Group.raid")
@@ -904,18 +904,18 @@ T.eq(table.concat({ point, x, y }, ","), "BOTTOM,0,207", "healer: low in the mid
 T.eq(A.points[1][1], "BOTTOM", "the raid frames moved")
 E.ApplyPreset("Tank")
 point, x, y = E.Position("Group.raid")
-T.eq(table.concat({ point, x, y }, ","), "TOPLEFT,240,-80", "tank: higher at the top left, clear of the raid tools")
+T.eq(table.concat({ point, x, y }, ","), "TOPLEFT,240,-24", "tank: higher at the top left, clear of the raid tools")
 T.enterCombat()
 T.world.secureCalls = {}
 E.ApplyPreset("DPS")
 T.eq(#T.world.secureCalls, 0, "no protected calls placing in combat")
 T.eq(A.points[1][1], "TOPLEFT", "not moved in combat")
-T.eq(A.points[1][5], -80, "still the tank place")
+T.eq(A.points[1][5], -24, "still the tank place")
 T.leaveCombat()
-T.eq(A.points[1][5], -120, "moved after combat")
+T.eq(A.points[1][5], -32, "moved after combat")
 -- The game's raid tools panel sits at TOPLEFT -7, -140, about 200 px wide
 -- when open: Fettle's top-left places stay clear of it.
-for _, p in ipairs({ { "TOPLEFT", 240, -120 }, ns.RAID_PRESETS.Tank }) do
+for _, p in ipairs({ { "TOPLEFT", 240, -32 }, ns.RAID_PRESETS.Tank }) do
     if p[1] == "TOPLEFT" then T.check(p[2] >= 230, ("TOPLEFT %d, %d clear of the raid tools"):format(p[2], p[3])) end
 end
 for _, key in ipairs({ "Healer", "Tank" }) do
