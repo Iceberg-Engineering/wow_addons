@@ -158,15 +158,18 @@ local function apply()
 end
 ns.Apply = apply
 
--- Where the bars go, in every layout: the top middle of the screen, XP
--- above reputation (roadmap R4.3). The game's status bars stay by default
--- ("both"), and they fill the bottom middle: StatusTrackingBarManager is
--- 571 x 34 at BOTTOM, its two 17 px containers stacked inside it (live
--- StatusTrackingBar.xml and EditModePresetLayouts.lua). Just above them
--- sit the game's main action bar or Fettle's action bar 1 (BOTTOM, 12 px
--- up), so the bottom middle has no free row; the top middle is where the
--- Healer and Tank layouts already put the bars.
-ns.PLACES = { xp = { "TOP", 0, -6 }, rep = { "TOP", 0, -20 } }
+-- Where the bars go, in every layout: side by side at the very top of the
+-- screen, XP left, reputation right (roadmap R4.3). The game's status
+-- bars stay by default ("both"), and they fill the bottom middle:
+-- StatusTrackingBarManager is 571 x 34 at BOTTOM, its two 17 px
+-- containers stacked inside it (live StatusTrackingBar.xml and
+-- EditModePresetLayouts.lua). Just above them sit the game's main action
+-- bar or Fettle's action bar 1 (BOTTOM, 12 px up), so the bottom middle
+-- has no free row. At the top, the game's zone widgets
+-- (UIWidgetTopCenterContainerFrame: TOP, y -15, growing down; live
+-- Blizzard_UIWidgetTopCenterFrame.xml) show in delves, battlegrounds,
+-- arenas, scenarios and zone events, so the bars end above it, at y -12.
+ns.PLACES = { xp = { "TOP", -120, -2 }, rep = { "TOP", 120, -2 } }
 local function movable(bar, key, label)
     local p = ns.PLACES[key]
     host:AddMovable(bar.frame, key, { label = label, point = p[1], x = p[2], y = p[3] })

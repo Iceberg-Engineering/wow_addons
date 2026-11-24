@@ -453,7 +453,11 @@ end
 -- default, Fettle's must not cover them. The game's, from the live
 -- source: StatusTrackingBarManager is 571 x 34 at UIParent's BOTTOM
 -- (StatusTrackingBar.xml), its containers 17 px each, stacked inside it
--- (EditModePresetLayouts.lua). Fettle's action bar 1 sits above them.
+-- (EditModePresetLayouts.lua). Fettle's action bar 1 sits above them. At
+-- the top, the game's zone widgets (UIWidgetTopCenterContainerFrame, TOP
+-- at y -15, growing down: Blizzard_UIWidgetTopCenterFrame.xml) show in
+-- delves, battlegrounds, arenas, scenarios and zone events; taken here
+-- as wide as a battleground's score and 200 px deep.
 local function rect(point, x, y, w, h, sw, sh)
     local cx = (point:find("LEFT") and 0) or (point:find("RIGHT") and sw) or sw / 2
     local cy = (point:find("BOTTOM") and 0) or (point:find("TOP") and sh) or sh / 2
@@ -468,6 +472,7 @@ for _, preset in ipairs({ "DPS", "Healer", "Tank" }) do
         local sw, sh = screen[1], screen[2]
         local game = rect("BOTTOM", 0, 0, 571, 34, sw, sh)
         local bar1 = rect("BOTTOM", 0, 12, 476, 40, sw, sh)
+        local widgets = rect("TOP", 0, -15, 600, 200, sw, sh)
         local mine = {}
         for _, key in ipairs({ "xp", "rep" }) do
             local point, x, y = E.Position("DataBars." .. key)
@@ -476,12 +481,13 @@ for _, preset in ipairs({ "DPS", "Healer", "Tank" }) do
             local where = ("%s, %s at %dx%d"):format(preset, key, sw, sh)
             T.check(not meet(mine[key], game), where .. ": clear of the game's status bars")
             T.check(not meet(mine[key], bar1), where .. ": clear of Fettle's action bar 1")
+            T.check(not meet(mine[key], widgets), where .. ": clear of the game's top centre widgets")
             T.check(mine[key][1] >= 0 and mine[key][3] <= sw and mine[key][2] >= 0 and mine[key][4] <= sh, where .. ": on screen")
         end
         T.check(not meet(mine.xp, mine.rep), preset .. ": the two bars don't overlap")
     end
 end
-T.eq(pos("xp") .. "|" .. pos("rep"), "TOP,0,-6|TOP,0,-20", "the top middle, XP above reputation")
+T.eq(pos("xp") .. "|" .. pos("rep"), "TOP,-120,-2|TOP,120,-2", "side by side at the very top, XP left")
 T.eq(xp.frame.points[1][1], "TOP", "the bar is there")
 E.ApplyPreset("DPS")
 
