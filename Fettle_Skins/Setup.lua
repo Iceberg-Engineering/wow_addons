@@ -13,6 +13,7 @@
 --                theme and profile changes, hooks
 --   Tracker.lua  the quest tracker skin (4.5)
 --   Talents.lua  the talent window skin (4.8): outer chrome only
+--   WorldMap.lua the world map skin, coordinates and windowed map (4.6)
 --   Page.lua     the settings page and the first refresh
 
 local _, ns = ...
@@ -21,6 +22,8 @@ local _, ns = ...
 ns.DEFAULTS = {
     tracker = { enabled = true },
     talents = { enabled = true },
+    -- coords and windowed work whether the theme is on or off (WorldMap.lua).
+    worldmap = { enabled = true, coords = true, windowed = false },
 }
 
 ns.host = Fettle.NewHost("Skins", { defaults = ns.DEFAULTS })
