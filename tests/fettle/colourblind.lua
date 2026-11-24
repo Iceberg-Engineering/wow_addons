@@ -1,0 +1,52 @@
+-- R4.4: Fettle follows the game's colour-blind mode (the CVar
+-- colorblindMode, or ENABLE_COLORBLIND_MODE on clients without it), read
+-- once and again only when CVAR_UPDATE names it.
+local T = dofile("tests/lib/wow.lua")
+
+local F = T.loadAddon("Fettle")
+T.login()
+local CB = F.ColourBlind
+local fired = {}
+F.bus.On("COLOURBLIND_CHANGED", function(_, on) fired[#fired + 1] = on end)
+
+T.eq(CB.On(), false, "off while the CVar is unset")
+
+-- Count the reads: one, kept until the CVar changes.
+local reads = 0
+local get = C_CVar.GetCVar
+C_CVar.GetCVar = function(k) reads = reads + 1 return get(k) end
+SetCVar("colorblindMode", 1)
+T.eq(CB.On(), true, "on once the game's setting is")
+T.eq(fired[#fired], true, "COLOURBLIND_CHANGED (true)")
+local after = reads
+for _ = 1, 5 do CB.On() end
+T.eq(reads, after, "kept: no read per use")
+SetCVar("nameplateShowAll", 1)
+T.eq(reads, after, "another CVar's change reads nothing")
+SetCVar("colorblindMode", "0")
+T.eq(CB.On(), false, "off again")
+T.eq(fired[#fired], false, "COLOURBLIND_CHANGED (false)")
+local n = #fired
+CB.Refresh()
+T.eq(#fired, n, "no event when nothing changed")
+C_CVar.GetCVar = get
+
+-- A secret or failing read counts as off.
+C_CVar.GetCVar = function() error("no") end
+CB.Refresh()
+T.eq(CB.On(), false, "an error reads as off")
+C_CVar.GetCVar = get
+
+-- Older clients: no C_CVar and no such CVar, only the global the game set.
+T.reset()
+local F2 = T.loadAddon("Fettle")
+_G.C_CVar = nil
+_G.ENABLE_COLORBLIND_MODE = "1"
+T.login()
+T.eq(F2.ColourBlind.On(), true, "ENABLE_COLORBLIND_MODE where the CVar doesn't exist")
+_G.ENABLE_COLORBLIND_MODE = "0"
+T.fire("CVAR_UPDATE", "USE_COLORBLIND_MODE", "0")
+T.eq(F2.ColourBlind.On(), false, "the older clients' name for the change")
+_G.ENABLE_COLORBLIND_MODE = nil
+
+T.done("colourblind")

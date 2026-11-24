@@ -20,6 +20,7 @@ Combat.lua
 Host.lua
 Profiles.lua
 Theme.lua
+ColourBlind.lua
 UnitBars.lua
 ClickCast.lua
 Kit.lua
