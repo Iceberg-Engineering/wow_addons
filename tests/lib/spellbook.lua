@@ -87,7 +87,6 @@
 return function(T)
     if not T.installPlayerSpells then dofile("tests/lib/playerspells.lua")(T) end
     local newObject = T.newObject
-    local GAME_FONT = "Fonts\\FRIZQT__.TTF"
     local INK = { 0.2, 0.1, 0.04, 1 } -- SPELLBOOK_FONT_COLOR
     local PER_VIEW = 6
 
@@ -96,31 +95,12 @@ return function(T)
         local W = T.world
         local made = { frames = {}, keys = {}, buttons = {}, measured = {}, data = {} }
         T.spellBook = made
-        local function game(f)
-            made.frames[#made.frames + 1] = f
-            return f
+        local kit = T.mockKit(made)
+        local game, sealed = kit.game, kit.sealed
+        for _, name in ipairs({ "GameFontNormal", "GameFontNormalSmall", "GameFontHighlightSmall", "SystemFont_Huge2",
+            "SystemFont_Large", "SystemFont_Med1", "SystemFont_Med3" }) do
+            kit.fontObject(name)
         end
-        local function sealed(f)
-            local keys = {}
-            for k in pairs(f) do keys[k] = true end
-            made.keys[f] = keys
-            return f
-        end
-        local function fontObject(name, size, colour)
-            local f = _G[name]
-            if type(f) == "table" then return f end
-            f = game(newObject("Font", name))
-            f.font = { GAME_FONT, size, "" }
-            f.textColor = colour or { 1, 0.82, 0, 1 }
-            return sealed(f)
-        end
-        fontObject("GameFontNormal", 12)
-        fontObject("GameFontNormalSmall", 10)
-        fontObject("GameFontHighlightSmall", 10, { 1, 1, 1, 1 })
-        fontObject("SystemFont_Huge2", 24)
-        fontObject("SystemFont_Large", 16)
-        fontObject("SystemFont_Med1", 12)
-        fontObject("SystemFont_Med3", 14)
         local function text(parent, object, colour)
             local fs = game(newObject("FontString", nil, parent))
             fs.layer = "ARTWORK"

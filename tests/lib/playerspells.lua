@@ -74,7 +74,6 @@
 -- the spellbook skin's suite (tests/lib/spellbook.lua).
 return function(T)
     local newObject = T.newObject
-    local GAME_FONT = "Fonts\\FRIZQT__.TTF"
 
     function T.installPlayerSpells(opts)
         opts = opts or {}
@@ -82,31 +81,12 @@ return function(T)
         T.talents = made
         local TAB = { SPEC = 1, TALENTS = 2, SPELLBOOK = 3 }
         made.TAB = TAB
-        local function game(f)
-            made.frames[#made.frames + 1] = f
-            return f
+        local kit = T.mockKit(made)
+        local game, sealed = kit.game, kit.sealed
+        for _, name in ipairs({ "GameFontNormal", "GameFontHighlight", "GameFontNormalSmall", "GameFontHighlightSmall",
+            "SystemFont_Shadow_Large2", "SystemFont_Shadow_Med1" }) do
+            kit.fontObject(name)
         end
-        -- Call once the game's code has given f its fields.
-        local function sealed(f)
-            local keys = {}
-            for k in pairs(f) do keys[k] = true end
-            made.keys[f] = keys
-            return f
-        end
-        local function fontObject(name, size, colour)
-            local f = _G[name]
-            if type(f) == "table" then return f end
-            f = game(newObject("Font", name))
-            f.font = { GAME_FONT, size, "" }
-            f.textColor = colour or { 1, 0.82, 0, 1 }
-            return sealed(f)
-        end
-        fontObject("GameFontNormal", 12)
-        fontObject("GameFontHighlight", 12, { 1, 1, 1, 1 })
-        fontObject("GameFontNormalSmall", 10)
-        fontObject("GameFontHighlightSmall", 10, { 1, 1, 1, 1 })
-        fontObject("SystemFont_Shadow_Large2", 16)
-        fontObject("SystemFont_Shadow_Med1", 12, { 1, 1, 1, 1 })
         local function text(parent, object, name)
             local fs = game(newObject("FontString", name, parent))
             fs.layer = "OVERLAY"

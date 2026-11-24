@@ -92,7 +92,6 @@
 -- protected (with T.implicitProtection).
 return function(T)
     local newObject, Secret = T.newObject, T.Secret
-    local GAME_FONT = "Fonts\\FRIZQT__.TTF"
     local TOAST = "Interface\\LootFrame\\LootToast"
     local SKILLS_BAR = "Interface\\PaperDollInfoFrame\\UI-Character-Skills-Bar"
     local QCOLOUR = {
@@ -107,36 +106,18 @@ return function(T)
         local W = T.world
         local made = { frames = {}, keys = {}, elements = {}, slots = {}, rolls = {}, looted = {}, rolled = {} }
         T.loot = made
-        local function game(f)
-            made.frames[#made.frames + 1] = f
-            return f
-        end
-        local function sealed(f)
-            local keys = made.keys[f] or {}
-            for k in pairs(f) do keys[k] = true end
-            made.keys[f] = keys
-            return f
-        end
+        local kit = T.mockKit(made)
+        local game, sealed = kit.game, kit.sealed
         -- The game's own code writing a field (its own, allowed).
         local function set(f, k, v)
             f[k] = v
             made.keys[f] = made.keys[f] or {}
             made.keys[f][k] = true
         end
-        local function fontObject(name, size, colour)
-            local f = _G[name]
-            if type(f) == "table" then return f end
-            f = game(newObject("Font", name))
-            f.font = { GAME_FONT, size, "" }
-            f.textColor = colour or { 1, 0.82, 0, 1 }
-            return sealed(f)
+        for _, name in ipairs({ "GameFontNormal", "GameFontHighlight", "GameFontNormalLarge", "GameFontWhiteTiny2",
+            "NumberFontNormal", "Game32Font" }) do
+            kit.fontObject(name)
         end
-        fontObject("GameFontNormal", 12)
-        fontObject("GameFontHighlight", 12, { 1, 1, 1, 1 })
-        fontObject("GameFontNormalLarge", 16)
-        fontObject("GameFontWhiteTiny2", 9, { 1, 1, 1, 1 })
-        fontObject("NumberFontNormal", 12, { 1, 1, 1, 1 })
-        fontObject("Game32Font", 32, { 1, 1, 1, 1 })
         local function text(parent, object, name)
             local fs = game(newObject("FontString", name, parent))
             fs.layer = "ARTWORK"
