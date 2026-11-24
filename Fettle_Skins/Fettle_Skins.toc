@@ -15,4 +15,5 @@ Talents.lua
 WorldMap.lua
 Character.lua
 Spellbook.lua
+Loot.lua
 Page.lua
