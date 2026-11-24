@@ -42,8 +42,10 @@
 -- and quality colours mean something), and so does the toasts' art (each
 -- of some forty templates draws its own shaped art). Hidden: SetAlpha(0)
 -- on UIErrorsFrame, on RaidWarningFrame (and RaidBossEmoteFrame), and on
--- each toast as it shows; each given back as the template's alpha 1 only
--- where Fettle faded it, so another addon's alpha is left alone. The raid
+-- each toast as it shows; each given back only where Fettle faded it, so
+-- another addon's alpha is left alone: the frames the alpha they had
+-- before (R4-S4), a toast the template's 1 (its own animations may be
+-- half way when it is faded). The raid
 -- frame's Edit Mode box ignores its parent's alpha, so a hidden raid frame
 -- can still be moved in Edit Mode (R4.2). A toast
 -- plays Alpha animations on itself (animIn, waitAndAnimOut, from the
@@ -115,7 +117,7 @@ end
 local skin
 -- Toasts seen (shown at least once), so a theme or choice change reaches
 -- those still on screen; and the frames Fettle faded. Both keyed by the
--- game's frames, in tables of Fettle's.
+-- game's frames, in tables of Fettle's (faded: the alpha to give back).
 local toasts = setmetatable({}, { __mode = "k" })
 local faded = setmetatable({}, { __mode = "k" })
 -- A hidden toast's own Alpha animations, found once per toast; the from
@@ -148,15 +150,25 @@ local function clamp(v, lo, hi)
     return math.max(lo, math.min(hi, v))
 end
 
--- Fade a game frame out, or give back the template's alpha where Fettle
--- faded it.
-local function fade(f, out)
+-- Fade a game frame out, or give back where Fettle faded it the alpha it
+-- had before (another addon's, a fader's, may not be 1; R4-S4), recorded
+-- the first time, when readable. rest: the alpha to give back instead,
+-- for a toast, whose own animations may be half way through when it is
+-- faded (the template's 1).
+local function fade(f, out, rest)
     if out then
         if not ns.Plain(f) then return end
+        if faded[f] == nil then
+            local a = rest
+            if a == nil then
+                a = f:GetAlpha()
+                if not (ns.readable(a) and type(a) == "number") then a = 1 end
+            end
+            faded[f] = a
+        end
         f:SetAlpha(0)
-        faded[f] = true
-    elseif faded[f] then
-        f:SetAlpha(1)
+    elseif faded[f] ~= nil then
+        f:SetAlpha(faded[f])
         faded[f] = nil
     end
 end
@@ -402,7 +414,7 @@ end
 -- and hides itself when waitAndAnimOut finishes, so its queue moves on.
 local function fadeToast(frame, out)
     if out and not ns.Plain(frame) then return end
-    fade(frame, out)
+    fade(frame, out, 1)
     hold(frame, out)
     mouse(frame, out)
 end

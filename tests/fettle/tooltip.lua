@@ -573,6 +573,17 @@ T.check(not skin:IsShown(), "without Fettle's look")
 ns.SetWhich("fettle")
 T.check(skin:IsShown(), "Fettle's again")
 T.eq(tip.NineSlice.alpha, 0, "the game's border faded again")
+-- Another addon's alpha on the game's border (a fader): given back as it
+-- was, not 1 (R4-S4).
+ns.SetWhich("game")
+tip.NineSlice:SetAlpha(0.5)
+ns.SetWhich("fettle")
+T.eq(tip.NineSlice.alpha, 0, "faded under Fettle's")
+ns.SetWhich("game")
+T.eq(tip.NineSlice.alpha, 0.5, "the game's: the other addon's alpha back, not 1")
+tip.NineSlice:SetAlpha(1)
+ns.SetWhich("fettle")
+T.eq(tip.NineSlice.alpha, 0, "and faded again")
 T.tipUnit("mouseover")
 T.check(tip:IsShown(), "unit tooltips show")
 

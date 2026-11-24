@@ -125,6 +125,7 @@ Fettle's first release: a complete, lightweight replacement for the game's inter
 - If Fettle's saved settings get damaged, it resets just the damaged part, tells you in chat, and keeps loading.
 - A pasted profile string or a hand-edited settings file can't stop a part loading: wrong values go back to their defaults, sizes are held to the sliders' limits, and a string that would unpack to more than 64 KB is refused. One line in chat names whatever was reset.
 - A shared profile or a damaged settings file with huge sizes can no longer cover your screen with party frames, action bars or other frames, not even in the session you switch that part on: sizes are held to their sliders' limits before anything is drawn.
+- Plays well with faders. If another addon has made the error messages, raid warnings or the game's tooltip border see-through, hiding them and showing them again, or going back to the game's tooltip, gives back the see-through look it had instead of making it solid.
 - Going back to an older Fettle never changes your saved settings, so they are all still there when you update again. Fettle tells you that changes made on the older version aren't saved.
 
 ### Skins
