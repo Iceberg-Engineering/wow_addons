@@ -14,7 +14,8 @@ local started = false
 local function active() return Core.Active(db, char) end
 
 local function say(words)
-    DEFAULT_CHAT_FRAME:AddMessage("|cff" .. UI.hex(UI.ACCENT) .. "Chinwag|r " .. words)
+    -- A whole sentence after the name, starting with a capital (2.17).
+    DEFAULT_CHAT_FRAME:AddMessage("|cff" .. UI.hex(UI.ACCENT) .. "Chinwag|r: " .. words:gsub("^%l", string.upper))
 end
 
 local applyButtons
@@ -129,7 +130,7 @@ _G["SLASH_" .. PREFIX .. "1"] = "/chinwag"
 SlashCmdList[PREFIX] = function(msg)
     local cmd = (msg or ""):lower():match("^%s*(%S*)")
     if cmd == "" or cmd == "options" or cmd == "settings" then
-        if started then Options.Toggle() else say("is off. Type /chinwag on, then /reload.") end
+        if started then Options.Toggle() else say("Chinwag is off. Type /chinwag on, then /reload.") end
     elseif cmd == "import" then
         Options.import()
     elseif cmd == "copy" then
@@ -145,14 +146,14 @@ SlashCmdList[PREFIX] = function(msg)
         else
             db.enabled = false
         end
-        say("is off from the next /reload. The game's chat window comes back.")
+        say("Chinwag is off from the next /reload. The game's chat window comes back.")
     elseif cmd == "on" then
         if ns.host.isFettle then
             Fettle.Modules.SetEnabled("Chat", true)
         else
             db.enabled = true
         end
-        say("is on from the next /reload.")
+        say("Chinwag is on from the next /reload.")
     elseif cmd == "help" then
         for _, line in ipairs(HELP) do say(line) end
     else

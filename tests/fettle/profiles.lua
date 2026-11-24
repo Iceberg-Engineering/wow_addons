@@ -142,6 +142,7 @@ T.world.printed = {}
 SlashCmdList.FETTLE("profile account")
 T.eq(DB.account.assign.account, "Raid", "a bare account changes nothing")
 T.check(said("/fettle profile account <name>"), "and says how")
+T.eq(#T.world.printed, 1, "in one line")
 SlashCmdList.FETTLE("profile role tank")
 T.check(said("Usage: /fettle profile role <tank, healer or damager> <name>"), "a bare role says how")
 SlashCmdList.FETTLE("profile new My raid")
