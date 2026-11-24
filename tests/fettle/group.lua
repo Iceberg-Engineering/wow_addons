@@ -59,6 +59,9 @@ T.eq(f1.clicks and f1.clicks[1], "AnyUp", "clicks registered")
 T.eq(f1.width, 120, "width from settings")
 T.eq(f1.height, 44, "height from settings")
 T.eq(header:GetAttribute("startingIndex"), 1, "starting index back to normal after making them")
+T.check(not header:IsShown(), "the header hides again after making them (the state driver shows it)")
+T.eq(header:GetAttribute("unitsPerColumn"), 5, "one column of five")
+T.eq(header:GetAttribute("maxColumns"), 1, "one column")
 
 -- Visibility: a party that isn't a raid.
 T.eq(header.stateDrivers.visibility, "[group:party,nogroup:raid] show; hide", "party only")
@@ -138,10 +141,25 @@ T.eq(header.stateDrivers.visibility, "[group:party,nogroup:raid] show; [nogroup]
 T.runStateDrivers()
 T.check(header:IsShown(), "shown alone")
 T.eq(units(), "player", "just you")
+-- The game's header lists you alone only with showPlayer, so showing
+-- your frame alone shows you even with "show yourself too" off.
+db.party.showPlayer = false
+ns.Apply()
+T.runStateDrivers()
+T.eq(header:GetAttribute("showPlayer"), true, "alone needs you listed: showPlayer on while solo is on")
+T.eq(units(), "player", "you alone with show yourself off")
 db.party.showSolo = false
+ns.Apply()
+T.eq(header:GetAttribute("showPlayer"), false, "show yourself off again once solo is off")
+db.party.showPlayer = true
 ns.Apply()
 T.runStateDrivers()
 T.check(not header:IsShown(), "hidden alone again")
+-- The mock follows the game: alone without showPlayer lists nobody.
+header:SetAttribute("showSolo", true)
+header:SetAttribute("showPlayer", false)
+T.eq(#T.headerUnits(header), 0, "alone without showPlayer the game's header lists nobody")
+ns.Apply()
 
 -- Growth to the right.
 db.party.growth = "right"
@@ -150,6 +168,18 @@ T.eq(header:GetAttribute("point"), "LEFT", "first button on the left")
 T.eq(header:GetAttribute("xOffset"), 4, "the next to the right")
 T.eq(ns.anchor.width, 5 * 120 + 4 * 4, "the mover is five buttons wide")
 T.eq(header.points[1][1], "LEFT", "header pinned to the mover's left")
+db.party.growth = "left"
+ns.Apply()
+T.eq(header:GetAttribute("point"), "RIGHT", "growing left: first button on the right")
+T.eq(header:GetAttribute("xOffset"), -4, "the next to the left")
+T.eq(header:GetAttribute("yOffset"), 0, "on one line")
+T.eq(header.points[1][1], "RIGHT", "header pinned to the mover's right")
+db.party.growth = "up"
+ns.Apply()
+T.eq(header:GetAttribute("point"), "BOTTOM", "growing up: first button at the bottom")
+T.eq(header:GetAttribute("yOffset"), 4, "the next above")
+T.eq(header:GetAttribute("xOffset"), 0, "in one column")
+T.eq(header.points[1][1], "BOTTOM", "header pinned to the mover's bottom")
 db.party.growth = "down"
 ns.Apply()
 T.eq(ns.anchor.height, 5 * 44 + 4 * 4, "five buttons tall")
@@ -183,6 +213,38 @@ T.world.units.party2.dead = nil
 T.fire("UNIT_HEALTH", "party2")
 T.eq(rogue.status.text, "", "alive again")
 T.check(rogue.health.barColor[1] ~= dr or rogue.health.barColor[2] ~= host:Color("dim"), "class colour back")
+-- Group events: markers, roles and names change.
+T.world.units.party2.marker = 1
+T.fire("RAID_TARGET_UPDATE")
+T.eq(table.concat(rogue.marker.texCoord, ","), "0,0.25,0,0.25", "a new marker after RAID_TARGET_UPDATE (star)")
+T.world.units.party2.marker = nil
+T.fire("RAID_TARGET_UPDATE")
+T.check(not rogue.marker:IsShown(), "marker gone after RAID_TARGET_UPDATE")
+T.world.units.party2.role = "HEALER"
+T.fire("PLAYER_ROLES_ASSIGNED")
+T.eq(rogue.role.atlas, "roleicon-tiny-healer", "new role after PLAYER_ROLES_ASSIGNED")
+T.world.units.party2.role = "DAMAGER"
+T.fire("PLAYER_ROLES_ASSIGNED")
+T.world.units.party2.name = "Shanky"
+-- (The button's own handler: the header also redraws on name changes.)
+rogue.events.scripts.OnEvent(rogue.events, "UNIT_NAME_UPDATE", "party2")
+T.eq(rogue.name.text, "Shanky", "new name after UNIT_NAME_UPDATE")
+-- A power type change recolours the power bar.
+local energy = rogue.power.barColor[1]
+T.world.units.party2.powerType = 1
+T.fire("UNIT_DISPLAYPOWER", "party2")
+T.check(rogue.power.barColor[1] ~= energy, "UNIT_DISPLAYPOWER recolours the power bar")
+T.eq(rogue.power.barColor[1], 0.85, "in the rage colour")
+T.world.units.party2.powerType = 3
+T.fire("UNIT_DISPLAYPOWER", "party2")
+-- A secret power type: no lookup, the theme's mana colour.
+local realPowerType = _G.UnitPowerType
+_G.UnitPowerType = function() return T.Secret.new(1), "RAGE" end
+T.fire("UNIT_DISPLAYPOWER", "party2")
+local mr, mg = host:Color("mana")
+T.check(rogue.power.barColor[1] == mr and rogue.power.barColor[2] == mg, "secret power type: the mana colour")
+_G.UnitPowerType = realPowerType
+T.fire("UNIT_DISPLAYPOWER", "party2")
 
 -- In combat: health secret, identity secret. Everything still draws.
 T.enterCombat()
@@ -228,6 +290,18 @@ local late
 T.secure(function() late = CreateFrame("Button", "FettleGroupLate", header, "SecureUnitButtonTemplate") end)
 header:CallMethod("InitButton", "FettleGroupLate")
 T.eq(#T.world.secureCalls, 0, "no protected calls in combat: " .. table.concat(T.world.secureCalls, ", "))
+-- (The mock catches addon code the header runs: an OnShow handler that
+-- made a protected call would be recorded.)
+do
+    local probe = header:GetAttribute("child5")
+    local old, was = probe.scripts.OnShow, probe:IsShown()
+    probe.scripts.OnShow = function(self) self:SetAttribute("probe", true) end
+    T.secure(function() probe:Hide(); probe:Show() end)
+    T.eq(#T.world.secureCalls, 1, "a protected call from an OnShow the header ran is recorded")
+    probe.scripts.OnShow = old
+    T.secure(function() probe:SetShown(was) end)
+    T.world.secureCalls = {}
+end
 T.eq(f1.width, 120, "no resize in combat")
 T.check(late.clicks == nil, "clicks wait for combat to end")
 T.check(ClickCastFrames[late], "but click-casting knows it at once")

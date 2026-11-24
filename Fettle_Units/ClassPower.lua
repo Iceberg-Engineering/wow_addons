@@ -43,8 +43,8 @@ end
 local CLASS = {
     ROGUE = { name = "ComboPoints", number = 4, token = "COMBO_POINTS" },
     DRUID = { name = "ComboPoints", number = 4, token = "COMBO_POINTS", need = function()
-        local pt = UnitPowerType("player")
-        return readable(pt) and pt == powerType("Energy", 3) -- secret-ok (checked)
+        local shown = UnitPowerType("player")
+        return readable(shown) and shown == powerType("Energy", 3) -- secret-ok (checked)
     end },
     PALADIN = { name = "HolyPower", number = 9, token = "HOLY_POWER" },
     WARLOCK = { name = "SoulShards", number = 7, token = "SOUL_SHARDS" },
