@@ -3,8 +3,16 @@ name: CI
 on:
   push:
     branches: [main]
-    tags: ['*']
   pull_request:
+
+# Read-only token: CI never writes to the repository (releases are made by
+# release.yml).
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
@@ -26,6 +34,8 @@ jobs:
           for f in tests/fettle/*.lua; do lua5.1 "$f" || exit 1; done
       - name: Secrets lint
         run: lua5.1 tools/check_secrets.lua
+      - name: Versions and changelogs agree
+        run: lua5.1 tools/release_check.lua
       - name: Build zips
         run: lua5.1 tools/build.lua
       - name: Upload zips
