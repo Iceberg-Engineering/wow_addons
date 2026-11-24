@@ -1002,6 +1002,9 @@ function T.reset()
     -- true (the left key), "left", "right" or nil. As in the client,
     -- IsModifierKeyDown is Shift, Ctrl or Alt (either side), and each key
     -- also has a left and a right function. Also for keybind mode.
+    -- Assumed, not confirmed: the API docs don't say whether
+    -- IsModifierKeyDown counts Meta; the mock leaves it out, so no suite
+    -- should rely on Meta either way.
     W.mods, W.savedBindings = {}, 0
     local function down(key, side)
         local m = W.mods[key]
