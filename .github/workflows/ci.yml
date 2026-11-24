@@ -31,18 +31,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y lua5.1 luarocks zip unzip
           sudo luarocks install luacheck 1.2.0
-      - name: Lint
-        run: luacheck .
-      - name: Unit tests
-        run: |
-          lua5.1 tests/run.lua
-          lua5.1 tests/huddle.lua
-          lua5.1 tests/build.lua
-          for f in tests/fettle/*.lua; do lua5.1 "$f" || exit 1; done
-      - name: Secrets lint
-        run: lua5.1 tools/check_secrets.lua
-      - name: Versions and changelogs agree
-        run: lua5.1 tools/release_check.lua
+      # luacheck, every test suite, the secrets lint and the release checks
+      # (the same command as by hand; new suites are found on their own).
+      - name: Checks
+        run: lua5.1 tools/check.lua
       - name: Versions change only in release PRs
         if: github.event_name == 'pull_request'
         env:
