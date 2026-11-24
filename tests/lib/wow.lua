@@ -1061,12 +1061,28 @@ function T.reset()
     -- (T.merchant fires the events); W.bagsSecret and W.cooldownsSecret:
     -- item data and item cooldowns come back secret (the client doesn't do
     -- this today; for the secret-safe checks); W.used lists
-    -- UseContainerItem calls ("bag:slot").
+    -- UseContainerItem calls ("bag:slot"). An item's quest = true marks a
+    -- quest item (GetContainerItemQuestInfo).
+    -- The bank (roadmap 3.8), as a 12.x client has it: bank tabs are bags
+    -- (Enum.BagIndex.CharacterBankTab_1 to 6 are 6 to 11, AccountBankTab_1
+    -- to 5 are 12 to 16) in W.bags like any other; a tab not bought has no
+    -- slots. W.bankTabNames[bagID] names a tab (FetchPurchasedBankTabData);
+    -- W.bankUnusable[bankType] (CanUseBank false); W.deposits lists
+    -- AutoDepositItemsIntoBank calls (the bank type); W.sorted lists the
+    -- sort calls ("bags", "bank", "account"); W.sortRightToLeft is the
+    -- game's sort setting. T.banker(open) opens or closes the banker the
+    -- way the client does (both events); W.bankOpen while it is open.
     W.bags, W.minLevel, W.unusable, W.cooldowns, W.instant = {}, {}, {}, {}, {}
     W.names, W.spells, W.prices, W.uncached, W.descs, W.spellNames = {}, {}, {}, {}, {}, {}
     W.money, W.used = 0, {}
+    W.bankTabNames, W.bankUnusable, W.deposits, W.sorted, W.sortRightToLeft = {}, {}, {}, {}, false
     _G.NUM_BAG_SLOTS, _G.NUM_TOTAL_EQUIPPED_BAG_SLOTS, _G.NUM_CONTAINER_FRAMES = 4, 5, 13
-    _G.Enum.BagIndex = { Backpack = 0, Bag_1 = 1, Bag_2 = 2, Bag_3 = 3, Bag_4 = 4, ReagentBag = 5 }
+    _G.Enum.BagIndex = { Backpack = 0, Bag_1 = 1, Bag_2 = 2, Bag_3 = 3, Bag_4 = 4, ReagentBag = 5,
+        CharacterBankTab_1 = 6, CharacterBankTab_2 = 7, CharacterBankTab_3 = 8, CharacterBankTab_4 = 9,
+        CharacterBankTab_5 = 10, CharacterBankTab_6 = 11, AccountBankTab_1 = 12, AccountBankTab_2 = 13,
+        AccountBankTab_3 = 14, AccountBankTab_4 = 15, AccountBankTab_5 = 16 }
+    _G.Enum.BankType = { Character = 0, Guild = 1, Account = 2 }
+    _G.Enum.PlayerInteractionType = { Merchant = 5, Banker = 8, AccountBanker = 68 }
     local function bagSize(bag)
         local b = W.bags[bag]
         return b and (b.size or #b) or 0
@@ -1118,6 +1134,15 @@ function T.reset()
             if cd then return cd[1], cd[2], 1 end
             return 0, 0, 1
         end,
+        GetContainerItemQuestInfo = function(bag, slot)
+            local it = bagItem(bag, slot)
+            return { isQuestItem = s(it ~= nil and it.quest == true), questID = nil, isActive = false }
+        end,
+        SortBags = function() W.sorted[#W.sorted + 1] = (W.combat and "combat:" or "") .. "bags" end,
+        SortBankBags = function() W.sorted[#W.sorted + 1] = (W.combat and "combat:" or "") .. "bank" end,
+        SortAccountBankBags = function() W.sorted[#W.sorted + 1] = (W.combat and "combat:" or "") .. "account" end,
+        GetSortBagsRightToLeft = function() return W.sortRightToLeft end,
+        SetSortBagsRightToLeft = function(v) W.sortRightToLeft = v end,
         -- At a merchant this sells the item; anywhere else it is "used".
         UseContainerItem = function(bag, slot)
             if W.combat then W.secureCalls[#W.secureCalls + 1] = "UseContainerItem" end
@@ -1178,6 +1203,23 @@ function T.reset()
         RemoveNewItem = function(bag, slot) local it = bagItem(bag, slot) if it then it.new = nil end end,
     }
     _G.GetMoney = function() return W.money end
+    _G.C_Bank = {
+        CanUseBank = function(kind) return W.bankOpen == true and not W.bankUnusable[kind] end,
+        FetchPurchasedBankTabData = function(kind)
+            local out = {}
+            local first, last = 6, 11
+            if kind == 2 then first, last = 12, 16 end
+            for id = first, last do
+                if bagSize(id) > 0 then out[#out + 1] = { ID = id, name = W.bankTabNames[id] or "", bankType = kind } end
+            end
+            return out
+        end,
+        AutoDepositItemsIntoBank = function(kind)
+            if W.combat then W.secureCalls[#W.secureCalls + 1] = "AutoDepositItemsIntoBank" end
+            W.deposits[#W.deposits + 1] = kind
+        end,
+        CloseBankFrame = function() if W.bankOpen then T.banker(false) end end,
+    }
     _G.C_Spell = {
         GetSpellDescription = function(spellID) return W.descs[spellID] end,
         GetSpellName = function(spellID) return W.spellNames[spellID] end,
@@ -1574,6 +1616,20 @@ function T.runStateDrivers()
                 if v == "show" then f:Show() else f:Hide() end
             end)
         end
+    end
+end
+
+-- Open or close the bank, as the 12.x client does: BANKFRAME_OPENED and
+-- the interaction manager's event with the banker type (CLOSED and HIDE).
+function T.banker(open, kind)
+    T.world.bankOpen = open and true or false
+    kind = kind or 8
+    if open then
+        T.fire("PLAYER_INTERACTION_MANAGER_FRAME_SHOW", kind)
+        T.fire("BANKFRAME_OPENED")
+    else
+        T.fire("BANKFRAME_CLOSED")
+        T.fire("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", kind)
     end
 end
 
