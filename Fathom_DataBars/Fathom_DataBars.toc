@@ -1,0 +1,16 @@
+## Interface: 16001, 120105
+## Title: Fathom Data Bars
+## Notes: XP and reputation bars, the micro menu and the bag bar for Fathom.
+## Author: lisberg
+## Version: 0.1.0
+## Dependencies: Fathom
+## LoadOnDemand: 1
+## Category: User Interface
+
+Setup.lua
+Data.lua
+Hide.lua
+Bar.lua
+Buttons.lua
+MicroBags.lua
+DataBars.lua

@@ -1,10 +1,10 @@
--- What the game's own code calls on the parent of each frame Fettle hides
--- (Fettle/Hide.lua: Hold, Kill, Veil), read from the source: Gethe/
+-- What the game's own code calls on the parent of each frame Fathom hides
+-- (Fathom/Hide.lua: Hold, Kill, Veil), read from the source: Gethe/
 -- wow-ui-source, branches forever (WoW Forever, 12.x) and live. Paths are
 -- for forever unless said; on live the status bars are in
 -- Blizzard_ActionBar instead of Blizzard_StatusTrackingBar.
 --
--- Fettle's hidden frames are plain frames (CreateFrame("Frame"), no
+-- Fathom's hidden frames are plain frames (CreateFrame("Frame"), no
 -- template): they have the client's widget methods and none of the
 -- game's mixins. So a frame whose code calls a mixin's method on
 -- GetParent() must never be moved under one: the game's code then fails
@@ -28,10 +28,10 @@
 -- the frame is in this list (so a new hide gets audited here first), and
 -- each method listed still resolves on the parent it has now. In the mock
 -- a game frame stands for the game's parent, mixins and all; a plain frame
--- (Fettle's hidden frames) has only widget methods (tests/lib/wow.lua).
+-- (Fathom's hidden frames) has only widget methods (tests/lib/wow.lua).
 
 local ENTRIES = {
-    -- Fettle_DataBars (Hide.lua: the topmost listed frame only)
+    -- Fathom_DataBars (Hide.lua: the topmost listed frame only)
     { path = "StatusTrackingBarManager", src = "Blizzard_StatusTrackingBar/Shared/StatusTrackingManager.lua: StatusTrackingManagerMixin never calls GetParent" },
     { path = "MainStatusTrackingBarContainer", calls = { "CheckForLayoutChange" },
         src = "StatusTrackingManager.lua:222-228, GetStatusTrackingManager is self:GetParent(); UpdateShownState calls CheckForLayoutChange on it (OnEditModeEnter, FadeIn, RefreshStatusTrackingBar2)" },
@@ -41,7 +41,7 @@ local ENTRIES = {
     { path = "MainMenuBarMaxLevelBar", src = "classic-style clients only; not on 12.x" },
     { path = "BagsBar", src = "Blizzard_MainMenuBarBagButtons/Shared/BagsBar.lua: no GetParent (bag buttons re-anchored by name)" },
 
-    -- Fettle_Minimap (Setup.lua PIECES)
+    -- Fathom_Minimap (Setup.lua PIECES)
     { path = "MinimapCluster", src = "Blizzard_Minimap/Mainline/Minimap.lua: MinimapClusterMixin never calls GetParent" },
     { path = "MinimapCluster.BorderTop", src = "Minimap.xml: a plain frame with no script" },
     { path = "MinimapCluster.ZoneTextButton", src = "MinimapZoneTextButton.xml, Minimap.lua: no GetParent" },
@@ -71,7 +71,7 @@ local ENTRIES = {
     { path = "MiniMapMailFrame", calls = { "Layout" }, src = "classic-style mail icon (assumed, not checked against its source): veiled like the modern one" },
     { path = "MiniMapWorldMapButton", src = "classic-style" },
 
-    -- Fettle_Units (Kill)
+    -- Fathom_Units (Kill)
     { path = "PlayerFrame", src = "Blizzard_UnitFrame/Mainline/PlayerFrame.lua: GetParent only on its own children (frameFlash)" },
     { path = "TargetFrame", src = "TargetFrame.lua: TargetFrameMixin never calls GetParent (its children do, on it)" },
     { path = "FocusFrame", src = "as TargetFrame" },
@@ -92,7 +92,7 @@ local ENTRIES = {
     { path = "MageArcaneChargesFrame", calls = { "GetFrameLevel" }, src = "as RogueComboPointBarFrame" },
     { path = "EssencePlayerFrame", calls = { "GetFrameLevel" }, src = "as RogueComboPointBarFrame; EssenceFramePlayer.lua:8 reads .unit" },
 
-    -- Fettle_Group (Kill)
+    -- Fathom_Group (Kill)
     { path = "PartyFrame", src = "Blizzard_UnitFrame/Shared/PartyFrame.lua:282, only its background child calls it, on PartyFrame" },
     { path = "CompactPartyFrame", src = "Blizzard_UnitFrame/Shared/CompactPartyFrame.lua: no GetParent" },
     { path = "CompactRaidFrameContainer", src = "Blizzard_CompactRaidFrames/Blizzard_CompactRaidFrameContainer.lua:170 compares its children's parent with itself" },
@@ -102,12 +102,12 @@ local ENTRIES = {
     { path = "PartyMemberFrame3", src = "older clients; quieted, never moved" },
     { path = "PartyMemberFrame4", src = "older clients; quieted, never moved" },
 
-    -- Fettle_Bags (Hold)
+    -- Fathom_Bags (Hold)
     { path = "ContainerFrameCombinedBags", calls = { "GetWidth" },
         src = "Blizzard_UIPanels_Game/Mainline/ContainerFrame.lua:1395 anchors the first bag to frame:GetParent() (any frame)" },
     { path = "BankFrame", src = "BankFrameTemplates.lua:1115, BankPanel sizes its parent, BankFrame itself" },
 
-    -- Fettle_ActionBars (Hold)
+    -- Fathom_ActionBars (Hold)
     { path = "MainActionBar", src = "Blizzard_ActionBar/Shared/MainActionBar.lua, ActionBar.lua: no GetParent; the buttons' calls reach the bar" },
     { path = "MainMenuBar", src = "older name of the main bar" },
     { path = "MultiBarBottomLeft", src = "MultiActionBars.lua: no GetParent" },
@@ -122,7 +122,7 @@ local ENTRIES = {
     { path = "PetActionBarFrame", src = "older name" },
     { path = "StanceBarFrame", src = "older name" },
 
-    -- Fettle_Skins (the quest tracker: Hold with fill)
+    -- Fathom_Skins (the quest tracker: Hold with fill)
     { path = "ObjectiveTrackerFrame", calls = { "GetHeight" },
         src = "Blizzard_ObjectiveTracker/Blizzard_ObjectiveTrackerContainer.lua:223, UpdateHeight (a widget method: the hidden frame covers UIParent)" },
     { path = "QuestWatchFrame", src = "classic-style" },
@@ -183,7 +183,7 @@ return function(T)
                 checked = checked + 1
                 local name = tostring(rawget(f, "name") or f)
                 local e = byFrame[f]
-                T.check(e ~= nil, label .. name .. " is hidden by Fettle and listed in tests/lib/parents.lua")
+                T.check(e ~= nil, label .. name .. " is hidden by Fathom and listed in tests/lib/parents.lua")
                 if not e then return end
                 local parent = f:GetParent()
                 for _, m in ipairs(e.calls or {}) do

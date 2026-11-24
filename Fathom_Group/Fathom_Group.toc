@@ -1,0 +1,15 @@
+## Interface: 16001, 120105
+## Title: Fathom Group
+## Notes: Party and raid frames for Fathom.
+## Author: lisberg
+## Version: 0.1.0
+## Dependencies: Fathom
+## LoadOnDemand: 1
+## Category: Unit Frames
+
+Setup.lua
+Button.lua
+Hide.lua
+Raid.lua
+Preview.lua
+Group.lua

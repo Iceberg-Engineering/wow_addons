@@ -12,11 +12,11 @@ read_globals = {
 }
 files["Huddle/**"] = { globals = { "HuddleDB" } }
 
--- Fettle: the core defines the global Fettle table; modules only read it.
--- Client APIs every Fettle folder may use. Extend this list as modules need
+-- Fathom: the core defines the global Fathom table; modules only read it.
+-- Client APIs every Fathom folder may use. Extend this list as modules need
 -- more; module-specific globals go in that module's own files[] entry.
-local FETTLE_API = {
-    "Fettle", "CreateFrame", "UIParent", "WorldFrame", "C_Timer", "C_AddOns", "C_AddOnProfiler", "C_Secrets",
+local FATHOM_API = {
+    "Fathom", "CreateFrame", "UIParent", "WorldFrame", "C_Timer", "C_AddOns", "C_AddOnProfiler", "C_Secrets",
     "C_EncodingUtil", "C_EditMode", "C_UnitAuras", "C_Spell", "C_Item", "C_Container", "C_ActionBar", "C_Map",
     "EventRegistry", "EditModeManagerFrame", "Enum", "Mixin", "CreateFromMixins", "hooksecurefunc",
     "issecretvalue", "InCombatLockdown", "IsLoggedIn", "GetTime", "GetBuildInfo", "GetLocale", "ReloadUI",
@@ -35,8 +35,8 @@ local FETTLE_API = {
     "UnitThreatSituation", "IsInInstance", "IsEncounterInProgress", "C_ChallengeMode", "issecrettable",
     "canaccesstable", "C_ClickBindings", "ToggleClickBindingFrame", "AbbreviateNumbers", "UnitHealthPercent", "CurveConstants", "GetUnitEmpowerHoldAtMaxTime", "GetUnitEmpowerStageDuration", "UnitCastingDuration", "UnitChannelDuration", "UnitEmpoweredChannelDuration", "UnitGetDetailedHealPrediction",
 }
-files["Fettle/**"] = { globals = { "Fettle", "FettleDB", "FettleCharDB", "SlashCmdList", "SLASH_FETTLE1", "BINDING_HEADER_FETTLE", "BINDING_NAME_FETTLE_LFG_TOGGLE", "Fettle_OnAddonCompartmentClick", "Fettle_OnAddonCompartmentEnter", "Fettle_OnAddonCompartmentLeave" }, read_globals = FETTLE_API }
-files["Fettle_*/**"] = { globals = { "SlashCmdList" }, read_globals = FETTLE_API }
+files["Fathom/**"] = { globals = { "Fathom", "FathomDB", "FathomCharDB", "SlashCmdList", "SLASH_FATHOM1", "BINDING_HEADER_FATHOM", "BINDING_NAME_FATHOM_LFG_TOGGLE", "Fathom_OnAddonCompartmentClick", "Fathom_OnAddonCompartmentEnter", "Fathom_OnAddonCompartmentLeave" }, read_globals = FATHOM_API }
+files["Fathom_*/**"] = { globals = { "SlashCmdList" }, read_globals = FATHOM_API }
 local LFG_API = {
         "C_LFGList", "C_ChatInfo", "C_PartyInfo", "C_Timer", "C_AddOns", "GetAddOnMetadata", "CreateFrame", "UIParent",
         "UISpecialFrames", "GameTooltip", "STANDARD_TEXT_FONT", "InCombatLockdown", "IsInGroup", "UnitIsGroupLeader",
@@ -46,11 +46,11 @@ local LFG_API = {
         "C_LFGListRoles", "Constants", "Enum", "GetNumGroupMembers", "LFGListingComment", "LFGListingFrame",
         "LE_PARTY_CATEGORY_HOME"
 }
-for _, name in ipairs(FETTLE_API) do LFG_API[#LFG_API + 1] = name end
-files["Fettle_LFG/**"] = { globals = { "SlashCmdList" }, read_globals = LFG_API }
--- Both Fettle_* and this entry match Fettle_Options; which applies last
--- depends on table order, so the write to Fettle is allowed by code too.
-files["Fettle_Options/**"] = { globals = { "SlashCmdList", "Fettle" }, read_globals = FETTLE_API, ignore = { "212", "122" } }
+for _, name in ipairs(FATHOM_API) do LFG_API[#LFG_API + 1] = name end
+files["Fathom_LFG/**"] = { globals = { "SlashCmdList" }, read_globals = LFG_API }
+-- Both Fathom_* and this entry match Fathom_Options; which applies last
+-- depends on table order, so the write to Fathom is allowed by code too.
+files["Fathom_Options/**"] = { globals = { "SlashCmdList", "Fathom" }, read_globals = FATHOM_API, ignore = { "212", "122" } }
 local BARS_API = {
     "HasAction", "GetActionInfo", "GetActionTexture", "GetActionCount", "GetActionText", "IsConsumableAction", "IsStackableAction",
     "IsCurrentAction", "IsAutoRepeatAction", "GetActionCooldown", "IsUsableAction", "IsActionInRange", "GetBindingKey", "SetOverrideBindingClick",
@@ -59,25 +59,25 @@ local BARS_API = {
     "GetNumShapeshiftForms", "GetShapeshiftFormInfo", "GetShapeshiftFormCooldown",
     "IsAltKeyDown", "IsControlKeyDown", "IsShiftKeyDown", "SaveBindings", "GetBindingAction", "GetBindingName", "GetBindingText", "IsMetaKeyDown", "Screenshot", "GetCurrentBindingSet", "SetBinding",
 }
-for _, name in ipairs(FETTLE_API) do BARS_API[#BARS_API + 1] = name end
-files["Fettle_ActionBars/**"] = { read_globals = BARS_API }
+for _, name in ipairs(FATHOM_API) do BARS_API[#BARS_API + 1] = name end
+files["Fathom_ActionBars/**"] = { read_globals = BARS_API }
 local GROUP_API = { "GetRaidTargetIndex", "UnitIsGhost", "UnitIsGroupLeader" }
-for _, name in ipairs(FETTLE_API) do GROUP_API[#GROUP_API + 1] = name end
-files["Fettle_Group/**"] = { read_globals = GROUP_API }
+for _, name in ipairs(FATHOM_API) do GROUP_API[#GROUP_API + 1] = name end
+files["Fathom_Group/**"] = { read_globals = GROUP_API }
 local BAGS_API = { "NUM_BAG_SLOTS", "NUM_CONTAINER_FRAMES", "C_NewItems", "GetMoney", "GetCoinTextureString",
     "NUM_TOTAL_EQUIPPED_BAG_SLOTS", "NUM_BANKBAGSLOTS", "BANK_CONTAINER", "REAGENTBANK_CONTAINER", "C_Bank",
     "IsReagentBankUnlocked", "DepositReagentBank", "CloseBankFrame", "C_PlayerInteractionManager", "IsModifiedClick",
     "ItemLocation", "IsModifierKeyDown", "IsShiftKeyDown", "IsControlKeyDown", "IsAltKeyDown" }
-for _, name in ipairs(FETTLE_API) do BAGS_API[#BAGS_API + 1] = name end
-files["Fettle_Bags/**"] = { read_globals = BAGS_API }
+for _, name in ipairs(FATHOM_API) do BAGS_API[#BAGS_API + 1] = name end
+files["Fathom_Bags/**"] = { read_globals = BAGS_API }
 local MINIMAP_API = {
     "Minimap", "MinimapCluster", "HybridMinimap", "LibStub", "issecurevariable", "GetMinimapZoneText", "GetInstanceInfo",
     "HasNewMail", "GetLatestThreeSenders", "C_PvP", "GetZonePVPInfo", "GetGameTime", "TimeManager_Toggle",
     "ToggleCalendar", "C_Calendar", "C_Minimap", "GetNumTrackingTypes", "GetTrackingInfo", "SetTracking", "MenuUtil",
 }
-for _, name in ipairs(FETTLE_API) do MINIMAP_API[#MINIMAP_API + 1] = name end
+for _, name in ipairs(FATHOM_API) do MINIMAP_API[#MINIMAP_API + 1] = name end
 -- GetMinimapShape: the global other addons read for the minimap's shape.
-files["Fettle_Minimap/**"] = { globals = { "GetMinimapShape" }, read_globals = MINIMAP_API }
+files["Fathom_Minimap/**"] = { globals = { "GetMinimapShape" }, read_globals = MINIMAP_API }
 local TOOLTIP_API = {
     "TooltipDataProcessor", "GameTooltip_SetDefaultAnchor", "GameTooltipStatusBar", "ItemRefTooltip", "ShoppingTooltip1",
     "ShoppingTooltip2", "NotifyInspect", "ClearInspectPlayer", "CanInspect", "InspectFrame", "GetInspectSpecialization",
@@ -85,14 +85,14 @@ local TOOLTIP_API = {
     "UnitCreatureType", "UnitClassification", "GetAverageItemLevel", "IsShiftKeyDown", "LEVEL", "ITEM_LEVEL",
     "UnitTokenFromGUID", "GetCursorPosition",
 }
-for _, name in ipairs(FETTLE_API) do TOOLTIP_API[#TOOLTIP_API + 1] = name end
-files["Fettle_Tooltip/**"] = { read_globals = TOOLTIP_API }
-files["Fettle_Probe/**"] = { globals = { "FettleProbeDB", "SLASH_FETTLEPROBE1", "SlashCmdList" }, read_globals = FETTLE_API }
+for _, name in ipairs(FATHOM_API) do TOOLTIP_API[#TOOLTIP_API + 1] = name end
+files["Fathom_Tooltip/**"] = { read_globals = TOOLTIP_API }
+files["Fathom_Probe/**"] = { globals = { "FathomProbeDB", "SLASH_FATHOMPROBE1", "SlashCmdList" }, read_globals = FATHOM_API }
 files["tools/**"] = { globals = { "arg" } }
 files["Standalone/**"] = { read_globals = { "GetLocale", "geterrorhandler", "IsLoggedIn" } }
 -- The widget kit (in the core, copied into standalones): methods on frames
 -- keep their self argument.
-files["Fettle/Kit.lua"] = { globals = { "Fettle" }, read_globals = FETTLE_API, ignore = { "212" } }
+files["Fathom/Kit.lua"] = { globals = { "Fathom" }, read_globals = FATHOM_API, ignore = { "212" } }
 local CHAT_API = {
         "CreateFrame", "UIParent", "UISpecialFrames", "GameTooltip", "STANDARD_TEXT_FONT", "C_Timer", "C_ChatInfo",
         "ChatTypeGroup", "ChatTypeInfo", "ChatFrameMixin", "CHAT_FRAMES", "DEFAULT_CHAT_FRAME", "COMBATLOG",
@@ -101,10 +101,10 @@ local CHAT_API = {
         "GetAlternativeDefaultLanguage", "SetItemRef", "IsShiftKeyDown", "IsControlKeyDown", "MenuUtil",
         "ChatFontNormal", "ColorPickerFrame", "ChangeChatColor", "GetChannelList", "GetChatWindowInfo",
         "GetChatWindowMessages", "GetChatWindowChannels", "JoinPermanentChannel", "GetChannelName",
-        "EnumerateServerChannels", "date", "time", "geterrorhandler", "IsLoggedIn", "Fettle",
+        "EnumerateServerChannels", "date", "time", "geterrorhandler", "IsLoggedIn", "Fathom",
 }
-for _, name in ipairs(FETTLE_API) do CHAT_API[#CHAT_API + 1] = name end
-files["Fettle_Chat/**"] = { globals = { "SlashCmdList" }, read_globals = CHAT_API }
+for _, name in ipairs(FATHOM_API) do CHAT_API[#CHAT_API + 1] = name end
+files["Fathom_Chat/**"] = { globals = { "SlashCmdList" }, read_globals = CHAT_API }
 files["SealBark/**"] = {
     globals = { "SealBarkDB", "SLASH_SEALBARK1", "SlashCmdList" },
     read_globals = {

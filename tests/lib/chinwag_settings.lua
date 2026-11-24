@@ -1,4 +1,4 @@
--- Shared by tests/chinwag.lua and tests/fettle/chat_settings.lua (R2.3):
+-- Shared by tests/chinwag.lua and tests/fathom/chat_settings.lua (R2.3):
 -- measures where the rows of Chinwag's settings pages really sit, from
 -- their anchors and sizes, without using the window's own sums.
 --

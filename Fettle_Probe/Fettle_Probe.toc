@@ -1,8 +1,0 @@
-## Interface: 16001, 120105
-## Title: Fettle Probe
-## Notes: Test tool, not shipped. Records which game calls error or return secret values, for the Fettle design. /probe
-## Author: lisberg
-## Version: 0.1.0
-## SavedVariables: FettleProbeDB
-
-Probe.lua

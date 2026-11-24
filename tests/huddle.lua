@@ -2,9 +2,9 @@
 -- the repo root:
 --   lua5.1 tests/huddle.lua
 -- Every case runs twice: against the standalone build (Huddle/Huddle.toc:
--- the module code with Standalone/Host.lua) and against the Fettle module
--- (Fettle_LFG under Fettle). Fettle-only behaviour (loading when first
--- opened, where the settings are saved, the theme) is in tests/fettle/lfg.lua.
+-- the module code with Standalone/Host.lua) and against the Fathom module
+-- (Fathom_LFG under Fathom). Fathom-only behaviour (loading when first
+-- opened, where the settings are saved, the theme) is in tests/fathom/lfg.lua.
 
 local T = dofile("tests/lib/wow.lua")
 -- Only real widget methods exist: a misspelt or made-up one errors.
@@ -25,16 +25,16 @@ local BUILDS = {
         saved = function() return HuddleDB end,
     },
     {
-        name = "Fettle", addon = "Fettle_LFG", isFettle = true,
+        name = "Fathom", addon = "Fathom_LFG", isFathom = true,
         load = function(saved)
-            if saved then T.world.sv.FettleDB = { global = { LFG = saved } } end
-            T.addon("Fettle_LFG")
-            local F = T.loadAddon("Fettle", { modulesOn = true })
+            if saved then T.world.sv.FathomDB = { global = { LFG = saved } } end
+            T.addon("Fathom_LFG")
+            local F = T.loadAddon("Fathom", { modulesOn = true })
             -- It waits to be opened; load it as opening it would.
             assert(F.Modules.Load("LFG"), "Huddle module didn't load")
-            return T.world.addons.Fettle_LFG.ns
+            return T.world.addons.Fathom_LFG.ns
         end,
-        saved = function() return rawget(FettleDB.global, "LFG") end,
+        saved = function() return rawget(FathomDB.global, "LFG") end,
     },
 }
 
@@ -941,7 +941,7 @@ local function suite(build)
         ns.host:OnReady(function() ran = true end)
         T.login()
         check(ran, "the host runs queued OnReady callbacks at login")
-        if not build.isFettle then
+        if not build.isFathom then
             check(#T.frames > framesBefore, "the standalone host warms up its fonts at login")
         end
         eq(#LFGParentFrame.hooks.OnShow, hooks, "hooks the panel only once")

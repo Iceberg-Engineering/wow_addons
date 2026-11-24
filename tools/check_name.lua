@@ -1,4 +1,4 @@
--- The name check (docs/fettle/DESIGN.md, "Renaming"). Run from anywhere:
+-- The name check (docs/fathom/DESIGN.md, "Renaming"). Run from anywhere:
 --
 --   lua5.1 tools/check_name.lua
 --

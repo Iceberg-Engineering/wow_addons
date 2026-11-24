@@ -1,6 +1,6 @@
 name: Release
 
-# A tag <addon>-vX.Y.Z (fettle, chinwag, huddle, larder, sealbark) on a
+# A tag <addon>-vX.Y.Z (fathom, chinwag, huddle, larder, sealbark) on a
 # commit on main builds that addon's zip and publishes a GitHub Release with
 # it, the notes taken from that version's CHANGELOG.md section. The tag, the
 # TOC version and the top changelog heading (dated) must agree, or nothing

@@ -1,0 +1,19 @@
+## Interface: 16001, 120105
+## Title: Fathom Bags
+## Notes: One window for all your bags and one for your bank, for Fathom.
+## Author: lisberg
+## Version: 0.1.0
+## Dependencies: Fathom
+## LoadOnDemand: 1
+## Category: Bags & Inventory
+
+Setup.lua
+Item.lua
+Category.lua
+Window.lua
+Sort.lua
+Junk.lua
+Hide.lua
+Deposit.lua
+Bank.lua
+Bags.lua

@@ -1,0 +1,16 @@
+## Interface: 16001, 120105
+## Title: Fathom Huddle (Looking For Group)
+## Notes: A better Looking For Group list (Huddle): filter by level, role, dungeon, mood and class, and sort by any column.
+## Author: lisberg
+## Version: 0.1.0
+## Dependencies: Fathom
+## LoadOnDemand: 1
+## Category: Social
+
+Defaults.lua
+FathomSetup.lua
+UI.lua
+Core.lua
+Huddle.lua
+Browser.lua
+Listing.lua

@@ -1,14 +1,14 @@
--- Fettle build script. Run from the repo root with Lua 5.1:
+-- Fathom build script. Run from the repo root with Lua 5.1:
 --
 --   lua5.1 tools/build.lua                    build every zip into dist/
 --   lua5.1 tools/build.lua --install <path>   also copy the built folders into an AddOns folder
---   lua5.1 tools/build.lua --only Larder      build one target (Fettle or a standalone name)
+--   lua5.1 tools/build.lua --only Larder      build one target (Fathom or a standalone name)
 --
--- Fettle's own folders (Fettle/, Fettle_*/) load straight from the repo, so
--- the Fettle zip is just those folders. The standalone addons (Chinwag,
+-- Fathom's own folders (Fathom/, Fathom_*/) load straight from the repo, so
+-- the Fathom zip is just those folders. The standalone addons (Chinwag,
 -- Huddle, Larder) are assembled: their repo folder holds the TOC, a short
 -- setup file, docs and media, and the build copies in the module's code and
--- the shared standalone host. See docs/fettle/DESIGN.md, "Host interface".
+-- the shared standalone host. See docs/fathom/DESIGN.md, "Host interface".
 --
 -- Per-build global names (key bindings, slash commands) are not rewritten
 -- here: module code builds them at run time from ns.host.prefix, and each
@@ -97,21 +97,21 @@ local function checkToc(folder, tocName)
     end
 end
 
--- Fettle_* folders that are test tools, never shipped (files never shipped
+-- Fathom_* folders that are test tools, never shipped (files never shipped
 -- in any build are NEVER_SHIPPED below), such as the secrets probe
 -- (roadmap 1.4).
-local NOT_SHIPPED = { Fettle_Probe = true }
+local NOT_SHIPPED = { Fathom_Probe = true }
 
--- Fettle's addon folders, core first.
-local function fettleFolders()
+-- Fathom's addon folders, core first.
+local function fathomFolders()
     local out = {}
-    if isDir("Fettle") then out[1] = "Fettle" end
-    for _, dir in ipairs(lines("find . -maxdepth 1 -type d -name 'Fettle_*' | sort")) do
+    if isDir("Fathom") then out[1] = "Fathom" end
+    for _, dir in ipairs(lines("find . -maxdepth 1 -type d -name 'Fathom_*' | sort")) do
         dir = dir:gsub("^%./", "")
         if not NOT_SHIPPED[dir] then out[#out + 1] = dir end
     end
-    if #out > 0 and out[1] ~= "Fettle" then
-        error("found " .. out[1] .. "/ but no Fettle/ core folder")
+    if #out > 0 and out[1] ~= "Fathom" then
+        error("found " .. out[1] .. "/ but no Fathom/ core folder")
     end
     return out
 end
@@ -168,30 +168,30 @@ local function writeSums(zips)
     sh(("cd %s && %s %s > SHA256SUMS"):format(quote(DIST), tool, table.concat(quoted, " ")))
 end
 
-local function buildFettle()
-    local folders = fettleFolders()
+local function buildFathom()
+    local folders = fathomFolders()
     if #folders == 0 then
-        print("Fettle: no Fettle/ folder yet, skipped")
+        print("Fathom: no Fathom/ folder yet, skipped")
         return nil
     end
-    local version = tocVersion("Fettle/Fettle.toc")
-    local stage = DIST .. "/Fettle"
+    local version = tocVersion("Fathom/Fathom.toc")
+    local stage = DIST .. "/Fathom"
     sh("rm -rf " .. quote(stage))
     sh("mkdir -p " .. quote(stage))
     for _, folder in ipairs(folders) do
         checkToc(folder, folder .. ".toc")
-        -- A module's version (shown in its own About text) is Fettle's.
+        -- A module's version (shown in its own About text) is Fathom's.
         local v = tocVersion(folder .. "/" .. folder .. ".toc")
         if v ~= version then
-            error(("%s/%s.toc has version %s but Fettle is %s"):format(folder, folder, v, version))
+            error(("%s/%s.toc has version %s but Fathom is %s"):format(folder, folder, v, version))
         end
         sh("cp -R " .. quote(folder) .. " " .. quote(stage .. "/" .. folder))
     end
     prune(stage)
     for _, folder in ipairs(folders) do checkToc(stage .. "/" .. folder, folder .. ".toc") end
-    local zip = ("Fettle-%s.zip"):format(version)
+    local zip = ("Fathom-%s.zip"):format(version)
     zipFolders(stage, zip, folders)
-    print(("Fettle %s: %s (%d folders)"):format(version, DIST .. "/" .. zip, #folders))
+    print(("Fathom %s: %s (%d folders)"):format(version, DIST .. "/" .. zip, #folders))
     return { stage = stage, folders = folders, zip = zip }
 end
 
@@ -232,10 +232,10 @@ local function buildStandalone(spec)
             sh("cp -R " .. quote(name .. "/" .. entry) .. " " .. quote(stage .. "/" .. entry))
         end
     end
-    -- 2. The module's code (not its TOC or its Fettle-only files). A spec
+    -- 2. The module's code (not its TOC or its Fathom-only files). A spec
     --    without a module ships its folder as it is (addons not ported yet).
     local moduleOnly = {}
-    for _, f in ipairs(spec.fettleOnly or {}) do moduleOnly[f] = true end
+    for _, f in ipairs(spec.fathomOnly or {}) do moduleOnly[f] = true end
     for _, entry in ipairs(spec.module and lines("ls -A " .. quote(spec.module)) or {}) do
         local skip = moduleOnly[entry] or entry:find("%.toc$") or entry == "media" or not shippable(entry)
         if not skip then
@@ -318,9 +318,9 @@ local function main(args)
     end
 
     local results, matched = {}, false
-    if not only or only == "Fettle" then
+    if not only or only == "Fathom" then
         matched = true
-        results[#results + 1] = buildFettle()
+        results[#results + 1] = buildFathom()
     end
     for _, spec in ipairs(dofile("tools/standalones.lua")) do
         if not only or only == spec.name then

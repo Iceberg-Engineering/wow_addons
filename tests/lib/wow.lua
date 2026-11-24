@@ -1,8 +1,8 @@
--- Shared mock of the WoW client for Fettle's headless tests.
+-- Shared mock of the WoW client for Fathom's headless tests.
 --
 --   local T = dofile("tests/lib/wow.lua")
 --   T.reset()                                 fresh world (globals reinstalled)
---   T.loadAddon("Fettle")                     run every file its TOC lists
+--   T.loadAddon("Fathom")                     run every file its TOC lists
 --   T.loadStandalone("Larder")                a standalone build, as tools/build.lua makes it
 --   T.fire("PLAYER_LOGIN")                    deliver an event to registered frames
 --   T.advance(seconds)                        run due timers
@@ -509,7 +509,7 @@ function T.fieldsWritten(frames, known, hooked)
     return table.concat(bad, ", ")
 end
 
--- The game's Settings panel, enough for Fettle to register its page.
+-- The game's Settings panel, enough for Fathom to register its page.
 function T.settingsStub()
     _G.Settings = {
         RegisterCanvasLayoutCategory = function(frame, name) return { frame = frame, name = name } end,
@@ -1150,7 +1150,7 @@ function T.reset()
         editModeLayouts = { "Modern" },
         editModeSystems = {}, -- game frames ShowSystemSelections runs OnEditModeEnter on (T.enterEditMode)
         editModeSetup = {},   -- EditModeFrameSetup's steps, in order (T.enterEditMode)
-        hiders = {},          -- every Fettle.HideGame hider made (T.checkHeldParents)
+        hiders = {},          -- every Fathom.HideGame hider made (T.checkHeldParents)
         loggedIn = false,
         secureCalls = {},     -- calls to protected functions while in combat
     }
@@ -1245,10 +1245,10 @@ function T.reset()
         local f = newObject(kind, name, parent)
         f.template = template
         -- A plain frame (CreateFrame("Frame") with no template, as
-        -- Fettle's hidden frames are) has only the client's widget
+        -- Fathom's hidden frames are) has only the client's widget
         -- methods: none of the game's mixins (Layout, CheckForLayoutChange,
         -- ConfigureAuraContainer). Game code that calls one on its parent
-        -- after Fettle moved it under such a frame fails here as in the
+        -- after Fathom moved it under such a frame fails here as in the
         -- client ("attempt to call a nil value"), strict or not.
         if kind == "Frame" and not template and T.plainFrames ~= false then f.plain = true end
         if template then
@@ -1319,7 +1319,7 @@ function T.reset()
     -- AddOnUtil.lua), a character is given by its GUID (UnitGUID("player"));
     -- the mock's GUIDs are "Player-1-<name>". Anything else (a bare name, as
     -- older clients took) is not a character: the call acts on every
-    -- character, as with none, which is what the client did with Fettle's
+    -- character, as with none, which is what the client did with Fathom's
     -- name-keyed calls in game (Linus, 2026-11-24).
     local function bare(character)
         if character == nil then return nil end
@@ -1820,7 +1820,7 @@ function T.reset()
     -- as the client's may be. W.units[u].heals, .myHeals, .absorbs,
     -- .healAbsorbs hold the amounts. Every call is counted in
     -- W.predictionCalls. A test removes CreateUnitHealPredictionCalculator
-    -- (before loading Fettle) to model an older client.
+    -- (before loading Fathom) to model an older client.
     W.predictionCalls = 0
     local function predictionSecret() return W.combat or W.predictionSecret or false end
     local function noSecretArgs(name, ...)
@@ -1858,7 +1858,7 @@ function T.reset()
     -- amount, clamped. Amounts and flags are secret like the getters; the
     -- mode getters never are. The clamp modes (Enum.Unit*Mode) are applied
     -- as their names say. The docs give no defaults: the mock's are the
-    -- other choice from what Fettle sets (W.calculatorDefaults), so a test
+    -- other choice from what Fathom sets (W.calculatorDefaults), so a test
     -- shows whether it set them.
     _G.Enum.UnitDamageAbsorbClampMode = { MissingHealth = 0, MissingHealthWithoutIncomingHeals = 1, MaximumHealth = 2 }
     _G.Enum.UnitHealAbsorbClampMode = { CurrentHealth = 0, MaximumHealth = 1 }
@@ -2443,7 +2443,7 @@ end
 -- secureexecuterange), then AccountSettings:OnEditModeEnter
 -- (EditModeFrameSetup: its Setup and Refresh steps, such as
 -- RefreshStatusTrackingBar2), then EventRegistry's "EditMode.Enter",
--- which Fettle's movers follow. All of it is the game's secure code. A
+-- which Fathom's movers follow. All of it is the game's secure code. A
 -- step that errors stops the rest, as in the client, and the error is
 -- raised here. Suites list their game frames in W.editModeSystems (each
 -- with an OnEditModeEnter) and steps in W.editModeSetup (functions).
@@ -2663,7 +2663,7 @@ function T.updateHeader(h)
 end
 
 -- The value a macro-condition state driver gives now, for the conditions
--- Fettle uses: group, group:party, group:raid, nogroup, nogroup:raid,
+-- Fathom uses: group, group:party, group:raid, nogroup, nogroup:raid,
 -- nogroup:party, petbattle, combat, vehicleui, overridebar, possessbar,
 -- harm (W.petBattle, W.vehicleUI, W.overrideBar, W.possessBar, W.harm), and
 -- exists for the clause's @unit (UnitExists; the target without one).
@@ -2752,7 +2752,7 @@ function T.banker(open, kind)
     end
 end
 
--- The game's BankFrame, acting as the game's does where Fettle depends on
+-- The game's BankFrame, acting as the game's does where Fathom depends on
 -- it. Its OnShow opens the bags (OpenAllBags(self)) and its OnHide closes
 -- them and ends the talk with the banker; like the client, both run only
 -- when the frame really becomes visible or stops being visible, so not
@@ -2839,7 +2839,7 @@ function T.addon(name, opts)
                 chunk(name, ns)
                 T.loadedFiles[#T.loadedFiles + 1] = path
                 -- Every hider the core makes, for T.checkHeldParents.
-                if path == "Fettle/Hide.lua" and type(ns.HideGame) == "table" then
+                if path == "Fathom/Hide.lua" and type(ns.HideGame) == "table" then
                     local made = ns.HideGame.New
                     ns.HideGame.New = function(...)
                         local h = made(...)
@@ -2882,7 +2882,7 @@ function T.doLoad(name)
     a.loading = nil
     W.loaded[name] = true
     -- W.nestedLoadedLost: an addon loaded during another's ADDON_LOADED
-    -- doesn't get its own (seen in game with Fettle's modules, Linus
+    -- doesn't get its own (seen in game with Fathom's modules, Linus
     -- 2026-11-24): code must not rely on that event alone.
     if not (W.nestedLoadedLost and (W.inAddonLoaded or 0) > 0) then
         W.inAddonLoaded = (W.inAddonLoaded or 0) + 1
@@ -2914,8 +2914,8 @@ function T.loadStandalone(name, opts)
         if s.name == name then spec = s end
     end
     assert(spec and spec.module, "no standalone build called " .. tostring(name))
-    local fettleOnly = {}
-    for _, f in ipairs(spec.fettleOnly or {}) do fettleOnly[f] = true end
+    local fathomOnly = {}
+    for _, f in ipairs(spec.fathomOnly or {}) do fathomOnly[f] = true end
     local o = {}
     for k, v in pairs(opts or {}) do o[k] = v end
     o.resolve = function(file)
@@ -2926,7 +2926,7 @@ function T.loadStandalone(name, opts)
             end
             error(name .. ".toc lists " .. file .. " but tools/standalones.lua shares no such file")
         end
-        assert(not fettleOnly[file], name .. ".toc lists the Fettle-only file " .. file)
+        assert(not fathomOnly[file], name .. ".toc lists the Fathom-only file " .. file)
         local own = io.open(name .. "/" .. file)
         if own then
             own:close()
@@ -2941,7 +2941,7 @@ function T.loadStandalone(name, opts)
 end
 
 -- Game frames a module meets that only some suites need (each one changes
--- what Fettle's core builds, so they are not in every world):
+-- what Fathom's core builds, so they are not in every world):
 -- A GameTooltip that records its owner and lines (T.tooltip.lines).
 function T.installTooltip()
     local tip = newObject("GameTooltip", "GameTooltip", UIParent)
@@ -2958,7 +2958,7 @@ function T.installTooltip()
     return tip
 end
 
--- The game's tooltips as the modern client has them (for Fettle_Tooltip):
+-- The game's tooltips as the modern client has them (for Fathom_Tooltip):
 -- GameTooltip, ItemRefTooltip, ShoppingTooltip1 and 2, each with lines as
 -- font strings named like the game's (GameTooltipTextLeft1, ...Right1),
 -- its border (tip.NineSlice), GetUnit, GetItem and GetSpell, SetUnit
@@ -3205,7 +3205,7 @@ function T.installMinimap()
     return m
 end
 
--- XP and the watched faction (Fettle_DataBars). T.world.xp = { cur, max,
+-- XP and the watched faction (Fathom_DataBars). T.world.xp = { cur, max,
 -- rested (nil when none), maxLevel }; the player's level is
 -- T.world.player.level, XP gain off is T.world.xpDisabled and resting
 -- T.world.resting (as for Larder). T.world.watched is the watched faction
@@ -3268,7 +3268,7 @@ function T.installDataBars(opts)
     }
 end
 
--- The game's quest tracker (Fettle_Skins), built as the game's templates
+-- The game's quest tracker (Fathom_Skins), built as the game's templates
 -- build it on 12.x (live). Modern (the default): ObjectiveTrackerFrame
 -- (level 5) with a Header (Background, Text, MinimizeButton, AddAnim,
 -- HeaderOpenAnim) and two modules in .modules, QuestObjectiveTracker and
@@ -3503,7 +3503,7 @@ function T.installObjectiveTracker(opts)
     tracker.isRightManagedFrame = true
     tracker.layoutParent = container
     tracker.topModulePadding = 38
-    tracker.ignoreFramePositionManager = false -- nil in the game; a key here so the game's writes aren't counted as Fettle's
+    tracker.ignoreFramePositionManager = false -- nil in the game; a key here so the game's writes aren't counted as Fathom's
     tracker.systemInfo = { isInDefaultPosition = true }
     tracker.IsInDefaultPosition = function(self) return self.systemInfo.isInDefaultPosition end
     -- ObjectiveTrackerContainerMixin:UpdateHeight: in the default position
@@ -3700,7 +3700,7 @@ function T.installObjectiveTracker(opts)
     return tracker
 end
 
--- The game's micro menu and bag bar (Fettle_DataBars, 4.4), as the 12.x
+-- The game's micro menu and bag bar (Fathom_DataBars, 4.4), as the 12.x
 -- client builds them (Gethe/wow-ui-source, live: Blizzard_MicroMenu
 -- MicroMenuContainer.lua and MainMenuBarMicroButtons, BagsBar.lua,
 -- OverrideActionBar.lua, Blizzard_PetBattleUI, ActionBarController.lua):
@@ -4467,20 +4467,20 @@ end
 
 -- Fire the login sequence.
 -- Switch on the opt-in modules (they start off on a fresh install) in the
--- saved variables Fettle will load.
+-- saved variables Fathom will load.
 function T.modulesOn()
-    T.world.sv.FettleDB = T.world.sv.FettleDB or {}
-    T.world.sv.FettleDB.modules = T.world.sv.FettleDB.modules or {}
-    -- The opt-in keys, from Fettle's module list (the file run on a stub).
+    T.world.sv.FathomDB = T.world.sv.FathomDB or {}
+    T.world.sv.FathomDB.modules = T.world.sv.FathomDB.modules or {}
+    -- The opt-in keys, from Fathom's module list (the file run on a stub).
     local stub = { On = function() end, L = setmetatable({}, { __index = function(_, k) return k end }) }
-    assert(loadfile("Fettle/Modules.lua"))("Fettle", stub)
+    assert(loadfile("Fathom/Modules.lua"))("Fathom", stub)
     local keys = {}
     for _, m in ipairs(stub.Modules.list) do
         if m.optIn then keys[#keys + 1] = m.key end
     end
-    assert(#keys > 0, "no opt-in modules found in Fettle/Modules.lua")
+    assert(#keys > 0, "no opt-in modules found in Fathom/Modules.lua")
     for _, key in ipairs(keys) do
-        if T.world.sv.FettleDB.modules[key] == nil then T.world.sv.FettleDB.modules[key] = true end
+        if T.world.sv.FathomDB.modules[key] == nil then T.world.sv.FathomDB.modules[key] = true end
     end
 end
 

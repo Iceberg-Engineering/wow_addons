@@ -1,10 +1,10 @@
 -- Lint for secret values. Run from the repo root with Lua 5.1:
 --
 --   lua5.1 tools/check_secrets.lua [files or folders...]
---   (default: Fettle/, Fettle_*/, Standalone/, Chinwag/, Huddle/, Larder/)
+--   (default: Fathom/, Fathom_*/, Standalone/, Chinwag/, Huddle/, Larder/)
 --
 -- The game returns "secret" values from some APIs in combat (see
--- docs/fettle/DESIGN.md, "Combat and secret values"). The headless secret
+-- docs/fathom/DESIGN.md, "Combat and secret values"). The headless secret
 -- mock (tests/lib/secret.lua) catches maths, ordering and concatenation, but
 -- Lua 5.1 cannot intercept `secret == x`, `secret ~= x`, `if secret then`,
 -- `not secret` or `t[secret]`. This lint flags those uses of a variable that
@@ -50,7 +50,7 @@ local SECRET_APIS = {
 }
 
 -- Item data, for the bag module only (roadmap 3.8): not secret today, but
--- Fettle_Bags decides things from it (categories, junk) through a secret
+-- Fathom_Bags decides things from it (categories, junk) through a secret
 -- check, so a raw comparison there is caught here. Other modules (Larder)
 -- read it as plain data.
 local BAG_APIS = {
@@ -60,7 +60,7 @@ local BAG_APIS = {
 
 -- The APIs checked in this file.
 local function apisFor(file)
-    if not file:find("Fettle_Bags/", 1, true) then return SECRET_APIS end
+    if not file:find("Fathom_Bags/", 1, true) then return SECRET_APIS end
     local all = {}
     for k, v in pairs(SECRET_APIS) do all[k] = v end
     for k, v in pairs(BAG_APIS) do all[k] = v end
@@ -74,11 +74,11 @@ local function positionSecret(spec, i)
     return spec[i] == true
 end
 
--- Calls that check a value for secrecy: issecretvalue, Fettle/Secret.lua's
--- functions called through the table (Secret.X, Fettle.Secret.X,
--- host:Secret().X), a module's alias of one (ns.x = Fettle.Secret.X, then
+-- Calls that check a value for secrecy: issecretvalue, Fathom/Secret.lua's
+-- functions called through the table (Secret.X, Fathom.Secret.X,
+-- host:Secret().X), a module's alias of one (ns.x = Fathom.Secret.X, then
 -- ns.x(...)), and the local names a file gives one (local x =
--- Fettle.Secret.X, or a local alias of an alias). Any other call of the
+-- Fathom.Secret.X, or a local alias of an alias). Any other call of the
 -- same name (number(...), plain(...)) is scanned like any other code.
 local SECRET_FNS = { IsSecret = true, Readable = true, NoneSecret = true, Plain = true, Number = true }
 
@@ -92,7 +92,7 @@ local function checksIn(src)
     end
     -- Names bound to a check: "local a, b = X, Y" and "ns.a, ns.b = X, Y",
     -- where each X is Secret.Fn or a name already known. Names bound to the
-    -- table itself (local S = ns.host:Secret(), or Fettle.Secret) count
+    -- table itself (local S = ns.host:Secret(), or Fathom.Secret) count
     -- too: S.Plain(...) is a check. Repeated so an alias of an alias (local
     -- readable = ns.readable) is found too.
     local known, tables = {}, {}
@@ -143,7 +143,7 @@ end
 -- Files that may call issecretvalue itself.
 local function mayCallIssecretvalue(file)
     file = file:gsub("^%./", "")
-    return file == "Fettle/Secret.lua" or file:find("^Fettle_Probe/") ~= nil
+    return file == "Fathom/Secret.lua" or file:find("^Fathom_Probe/") ~= nil
 end
 
 local KEYWORDS = { "if", "elseif", "while", "until", "and", "or", "not", "return" }
@@ -157,12 +157,12 @@ local function lines(cmd)
 end
 
 local function collectFiles(args)
-    -- Fettle, its modules, the standalone host and the standalones' own
-    -- folders (their setup files). SealBark is not part of Fettle and keeps
+    -- Fathom, its modules, the standalone host and the standalones' own
+    -- folders (their setup files). SealBark is not part of Fathom and keeps
     -- its own check.
-    local targets = #args > 0 and args or { "Fettle", "Standalone", "Chinwag", "Huddle", "Larder" }
+    local targets = #args > 0 and args or { "Fathom", "Standalone", "Chinwag", "Huddle", "Larder" }
     if #args == 0 then
-        for _, dir in ipairs(lines("find . -maxdepth 1 -type d -name 'Fettle_*' | sort")) do
+        for _, dir in ipairs(lines("find . -maxdepth 1 -type d -name 'Fathom_*' | sort")) do
             targets[#targets + 1] = (dir:gsub("^%./", ""))
         end
     end
@@ -253,7 +253,7 @@ local function check(file)
     local n = 0
     for line in (src .. "\n"):gmatch("([^\n]*)\n") do
         n = n + 1
-        -- issecretvalue(x) and the core's checks (Fettle/Secret.lua, and the
+        -- issecretvalue(x) and the core's checks (Fathom/Secret.lua, and the
         -- names modules give them) are the safe way to test a secret: drop
         -- them first.
         local raw = line:gsub("%-%-.*$", "")
@@ -262,11 +262,11 @@ local function check(file)
             code = code:gsub(p .. "%s*%b()", "true")
         end
         code = code .. " "
-        -- One secret check: issecretvalue is called only in Fettle/Secret.lua
+        -- One secret check: issecretvalue is called only in Fathom/Secret.lua
         -- (and the probe, which tests the API itself). A secret-ok comment
         -- does not excuse it.
         if raw:find("%f[%w_]issecretvalue%f[^%w_]") and not mayCallIssecretvalue(file) then
-            problems[#problems + 1] = ("%s:%d: issecretvalue used directly: use Fettle.Secret (host:Secret())"):format(file, n)
+            problems[#problems + 1] = ("%s:%d: issecretvalue used directly: use Fathom.Secret (host:Secret())"):format(file, n)
         end
         if not line:find("%-%-%s*secret%-ok") then
             local function flag(what, api, how)

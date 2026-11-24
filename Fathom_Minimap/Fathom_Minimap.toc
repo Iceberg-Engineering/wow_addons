@@ -1,0 +1,16 @@
+## Interface: 16001, 120105
+## Title: Fathom Minimap
+## Notes: Minimap for Fathom: shape, clock, coordinates, indicators and a drawer for addon buttons.
+## Author: lisberg
+## Version: 0.1.0
+## Dependencies: Fathom
+## LoadOnDemand: 1
+## Category: Map & Minimap
+
+Setup.lua
+Hide.lua
+Anchor.lua
+Map.lua
+Info.lua
+Drawer.lua
+Minimap.lua

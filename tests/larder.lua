@@ -3,9 +3,9 @@
 --   lua5.1 tests/larder.lua
 -- WoW uses Lua 5.1, so the tests do too.
 -- Every case runs twice: against the standalone build (Larder/Larder.toc:
--- the module code with Standalone/Host.lua) and against the Fettle module
--- (Fettle_Larder under Fettle). Fettle-only behaviour (where the settings
--- are saved, Fettle's theme) is in tests/fettle/larder.lua.
+-- the module code with Standalone/Host.lua) and against the Fathom module
+-- (Fathom_Larder under Fathom). Fathom-only behaviour (where the settings
+-- are saved, Fathom's theme) is in tests/fathom/larder.lua.
 
 local T = dofile("tests/lib/wow.lua")
 -- Only real widget methods exist: a misspelt or made-up one errors.
@@ -18,12 +18,12 @@ local BUILDS = {
         load = function() return T.loadStandalone("Larder") end,
     },
     {
-        name = "Fettle", addon = "Fettle_Larder", isFettle = true,
+        name = "Fathom", addon = "Fathom_Larder", isFathom = true,
         load = function()
-            T.addon("Fettle_Larder")
-            local F = T.loadAddon("Fettle", { modulesOn = true })
+            T.addon("Fathom_Larder")
+            local F = T.loadAddon("Fathom", { modulesOn = true })
             assert(F.Modules.state.Larder.status == "loaded", "Larder module didn't load")
-            return T.world.addons.Fettle_Larder.ns
+            return T.world.addons.Fathom_Larder.ns
         end,
     },
 }
@@ -645,7 +645,7 @@ local function suite(build)
         eq(f.pages.about:IsShown(), true, "about tab opens")
         eq(f.pages.settings:IsShown(), false, "settings tab hidden")
         local version = T.world.addons[build.addon].meta.Version
-        eq(f.version:GetText(), build.isFettle and ("v" .. version .. " (in Fettle)") or ("v" .. version),
+        eq(f.version:GetText(), build.isFathom and ("v" .. version .. " (in Fathom)") or ("v" .. version),
             "about shows the version from the TOC")
         eq(f.others[1].title:GetText(), "RaidSage Bridge", "about lists RaidSage Bridge")
         eq(f.others[1].state:GetText(), "not installed", "and whether it is installed")
@@ -1000,9 +1000,9 @@ local function suite(build)
         start()
         fire("PLAYER_ENTERING_WORLD"); fire("UPDATE_MACROS"); advance(2)
         local b = ns.GetMinimapButton()
-        if build.isFettle then
-            -- Fettle has its own minimap button: Larder's starts hidden.
-            check(b == nil or not b:IsShown(), "minimap button hidden by default in Fettle")
+        if build.isFathom then
+            -- Fathom has its own minimap button: Larder's starts hidden.
+            check(b == nil or not b:IsShown(), "minimap button hidden by default in Fathom")
             slash("minimap on")
             b = ns.GetMinimapButton()
         end

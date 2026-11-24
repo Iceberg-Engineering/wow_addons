@@ -288,7 +288,7 @@ return function(T)
             rw.shown = false
             rw.messageCounter = 0
             rw.system = 15 -- Enum.EditModeSystem.RaidWarning (an Edit Mode system frame)
-            rw.isInEditMode = false -- nil in the game until Edit Mode; a key here so its writes aren't counted as Fettle's
+            rw.isInEditMode = false -- nil in the game until Edit Mode; a key here so its writes aren't counted as Fathom's
             rw.defaultHideSelection = true -- EditModeRaidWarningSystemTemplate
             -- EditModeSystemSelectionTemplate (parentKey Selection): the
             -- box Edit Mode shows on the frame to select and drag it, a

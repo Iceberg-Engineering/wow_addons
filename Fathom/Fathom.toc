@@ -1,0 +1,38 @@
+## Interface: 16001, 120105
+## Title: Fathom
+## Notes: A lightweight, modular replacement for the whole game UI. Modules you switch off are never loaded.
+## Author: lisberg
+## Version: 0.1.0
+## OptionalDeps: Clique
+## SavedVariables: FathomDB
+## SavedVariablesPerCharacter: FathomCharDB
+## Category: User Interface
+## IconTexture: Interface\Icons\Trade_Engineering
+## AddonCompartmentFunc: Fathom_OnAddonCompartmentClick
+## AddonCompartmentFuncOnEnter: Fathom_OnAddonCompartmentEnter
+## AddonCompartmentFuncOnLeave: Fathom_OnAddonCompartmentLeave
+
+Init.lua
+Secret.lua
+DB.lua
+Modules.lua
+Bus.lua
+Combat.lua
+Host.lua
+Hide.lua
+Profiles.lua
+Theme.lua
+ColourBlind.lua
+UnitBars.lua
+ClickCast.lua
+Kit.lua
+EditMode.lua
+Which.lua
+Share.lua
+Slash.lua
+Minimap.lua
+Perf.lua
+Takeover.lua
+Welcome.lua
+Wizard.lua
+AddOnsList.lua
