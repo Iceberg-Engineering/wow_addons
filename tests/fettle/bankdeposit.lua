@@ -404,7 +404,21 @@ n = #T.world.useLog
 T.mouseClick(W.Button(0, 9), "RightButton")
 T.eq(T.lastUse(n), "deposit:2", "stored in the warband bank")
 T.banker(false, 68)
-T.world.bankUnusable[0] = nil
+-- Neither bank usable (a warband banker before the warband bank is
+-- bought, R4-S1): Fettle says so and sends nothing, so the item is never
+-- used or equipped.
+T.world.bankUnusable[2] = true
+T.banker(true, 68)
+T.check(Deposit.active, "catchers up at a banker with no usable bank")
+T.world.bags[0][9] = item(4546, "Unbound Ring", { classID = 4 })
+W.Refresh()
+n = #T.world.useLog
+T.eq(T.mouseClick(W.Button(0, 9), "RightButton"), "addon", "Fettle's catcher takes the click")
+T.eq(#T.world.useLog, n, "nothing sent to the game")
+T.eq(whereIs("Unbound Ring"), "0:9", "the ring stays in the bags, not equipped")
+T.check(printed():find("can't be used here", 1, true), "says why: " .. printed())
+T.banker(false, 68)
+T.world.bankUnusable[0], T.world.bankUnusable[2] = nil, nil
 T.banker(true)
 T.eq(Deposit.BankType(), 0, "the character bank again at a banker")
 T.banker(false)

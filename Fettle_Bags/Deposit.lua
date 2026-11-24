@@ -165,6 +165,8 @@ end
 
 events:SetScript("OnEvent", function() Deposit.Resync() end)
 
+-- Can this bank be used here? Unknown (an older client, a secret or no
+-- answer) counts as yes: the game's own click would send it too.
 local function usable(kind)
     if not (C_Bank and C_Bank.CanUseBank) then return true end
     return ns.plain(C_Bank.CanUseBank(ns.BankType(kind))) ~= false
@@ -211,7 +213,15 @@ function Deposit.Click(owner)
         return false
     end
     local bankType = Deposit.BankType()
-    if bankType == ns.BankType("account") and refundable(p.bag, p.slot) then
+    local kind = bankType == ns.BankType("account") and "account" or "character"
+    -- (Neither bank can be used here, say a warband banker before the
+    -- warband bank is bought: a bank type the client can't use may be
+    -- taken as none, and the item used or equipped. R4-S1.)
+    if not usable(kind) then
+        host:Print(L["That bank can't be used here, so the item stays in your bags."])
+        return false
+    end
+    if kind == "account" and refundable(p.bag, p.slot) then
         host:Print(L["This item can still be refunded, and storing it in the warband bank would end that. It stays in your bags."])
         return false
     end

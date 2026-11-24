@@ -36,7 +36,9 @@
 --   the bags ("withdraw"); an item in the bags with a bank type goes into
 --   that bank ("deposit:0" character, "deposit:2" warband), into the first
 --   free slot of its tabs; with no bank type it is used or equipped
---   ("used", the R3-2 failure), and on an older client it goes into the
+--   ("used", the R3-2 failure), as it is with a bank type that can't be
+--   used there (W.bankUnusable: the worst case, R4-S1), and on an older
+--   client it goes into the
 --   bank ("deposit:bank", or "deposit:reagent"). Away from a banker it is
 --   "used". A protected call from addon code in combat is recorded in
 --   T.world.secureCalls (and nothing moves).
@@ -192,7 +194,12 @@ local function useContainerItem(T, bag, slot, unit, bankType, reagentBankOpen)
         entry.outcome = reagent and "deposit:reagent" or "deposit:bank"
         return
     end
-    if W.bankOpen and bankType ~= nil then
+    -- A bank type that can't be used here (W.bankUnusable, a warband
+    -- banker before the warband bank is bought): not known from the
+    -- source (UseContainerItem is the client's), so the mock takes the
+    -- worst case of review finding R4-S1: like no bank type, the item is
+    -- used or equipped.
+    if W.bankOpen and bankType ~= nil and not W.bankUnusable[bankType] then
         local range = bankType == ACCOUNT and ACCOUNT_TABS or CHARACTER_TABS
         local toBag, toSlot = freeSlot(rangeList(range))
         if toBag then move(bag, slot, toBag, toSlot) end
