@@ -585,7 +585,16 @@ function Frame:SetParent(p)
     if T.onVisibility then T.onVisibility() end
 end
 function Frame:GetObjectType() return self.kind end
-function Frame:SetPoint(...) guarded(self, "SetPoint") self.points[#self.points + 1] = { ... } end
+-- As the client: SetPoint adds an anchor (replacing only one on the same
+-- point) and they all stay until ClearAllPoints.
+function Frame:SetPoint(...)
+    guarded(self, "SetPoint")
+    local p = { ... }
+    for i, q in ipairs(self.points) do
+        if q[1] == p[1] then self.points[i] = p return end
+    end
+    self.points[#self.points + 1] = p
+end
 function Frame:ClearAllPoints() guarded(self, "ClearAllPoints") self.points = {} end
 function Frame:GetPoint(i)
     local p = self.points[i or 1]
@@ -2343,7 +2352,9 @@ function T.updateHeader(h)
                 h.attributes["child" .. i] = b
                 h[i] = nil
             end
-            b:ClearAllPoints()
+            -- The game's configureChildren sets a shown button's point
+            -- without ClearAllPoints first (live 12.1.5), so an anchor from
+            -- an earlier point attribute stays.
             if prev then
                 b:SetPoint(point, prev, OPPOSITE[point] or "BOTTOM", a.xOffset or 0, a.yOffset or 0)
             else

@@ -62,6 +62,22 @@ local function spawn()
     header:Hide()
 end
 
+-- Take a header's buttons off their anchors (out of combat, with the
+-- header hidden). The game's header (SecureGroupHeaders.lua,
+-- configureChildren) calls SetPoint on each shown button without
+-- ClearAllPoints first, so after the point attribute changes a button
+-- would keep its old anchor too (TOP and BOTTOM, or TOP and LEFT) and
+-- stretch. The header sets them again when it next shows.
+function ns.ClearButtonPoints(hd)
+    local i = 1
+    local b = hd:GetAttribute("child1")
+    while b do
+        b:ClearAllPoints()
+        i = i + 1
+        b = hd:GetAttribute("child" .. i)
+    end
+end
+
 -- The header's settings, size and place. Out of combat only.
 local function configure()
     local s = host:GetDB().party
@@ -70,6 +86,7 @@ local function configure()
     -- The header updates on each change while shown: hide it meanwhile.
     UnregisterStateDriver(header, "visibility")
     header:Hide()
+    ns.ClearButtonPoints(header)
     header:SetAttribute("showRaid", false)
     header:SetAttribute("showParty", true)
     -- Alone, the game's header lists you only with showPlayer on, so

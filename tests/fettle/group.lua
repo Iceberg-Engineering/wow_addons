@@ -185,6 +185,48 @@ db.party.growth = "down"
 ns.Apply()
 T.eq(ns.anchor.height, 5 * 44 + 4 * 4, "five buttons tall")
 
+-- Changing growth in a party (the header shown): the game's header sets
+-- each shown button's point without clearing the old ones, so Fettle
+-- clears them first. Each button keeps only the anchor for the growth
+-- now, or the first one would stretch (TOP and LEFT, TOP and BOTTOM).
+T.world.groupSize = 3
+T.fire("GROUP_ROSTER_UPDATE")
+T.runStateDrivers()
+T.check(header:IsShown(), "shown in a party")
+local REL = { TOP = "BOTTOM", BOTTOM = "TOP", LEFT = "RIGHT", RIGHT = "LEFT" }
+for _, growth in ipairs({ "down", "right", "up", "left" }) do
+    db.party.growth = growth
+    ns.Apply()
+    T.runStateDrivers()
+    local point = header:GetAttribute("point")
+    local shown = 0
+    for i = 1, 5 do
+        local b = header:GetAttribute("child" .. i)
+        if b:IsShown() then
+            shown = shown + 1
+            T.eq(b:GetNumPoints(), 1, growth .. ": button " .. i .. " has one anchor")
+            local p, rel, relPoint = b:GetPoint(1)
+            T.eq(p, point, growth .. ": button " .. i .. " anchored at " .. point)
+            if i == 1 then
+                T.eq(rel, header, growth .. ": first button on the header")
+                T.eq(relPoint, point, growth .. ": at the header's " .. point)
+            else
+                T.eq(rel, header:GetAttribute("child" .. (i - 1)), growth .. ": button " .. i .. " on the one before")
+                T.eq(relPoint, REL[point], growth .. ": on its " .. REL[point])
+            end
+        else
+            T.eq(b:GetNumPoints(), 0, growth .. ": hidden button " .. i .. " has no anchor")
+        end
+    end
+    T.eq(shown, 3, growth .. ": you and two others shown")
+end
+db.party.growth = "down"
+ns.Apply()
+T.runStateDrivers()
+T.world.groupSize = 0
+T.fire("GROUP_ROSTER_UPDATE")
+T.runStateDrivers()
+
 ---------------------------------------------------------------------------
 -- States and secret values
 ---------------------------------------------------------------------------
