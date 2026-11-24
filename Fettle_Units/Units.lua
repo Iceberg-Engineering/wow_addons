@@ -91,12 +91,17 @@ local HEALTH_TEXT = {
     { value = "both", text = "Current and percent" },
 }
 
--- What else the game's frame carries, said on its choice's tooltip.
+-- What else the game's frame carries, said on its choice's tooltip. The
+-- pet frame, class power bar and cast bars inside a game frame have their
+-- own choices and stay when that frame is hidden (roadmap R2.4).
+local L = host.L
 local CARRIES = {
-    player = "The game's player frame also carries your totem and pet bars, death knight runes and stagger; Fettle doesn't have all of those yet.",
-    target = "The game's target frame also carries the target's buffs and debuffs (not in Fettle yet), its cast bar and its target of target (Fettle has its own: see their tabs).",
+    player = L["The game's player frame also carries your totem bar, death knight runes and stagger, which Fettle doesn't have yet. Its pet frame and class power bar have their own choices on their tabs. If you keep either of those, the totem bar, runes and stagger stay too."],
+    target = L["The game's target frame also carries the target's buffs and debuffs, which Fettle doesn't have yet, and its target of target. Its cast bar has its own choice on the Target cast bar tab."],
+    focus = L["The game's focus frame also carries its target of target. Its cast bar has its own choice on the Focus cast bar tab."],
+    pet = L["The game's pet frame stays when you hide the game's player frame."],
 }
-local RELOAD = " A game frame you hide comes back only after a reload."
+local RELOAD = " " .. L["A game frame you hide comes back only after a reload."]
 
 -- Which frame shows (Linus, 2026-11-24: every frame can be replaced or
 -- just hidden): the core's choice (Fettle/Which.lua) over enabled and
@@ -153,7 +158,7 @@ for _, def in ipairs(CASTS) do
     local key = "cast." .. def.key
     for _, e in ipairs({
         { type = "tab", text = def.label },
-        whichEntry(key, "Cast bar shown", "A game cast bar you hide comes back only after a reload.", true),
+        whichEntry(key, "Cast bar shown", L["The game's cast bar stays when you hide the game's frame it belongs to. A game cast bar you hide comes back only after a reload."], true),
         { type = "slider", label = "Width", key = key .. ".width", min = 80, max = 400, step = 2 },
         { type = "slider", label = "Height", key = key .. ".height", min = 8, max = 40, step = 1 },
         { type = "toggle", label = "Spell icon", key = key .. ".showIcon" },
@@ -164,7 +169,7 @@ end
 for _, e in ipairs({
     { type = "tab", text = "Class power" },
     { type = "text", text = "Combo points, holy power, soul shards, chi, arcane charges and essence, for the classes and specs that have them." },
-    whichEntry("classPower", "Bar shown", "A game bar you hide comes back only after a reload.", true),
+    whichEntry("classPower", "Bar shown", L["The game's class power bar stays when you hide the game's player frame. A game bar you hide comes back only after a reload."], true),
     { type = "slider", label = "Width", key = "classPower.width", min = 60, max = 400, step = 2 },
     { type = "slider", label = "Height", key = "classPower.height", min = 4, max = 30, step = 1 },
 }) do options[#options + 1] = e end
