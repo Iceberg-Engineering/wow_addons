@@ -381,9 +381,10 @@ The wizard counts as seen once it opened (`FettleDB.welcomed`); closing it early
 
 ## Testing
 
-- Headless unit tests with `lua5.1` against the mocked WoW API in `tests/` (as Huddle and Larder do today), extended with a **secret value mock**:
+- Headless unit tests with `lua5.1` against one mocked WoW client, `tests/lib/wow.lua`, which loads addons from their real TOC files. The Larder and Huddle suites run each case against both builds of the module: the standalone (put together from its TOC as `tools/build.lua` does) and the Fettle module. The mock carries the world those modules need (bags, items, macros, auras, Looking For Group results, your listing, applicants), and their suites turn on strict frames, where only real widget methods exist. It includes a **secret value mock**:
   - Mocked secret APIs (`UnitHealth`, `UnitInRange`, `UnitCastingInfo`, `GetAuraDuration` and the aura getters) return opaque secret objects whose metatables error on arithmetic, concatenation, ordering comparisons and `tostring`.
-  - Aura calls **raise errors** when auras are restricted, as the client does (and as Larder's test already mocks).
+  - Aura calls **raise errors** when auras are restricted, as the client does.
+  - During chat lockdown, Looking For Group search results, your active entry (`GetActiveEntryInfo`) and applicants (`GetApplicantInfo`, `GetApplicantMemberInfo`) come back with secret fields.
   - Lua 5.1 cannot catch everything: `secret == 0` never reaches a metamethod and just returns false, and using a secret as a table key raises nothing. So a **lint step** (`tools/check_secrets.lua`) flags `==`/`~=` and table indexing on values that come straight from the known secret APIs, and review checks the rest.
 - `luacheck` on everything.
 - In-game test checklist per module PR (login, `/reload`, combat, Edit Mode open/save/revert, profile switch, spec change, group and raid, vehicle).
