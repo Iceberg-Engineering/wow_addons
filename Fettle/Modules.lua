@@ -49,6 +49,13 @@ Modules.list = {
     { key = "Skins", addon = "Fettle_Skins", title = "Skins", scope = "profile",
         optIn = L["gives your theme to the game's quest tracker, world map, character panel, talent window, spellbook and loot window, and to the error text, raid warnings and toasts. The quest tracker and those three can also be hidden, and the error text moved up or down"] },
 }
+-- What a part changes, as one plain sentence (the wizard, the welcome
+-- prompt and the General page show it under the part's switch).
+function Modules.Describe(m)
+    if not m.optIn then return L["On unless you switch it off."] end
+    return (m.optIn:gsub("^%l", string.upper)) .. "."
+end
+
 Modules.byKey = {}
 for i, m in ipairs(Modules.list) do
     m.order = i

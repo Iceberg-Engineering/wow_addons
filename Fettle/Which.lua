@@ -77,15 +77,42 @@ end
 
 -- Make the change an entry makes (also for modules' own callers): set,
 -- apply, and say when a hidden game frame needs a reload to come back.
+-- Game frames asked back that wait for a /reload: [the frame's settings
+-- table] = the reload note. Kept for the session only, so a reload clears
+-- it; the settings window shows the note in its reload bar (R2.9, UX
+-- R2UX-11).
+local waiting = {}
+
 function Which.Change(o, v)
-    local back = Which.Set(o.settings(), v)
+    local s = o.settings()
+    local back = Which.Set(s, v)
     o.apply()
     if back and o.wasHidden() then
-        o.host:Print(o.reloadNote or L["The game's %s comes back after a /reload."]:format(o.noun))
+        local note = o.reloadNote or L["The game's %s comes back after a /reload."]:format(o.noun)
+        waiting[s] = note
+        o.host:Print(note)
+    elseif s.hideGame then
+        waiting[s] = nil -- hidden again: it never came back, so no reload
     end
     -- Settings windows grey or bring back what depends on it, wherever
     -- the change was made (a slash command, the wizard).
     if ns.bus then ns.bus.Fire("WHICH_CHANGED") end
+end
+
+-- The reload notes of game frames asked back and still waiting for a
+-- /reload (one per note, in no set order). A frame whose choice hid it
+-- again since no longer waits.
+function Which.Waiting()
+    local notes, seen = {}, {}
+    for s, note in pairs(waiting) do
+        if s.hideGame then
+            waiting[s] = nil
+        elseif not seen[note] then
+            seen[note] = true
+            notes[#notes + 1] = note
+        end
+    end
+    return notes
 end
 
 -- A settings entry (or a list of them) that changes only Fettle's frame:

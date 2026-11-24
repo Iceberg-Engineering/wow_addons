@@ -126,7 +126,7 @@ pages.modules = {
                 r.note:SetWidth(WIDTH - 2 * PAD - 38 - 10)
                 r.note:SetJustifyH("LEFT")
             end
-            local words = m.optIn and (m.optIn:gsub("^%l", string.upper) .. ".") or L["On unless you switch it off."]
+            local words = F.Modules.Describe(m)
             if row.overlap then
                 words = words .. " " .. L["%s is running and does this too: leave this off, or switch %s off."]:format(row.overlap, row.overlap)
             end
@@ -323,9 +323,12 @@ local function build()
     window:HookScript("OnHide", function()
         -- Still shown: the whole interface was hidden (Alt+Z, a cinematic).
         if window:IsShown() then return end
-        if not window.finished and choice.theme and F.DB.ActiveProfile().theme ~= choice.theme then
+        if window.finished then return end
+        if choice.theme and F.DB.ActiveProfile().theme ~= choice.theme then
             F.Themes.Set(choice.theme)
         end
+        -- Esc or the close button: say how to get back (R2.9, UX R2UX-06).
+        F.Print(L["Setup guide closed; nothing was changed. /fettle wizard opens it again."])
     end)
 end
 

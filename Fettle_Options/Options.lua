@@ -243,6 +243,9 @@ local function generalEntries()
                         w:SetScript("OnLeave", function() Kit.HideTip() end)
                     end
                 end }
+            -- What the part changes, under its switch's label (R2.9, UX
+            -- R2UX-05): the sentence the wizard and welcome prompt show.
+            entries[#entries + 1] = { type = "text", text = F.Modules.Describe(m), indent = 38, describes = m.key }
         end
     end
     if #later > 0 then
@@ -557,15 +560,23 @@ local function refreshPage(page)
 end
 
 -- The reload bar shows while a loaded module is switched off (it unloads
--- only on /reload), and while a new text size in windows waits for one.
+-- only on /reload), while a new text size in windows waits for one, and
+-- while a game frame asked back waits for one (Which.Waiting; R2.9). When
+-- that frame is the only reason, the bar says its note.
+local GENERIC = "Some changes take effect after a reload."
 local function updateReload()
-    needsReload = false
+    local other = false
     for _, m in ipairs(F.Modules.list) do
-        if F.Modules.IsLoaded(m.key) and not F.Modules.IsEnabled(m.key) then needsReload = true end
+        if F.Modules.IsLoaded(m.key) and not F.Modules.IsEnabled(m.key) then other = true end
     end
     local T = F.Themes
-    if T.WindowTextSetting() ~= T.WindowText() then needsReload = true end
-    if window and window.reloadBar then window.reloadBar:SetShown(needsReload) end
+    if T.WindowTextSetting() ~= T.WindowText() then other = true end
+    local frames = F.Which.Waiting()
+    needsReload = other or #frames > 0
+    if window and window.reloadBar then
+        window.reloadBar.words:SetText((not other and #frames == 1) and frames[1] or GENERIC)
+        window.reloadBar:SetShown(needsReload)
+    end
 end
 
 function Options.Refresh()
@@ -735,11 +746,15 @@ local function createWindow()
     bar:SetPoint("BOTTOMRIGHT", -1, 1)
     bar:SetHeight(34)
     Kit.Fill(bar, "tint"):SetAllPoints()
-    local words = Kit.Text(bar, "body", 12, "text")
-    words:SetPoint("LEFT", 12, 0)
-    words:SetText("Some changes take effect after a reload.")
     local reload = Kit.Button(bar, "Reload now", function() ReloadUI() end, { primary = true })
     reload:SetPoint("RIGHT", -8, 0)
+    -- One line, stopping short of the button.
+    local words = Kit.Text(bar, "body", 12, "text")
+    words:SetPoint("LEFT", 12, 0)
+    words:SetPoint("RIGHT", reload, "LEFT", -8, 0)
+    words:SetWordWrap(false)
+    words:SetText(GENERIC)
+    bar.words = words
     bar:SetShown(needsReload)
     window.reloadBar = bar
 
