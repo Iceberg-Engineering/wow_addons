@@ -1,15 +1,17 @@
--- Fettle_Group: one party member's button. The game's secure group header
--- makes the button (a SecureUnitButton, so targeting, the unit menu and
--- Blizzard's Click Bindings work in combat) and sets its "unit" attribute
--- as people join and leave, in combat too; this file only draws it.
+-- Fettle_Group: one party or raid member's button. The game's secure group
+-- header makes the button (a SecureUnitButton, so targeting, the unit menu
+-- and Blizzard's Click Bindings work in combat) and sets its "unit"
+-- attribute as people join and leave, in combat too; this file only draws
+-- it.
 --
 -- What is drawn follows DESIGN.md, "Combat and secret values": health and
 -- power go straight to the bars (UnitHealth is secret in combat), and
--- identity (class, role, raid marker) is checked with issecretvalue
--- before it is used, falling back to the theme's colour and no icon. Sizes
--- are our own stored numbers, never read back from a bar that was given a
--- secret. Nothing here makes a protected call: the header sizes and shows
--- the buttons, and Group.lua sizes them out of combat.
+-- identity (name length, class, role, raid marker, leader) is checked with
+-- issecretvalue before it is used, falling back to the theme's colour, the
+-- whole name and no icon. Sizes are our own stored numbers, never read
+-- back from a bar that was given a secret. Nothing here makes a protected
+-- call: the header sizes and shows the buttons, and Group.lua and Raid.lua
+-- size them out of combat.
 
 local _, ns = ...
 -- luacheck: globals ClickCastFrames
@@ -23,27 +25,50 @@ local Button = {}
 Button.__index = Button
 ns.Button = Button
 
-ns.buttons = {} -- every button the header made, in order
+ns.buttons = {} -- every button the headers made, party and raid, in order
+ns.kindButtons = { party = {}, raid = {} } -- the same, by kind
 local byFrame = {}
 
 local PAD = 1
-local ICON = 14
+-- Per kind: icon size and the name and status font sizes.
+local LOOK = {
+    party = { icon = 14, name = 11, status = 10 },
+    raid = { icon = 12, name = 10, status = 9 },
+}
 local ROLE_ATLAS = { TANK = "roleicon-tiny-tank", HEALER = "roleicon-tiny-healer", DAMAGER = "roleicon-tiny-dps" }
 local RAID_ICONS = "Interface\\TargetingFrame\\UI-RaidTargetingIcons"
+local LEADER_ICON = "Interface\\GroupFrame\\UI-Group-LeaderIcon"
 
--- Events for the button's unit only.
+-- Run by the game's secure code on each button a header makes, in combat
+-- too: size, clicks (left targets, right opens the unit menu), then
+-- Fettle's own drawing (NewButton) through the header's InitButton.
+ns.INIT = [[
+    local header = self:GetParent()
+    self:SetWidth(header:GetAttribute("buttonWidth"))
+    self:SetHeight(header:GetAttribute("buttonHeight"))
+    self:SetAttribute("*type1", "target")
+    self:SetAttribute("*type2", "togglemenu")
+    header:CallMethod("InitButton", self:GetName())
+]]
+
+-- Events for the button's unit only; the power ones only while the power
+-- bar shows (raid buttons have none by default).
 local UNIT_EVENTS = {
-    "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWER_FREQUENT", "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER",
-    "UNIT_NAME_UPDATE", "UNIT_CONNECTION", "UNIT_FLAGS",
+    "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_NAME_UPDATE", "UNIT_CONNECTION", "UNIT_FLAGS",
 }
+local POWER_EVENTS = { "UNIT_POWER_FREQUENT", "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER" }
 
--- Set up a button the header just made (now, in combat too: nothing
+-- Set up a button a header just made (now, in combat too: nothing
 -- protected happens here; clicks are registered once combat ends).
-function ns.NewButton(f)
+-- kind: "party" or "raid", which settings it follows.
+function ns.NewButton(f, kind)
     if byFrame[f] then return byFrame[f] end
-    local self = setmetatable({ frame = f }, Button)
+    kind = kind or "party"
+    local self = setmetatable({ frame = f, kind = kind, look = LOOK[kind] or LOOK.party }, Button)
     byFrame[f] = self
     ns.buttons[#ns.buttons + 1] = self
+    local list = ns.kindButtons[kind]
+    list[#list + 1] = self
 
     self.bg = f:CreateTexture(nil, "BACKGROUND")
     self.bg:SetTexture(UnitBars.WHITE)
@@ -53,18 +78,23 @@ function ns.NewButton(f)
     local over = CreateFrame("Frame", nil, f)
     over:SetAllPoints()
     over:SetFrameLevel(self.health:GetFrameLevel() + 2)
+    local icon = self.look.icon
     self.name = over:CreateFontString(nil, "OVERLAY")
     self.name:SetJustifyH("LEFT")
     self.name:SetWordWrap(false)
     self.status = over:CreateFontString(nil, "OVERLAY") -- Offline, Dead, Ghost
     self.status:SetJustifyH("LEFT")
     self.role = over:CreateTexture(nil, "OVERLAY")
-    self.role:SetSize(ICON, ICON)
+    self.role:SetSize(icon, icon)
     self.role:Hide()
     self.marker = over:CreateTexture(nil, "OVERLAY")
-    self.marker:SetSize(ICON, ICON)
+    self.marker:SetSize(icon, icon)
     self.marker:SetTexture(RAID_ICONS)
     self.marker:Hide()
+    self.leader = over:CreateTexture(nil, "OVERLAY")
+    self.leader:SetSize(icon, icon)
+    self.leader:SetTexture(LEADER_ICON)
+    self.leader:Hide()
 
     self.events = CreateFrame("Frame", nil, f)
     self.events:SetScript("OnEvent", function(_, event) self:OnEvent(event) end)
@@ -82,8 +112,8 @@ function ns.NewButton(f)
     return self
 end
 
-function Button:Settings() -- luacheck: ignore 212
-    return host:GetDB().party
+function Button:Settings()
+    return host:GetDB()[self.kind]
 end
 
 -- Bar heights from the settings (plain numbers): at least 4 px of health
@@ -102,9 +132,10 @@ end
 
 -- The inner layout: bars, texts and icons are the button's own plain
 -- children, so this needs no protected call (the button's size is set by
--- Group.lua, out of combat).
+-- Group.lua or Raid.lua, out of combat).
 function Button:Layout()
     local s = self:Settings()
+    local icon = self.look.icon
     local powerH = self:PowerHeight()
     self.health:ClearAllPoints()
     self.health:SetPoint("TOPLEFT", PAD, -PAD)
@@ -116,21 +147,25 @@ function Button:Layout()
     self.power:SetHeight(math.max(1, powerH))
     self.power:SetShown(powerH > 0)
     -- Role icon first on the top line, then the name; the status word
-    -- under them; the raid marker at the top right.
+    -- under them; the raid marker at the top right, the leader's crown at
+    -- the bottom right.
     self.role:ClearAllPoints()
-    self.role:SetPoint("TOPLEFT", self.health, "TOPLEFT", 3, -3)
+    self.role:SetPoint("TOPLEFT", self.health, "TOPLEFT", 2, -2)
     self.name:ClearAllPoints()
     if s.showRole then
-        self.name:SetPoint("TOPLEFT", self.role, "TOPRIGHT", 3, 0)
+        self.name:SetPoint("TOPLEFT", self.role, "TOPRIGHT", 2, 0)
     else
-        self.name:SetPoint("TOPLEFT", self.health, "TOPLEFT", 4, -3)
+        self.name:SetPoint("TOPLEFT", self.health, "TOPLEFT", 3, -2)
     end
-    self.name:SetPoint("RIGHT", self.health, "RIGHT", -(ICON + 6), 0)
+    self.name:SetPoint("RIGHT", self.health, "RIGHT", -(icon + 4), 0)
     self.status:ClearAllPoints()
-    self.status:SetPoint("BOTTOMLEFT", self.health, "BOTTOMLEFT", 4, 3)
+    self.status:SetPoint("BOTTOMLEFT", self.health, "BOTTOMLEFT", 3, 2)
     self.marker:ClearAllPoints()
-    self.marker:SetPoint("TOPRIGHT", self.health, "TOPRIGHT", -3, -3)
+    self.marker:SetPoint("TOPRIGHT", self.health, "TOPRIGHT", -2, -2)
+    self.leader:ClearAllPoints()
+    self.leader:SetPoint("BOTTOMRIGHT", self.health, "BOTTOMRIGHT", -2, 2)
     self.name:SetShown(s.showName)
+    self:RegisterUnitEvents()
     self:Style()
 end
 
@@ -140,24 +175,34 @@ function Button:Style()
     self.power.bg:SetVertexColor(host:Color("surface"))
     -- Text never taller than the health bar it sits on (large text sizes).
     local max = math.max(6, math.floor((self:HealthHeight() - 4) / 2))
-    host:SetFont(self.name, "bodyBold", 11, "OUTLINE", max)
-    host:SetFont(self.status, "body", 10, "OUTLINE", max)
+    host:SetFont(self.name, "bodyBold", self.look.name, "OUTLINE", max)
+    host:SetFont(self.status, "body", self.look.status, "OUTLINE", max)
     self.name:SetTextColor(host:Color("text"))
     self.status:SetTextColor(host:Color("muted"))
     self:Update()
 end
 
--- A new unit (or none) from the header: listen for that unit only.
+-- Listen for this unit's events only (and its power only while the power
+-- bar shows). Again when the unit or the power bar changes.
+function Button:RegisterUnitEvents()
+    local unit = self.unit
+    local power = self.power:IsShown()
+    if unit == self.registered and power == self.registeredPower then return end
+    self.registered, self.registeredPower = unit, power
+    local e = self.events
+    e:UnregisterAllEvents()
+    if not unit then return end
+    for _, event in ipairs(UNIT_EVENTS) do e:RegisterUnitEvent(event, unit) end
+    if power then
+        for _, event in ipairs(POWER_EVENTS) do e:RegisterUnitEvent(event, unit) end
+    end
+end
+
+-- A new unit (or none) from the header.
 function Button:SetUnit(unit)
     if type(unit) ~= "string" then unit = nil end
-    if unit ~= self.unit then
-        self.unit = unit
-        local e = self.events
-        e:UnregisterAllEvents()
-        if unit then
-            for _, event in ipairs(UNIT_EVENTS) do e:RegisterUnitEvent(event, unit) end
-        end
-    end
+    self.unit = unit
+    self:RegisterUnitEvents()
     self:Update()
 end
 
@@ -185,10 +230,26 @@ function Button:Update()
     self:UpdatePower(true)
     self:UpdateRole()
     self:UpdateMarker()
+    self:UpdateLeader()
 end
 
+-- The first n letters (UTF-8 characters) of a readable name; a secret
+-- name, or n of 0, as it is (the font string cuts it at the button's edge).
+local CHAR = "()[%z\1-\127\194-\244][\128-\191]*"
+local function shorten(name, n)
+    if not n or n <= 0 or not readable(name) or type(name) ~= "string" then return name end -- secret-ok (checked)
+    local count = 0
+    for pos in name:gmatch(CHAR) do -- secret-ok (checked above)
+        count = count + 1
+        if count > n then return name:sub(1, pos - 1) end -- secret-ok (checked above)
+    end
+    return name
+end
+ns.Shorten = shorten
+
 function Button:UpdateName()
-    self.name:SetText((UnitName(self.unit))) -- secret names still show; nil clears
+    -- Secret names still show (whole); nil clears.
+    self.name:SetText((shorten(UnitName(self.unit), self:Settings().nameLength)))
 end
 
 -- Offline, a ghost or dead: a word under the name. Each is checked with
@@ -267,4 +328,15 @@ function Button:UpdateMarker()
     else
         self.marker:Hide()
     end
+end
+
+-- The group leader's crown, where the setting asks for it (raid frames);
+-- none when the answer is secret.
+function Button:UpdateLeader()
+    local on = false
+    if self.unit and self:Settings().showLeader then
+        local leader = UnitIsGroupLeader(self.unit)
+        on = readable(leader) and leader and true or false -- secret-ok (checked)
+    end
+    self.leader:SetShown(on)
 end

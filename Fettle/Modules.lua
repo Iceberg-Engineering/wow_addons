@@ -33,7 +33,7 @@ Modules.list = {
     { key = "Units", addon = "Fettle_Units", title = "Unit frames", scope = "profile",
         optIn = "adds player, target, focus and pet frames, and replaces the game's cast bars and focus and pet frames" },
     { key = "Group", addon = "Fettle_Group", title = "Party and raid frames", scope = "profile",
-        optIn = "adds party frames and hides the game's party frames (the game's raid frames stay until you choose)" },
+        optIn = "adds party and raid frames and hides the game's party and raid frames (the game's raid tools stay until you choose)" },
     { key = "ActionBars", addon = "Fettle_ActionBars", title = "Action bars", scope = "profile",
         optIn = "replaces the game's action bars 1 to 5 with Fettle's (your key bindings carry over)" },
     { key = "Auras", addon = "Fettle_Auras", title = "Buffs and debuffs", scope = "profile" },

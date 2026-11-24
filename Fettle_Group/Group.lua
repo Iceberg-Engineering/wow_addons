@@ -1,5 +1,6 @@
 -- Fettle_Group: the party header, following profile and theme changes,
--- the settings page and the Edit Mode mover.
+-- group events for every button (party and raid), the settings page and
+-- the party frames' Edit Mode mover. The raid headers are in Raid.lua.
 --
 -- The party frames are the buttons of one SecureGroupHeaderTemplate
 -- header (DESIGN.md, "Group frames"). The game's secure code shows and
@@ -29,18 +30,6 @@ local GROWTH = {
     left = { "RIGHT", -1, 0 },
 }
 
--- Run by the game's secure code on each button the header makes, in
--- combat too: size, clicks (left targets, right opens the unit menu),
--- then Fettle's own drawing (Button.lua) through CallMethod.
-local INIT = [[
-    local header = self:GetParent()
-    self:SetWidth(header:GetAttribute("buttonWidth"))
-    self:SetHeight(header:GetAttribute("buttonHeight"))
-    self:SetAttribute("*type1", "target")
-    self:SetAttribute("*type2", "togglemenu")
-    header:CallMethod("InitButton", self:GetName())
-]]
-
 -- The Edit Mode mover: a plain frame as big as five buttons, with the
 -- header inside it (so the Edit Mode scale reaches the buttons), pinned
 -- to the side the frames grow from. Moving it waits for combat to end,
@@ -50,11 +39,11 @@ local header = CreateFrame("Frame", "FettleGroup_Party", anchor, "SecureGroupHea
 ns.anchor, ns.header = anchor, header
 header:SetAttribute("template", "SecureUnitButtonTemplate")
 header:SetAttribute("templateType", "Button")
-header:SetAttribute("initialConfigFunction", INIT)
+header:SetAttribute("initialConfigFunction", ns.INIT) -- Button.lua
 -- CallMethod target (our own frame): set up the button named.
 function header.InitButton(_, name)
     local f = name and _G[name]
-    if f then ns.NewButton(f) end
+    if f then ns.NewButton(f, "party") end
 end
 
 -- Make all five buttons (out of combat, once), so nothing protected is
@@ -97,7 +86,7 @@ local function configure()
     header:SetAttribute("yOffset", g[3] * gap)
     header:SetAttribute("buttonWidth", w)
     header:SetAttribute("buttonHeight", h)
-    for _, b in ipairs(ns.buttons) do b.frame:SetSize(w, h) end
+    for _, b in ipairs(ns.kindButtons.party) do b.frame:SetSize(w, h) end
     if g[2] ~= 0 then
         anchor:SetSize(MAX * w + (MAX - 1) * gap, h)
     else
@@ -120,8 +109,9 @@ local function apply()
     local db = host:GetDB()
     for _, b in ipairs(ns.buttons) do b:Layout() end
     host:RunOutOfCombat(configure, "party")
+    host:RunOutOfCombat(ns.ConfigureRaid, "raid")
     -- The game's frames hide with or without Fettle's.
-    ns.Hide.Apply({ party = db.party.hideGame, raid = db.raid.hideGame })
+    ns.Hide.Apply({ party = db.party.hideGame, raid = db.raid.hideGame, raidTools = db.raidTools.hideGame })
 end
 ns.Apply = apply
 
@@ -143,14 +133,25 @@ host:On("THEME_CHANGED", function()
 end)
 
 -- Group changes: the same unit token can now be someone else, roles and
--- markers change. At most five buttons, so all of them update.
+-- markers and the leader change. These are rare group-wide events, so
+-- every button with a unit updates (at most 45; one without a unit is
+-- skipped). Per-unit changes come through each button's own unit events.
 local events = CreateFrame("Frame")
-for _, e in ipairs({ "GROUP_ROSTER_UPDATE", "PLAYER_ROLES_ASSIGNED", "RAID_TARGET_UPDATE", "PLAYER_ENTERING_WORLD" }) do
+for _, e in ipairs({ "GROUP_ROSTER_UPDATE", "PLAYER_ROLES_ASSIGNED", "RAID_TARGET_UPDATE", "PARTY_LEADER_CHANGED",
+    "PLAYER_ENTERING_WORLD" }) do
     events:RegisterEvent(e)
 end
 events:SetScript("OnEvent", function(_, event)
     for _, b in ipairs(ns.buttons) do
-        if event == "RAID_TARGET_UPDATE" then b:UpdateMarker() else b:Update() end
+        if b.unit then
+            if event == "RAID_TARGET_UPDATE" then
+                b:UpdateMarker()
+            elseif event == "PARTY_LEADER_CHANGED" then
+                b:UpdateLeader()
+            else
+                b:Update()
+            end
+        end
     end
 end)
 
@@ -158,9 +159,9 @@ end)
 -- Settings
 ---------------------------------------------------------------------------
 
--- Which shows (the core's choice, Fettle/Which.lua): Fettle's party
--- frames, the game's, both or neither; the game's raid frames or none
--- until Fettle has its own (3.2).
+-- Which shows (the core's choice, Fettle/Which.lua): Fettle's party and
+-- raid frames, the game's, both or neither; the game's raid tools (Fettle
+-- has no panel of its own for them) or none.
 local Which = Fettle.Which
 local WHICH = {
     party = {
@@ -168,9 +169,13 @@ local WHICH = {
         reloadNote = L["The game's party frames come back after a /reload."],
     },
     raid = {
-        gameOnly = true,
-        tip = L["Hiding the game's raid frames also hides its raid tools at the left edge of the screen (markers and ready check). They come back only after a reload."],
+        tip = L["Hiding the game's raid frames keeps its raid tools at the left edge of the screen; you choose those below. A game frame you hide comes back only after a reload."],
         reloadNote = L["The game's raid frames come back after a /reload."],
+    },
+    raidTools = {
+        gameOnly = true,
+        tip = L["The game's raid tools sit at the left edge of the screen in a group: raid markers, ready check and role check. Fettle has none of its own yet, so hiding them leaves you without them. They come back only after a reload."],
+        reloadNote = L["The game's raid tools come back after a /reload."],
     },
 }
 local function which(key, label)
@@ -190,11 +195,15 @@ local GROWTH_CHOICES = {
     { value = "right", text = L["To the right"] },
     { value = "left", text = L["To the left"] },
 }
+local SORT_CHOICES = {
+    { value = "group", text = L["By raid group"] },
+    { value = "role", text = L["Tanks, then healers, then damage"] },
+}
 
 host:AddSettingsPage({
-    title = L["Party frames"],
+    title = L["Party and raid frames"],
     options = {
-        { type = "text", text = L["Move the party frames in Edit Mode (Esc > Edit Mode), or pick a Damage, Healer or Tank layout for all of Fettle's frames with /fettle wizard. Settings follow your profile."] },
+        { type = "text", text = L["Move the party and raid frames in Edit Mode (Esc > Edit Mode), or pick a Damage, Healer or Tank layout for all of Fettle's frames with /fettle wizard. Settings follow your profile."] },
         { type = "tab", text = L["Party"] },
         Which.Entry(which("party", L["Party frames shown"])),
         { type = "toggle", label = L["Show yourself too"], key = "party.showPlayer" },
@@ -203,7 +212,7 @@ host:AddSettingsPage({
         { type = "toggle", label = L["Tanks first, then healers, then damage"], key = "party.sortByRole" },
         { type = "dropdown", label = L["The frames line up"], key = "party.growth", choices = GROWTH_CHOICES },
         { type = "slider", label = L["Space between frames"], key = "party.spacing", min = 0, max = 20, step = 1 },
-        { type = "tab", text = L["Size and bars"] },
+        { type = "tab", text = L["Party size"] },
         { type = "slider", label = L["Width"], key = "party.width", min = 60, max = 300, step = 2 },
         { type = "slider", label = L["Height"], key = "party.height", min = 20, max = 100, step = 1 },
         { type = "toggle", label = L["Power bar"], key = "party.showPower" },
@@ -212,9 +221,28 @@ host:AddSettingsPage({
         { type = "toggle", label = L["Role icon"], key = "party.showRole" },
         { type = "toggle", label = L["Raid target marker"], key = "party.showRaidIcon" },
         { type = "toggle", label = L["Health in class colours"], key = "classColours" },
-        { type = "tab", text = L["Raid frames"] },
-        { type = "text", text = L["Fettle's own raid frames come later. Until then you can keep the game's raid frames or hide them."] },
+        { type = "tab", text = L["Raid"] },
         Which.Entry(which("raid", L["Raid frames shown"])),
+        Which.Entry(which("raidTools", L["Raid tools shown"])),
+        { type = "dropdown", label = L["Sort the raid"], key = "raid.sortBy", choices = SORT_CHOICES,
+            tip = L["By raid group, each group has its own block. By role, the whole raid is sorted and filled into blocks of five."] },
+        { type = "toggle", label = L["Role icon"], key = "raid.showRole" },
+        { type = "toggle", label = L["Raid target marker"], key = "raid.showRaidIcon" },
+        { type = "toggle", label = L["Raid leader's crown"], key = "raid.showLeader" },
+        { type = "tab", text = L["Raid layout"] },
+        { type = "dropdown", label = L["The frames in a group line up"], key = "raid.growth", choices = GROWTH_CHOICES },
+        { type = "slider", label = L["Groups per line"], key = "raid.groupsPerLine", min = 1, max = 8, step = 1,
+            tip = L["How many groups sit next to each other before the next line starts. Frames that line up downwards or upwards put the groups side by side; frames that line up sideways stack them."] },
+        { type = "slider", label = L["Space between frames"], key = "raid.spacing", min = 0, max = 20, step = 1 },
+        { type = "slider", label = L["Space between groups"], key = "raid.groupSpacing", min = 0, max = 40, step = 1 },
+        { type = "tab", text = L["Raid size"] },
+        { type = "slider", label = L["Width"], key = "raid.width", min = 30, max = 200, step = 2 },
+        { type = "slider", label = L["Height"], key = "raid.height", min = 16, max = 80, step = 1 },
+        { type = "toggle", label = L["Power bar"], key = "raid.showPower" },
+        { type = "slider", label = L["Power bar height"], key = "raid.powerHeight", min = 2, max = 12, step = 1 },
+        { type = "toggle", label = L["Name"], key = "raid.showName" },
+        { type = "slider", label = L["Letters of the name"], key = "raid.nameLength", min = 0, max = 12, step = 1,
+            tip = L["At 0 the name shows as far as it fits. In combat the game may keep names secret, and then they show whole."] },
     },
     onChange = function() apply() end,
 })

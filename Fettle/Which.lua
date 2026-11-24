@@ -22,8 +22,8 @@ Which.FETTLE_ONLY = { Which.CHOICES[1], { value = "none", text = L["Not shown"] 
 -- For a game frame Fettle's version moves rather than copies (the
 -- minimap): there is only one, so no "both".
 Which.NO_BOTH = { Which.CHOICES[1], Which.CHOICES[2], Which.CHOICES[4] }
--- For a game frame Fettle has no frame for (yet: the game's raid frames
--- until roadmap 3.2): the game's or hidden.
+-- For a game frame Fettle has no frame for (the game's raid tools panel):
+-- the game's or hidden.
 Which.GAME_ONLY = { Which.CHOICES[2], Which.CHOICES[4] }
 
 -- s: the frame's settings table ({ enabled, hideGame }).
@@ -48,7 +48,7 @@ end
 --   host, noun     for the reload note: "The game's <noun> comes back after a /reload."
 --   fettleOnly     only Fettle's or nothing (the game's can't be hidden alone)
 --   noBoth         Fettle's, the game's or neither (Which.NO_BOTH)
---   gameOnly       only the game's or hidden (Fettle has no frame for it yet)
+--   gameOnly       only the game's or hidden (Fettle has no frame for it)
 --   reloadNote     the whole reload sentence, in place of the one made from
 --                  noun (for a noun that reads as plural: "party frames")
 function Which.Entry(o)
