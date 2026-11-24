@@ -80,6 +80,7 @@ Fettle's first release: a complete, lightweight replacement for the game's inter
 - Preview your raid frames outside a raid: turn on "Preview the raid frames" in the Raid layout section to see 40 placeholders laid out as a full raid, and change the size, spacing and layout while you watch. It turns off when combat starts or you join a raid, and your party frames stay on top of it.
 - Changing the way the party or raid frames line up (down, up, right or left) no longer makes the frames stretch across the screen in the old and new directions at once.
 - Raid and party frames do no work when nothing has changed. A name arriving for anyone (nameplates included) no longer redraws all 40 frames, in combat too. A roster update redraws only the frames whose person changed; in combat, where the game may hide who is who, a roster update still redraws each frame once. Health, heals and power are drawn at most once per frame, however many updates the game sends in that frame. The unit frames do the same for health, heals and power.
+- Dragging a slider on the Party and raid frames page no longer redoes all your party and raid frames at every step, or makes them all flicker: only the frames the setting is for change (a raid setting leaves the party frames alone, and a name or power bar switch moves no frames at all). Raid frames sorted by role also cost less in a big raid, laid out exactly as before.
 
 ### Action bars
 

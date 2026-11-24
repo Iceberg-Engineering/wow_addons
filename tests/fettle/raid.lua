@@ -154,17 +154,51 @@ T.eq(lists[6], "raid2", "into group 6")
 T.world.units.raid2.subgroup = nil
 T.fire("GROUP_ROSTER_UPDATE")
 
--- By role: the whole raid sorted, five a block.
+-- By role: the whole raid sorted, five a block, from one header per line
+-- of blocks (R3.15, review P3-09): four groups a line by default, so two
+-- headers sort the raid, not eight.
 db.raid.sortBy = "role"
 apply()
 T.runStateDrivers()
-for i, h in ipairs(headers) do
-    T.eq(h:GetAttribute("groupFilter"), "1,2,3,4,5,6,7,8", "by role: header " .. i .. " sees every group")
-    T.eq(h:GetAttribute("groupBy"), "ASSIGNEDROLE", "grouped by role")
-    T.eq(h:GetAttribute("groupingOrder"), "TANK,HEALER,DAMAGER,NONE", "tanks, healers, damage")
-    T.eq(h:GetAttribute("startingIndex"), (i - 1) * 5 + 1, "and shows its own five of the list")
+-- The units in each block of five, whichever header shows it.
+local function blockLists()
+    local out = {}
+    for i = 1, 8 do out[i] = "" end
+    local per = select(4, ns.RaidGrid(db.raid))
+    for i, h in ipairs(headers) do
+        local blocks, first = ns.RaidHeaderBlocks(db.raid, i, per)
+        for j = 0, blocks - 1 do
+            local l = {}
+            for c = j * 5 + 1, j * 5 + 5 do
+                local bt = h:GetAttribute("child" .. c)
+                if bt and bt:IsShown() then l[#l + 1] = bt:GetAttribute("unit") end
+            end
+            out[first + j] = table.concat(l, ",")
+        end
+    end
+    return out
 end
-lists = allLists()
+for i, h in ipairs(headers) do
+    if i <= 2 then
+        T.eq(h:GetAttribute("groupFilter"), "1,2,3,4,5,6,7,8", "by role: header " .. i .. " sees every group")
+        T.eq(h:GetAttribute("groupBy"), "ASSIGNEDROLE", "grouped by role")
+        T.eq(h:GetAttribute("groupingOrder"), "TANK,HEALER,DAMAGER,NONE", "tanks, healers, damage")
+        T.eq(h:GetAttribute("startingIndex"), (i - 1) * 20 + 1, "and shows its own line of the list")
+        T.eq(h:GetAttribute("unitsPerColumn"), 5, "five a block")
+        T.eq(h:GetAttribute("maxColumns"), 4, "four blocks a line")
+        T.eq(h:GetAttribute("columnAnchorPoint"), "LEFT", "the next block to the right")
+        T.eq(h:GetAttribute("columnSpacing"), 6, "with the space between groups")
+        T.eq(h.stateDrivers.visibility, "[group:raid] show; hide", "shown in a raid")
+        T.check(h:GetAttribute("child20") ~= nil, "a whole line's buttons made out of combat")
+    else
+        T.eq(h.stateDrivers.visibility, nil, "header " .. i .. " not needed by role")
+        T.check(not h:IsShown(), "and hidden")
+        for c = 1, 5 do
+            T.eq(h:GetAttribute("child" .. c):GetAttribute("unit"), nil, "its buttons without units")
+        end
+    end
+end
+lists = blockLists()
 T.eq(lists[1], "raid12,raid22,raid1,raid7,raid17", "tanks then healers in the first block")
 T.eq(lists[2], "raid2,raid3,raid4,raid5,raid6", "then damage, in raid order")
 T.eq(lists[5], "raid20,raid21,raid23", "the last three in block five")
@@ -180,9 +214,105 @@ end
 T.eq(count, 23, "everyone once")
 -- A full raid fills all eight.
 makeRaid(40)
-lists = allLists()
+lists = blockLists()
 T.eq(lists[8], "raid36,raid37,raid38,raid39,raid40", "forty: the last block full")
 T.eq(lists[1], "raid1,raid2,raid3,raid4,raid5", "your healer role first (no tanks), then damage")
+-- One sort a line, not eight: a roster event updates two headers by role
+-- (four groups a line) and one with all eight on one line.
+do
+    local realUpdate, updated = T.updateHeader, 0
+    local isRaid = {}
+    for _, h in ipairs(headers) do isRaid[h] = true end
+    T.updateHeader = function(h) if isRaid[h] then updated = updated + 1 end return realUpdate(h) end
+    T.fire("GROUP_ROSTER_UPDATE")
+    T.eq(updated, 2, "by role, four groups a line: two headers sort the raid")
+    db.raid.groupsPerLine = 8
+    apply()
+    T.runStateDrivers()
+    T.check(headers[1]:GetAttribute("child40") ~= nil, "eight a line: one header with all forty buttons")
+    updated = 0
+    T.fire("GROUP_ROSTER_UPDATE")
+    T.eq(updated, 1, "eight groups a line: one header, one sort")
+    lists = blockLists()
+    T.eq(lists[8], "raid36,raid37,raid38,raid39,raid40", "and every block still filled")
+    db.raid.sortBy = "group"
+    apply()
+    T.runStateDrivers()
+    updated = 0
+    T.fire("GROUP_ROSTER_UPDATE")
+    T.eq(updated, 8, "by group: a header per group, as before")
+    T.updateHeader = realUpdate
+    db.raid.sortBy, db.raid.groupsPerLine = "role", 4
+    apply()
+    T.runStateDrivers()
+end
+-- The same places by role as by group: each button's spot on screen worked
+-- out from its anchors, for every growth and a few groups a line.
+do
+    local A = ns.raidAnchor
+    local function rect(f)
+        if f == A then return 0, 0, A.width, A.height end
+        local w, h = f:GetWidth() or 0, f:GetHeight() or 0
+        local left, top, softLeft, softTop
+        for _, p in ipairs(f.points) do
+            local P, R, dx, dy = p[1], p[3] or p[1], p[4] or 0, p[5] or 0
+            local rl, rt, rw, rh = rect(p[2])
+            local rx = R:find("LEFT") and rl or R:find("RIGHT") and rl + rw or rl + rw / 2
+            local ry = R:find("TOP") and rt or R:find("BOTTOM") and rt - rh or rt - rh / 2
+            if P:find("LEFT") then left = rx + dx
+            elseif P:find("RIGHT") then left = rx + dx - w
+            else softLeft = rx + dx - w / 2 end
+            if P:find("TOP") then top = ry + dy
+            elseif P:find("BOTTOM") then top = ry + dy + h
+            else softTop = ry + dy + h / 2 end
+        end
+        return left or softLeft, top or softTop, w, h
+    end
+    -- [block * 10 + slot] = "left,top" of the button there.
+    local function places()
+        local out = {}
+        local per = select(4, ns.RaidGrid(db.raid))
+        for i, h in ipairs(headers) do
+            local blocks, first = ns.RaidHeaderBlocks(db.raid, i, per)
+            for j = 0, blocks - 1 do
+                for c = 1, 5 do
+                    local bt = h:GetAttribute("child" .. (j * 5 + c))
+                    if bt and bt:IsShown() then
+                        local l, t = rect(bt)
+                        out[(first + j) * 10 + c] = ("%g,%g"):format(l, t)
+                    end
+                end
+            end
+        end
+        return out
+    end
+    for _, growth in ipairs({ "down", "up", "right", "left" }) do
+        for _, per in ipairs({ 1, 3, 4, 8 }) do
+            db.raid.growth, db.raid.groupsPerLine = growth, per
+            db.raid.sortBy = "group"
+            apply()
+            T.runStateDrivers()
+            local byGroup = places()
+            db.raid.sortBy = "role"
+            apply()
+            T.runStateDrivers()
+            local byRole = places()
+            local n, same = 0, true
+            for k, v in pairs(byGroup) do
+                n = n + 1
+                if byRole[k] ~= v then
+                    same = false
+                    T.check(false, ("%s, %d a line: block %d button %d at %s by group, %s by role"):format(
+                        growth, per, math.floor(k / 10), k % 10, v, tostring(byRole[k])))
+                    break
+                end
+            end
+            T.eq(n, 40, growth .. ", " .. per .. " a line: forty buttons placed")
+            T.check(same, growth .. ", " .. per .. " a line: every button where it is by group")
+        end
+    end
+    db.raid.growth, db.raid.groupsPerLine = "down", 4
+end
 -- Back by group.
 db.raid.sortBy = "group"
 apply()
@@ -525,7 +655,9 @@ end
 -- five buttons again, and nothing is redrawn, now or at the next frame.
 zero()
 T.fire("GROUP_ROSTER_UPDATE")
-T.eq(counts.setUnit, 40, "the headers set the unit on all forty buttons again")
+-- (Buttons past a header's five, made for the role sort, are set to no
+-- unit each time too, as the game's header does.)
+T.eq(counts.setUnit, #ns.kindButtons.raid, "the headers set the unit on all their buttons again")
 T.nextFrame()
 T.eq(counts.full, 0, "roster update, nobody changed: no full redraw")
 T.eq(counts.health, 0, "and no health draw either")
@@ -534,7 +666,7 @@ T.eq(counts.health, 0, "and no health draw either")
 zero()
 T.fire("UNIT_NAME_UPDATE", "nameplate1")
 T.nextFrame()
-T.eq(counts.setUnit, 40, "a nameplate's UNIT_NAME_UPDATE: the headers set every unit again")
+T.eq(counts.setUnit, #ns.kindButtons.raid, "a nameplate's UNIT_NAME_UPDATE: the headers set every unit again")
 T.eq(counts.full, 0, "and no button redraws")
 T.eq(counts.health, 0, "not even its health")
 -- A group member's name: only that button's name and health are drawn.
@@ -753,7 +885,7 @@ T.check(b3.name.secretAspects.Text, "a secret name drawn")
 zero()
 T.fire("UNIT_NAME_UPDATE", "nameplate1")
 T.nextFrame()
-T.eq(counts.setUnit, 40, "secret GUIDs, a nameplate's name: the headers set every unit again")
+T.eq(counts.setUnit, #ns.kindButtons.raid, "secret GUIDs, a nameplate's name: the headers set every unit again")
 T.eq(counts.full, 0, "and no button redraws")
 zero()
 T.fire("GROUP_ROSTER_UPDATE")
@@ -892,6 +1024,68 @@ page.onChange(host, "raid.height", 40)
 T.eq(r1.frame.height, 40, "a change from the page applies")
 db.raid.height = 36
 apply()
+-- Only what moved is redone (R3.15, review P3-08): count each kind's
+-- button layouts and the attributes set on each kind's headers.
+do
+    local layouts = { party = 0, raid = 0 }
+    local attrs = { party = 0, raid = 0 }
+    local realLayout = Button.Layout
+    Button.Layout = function(self) layouts[self.kind] = layouts[self.kind] + 1 return realLayout(self) end
+    local function watch(h, kind)
+        local real = h.SetAttribute
+        h.SetAttribute = function(self, k, ...)
+            if not tostring(k):find("^child") and k ~= "unit" then attrs[kind] = attrs[kind] + 1 end
+            return real(self, k, ...)
+        end
+        return function() h.SetAttribute = nil end
+    end
+    local undo = { watch(ns.header, "party") }
+    for _, h in ipairs(headers) do undo[#undo + 1] = watch(h, "raid") end
+    local function step(key, value)
+        layouts.party, layouts.raid, attrs.party, attrs.raid = 0, 0, 0, 0
+        local t, k = db, key
+        local kind, sub = key:match("^(%a+)%.(.+)$")
+        if kind then t, k = db[kind], sub end
+        t[k] = value
+        page.onChange(host, key, value)
+    end
+    step("raid.width", 80)
+    T.eq(layouts.party, 0, "a raid width step: no party button redone")
+    T.eq(layouts.raid, #ns.kindButtons.raid, "the raid buttons are")
+    T.eq(attrs.party, 0, "and the party header is left alone")
+    T.check(attrs.raid > 0, "the raid headers take the new size")
+    T.eq(r1.frame.width, 80, "which reaches the buttons")
+    step("party.width", 130)
+    T.eq(layouts.raid, 0, "a party width step: no raid button redone")
+    T.eq(layouts.party, #ns.kindButtons.party, "the party buttons are")
+    T.eq(attrs.raid, 0, "and no raid header touched")
+    T.check(attrs.party > 0, "the party header takes the new size")
+    step("raid.showName", false)
+    T.eq(attrs.raid + attrs.party, 0, "names off: no header touched")
+    T.eq(layouts.party, 0, "nor a party button")
+    T.eq(layouts.raid, #ns.kindButtons.raid, "only the raid buttons redone")
+    T.check(not r1.name:IsShown(), "and the names go")
+    step("raid.groupSpacing", 10)
+    T.eq(layouts.raid + layouts.party, 0, "space between groups: no button layout redone")
+    T.eq(attrs.party, 0, "nor the party header")
+    T.check(attrs.raid > 0, "the raid headers move")
+    step("classColours", false)
+    T.eq(attrs.raid + attrs.party, 0, "class colours: no header touched")
+    T.eq(layouts.raid + layouts.party, #ns.buttons, "every button redrawn, party and raid")
+    -- In combat the header part waits, as every header change does.
+    T.enterCombat()
+    T.world.secureCalls = {}
+    step("raid.height", 30)
+    T.eq(#T.world.secureCalls, 0, "a step in combat makes no protected call")
+    T.eq(r1.frame.height, 36, "the size waits")
+    T.leaveCombat()
+    T.eq(r1.frame.height, 30, "and comes after combat")
+    Button.Layout = realLayout
+    for _, u in ipairs(undo) do u() end
+    db.raid.width, db.raid.height, db.raid.showName, db.raid.groupSpacing = 72, 36, true, 6
+    db.party.width, db.classColours = 120, true
+    apply()
+end
 
 ---------------------------------------------------------------------------
 -- Edit Mode and presets

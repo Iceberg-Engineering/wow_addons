@@ -2507,8 +2507,20 @@ function T.updateHeader(h)
         local list = headerUnits(h)
         local first = a.startingIndex or 1
         local count = #list - first + 1
-        local cap = (a.unitsPerColumn or 40) * (a.maxColumns or 1)
-        count = math.max(0, math.min(count, cap))
+        -- Columns as the game's configureChildren: unitsPerColumn a column,
+        -- at most maxColumns, each new column's first button placed at
+        -- columnAnchorPoint against the previous column's first, with
+        -- columnSpacing between.
+        local per, columns = a.unitsPerColumn, 1
+        if per and count > per then
+            columns = math.min(math.ceil(count / per), a.maxColumns or 1)
+        else
+            per = math.max(count, 0)
+        end
+        count = math.max(0, math.min(count, per * columns))
+        local colPoint = columns > 1 and a.columnAnchorPoint or nil
+        local COLUMN = { LEFT = { "RIGHT", 1, 0 }, RIGHT = { "LEFT", -1, 0 }, TOP = { "BOTTOM", 0, -1 },
+            BOTTOM = { "TOP", 0, 1 } }
         local point = a.point or "TOP"
         local prev
         for i = 1, count do
@@ -2529,10 +2541,14 @@ function T.updateHeader(h)
             -- The game's configureChildren sets a shown button's point
             -- without ClearAllPoints first (live 12.1.5), so an anchor from
             -- an earlier point attribute stays.
-            if prev then
-                b:SetPoint(point, prev, OPPOSITE[point] or "BOTTOM", a.xOffset or 0, a.yOffset or 0)
-            else
+            if i == 1 then
                 b:SetPoint(point, h, point, 0, 0)
+                if colPoint then b:SetPoint(colPoint, h, colPoint, 0, 0) end
+            elseif colPoint and (i - 1) % per == 0 then
+                local c, sp = COLUMN[colPoint], a.columnSpacing or 0
+                b:SetPoint(colPoint, a["child" .. (i - per)], c[1], c[2] * sp, c[3] * sp)
+            else
+                b:SetPoint(point, prev, OPPOSITE[point] or "BOTTOM", a.xOffset or 0, a.yOffset or 0)
             end
             b:SetAttribute("unit", list[first + i - 1])
             b:Show()

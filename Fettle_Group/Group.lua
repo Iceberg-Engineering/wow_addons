@@ -108,6 +108,9 @@ local function configure()
     end
 end
 
+-- Settings for party and raid alike that change only the buttons.
+local SHARED_KEYS = { classColours = true, heals = true, splitHeals = true, absorbs = true, healAbsorbs = true }
+
 local function apply()
     local db = host:GetDB()
     for _, b in ipairs(ns.buttons) do b:Layout() end
@@ -118,6 +121,46 @@ local function apply()
     ns.Hide.Apply({ party = db.party.hideGame, raid = db.raid.hideGame, raidTools = db.raidTools.hideGame })
 end
 ns.Apply = apply
+
+-- One setting changed on the settings page (R3.15, review P3-08): only
+-- what it moved is redone, so a slider dragged through 30 steps a second
+-- costs one kind's buttons, not all 45 buttons and nine headers.
+--   header keys    the headers of that kind (party or raid) only, out of
+--                  combat; buttons are sized there too
+--   button keys    the inner layout of that kind's buttons only
+--   shared keys    (class colours, heals and absorbs) every button's
+--                  layout, no header
+-- Anything else (a key this doesn't know) applies everything, as a
+-- profile change does.
+local HEADER_KEYS = {
+    enabled = true, showPlayer = true, showSolo = true, sortByRole = true, sortBy = true,
+    growth = true, spacing = true, groupsPerLine = true, groupSpacing = true,
+}
+local BOTH_KEYS = { width = true, height = true } -- the header's size and the buttons' layout
+local BUTTON_KEYS = {
+    showPower = true, powerHeight = true, showName = true, showRole = true, showRaidIcon = true,
+    showLeader = true, nameLength = true,
+}
+local function applyKey(key)
+    local kind, sub = tostring(key):match("^(%a+)%.(.+)$")
+    if (kind == "party" or kind == "raid") and (HEADER_KEYS[sub] or BOTH_KEYS[sub] or BUTTON_KEYS[sub]) then
+        if BUTTON_KEYS[sub] or BOTH_KEYS[sub] then
+            for _, b in ipairs(ns.kindButtons[kind]) do b:Layout() end
+        end
+        if HEADER_KEYS[sub] or BOTH_KEYS[sub] then
+            host:RunOutOfCombat(kind == "party" and configure or ns.ConfigureRaid, kind)
+        end
+        if kind == "raid" then ns.Preview.Refresh() end
+        return
+    end
+    if SHARED_KEYS[key] then
+        for _, b in ipairs(ns.buttons) do b:Layout() end
+        ns.Preview.Refresh()
+        return
+    end
+    apply()
+end
+ns.ApplyKey = applyKey
 
 -- Where the party frames go: top left by default (the wizard's Damage
 -- layout); in its other layout presets (Fettle/Wizard.lua, the core's
@@ -330,7 +373,7 @@ end
 -- saying so, with the game's or hidden (Which.Needs). Health in class
 -- colours and the heals and absorbs are for both, so they grey only while
 -- neither is Fettle's.
-local SHARED = { classColours = true, heals = true, splitHeals = true, absorbs = true, healAbsorbs = true }
+local SHARED = SHARED_KEYS
 do
     local party, raid = which("party", L["Party frames shown"]), which("raid", L["Raid frames shown"])
     local either = { any = { party, raid } }
@@ -352,5 +395,5 @@ end
 host:AddSettingsPage({
     title = L["Party and raid frames"],
     options = options,
-    onChange = function() apply() end,
+    onChange = function(_, key) applyKey(key) end,
 })
