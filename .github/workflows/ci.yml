@@ -1,11 +1,25 @@
 name: CI
 
+# Kept small on purpose (Linus, 2026-11-24: minimize CI minutes):
+# - Pull requests only. Branches are rebased on main before a "Rebase and
+#   merge", so main gets the exact commits a PR already tested; no second
+#   run on main. Run it by hand from the Actions tab if ever needed.
+# - Changes that only touch docs, READMEs, store texts or images don't run
+#   (changelogs still do: the release checks read them).
+# - A title edit runs again only when the title really changed (release PRs).
+# - Everything here is the same command as by hand (lua5.1 tools/check.lua),
+#   which is run before every push.
 on:
-  push:
-    branches: [main]
   pull_request:
     # edited: fixing a release PR's title runs the version check again.
     types: [opened, synchronize, reopened, edited]
+    paths-ignore:
+      - 'docs/**'
+      - '**/README.md'
+      - '**/CURSEFORGE.md'
+      - '**/DESCRIPTION.md'
+      - '**/media/**'
+  workflow_dispatch:
 
 # Read-only token: CI never writes to the repository (releases are made by
 # release.yml).
@@ -14,13 +28,15 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  # Superseded pull request runs are cancelled; every commit on main keeps
-  # its result (releases are only made from commits on main).
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # A newer push cancels the run it supersedes.
+  cancel-in-progress: true
 
 jobs:
   test:
+    # An edit that leaves the title alone (body, base) needs no run.
+    if: github.event.action != 'edited' || github.event.changes.title != null
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:

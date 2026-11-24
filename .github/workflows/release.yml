@@ -55,7 +55,7 @@ jobs:
           # origin/main is already here: checkout fetched every branch
           # (fetch-depth 0) while it still had the token.
           if ! git merge-base --is-ancestor HEAD origin/main; then
-            echo "$TAG is not on main: only commits that passed CI on main are released."
+            echo "$TAG is not on main: only commits on main, which passed CI in their pull request, are released."
             exit 1
           fi
           if [ ! -f tools/build.lua ]; then
