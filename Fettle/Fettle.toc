@@ -21,6 +21,7 @@ Profiles.lua
 Theme.lua
 Kit.lua
 EditMode.lua
+Which.lua
 Share.lua
 Slash.lua
 Minimap.lua

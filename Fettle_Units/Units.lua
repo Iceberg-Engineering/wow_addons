@@ -88,49 +88,29 @@ local CARRIES = {
 local RELOAD = " A game frame you hide comes back only after a reload."
 
 -- Which frame shows (Linus, 2026-11-24: every frame can be replaced or
--- just hidden). One choice over the two settings it stands for: enabled
--- (Fettle's frame) and hideGame (the game's frame hidden).
-local WHICH = {
-    { value = "fettle", text = "Fettle's" },
-    { value = "game", text = "The game's" },
-    { value = "both", text = "Both" },
-    { value = "none", text = "Neither (hidden)" },
-}
-local WHICH_FETTLE_ONLY = { WHICH[1], { value = "none", text = "Not shown" } }
+-- just hidden): the core's choice (Fettle/Which.lua) over enabled and
+-- hideGame.
+local Which = Fettle.Which
 local TOT_TIP = "The game's target of target shows and hides with the game's target frame, so here you only choose Fettle's."
-ns.WHICH = WHICH
+ns.WHICH = Which.CHOICES
 local function settingsAt(path)
     local t = host:GetDB()
     for part in path:gmatch("[^%.]+") do t = t[part] end
     return t
 end
-function ns.Which(path)
-    local s = settingsAt(path)
-    if s.enabled then return s.hideGame and "fettle" or "both" end
-    return s.hideGame and "none" or "game"
+local function which(path, label, tip, canHide)
+    return {
+        label = label, tip = canHide and tip or TOT_TIP, fettleOnly = not canHide,
+        settings = function() return settingsAt(path) end, apply = function() ns.Apply() end,
+        wasHidden = function() return ns.Hide.WasHidden(path) end, host = host, noun = "frame",
+    }
 end
-function ns.SetWhich(path, v)
-    local s = settingsAt(path)
-    local wasHidden = s.hideGame
-    s.enabled = v == "fettle" or v == "both"
-    s.hideGame = v == "fettle" or v == "none"
-    ns.Apply()
-    -- A game frame hidden this session only comes back after a reload.
-    if wasHidden and not s.hideGame and ns.Hide.WasHidden(path) then
-        host:Print("The game's frame comes back after a /reload.")
-    end
-end
+function ns.Which(path) return Which.Get(settingsAt(path)) end
+function ns.SetWhich(path, v) Which.Change(which(path), v) end
 -- canHide false: the game's frame can't be hidden on its own (target of
 -- target goes with the game's target frame), so only on or off.
 local function whichEntry(path, label, tip, canHide)
-    if not canHide then
-        return { type = "dropdown", label = label, choices = WHICH_FETTLE_ONLY, tip = TOT_TIP,
-            get = function() return settingsAt(path).enabled and "fettle" or "none" end,
-            set = function(v) settingsAt(path).enabled = v == "fettle"; ns.Apply() end }
-    end
-    return { type = "dropdown", label = label, choices = WHICH, tip = tip,
-        get = function() return ns.Which(path) end,
-        set = function(v) ns.SetWhich(path, v) end }
+    return Which.Entry(which(path, label, tip, canHide))
 end
 
 -- One tab per frame (roadmap 2.22: tabs instead of one long page).

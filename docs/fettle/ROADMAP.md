@@ -90,7 +90,7 @@ Items in the first table block release 0.1.0 (1.16). The second table can follow
 | 2.22 | Tabs instead of long settings pages. Kit.Render takes `tab` entries (a tab row, one panel per tab, the picked tab kept until /reload); the Unit frames page gets a tab per frame, per cast bar and for class power, each fitting the window at the default fonts | 1.8 | Merged |
 | 2.23 | Fonts and text size for all of Fettle. A Fonts and text page: a font for text, bold text, headings and numbers used over every theme's (or "From the theme"), and a size for the text on Fettle's frames in the world (unit frames, cast bars) apart from the window size. Account-wide [Linus, 2026-11-24] | 2.18 | Merged |
 | 2.24 | Every frame can be replaced or just hidden: one choice per frame (Fettle's, the game's, both, hidden) for the unit frames, cast bars and class power, and the rule for every later module [Linus, 2026-11-24] | 2.1 | Merged |
-| 2.25 | One core helper for the "which shows" choice (Fettle's, the game's, both, neither): the settings entry, the reload note and the read and write of `enabled` and `hideGame`, used by Units and ActionBars and every later module instead of a copy each [from the 2.5 review] | 2.24 | Not started |
+| 2.25 | One core helper for the "which shows" choice (Fettle's, the game's, both, neither): the settings entry, the reload note and the read and write of `enabled` and `hideGame`, used by Units and ActionBars and every later module instead of a copy each [from the 2.5 review] | 2.24 | In review |
 
 ## Round 3: group frames and bags (Fettle 0.3.0)
 
