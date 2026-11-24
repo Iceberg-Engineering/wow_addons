@@ -497,9 +497,12 @@ end
 -- Overlays for a health bar made with UnitBars.NewBar. The frame calls
 -- SetWidth from its layout (the health bar's width, from its own stored
 -- settings), Style on theme changes and Update on its unit's events.
-function UnitBars.NewPrediction(health)
+-- settings(): the frame's settings now (its host's GetDB, which is
+-- another table after a profile switch), read by Flush; without it Flush
+-- uses the table Update was last given.
+function UnitBars.NewPrediction(health, settings)
     local fill = health:GetStatusBarTexture()
-    local self = setmetatable({ health = health, fill = fill }, Prediction)
+    local self = setmetatable({ health = health, fill = fill, settings = settings }, Prediction)
     health:SetClipsChildren(true)
     self.healAbsorb = overlay(health, true)
     self.mine = overlay(health)
@@ -643,9 +646,10 @@ local function fromGetters(unit)
 end
 
 -- For the shared flush (UnitBars.Queue), after skips are cleared: a full
--- redraw of what it was last asked to show.
+-- redraw of the unit it was last asked to show, with the settings in use
+-- now (a profile switched since is followed; R3.4 review).
 function Prediction:Flush()
-    self:Update(self.lastUnit, self.lastOpts, true)
+    self:Update(self.lastUnit, self.settings and self.settings() or self.lastOpts, true)
 end
 
 -- Every overlay's range: 0 to the unit's maximum health, as the health

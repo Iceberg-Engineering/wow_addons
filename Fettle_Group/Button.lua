@@ -99,7 +99,7 @@ function ns.NewButton(f, kind)
     self.bg:SetTexture(UnitBars.WHITE)
     self.bg:SetAllPoints()
     self.health = UnitBars.NewBar(f)
-    self.predict = UnitBars.NewPrediction(self.health)
+    self.predict = UnitBars.NewPrediction(self.health, function() return host:GetDB() end)
     self.power = UnitBars.NewBar(f)
     local over = CreateFrame("Frame", nil, f)
     over:SetAllPoints()
@@ -253,7 +253,9 @@ function Button:SetUnit(unit)
     if unit == self.unit and (unit == nil or self:Unchanged(unit)) then return end
     self.unit = unit
     self:RegisterUnitEvents()
-    if not unit then self.predict:Clear() end
+    -- No unit: hidden, and forgotten (Update(nil)), so a flush after a
+    -- skip is cleared never draws the unit it had (R3.4 review).
+    if not unit then self.predict:Update(nil) end
     self:Update()
 end
 

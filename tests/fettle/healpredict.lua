@@ -1186,6 +1186,38 @@ T.check(recover.events.PLAYER_ENTERING_WORLD == nil and recover.events.GROUP_ROS
     "no event left registered")
 T.eq(next(UB.waitingPredictions), nil, "nothing left waiting")
 T.world.refuse = nil
+
+-- R3.4 review: a flush after a skip is cleared draws with the settings in
+-- use now (another table after a profile switch), and never a unit the
+-- button no longer has.
+T.eq(p.settings(), T.world.addons.Fettle_Group.ns.host:GetDB(), "a party button's flush reads its host's settings now")
+T.eq(tf.predict.settings(), T.world.addons.Fettle_Units.ns.host:GetDB(), "and a unit frame's")
+do
+    local current = { heals = true, absorbs = true, healAbsorbs = true }
+    local r = UB.NewPrediction(UB.NewBar(UIParent), function() return current end)
+    T.world.refuse, T.world.refuseGetters = { party1 = true }, { party1 = true }
+    r:Update("party1", current, true)
+    T.check(UB.waitingPredictions[r], "refused: waiting")
+    current = { heals = false, absorbs = false, healAbsorbs = false } -- a profile switch
+    T.world.refuse, T.world.refuseGetters = nil, nil
+    T.fire("PLAYER_ENTERING_WORLD")
+    T.nextFrame()
+    T.check(not r.absorb:IsShown() and not r.others:IsShown(), "the flush follows the new profile: nothing shown")
+end
+-- A button that lost its unit while it waited.
+T.world.refuse, T.world.refuseGetters = { party1 = true }, { party1 = true }
+T.fire("UNIT_HEAL_PREDICTION", "party1")
+T.nextFrame()
+T.check(UB.waitingPredictions[p], "the tank's overlays wait")
+tank:SetUnit(nil)
+T.eq(UB.waitingPredictions[p], nil, "its unit gone: no longer waiting")
+T.world.refuse, T.world.refuseGetters = nil, nil
+T.fire("PLAYER_ENTERING_WORLD")
+T.nextFrame()
+T.check(not p.absorb:IsShown() and not p.others:IsShown(), "no unit: the old unit's prediction never drawn")
+tank:SetUnit("party1")
+T.nextFrame()
+T.check(p.absorb:IsShown(), "a unit again: drawn")
 _G.UnitGetTotalAbsorbs = realAbsorbs
 
 T.done("healpredict")
