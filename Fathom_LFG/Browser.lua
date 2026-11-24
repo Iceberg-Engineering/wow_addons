@@ -874,7 +874,7 @@ local function build()
     f.invite:SetPoint("BOTTOMRIGHT", -PAD, 10)
     f.whisper = UI.button(browse, "Send Message", function() Core.Whisper(selectedRow()) end)
     f.whisper:SetPoint("RIGHT", f.invite, "LEFT", -8, 0)
-    -- Role check, under the filters while you're in a group. On the window,
+    -- Role check, in the footer under the sidebar while you're in a group. On the window,
     -- not the list page, so the listing page shows it too (Listing.lua
     -- moves its status line over for it).
     f.roleCheck = UI.button(f, "Role Check", function()

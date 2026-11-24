@@ -505,8 +505,15 @@ end
 -- Actions
 ---------------------------------------------------------------------------
 
+-- You lead your group or assist in it (a secret answer counts as no).
+local function leadsOrAssists()
+    local l, a = UnitIsGroupLeader("player"), UnitIsGroupAssistant("player")
+    if not isSecret(l) and l then return true end
+    return not isSecret(a) and a and true or false
+end
+
 local function canLead()
-    return not IsInGroup() or UnitIsGroupLeader("player") or UnitIsGroupAssistant("player")
+    return not IsInGroup() or leadsOrAssists()
 end
 
 -- Invite a solo player (like the game's Group Invite button).
@@ -549,8 +556,7 @@ end
 -- everyone in your group to pick their role. Like the game's, only the
 -- leader or an assistant can start one.
 function Core.CanRoleCheck()
-    return IsInGroup() and (UnitIsGroupLeader("player") or UnitIsGroupAssistant("player"))
-        and InitiateRolePoll ~= nil and true or false
+    return IsInGroup() and leadsOrAssists() and InitiateRolePoll ~= nil and true or false
 end
 
 -- Why the role check button is greyed out, for its tooltip; nil when it
@@ -558,7 +564,7 @@ end
 function Core.RoleCheckWhyNot()
     if not IsInGroup() then return "Join or start a group first." end
     if not InitiateRolePoll then return "This game version can't start a role check." end
-    if not (UnitIsGroupLeader("player") or UnitIsGroupAssistant("player")) then
+    if not leadsOrAssists() then
         return "Only the group leader or an assistant can start a role check."
     end
     return nil
