@@ -12,37 +12,12 @@ local UnitFrame = {}
 UnitFrame.__index = UnitFrame
 ns.UnitFrame = UnitFrame
 
-local WHITE = "Interface\\Buttons\\WHITE8x8"
 local PAD = 1
+local healthPercent = Fettle.UnitBars.HealthPercent
+local bar = Fettle.UnitBars.NewBar
 
 local function readable(v)
     return v ~= nil and not (issecretvalue and issecretvalue(v)) -- secret-ok
-end
-
--- Health as percent text: a 0..1 value scaled to 0..100 by a curve, so no
--- maths happens on the (secret) value in Lua.
-local percentCurve
-local function healthPercent(unit)
-    if not UnitHealthPercent then return nil end
-    if not percentCurve then
-        if CurveConstants and CurveConstants.ScaleTo100 then
-            percentCurve = CurveConstants.ScaleTo100
-        elseif C_CurveUtil and C_CurveUtil.CreateCurve then
-            percentCurve = C_CurveUtil.CreateCurve()
-            percentCurve:AddPoint(0, 0)
-            percentCurve:AddPoint(1, 100)
-        end
-    end
-    return UnitHealthPercent(unit, true, percentCurve)
-end
-
-local function bar(parent)
-    local b = CreateFrame("StatusBar", nil, parent)
-    b:SetStatusBarTexture(WHITE)
-    b.bg = b:CreateTexture(nil, "BACKGROUND")
-    b.bg:SetTexture(WHITE)
-    b.bg:SetAllPoints()
-    return b
 end
 
 -- The unit each frame shows instead while the player is in a vehicle with
@@ -67,7 +42,7 @@ function ns.NewUnitFrame(key, unit, label)
     ClickCastFrames[f] = true
 
     f.bg = f:CreateTexture(nil, "BACKGROUND")
-    f.bg:SetTexture(WHITE)
+    f.bg:SetTexture(Fettle.UnitBars.WHITE)
     f.bg:SetAllPoints()
     self.health = bar(f)
     self.power = bar(f)
