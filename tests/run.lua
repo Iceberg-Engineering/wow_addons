@@ -316,6 +316,10 @@ local function fire(event, ...)
     -- before the login events.
     if event == "ADDON_LOADED" and ... == "Larder" then loggedIn = false end
     frame.onEvent(frame, event, ...)
+    -- The shared host's frame too (OnReady callbacks, the combat queue), as
+    -- the client delivers an event to every frame registered for it.
+    local hf = ns.hostFrame
+    if hf and hf ~= frame and hf.events[event] and hf.onEvent then hf.onEvent(hf, event, ...) end
 end
 
 local hp = Core.MACROS[1]
