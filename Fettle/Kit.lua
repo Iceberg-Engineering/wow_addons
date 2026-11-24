@@ -1127,9 +1127,12 @@ function Kit.Render(parent, entries, db, changed, opts)
         if w then
             controls[i] = w
             place(w, h, indent)
-            if e.tip and e.type ~= "colour" and w.HookScript then
-                w:HookScript("OnEnter", function(self) Kit.ShowTip(self, e.tip) end)
-                w:HookScript("OnLeave", function() Kit.HideTip() end)
+            -- The tip goes on what takes the mouse: a dropdown's button,
+            -- not its (mouse-less) container.
+            local hover = w.button or w
+            if e.tip and e.type ~= "colour" and hover.HookScript then
+                hover:HookScript("OnEnter", function(self) Kit.ShowTip(self, e.tip) end)
+                hover:HookScript("OnLeave", function() Kit.HideTip() end)
             end
         end
     end

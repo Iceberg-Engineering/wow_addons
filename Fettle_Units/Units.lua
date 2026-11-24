@@ -80,7 +80,7 @@ local HEALTH_TEXT = {
     { value = "both", text = "Current and percent" },
 }
 
--- What else the game's frame carries, said on its hide switch's tooltip.
+-- What else the game's frame carries, said on its choice's tooltip.
 local CARRIES = {
     player = "The game's player frame also carries your totem and pet bars, death knight runes and stagger; Fettle doesn't have all of those yet.",
     target = "The game's target frame also carries the target's buffs and debuffs (not in Fettle yet), its cast bar and its target of target (Fettle has its own: see their tabs).",
@@ -94,9 +94,10 @@ local WHICH = {
     { value = "fettle", text = "Fettle's" },
     { value = "game", text = "The game's" },
     { value = "both", text = "Both" },
-    { value = "none", text = "Hidden (neither)" },
+    { value = "none", text = "Neither (hidden)" },
 }
-local WHICH_FETTLE_ONLY = { WHICH[1], { value = "none", text = "Hidden" } }
+local WHICH_FETTLE_ONLY = { WHICH[1], { value = "none", text = "Not shown" } }
+local TOT_TIP = "The game's target of target shows and hides with the game's target frame, so here you only choose Fettle's."
 ns.WHICH = WHICH
 local function settingsAt(path)
     local t = host:GetDB()
@@ -110,15 +111,20 @@ function ns.Which(path)
 end
 function ns.SetWhich(path, v)
     local s = settingsAt(path)
+    local wasHidden = s.hideGame
     s.enabled = v == "fettle" or v == "both"
     s.hideGame = v == "fettle" or v == "none"
     ns.Apply()
+    -- A game frame hidden this session only comes back after a reload.
+    if wasHidden and not s.hideGame and ns.Hide.WasHidden(path) then
+        host:Print("The game's frame comes back after a /reload.")
+    end
 end
 -- canHide false: the game's frame can't be hidden on its own (target of
 -- target goes with the game's target frame), so only on or off.
 local function whichEntry(path, label, tip, canHide)
     if not canHide then
-        return { type = "dropdown", label = label, choices = WHICH_FETTLE_ONLY,
+        return { type = "dropdown", label = label, choices = WHICH_FETTLE_ONLY, tip = TOT_TIP,
             get = function() return settingsAt(path).enabled and "fettle" or "none" end,
             set = function(v) settingsAt(path).enabled = v == "fettle"; ns.Apply() end }
     end

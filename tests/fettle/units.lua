@@ -267,4 +267,56 @@ for _, e in ipairs(F.settingsPages.Units.options) do
     if e.label == "Frame shown" and #e.choices == 2 then tot = e end
 end
 T.check(tot ~= nil, "target of target: Fettle's or hidden (the game's goes with its target frame)")
+T.check(tot.tip and tot.tip:find("target frame", 1, true), "target of target says why there are two choices")
+-- Its choice round-trips and switches Fettle's frame.
+tot.set("none")
+T.eq(tot.get(), "none", "target of target reads back as not shown")
+T.check(not db.targettarget.enabled and not _G.FettleUnits_targettarget:IsShown(), "target of target off")
+tot.set("fettle")
+T.eq(tot.get(), "fettle", "and back to Fettle's")
+T.check(db.targettarget.enabled, "target of target on again")
+-- Cast bars and class power offer all four, with the reload note.
+local seen = {}
+for _, e in ipairs(F.settingsPages.Units.options) do
+    if e.label == "Cast bar shown" or e.label == "Bar shown" then
+        seen[#seen + 1] = e
+        T.eq(#e.choices, 4, e.label .. ": four choices")
+        T.check(e.tip and e.tip:find("reload", 1, true), e.label .. ": reload note")
+    end
+end
+T.eq(#seen, 4, "three cast bars and class power")
+
+-- The game's frame hides whether or not Fettle's shows: what Units asks
+-- Hide to hide, per choice.
+local asked
+local realApply = ns.Hide.Apply
+ns.Hide.Apply = function(units) asked = units end
+ns.SetWhich("player", "none")
+T.check(asked.player and not db.player.enabled, "neither: the game's player frame is asked hidden with Fettle's off")
+ns.SetWhich("player", "game")
+T.check(not asked.player, "the game's: not hidden")
+ns.SetWhich("player", "both")
+T.check(db.player.enabled and not asked.player, "both: Fettle's on, the game's kept")
+T.eq(ns.Which("player"), "both", "both reads back")
+ns.SetWhich("cast.target", "none")
+T.check(asked["cast.target"] and not db.cast.target.enabled, "a cast bar: neither")
+ns.SetWhich("classPower", "none")
+T.check(asked.classPower and not db.classPower.enabled, "class power: neither")
+ns.SetWhich("classPower", "game")
+T.check(not asked.classPower, "class power: the game's")
+ns.Hide.Apply = realApply
+-- For real: the game's target frame, still shown, goes with "neither".
+T.check(_G.TargetFrame.parent == UIParent, "the game's target frame shown before")
+-- Asking for nothing hidden back says nothing; asking for a hidden one
+-- back says a reload is needed.
+local printed
+local realPrint = ns.host.Print
+ns.host.Print = function(_, msg) printed = msg end
+ns.SetWhich("target", "game")
+T.eq(printed, nil, "no reload note when nothing hidden comes back")
+ns.SetWhich("target", "none")
+T.check(_G.TargetFrame.parent ~= UIParent and not _G.TargetFrame:IsShown(), "and hidden by neither, without Fettle's")
+ns.SetWhich("target", "both")
+T.check(printed and printed:find("/reload", 1, true), "back to the game's frame: told to reload")
+ns.host.Print = realPrint
 T.done("units")
