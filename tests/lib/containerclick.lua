@@ -1,6 +1,7 @@
 -- The game's container item click and its bank, as the 12.x source has
 -- them (Gethe/wow-ui-source, live 12.1.5, Blizzard_UIPanels_Game/Mainline;
--- the forever branch loads the same ContainerFrame.lua), for the bank
+-- forever loads its own Mainline copy with a Camelot override, and the
+-- click path is identical), for the bank
 -- deposit tests (roadmap R3.2, review finding R3-2). Load after T.reset and
 -- T.gameBankFrame:
 --
@@ -53,6 +54,30 @@
 --   T.world.templateClicks counts those.
 --
 -- * IsModifiedClick from T.world.mods (shift, ctrl, alt).
+--
+-- Modelling choices (where the mock is simpler than the client):
+--   - BankFrame has two tabs, character then warband; SelectDefaultTab
+--     takes the first whose C_Bank.CanUseBank is true (the game asks
+--     CanViewBank for tab visibility; the mock has only CanUseBank).
+--   - The tab system is reduced to SetTab showing BankPanel and setting
+--     selectedTab; no tab buttons, title or purchase tab.
+--   - OnModifiedClick only counts (T.world.modifiedClicks): socketing,
+--     links, dress-up and split stack are not modelled. AUTOLOOTTOGGLE is
+--     Shift, and the mock's items never have loot, so that path is
+--     reachable but not exercised.
+--   - The server's outcome is simplified: a deposit goes to the first free
+--     slot of that bank type's tabs (tab assignment flags ignored), a
+--     withdrawal to the first free slot of bags 0 to 4, and "used" removes
+--     the item whatever it is (consumed, learned or equipped).
+--   - Hit-testing looks only at the item button's own descendants with a
+--     higher frame level (not at other windows over it), and pointing
+--     (OnEnter) is not routed: the catcher's motion flag is checked
+--     directly.
+--   - Taint is modelled only as "game code" (T.secure) versus "addon
+--     code": a protected call from addon code in combat is recorded, and
+--     the template click runs as the game's. Tainting by reading a field
+--     addon code wrote is not modelled; the suites check instead that no
+--     field is written on the item buttons.
 
 local Click = {}
 
