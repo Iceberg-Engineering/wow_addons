@@ -3,6 +3,13 @@ local T = dofile("tests/lib/wow.lua")
 _G.GameTooltip = T.newObject("GameTooltip", "GameTooltip")
 _G.PetActionBar = T.newObject("Frame", "PetActionBar", UIParent)
 _G.StanceBar = T.newObject("Frame", "StanceBar", UIParent)
+-- The game's bottom container the pet and stance bars are managed in
+-- (UIParentBottomManagedFrameContainer): Fettle takes them out of it.
+local removedFromContainer = {}
+_G.UIParentBottomManagedFrameContainer = T.newObject("Frame", "UIParentBottomManagedFrameContainer", UIParent)
+_G.UIParentBottomManagedFrameContainer.RemoveManagedFrame = function(_, f)
+    removedFromContainer[#removedFromContainer + 1] = f:GetName()
+end
 for i = 1, 10 do
     T.newObject("CheckButton", "PetActionButton" .. i, _G.PetActionBar):RegisterEvent("PET_BAR_UPDATE")
     T.newObject("CheckButton", "StanceButton" .. i, _G.StanceBar)
@@ -108,6 +115,8 @@ T.world.forms[2].spellID = 5487
 -- The game's pet and stance bars hidden by default.
 T.check(_G.PetActionBar.parent ~= UIParent and _G.StanceBar.parent ~= UIParent, "game pet and stance bars hidden")
 T.check(not _G.PetActionBar:IsShown(), "and hidden themselves, so the game doesn't manage them")
+table.sort(removedFromContainer)
+T.eq(table.concat(removedFromContainer, ","), "PetActionBar,StanceBar", "taken out of the game's bottom container, once each")
 local held = _G.PetActionBar.parent
 T.enterCombat()
 _G.PetActionBar:SetParent(UIParent) -- the game putting it back in its container
