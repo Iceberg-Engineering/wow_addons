@@ -84,7 +84,7 @@ The core stays small (target under 250 KB of memory). It owns:
 - **Theme** (`Fettle/Theme.lua`): one table of colours, fonts, border and backdrop settings that every module reads. Changing theme fires one callback; modules restyle their existing frames.
 - **Edit Mode bridge** (`Fettle/EditMode.lua`).
 - **Callback bus**: a tiny publish/subscribe table (`ns.bus:Fire("PROFILE_CHANGED")`) so modules don't need each other.
-- **Minimap button** (`Fettle/Minimap.lua`): left-click opens settings, right-click opens the game's Edit Mode (out of combat); dragged around the minimap's edge, the angle saved account-wide (`FettleDB.minimap`), hidden from General in `/fettle` or `/fettle minimap off`. Fettle is also in the game's addon compartment (`## AddonCompartmentFunc` in the TOC), which stays when the button is hidden. Until Fettle has its own logo (R1.15) both use a game icon. The default angle (165°, left of centre) keeps clear of the game's expansion button at the bottom left; on a square minimap (`GetMinimapShape() == "SQUARE"`) the button follows the square's edge. Left-click toggles the settings window; right-click checks `EditModeManagerFrame:CanEnterEditMode()` as the game menu does. Inside Fettle, Larder's own minimap button starts hidden (Fettle_Larder/FettleSetup.lua); it can be turned on in Larder's settings.
+- **Minimap button** (`Fettle/Minimap.lua`): left-click opens settings, right-click opens the game's Edit Mode (out of combat); dragged around the minimap's edge, the angle saved account-wide (`FettleDB.minimap`), hidden from General in `/fettle` or `/fettle minimap off`. Fettle is also in the game's addon compartment (`## AddonCompartmentFunc` in the TOC), which stays when the button is hidden. Until Fettle has its own logo (with the final name, 1.15) both use a game icon. The default angle (165°, left of centre) keeps clear of the game's expansion button at the bottom left; on a square minimap (`GetMinimapShape() == "SQUARE"`) the button follows the square's edge. Left-click toggles the settings window; right-click checks `EditModeManagerFrame:CanEnterEditMode()` as the game menu does. Inside Fettle, Larder's own minimap button starts hidden (Fettle_Larder/FettleSetup.lua); it can be turned on in Larder's settings.
 - **Combat queue**: actions that touch secure frames are queued while `InCombatLockdown()` and run on `PLAYER_REGEN_ENABLED`.
 - **Unit frame pieces** (`Fettle/UnitBars.lua`, `Fettle.UnitBars`): what Units and Group share: a bar, health as a percent through `UnitHealthPercent` and a curve, and health (class or reaction) and power colours with the secret checks.
 - **Slash command** `/fettle` (loads `Fettle_Options` and opens settings), `/fettle modules`, `/fettle profile <name>`, `/fettle theme <name>`, `/fettle scale <percent>`, `/fettle minimap on|off`, `/fettle perf`, `/fettle takeover`, `/fettle wizard` (and `/fettle welcome`, the same), `/fettle bind` (keybind mode, added by Fettle_ActionBars when it loads) and `/fettle help`, registered with `ns.AddCommand(name, usage, help, fn)` so `/fettle help` and the About page list one line per command. One pattern for every slash command in every part: an unknown one prints "Unknown command 'xyz'. Type /<cmd> help.", a known one with a bad value prints only its usage line, and every message is a whole sentence starting with a capital (`Print` capitalises the first letter; Larder, Huddle and Chinwag keep their own name and a colon in front of their lines and capitalise the same way). Help and usage text never contains `|`, which the game reads as a code. Text a player reads goes through `L` (`ns.L`, `host.L`): the strings 2.17 added do, and older text moves over as each file is next touched. Plus a stub page in Blizzard's AddOns settings list that opens settings.
@@ -181,7 +181,7 @@ Steps so far: **2** (3.2) keeps each profile's raid choice from 3.1 when Group w
 
 "Keep them" stops the prompt on that character (`FettleCharDB.declined`); `/fettle takeover` offers it again. Code: `Fettle/Takeover.lua` (logic) and `Fettle_Options/Takeover.lua` (the prompt, loaded only when there is something to offer). Each module lists its standalone and saved variables in `Modules.list` (`savedVar`, and `charVar` for Chat).
 
-This ships in round 1 with the coexistence checks, so 0.1.0 is useful to existing Chinwag, Huddle and Larder users from day one.
+This ships with the coexistence checks in the first release, so 0.1.0 is useful to existing Chinwag, Huddle and Larder users from day one.
 
 Settings stay small: only values that differ from defaults are stored (defaults live in code and are applied through metatables), so SavedVariables files stay tiny and load fast.
 
@@ -607,17 +607,18 @@ The wizard counts as seen once it opened (`FettleDB.welcomed`); closing it early
 
 | Question | Owner | Blocks |
 | --- | --- | --- |
-| Final name | Linus | Rename (1.15) and the first public release (1.16) |
+| Final name | Linus | Rename (1.15) and the first public release ([0.1.0](ROADMAP.md#release-010-beta)) |
 
 ## Release and process
 
 - One PR per roadmap item, each reviewed by an independent peer-review agent before it reaches Linus; author and reviewer iterate until both are satisfied.
+- Fettle's first release is **0.1.0 (CurseForge release type Beta)** and holds rounds 1 to 4: everything in `Fettle/CHANGELOG.md`'s `## 0.1.0 (unreleased)` section. It is made after Linus's in-game pass (R2.8, R3.12); see [Release 0.1.0 (Beta)](ROADMAP.md#release-010-beta). The planned per-round releases 0.2.0 to 0.4.0 are folded into it, and later releases get their version when they are planned.
 - Fettle stays 0.x (CurseForge release type Beta) until every module in the roadmap has shipped once. Semantic versioning: features bump minor, fixes bump patch. Tags `fettle-vX.Y.Z`; standalone tags unchanged (`chinwag-vX.Y.Z`, `huddle-vX.Y.Z`, `larder-vX.Y.Z`).
-- `Fettle/CHANGELOG.md` with headings `## X.Y.Z (date)`; every user-visible PR adds a plain-language entry.
+- `Fettle/CHANGELOG.md` with headings `## X.Y.Z (date)`; every user-visible PR adds a plain-language entry for players. Inside a version, entries are grouped by area under `### ` headings (Getting started, Which frame shows, Settings, Unit frames, Action bars, and so on, Skins last); a PR adds its bullet to its area, or a new area heading. The release checks only read `## ` headings, so the area headings go into the GitHub Release notes as they are.
 - Every addon (Fettle, Chinwag, Huddle, Larder, SealBark) keeps its own `CHANGELOG.md`. New entries go under a `## X.Y.Z (unreleased)` heading at the top. The TOC `## Version:` is always the newest released version (before an addon's first release, the unreleased one). Version numbers change only in a release commit, `chore(<addon>): release X.Y.Z`, which bumps the TOC (and every `Fettle_*` TOC for Fettle) and dates the heading. `tools/release_check.lua` enforces the changelog rules in CI, and a pull request that changes a TOC version fails unless its title is `chore(<addon>): release X.Y.Z`. A new addon's first TOC is not a change, so the pull request that adds an addon can carry its unreleased version; a renamed TOC still counts. CI zips built for a pull request carry the last released version number while holding unreleased changes; only the release workflow's zips are releases.
 - Releasing: after the release commit is on main, push an annotated tag `<addon>-vX.Y.Z` on it. `.github/workflows/release.yml` checks that the tagged commit is on main and that the tag, TOC and dated heading agree, builds that addon's zip and publishes a GitHub Release (a pre-release for 0.x) with the version's changelog section as notes; the CurseForge upload uses that zip. A tag push runs the workflow file of the tagged commit, so a tag on a commit from before the workflow existed is released by running "Release" by hand from the Actions tab with the tag. Tags on commits from before the build script (backfilled old releases) stay plain tags.
 - CI is kept to as few minutes as it can: it runs on pull requests only (a branch is rebased onto the current main right before it is merged, so main gets the trees its PR tested), not for changes that only touch docs, READMEs or store texts, and a newer push cancels the older run. Pull requests are opened once their review is done, so most get one run. CI runs with a read-only token that is never stored in the checkout. The release workflow builds in a read-only job; only the publish job, which runs no code from the tagged tree, may write.
-- CurseForge: `Fettle/CURSEFORGE.md` and `Fettle/DESCRIPTION.md`, screenshots of every module, MIT plus the "buy us a beer" line, copyright Iceberg Engineering AB, RaidSage-style icon.
+- CurseForge: `Fettle/CURSEFORGE.md` (summary, categories, release type, icon and the screenshot list with its placeholders) and `Fettle/DESCRIPTION.md` (the description, pasted as it is), screenshots of every module, MIT plus the "buy us a beer" line, copyright Iceberg Engineering AB, RaidSage-style icon.
 - After each roadmap round: fresh, context-free review agents for a full project review (security, performance, reliability, code quality, accessibility/UX, cost, ops) to feed the next round.
 
 ## Renaming
@@ -632,7 +633,7 @@ Everything that carries the working name, to change in one PR when the final nam
 
 ## Build status
 
-One row per part of Fettle, kept as each part's items merge. Item-by-item status lives in [ROADMAP.md](ROADMAP.md), which wins if the two ever disagree.
+One row per part of Fettle, kept as each part's items merge. Item-by-item status lives in [ROADMAP.md](ROADMAP.md), which wins if the two ever disagree. Nothing is released yet: everything Merged here ships in the first release, [0.1.0 (Beta)](ROADMAP.md#release-010-beta). Building means some of the part's items are still open; the ones waiting for the probe runs (1.4b) ship in 0.1.0 only if they are merged by then.
 
 | Item | Status |
 | --- | --- |
@@ -649,8 +650,8 @@ One row per part of Fettle, kept as each part's items merge. Item-by-item status
 | Chat (from Chinwag) | Merged |
 | LFG (from Huddle) | Merged |
 | Larder | Merged |
-| Units | In progress (2.1 to 2.4, 2.15 and 2.16 merged; heal prediction and absorbs on the player, target and focus frames with 3.3) |
-| Group (party/raid, healer tools) | Building (3.1 party frames, 3.2 raid frames, 3.3 heal prediction and absorbs and 3.6 click-casting merged) |
+| Units | Building (2.1 to 2.4, 2.15 and 2.16 merged; heal prediction and absorbs on the player, target and focus frames with 3.3; target and focus auras, 2.14, wait for probe 1.4b) |
+| Group (party/raid, healer tools) | Building (3.1 party frames, 3.2 raid frames, 3.3 heal prediction and absorbs and 3.6 click-casting merged; dispel and other healer tools, 3.4 and 3.5, wait for probe 1.4b) |
 | ActionBars | Building (2.5, 2.6, 2.8 merged; 2.7 waits for probe 1.4b) |
 | Bags | Merged (3.7: one window, search, quality and item level, sell junk, Bagnon detection; 3.8: bank window, sorting, categories) |
 | Auras | Not started |

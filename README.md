@@ -1,16 +1,33 @@
 # wow_addons
 
-A collection of World of Warcraft addons. Each addon lives in its own top-level folder; copy that folder into your `Interface/AddOns` directory to install it.
+A collection of World of Warcraft addons for WoW Forever.
+
+To install one, download its zip from the repository's [Releases](../../releases) (or CurseForge) and unzip it into your `Interface/AddOns` folder. Don't copy the folders in this repository: Fettle's parts and the standalone Chinwag, Huddle and Larder are put together from several folders by the build (`tools/build.lua`, below).
 
 ## Addons
 
 | Addon | What it does |
 | --- | --- |
-| [Larder](Larder/README.md) | Two self-updating macros for your best food/healthstone/healing potion and water/mana gem/mana potion. |
+| [Larder](Larder/README.md) | Three self-updating macros: your best food, healthstone or healing potion; your best water, mana gem or mana potion; and the right buff food for your spec. |
 | [Huddle](Huddle/README.md) | A better Looking For Group list: filter by level, role, dungeon, mood and class, and sort by any column. |
 | [Chinwag](Chinwag/README.md) | A chat window whose tabs, channels, colours and positions are the same on every character of your account. |
 
-**In development:** Fettle (working name), a complete, lightweight UI replacement made of load-on-demand parts, not released yet. Today it has the core (settings window, themes, Edit Mode positions, profiles per character, `/fettle perf`), Huddle and Larder built in with a switch-over from the separate addons, and unit frames and cast bars. The separate Larder and Huddle downloads are built from the same code. See the [design](docs/fettle/DESIGN.md) and the [roadmap](docs/fettle/ROADMAP.md) for what comes next.
+**Coming soon:** Fettle (working name), a complete, lightweight UI replacement made of load-on-demand parts. A part you switch off is never loaded and costs nothing. Its first release, 0.1.0 (Beta), comes after an in-game test pass. Chinwag, Huddle and Larder are built into it, and their separate downloads are built from the same code.
+
+| Part of Fettle | What it does |
+| --- | --- |
+| Core | Settings window (`/fettle`), a first-run setup guide, themes and a theme editor, fonts and text sizes, window size, profiles per character, spec and role with import and export, Edit Mode positions, a minimap button, `/fettle perf`, and a switch-over from the separate Chinwag, Huddle and Larder |
+| Unit frames | Player, target, target-of-target, focus and pet frames, cast bars and class power, with heal prediction and absorbs |
+| Party and raid frames | Party and raid frames for up to 40, sorting by group or role, click-casting (the game's Click Bindings and Clique) and heal prediction |
+| Action bars | Bars 1 to 8, pet and stance bars, and keybind mode |
+| Bags | One bag window with search, item level and sell junk, a bank window, sorting and categories |
+| Minimap | Square or round minimap with clock, coordinates and indicators, and a drawer for other addons' buttons |
+| Tooltips | Themed tooltips with class colours, target, health, and item level and spec of other players |
+| Data bars | XP and reputation bars, the micro menu and the bag bar |
+| Skins | The game's quest tracker, world map, character panel and talent window in your theme |
+| Chat, Huddle, Larder | Chinwag's chat, Huddle's group finder and Larder's macros, built in |
+
+Every frame Fettle replaces can be Fettle's, the game's, both or hidden. See the [design](docs/fettle/DESIGN.md) and the [roadmap](docs/fettle/ROADMAP.md) for what comes next.
 
 Each addon keeps its own changelog next to its code: [Fettle](Fettle/CHANGELOG.md), [Larder](Larder/CHANGELOG.md), [Huddle](Huddle/CHANGELOG.md), [Chinwag](Chinwag/CHANGELOG.md).
 
