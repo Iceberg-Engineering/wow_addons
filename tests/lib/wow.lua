@@ -251,10 +251,36 @@ T.guarded = guarded
 
 -- Like the client, a frame's shown children that become visible (or stop
 -- being visible) with it get OnShow (or OnHide) too.
+--
+-- A game script (the game's own handler from its template, set with
+-- T.gameScript) runs as the client runs it: only when the frame's
+-- visibility really changes, and in the security of whoever caused the
+-- change. So a game handler run by an addon's Show, Hide or SetParent
+-- runs as addon code (tainted), and one run by the game's secure code
+-- runs securely. Other handlers keep the mock's older rule: they run as
+-- addon code on every Show and Hide of the frame itself.
+function T.gameScript(f, script, fn)
+    f.scripts[script] = fn
+    local own = rawget(f, "gameScripts")
+    if not own then
+        own = {}
+        rawset(f, "gameScripts", own)
+    end
+    own[script] = true
+end
+local function isGame(f, script)
+    local own = rawget(f, "gameScripts")
+    return own ~= nil and own[script] == true
+end
+local function run(f, script)
+    local fn = f.scripts[script]
+    if not fn then return end
+    if isGame(f, script) then fn(f) else T.insecure(fn, f) end
+end
 local function toChildren(f, script)
     for _, c in ipairs(f.children) do
         if c.shown then
-            if c.scripts[script] then T.insecure(c.scripts[script], c) end
+            run(c, script)
             toChildren(c, script)
         end
     end
@@ -263,11 +289,12 @@ function Frame:Show()
     guarded(self, "Show")
     if self.shown then return end
     self.shown = true
-    if rawget(self, "groupHeader") and self:IsVisible() then T.updateHeader(self) end
+    local visible = self:IsVisible()
+    if rawget(self, "groupHeader") and visible then T.updateHeader(self) end
     -- Addon handlers run as addon code even when the game's secure code
     -- showed the frame (a header's button, a state driver).
-    if self.scripts.OnShow then T.insecure(self.scripts.OnShow, self) end
-    if self:IsVisible() then toChildren(self, "OnShow") end
+    if self.scripts.OnShow and (visible or not isGame(self, "OnShow")) then run(self, "OnShow") end
+    if visible then toChildren(self, "OnShow") end
     if T.onVisibility then T.onVisibility() end
 end
 function Frame:Hide()
@@ -275,7 +302,7 @@ function Frame:Hide()
     if not self.shown then return end
     local was = self:IsVisible()
     self.shown = false
-    if self.scripts.OnHide then T.insecure(self.scripts.OnHide, self) end
+    if self.scripts.OnHide and (was or not isGame(self, "OnHide")) then run(self, "OnHide") end
     if was then toChildren(self, "OnHide") end
     if T.onVisibility then T.onVisibility() end
 end
@@ -298,8 +325,12 @@ function Frame:GetParent() return self.parent end
 -- Like the client, the old parent loses the child and the new one gains it
 -- (GetChildren), and a frame whose visibility changes with it is told
 -- (T.onVisibility, for suites that model OnShow and OnHide of game frames).
+-- Its OnShow or OnHide and its shown children's run then, as the client
+-- runs them when a new parent changes what is visible: game scripts
+-- (T.gameScript) in the caller's security, addon handlers as addon code.
 function Frame:SetParent(p)
     guarded(self, "SetParent")
+    local was = self.shown and self:IsVisible()
     local old = rawget(self, "parent")
     if old ~= p then
         if type(old) == "table" and rawget(old, "children") then
@@ -310,6 +341,12 @@ function Frame:SetParent(p)
         if type(p) == "table" and rawget(p, "children") then p.children[#p.children + 1] = self end
     end
     self.parent = p
+    local now = self.shown and self:IsVisible()
+    if was ~= now then
+        local script = now and "OnShow" or "OnHide"
+        run(self, script)
+        toChildren(self, script)
+    end
     if T.onVisibility then T.onVisibility() end
 end
 function Frame:GetObjectType() return self.kind end
@@ -324,8 +361,21 @@ function Frame:SetAllPoints(rel) self.points = { { "ALL", rel } } end
 function Frame:SetSize(w, h) guarded(self, "SetSize") self.width, self.height = w, h end
 function Frame:SetWidth(w) guarded(self, "SetWidth") self.width = w end
 function Frame:SetHeight(h) guarded(self, "SetHeight") self.height = h end
-function Frame:GetWidth() return self.width end
-function Frame:GetHeight() return self.height end
+-- A frame sized only by SetAllPoints has its anchor's size (as the client).
+local function allPoints(self)
+    local p = self.points[1]
+    if p and p[1] == "ALL" and type(p[2]) == "table" then return p[2] end
+end
+function Frame:GetWidth()
+    local rel = allPoints(self)
+    if rel and (self.width or 0) == 0 then return rel:GetWidth() end
+    return self.width
+end
+function Frame:GetHeight()
+    local rel = allPoints(self)
+    if rel and (self.height or 0) == 0 then return rel:GetHeight() end
+    return self.height
+end
 function Frame:GetSize() return self.width, self.height end
 function Frame:SetScale(s) guarded(self, "SetScale") self.scale = s end
 function Frame:RegisterForClicks(...) guarded(self, "RegisterForClicks") self.clicks = { ... } end
@@ -2568,17 +2618,25 @@ end
 -- block implicitly protected, and the ContentsFrame holding it, the module
 -- and the tracker too. Frames are pooled per quest.
 --
--- Where it lives (live: Blizzard_ManagedFrameSystem ManagedFrameSystem.lua,
--- Blizzard_EditMode EditModeSystemTemplates.lua): a right managed frame,
--- parented to UIParentRightManagedFrameContainer while in its default
--- Edit Mode position. The container's UpdateFrame reparents it there
--- (tracker:SetParent) from AddManagedFrame (the tracker's OnShow, and an
--- Edit Mode layout in the default position) and from UpdateManagedFrames
--- (T.tracker.manage(), which the game runs on many changes, in combat
--- too). T.tracker.applyLayout(default): an Edit Mode layout applied, the
+-- Where it lives (live: Blizzard_ManagedFrameSystem ManagedFrameSystem.lua
+-- and .xml, Blizzard_EditMode EditModeSystemTemplates.lua,
+-- Blizzard_ObjectiveTrackerContainer.lua): a right managed frame,
+-- parented to RightManagedFrameContainer while in its default Edit Mode
+-- position. Its OnShow and OnHide are the game's (T.gameScript: they run
+-- only when its visibility changes, in the security of whatever changed
+-- it): OnShow adds it to the container (UpdateFrame reparents it there
+-- through tracker:SetParent) and runs UpdateHeight; OnHide removes it,
+-- and the removal runs UpdateHeight. UpdateHeight in the default position
+-- takes its parent's height plus its y offset (at least 20); a new height
+-- marks it dirty. T.tracker.tainted lists the game's managed-frame and
+-- tracker calls that ran from addon code. T.tracker.manage(): the
+-- container's UpdateManagedFrames (only frames in it).
+-- T.tracker.applyLayout(default): an Edit Mode layout applied, the
 -- tracker in its default place (back into the container) or moved
--- (SetParent(UIParent) and the layout's anchor). The tracker shows itself
--- after an update while any module has something and hides when none has.
+-- (BreakFromFrameManager: SetParent(UIParent) and the layout's anchor).
+-- The tracker shows itself after an update while any module has
+-- something and it has room (its height less topModulePadding), and
+-- hides otherwise.
 --
 -- T.tracker.frames lists every frame and region the game made, and
 -- T.tracker.keys[f] the fields it gave each one. opts.classic:
@@ -2702,33 +2760,53 @@ function T.installObjectiveTracker(opts)
         return b
     end
 
-    -- The right managed frame container (Blizzard_ManagedFrameSystem,
-    -- Shared/ManagedFrameSystem.lua, ManagedFrameContainerMixin): a frame
-    -- shown in its default Edit Mode position is laid out in it, and
-    -- UpdateFrame reparents it there (ClearAllPoints, SetParent, Layout)
-    -- each time, through the frame's own SetParent.
-    local container = _G.UIParentRightManagedFrameContainer
+    -- What the game's managed-frame and tracker code did while addon code
+    -- was running (the client runs a game script in the security of
+    -- whatever caused it): each is a tainted write or call, by name.
+    made.tainted = {}
+    local function touch(what)
+        if not T.isSecure() then made.tainted[#made.tainted + 1] = what end
+    end
+
+    -- RightManagedFrameContainer (Blizzard_ManagedFrameSystem,
+    -- Shared/ManagedFrameSystem.lua, ManagedFrameContainerMixin; the
+    -- global RightManagedFrameTemplate's layoutParent names): a frame shown
+    -- in its default Edit Mode position is laid out in it. AddManagedFrame
+    -- returns at once for a frame with ignoreFramePositionManager, out of
+    -- its default position or not shown; else it writes showingFrames and
+    -- runs UpdateFrame (ClearAllPoints, SetParent through the frame's own
+    -- method, Layout, and the tracker's UpdateHeight for a right managed
+    -- frame). RemoveManagedFrame returns at once for a frame not in
+    -- showingFrames; else it clears it, runs the tracker's UpdateHeight
+    -- and lays the container out.
+    local container = _G.RightManagedFrameContainer
     if type(container) ~= "table" then
-        container = game(newObject("Frame", "UIParentRightManagedFrameContainer", UIParent))
+        container = game(newObject("Frame", "RightManagedFrameContainer", UIParent))
+        container.height = 700
         container.showingFrames = {}
         container.UpdateFrame = function(self, frame)
+            touch("UpdateFrame")
             frame:ClearAllPoints()
             frame:SetParent(self)
-            frame:SetPoint("TOPRIGHT", self, "TOPRIGHT", 0, 0) -- Layout
+            frame:SetPoint("TOPRIGHT", self, "TOPRIGHT", 0, -10) -- Layout
+            if frame.isRightManagedFrame and _G.ObjectiveTrackerFrame then _G.ObjectiveTrackerFrame:UpdateHeight() end
         end
         container.AddManagedFrame = function(self, frame)
             if frame.ignoreFramePositionManager then return end
             if frame.IsInDefaultPosition and not frame:IsInDefaultPosition() then return end
             if not frame:IsShown() then return end
+            touch("AddManagedFrame")
             self.showingFrames[frame] = frame
             self:UpdateFrame(frame)
         end
         container.RemoveManagedFrame = function(self, frame)
             if not self.showingFrames[frame] then return end
+            touch("RemoveManagedFrame")
             self.showingFrames[frame] = nil
+            if _G.ObjectiveTrackerFrame then _G.ObjectiveTrackerFrame:UpdateHeight() end
         end
         -- Run by the game on many changes (action bars, vehicles, the
-        -- Edit Mode layout), in combat too.
+        -- Edit Mode layout), in combat too: only the frames in it.
         container.UpdateManagedFrames = function(self)
             for _, frame in pairs(self.showingFrames) do self:UpdateFrame(frame) end
         end
@@ -2737,25 +2815,52 @@ function T.installObjectiveTracker(opts)
     made.container = container
 
     -- ObjectiveTrackerFrame (Blizzard_ObjectiveTracker.xml) inherits
-    -- RightManagedFrameTemplate (isRightManagedFrame, layoutParent the
-    -- right container, ManagedFrameMixin's OnShow and OnHide) and
-    -- EditModeObjectiveTrackerSystemTemplate.
+    -- RightManagedFrameTemplate (isRightManagedFrame, layoutParent
+    -- RightManagedFrameContainer, ManagedFrameMixin's OnShow and OnHide),
+    -- EditModeObjectiveTrackerSystemTemplate and
+    -- ObjectiveTrackerContainerTemplate (topModulePadding 38).
     local tracker = game(newObject("Frame", "ObjectiveTrackerFrame", UIParent))
     tracker.level = 5
     tracker.isRightManagedFrame = true
     tracker.layoutParent = container
+    tracker.topModulePadding = 38
     tracker.ignoreFramePositionManager = false -- nil in the game; a key here so the game's writes aren't counted as Fettle's
     tracker.systemInfo = { isInDefaultPosition = true }
     tracker.IsInDefaultPosition = function(self) return self.systemInfo.isInDefaultPosition end
-    -- ManagedFrameMixin:OnShow and OnHide. The client runs OnShow only
-    -- when the frame becomes visible; the mock runs it on every Show,
-    -- even under a hidden parent, the stricter case.
-    tracker.scripts.OnShow = function(self) T.secure(function() self.layoutParent:AddManagedFrame(self) end) end
-    tracker.scripts.OnHide = function(self) T.secure(function() self.layoutParent:RemoveManagedFrame(self) end) end
+    -- ObjectiveTrackerContainerMixin:UpdateHeight: in the default position
+    -- its parent's height plus its first point's y offset, at least 20;
+    -- moved, Edit Mode's height (800 here). A new height runs
+    -- OnSizeChanged, which marks the tracker dirty (made.dirtyMarked; the
+    -- game's next frame runs the dirty update).
+    made.dirtyMarked = 0
+    tracker.UpdateHeight = function(self)
+        touch("UpdateHeight")
+        local h
+        if not self:IsInDefaultPosition() then
+            h = 800
+        else
+            local _, _, _, _, y = self:GetPoint(1)
+            if not y then return end
+            h = math.max((self:GetParent():GetHeight() or 0) + y, 20)
+        end
+        if h ~= self:GetHeight() then
+            self:SetHeight(h)
+            touch("MarkDirty") -- OnSizeChanged
+            made.dirtyMarked = made.dirtyMarked + 1
+        end
+    end
+    -- The client's OnShow and OnHide from the templates, as game scripts:
+    -- ObjectiveTrackerContainerMixin:OnShow (ManagedFrameMixin.OnShow,
+    -- then UpdateHeight) and ManagedFrameMixin:OnHide.
+    T.gameScript(tracker, "OnShow", function(self)
+        self.layoutParent:AddManagedFrame(self)
+        self:UpdateHeight()
+    end)
+    T.gameScript(tracker, "OnHide", function(self) self.layoutParent:RemoveManagedFrame(self) end)
     -- EditModeSystemMixin:UpdateSystem -> ApplySystemAnchor: in the
     -- default position back into the container (AddManagedFrame); moved,
     -- BreakFromFrameManager: out of it and SetParent(UIParent), then the
-    -- saved anchor.
+    -- saved anchor. Edit Mode can't be opened in combat.
     made.applyLayout = function(default)
         T.secure(function()
             tracker.systemInfo = { isInDefaultPosition = default }
@@ -2872,11 +2977,16 @@ function T.installObjectiveTracker(opts)
     -- The container calls each module's Update through the module.
     -- Then shows itself while any module has something, else hides
     -- (ObjectiveTrackerContainerMixin:Update; shown in Edit Mode too).
+    -- With no height left under the header (GetAvailableHeight, its height
+    -- less topModulePadding) no module has room, so it hides.
     tracker.Update = function(self, dirtyUpdate)
-        for _, m in ipairs(modules) do m:Update(600, dirtyUpdate) end
+        local room = self:GetHeight() - self.topModulePadding > 0
+        if room then
+            for _, m in ipairs(modules) do m:Update(600, dirtyUpdate) end
+        end
         local any = false
         for _, list in pairs(W.quests) do if next(list) then any = true end end
-        T.secure(function() if any then self:Show() else self:Hide() end end)
+        T.secure(function() if any and room then self:Show() else self:Hide() end end)
         return self
     end
     tracker.AddModule = function(_, m)
@@ -2885,7 +2995,10 @@ function T.installObjectiveTracker(opts)
     end
     sealed(tracker)
     -- Shown at load: into the container (its OnShow).
-    container:AddManagedFrame(tracker)
+    T.secure(function()
+        container:AddManagedFrame(tracker)
+        tracker:UpdateHeight()
+    end)
     -- The container's dirty method, made at load from its own Update.
     local original = tracker.Update
     made.dirty = function() original(tracker, true) end

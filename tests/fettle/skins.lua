@@ -593,10 +593,12 @@ T.eq(font(T.tracker.modules[2].Header.Text), Themes.Font("head"), "modules found
 T.eq(T.tracker.modules[2].Header.Background.alpha, 0, "and their headers themed")
 
 ---------------------------------------------------------------------------
--- Hidden (R4.2): the tracker goes under a hidden frame of Fettle's, out of
--- combat, and comes back to the parent the game last gave it, with no
--- reload. The game reparents it itself (the managed frame container, Edit
--- Mode layouts), in combat too: it goes back under the hidden frame after.
+-- Hidden (R4.2): the tracker goes under a hidden frame of Fettle's that
+-- covers UIParent, out of combat. The game's managed-frame scripts run
+-- from that move as Fettle's code (the client runs OnShow and OnHide in
+-- the security of whoever changed the visibility), so the hide is done
+-- once and never undone: another choice brings it back after a /reload.
+-- The game's own Edit Mode moves are hidden again after them.
 ---------------------------------------------------------------------------
 local function trackerEntry()
     for _, e in ipairs(F.settingsPages.Skins.options) do
@@ -605,32 +607,58 @@ local function trackerEntry()
 end
 local function choose(v) trackerEntry().set(v) end
 local HIDDEN_SV = { FettleDB = { profiles = { Default = { Skins = { tracker = { enabled = false, hideGame = true } } } } } }
+local RELOAD = "The game's quest tracker comes back after a /reload."
+local function printedReload(from)
+    for i = from + 1, #W.printed do
+        if tostring(W.printed[i]):find(RELOAD, 1, true) then return true end
+    end
+    return false
+end
 
-world()
+world({ liveItem = true })
 dirty()
 local container = T.tracker.container
+T.eq(container.name, "RightManagedFrameContainer", "the live container's global name")
 T.eq(tracker:GetParent(), container, "the game's tracker starts in its managed container")
+T.eq(container.showingFrames[tracker], tracker, "laid out by it")
 T.check(tracker:IsVisible(), "and shows")
-local pointsWere = #tracker.points
+T.eq(tracker:GetHeight(), 690, "sized from the container by UpdateHeight")
+T.check(not select(1, tracker:IsProtected()), "the live quest item button is a plain Button: the tracker isn't protected")
+T.eq(#T.tracker.tainted, 0, "nothing of the game's has run as addon code yet")
 local printedWere = #W.printed
 T.eq(trackerEntry().get(), "fettle", "Fettle's look by default")
 choose("none")
 T.eq(trackerEntry().get(), "none", "hidden picked")
 T.check(not tracker:IsVisible(), "hidden: the tracker is off the screen")
 T.check(tracker:IsShown(), "never Hide: the game's own shown state is left alone")
-T.check(tracker:GetParent() ~= container and tracker:GetParent() ~= UIParent, "under a frame of Fettle's")
-T.check(not tracker:GetParent():IsShown(), "which is hidden")
+local holder = tracker:GetParent()
+T.check(holder ~= container and holder ~= UIParent, "under a frame of Fettle's")
+T.check(not holder:IsShown(), "which is hidden")
+T.eq(holder:GetHeight(), UIParent:GetHeight(), "and covers UIParent")
 T.eq(tracker.alpha, 1, "never faded (a faded tracker would still take clicks)")
-T.check(ns.TrackerHidden(), "Fettle holds it")
+T.check(ns.TrackerHidden(), "Fettle keeps it hidden")
 T.check(not skin.active, "hidden doesn't need Fettle's look")
 T.eq(font(T.tracker.modules[1].Header.Text), GAME_FONT, "the game's look while hidden")
-T.eq(#tracker.points, pointsWere, "not moved")
-T.eq(#W.printed, printedWere, "no reload note")
-
--- Quest updates and the game's own show and hide: still hidden.
-table.insert(W.quests.quest, { id = 7, title = "Report to Goldshire", objectives = { "Talk to Marshal Dughan" } })
+T.eq(#W.printed, printedWere, "no reload note for hiding")
+-- The taint path, as on the client: Fettle's SetParent takes a shown
+-- tracker off the screen, so its OnHide (ManagedFrameMixin) runs as
+-- Fettle's code: the container's RemoveManagedFrame and the tracker's
+-- UpdateHeight.
+T.eq(table.concat(T.tracker.tainted, ","), "RemoveManagedFrame,UpdateHeight,MarkDirty",
+    "hiding a shown, managed tracker runs the game's managed-frame code as Fettle's (no taint-free hide exists)")
+T.eq(container.showingFrames[tracker], nil, "the OnHide took it out of the container")
+-- H2: UpdateHeight sized it from the hidden frame's height, so it still
+-- has room for its modules and keeps its own shown state.
+T.check(tracker:GetHeight() > tracker.topModulePadding, "still tall enough for its modules (not 20 px)")
 dirty()
 tracker:Update()
+T.check(tracker:IsShown(), "the game's update keeps it shown under the hidden frame")
+
+-- Quest updates and the game's own show and hide: still hidden, and no
+-- more of the game's code runs as Fettle's.
+local taintedAfterHide = #T.tracker.tainted
+table.insert(W.quests.quest, { id = 7, title = "Report to Goldshire", objectives = { "Talk to Marshal Dughan" } })
+dirty()
 ObjectiveTrackerManager:UpdateAll()
 T.check(not tracker:IsVisible(), "quest updates don't bring it back")
 local savedQuests = W.quests
@@ -639,90 +667,110 @@ tracker:Update()
 T.check(not tracker:IsShown(), "the game hides an empty tracker itself")
 W.quests = savedQuests
 tracker:Update()
-T.check(tracker:IsShown() and not tracker:IsVisible(), "and shows it again when there is something, still under the hidden frame")
-
--- The container reparents it (UpdateManagedFrames, out of combat): under
--- the hidden frame again at once.
+T.check(tracker:IsShown() and not tracker:IsVisible(), "and shows it again, still under the hidden frame")
 T.tracker.manage()
-T.check(not tracker:IsVisible(), "the container's update doesn't bring it back")
+T.check(not tracker:IsVisible(), "the container's updates no longer touch it (it left showingFrames)")
+T.eq(#T.tracker.tainted, taintedAfterHide, "none of that runs the game's code as Fettle's")
 T.eq(hookCount[tracker].SetParent, 1, "one secure hook on the tracker's SetParent")
 
--- Edit Mode moves it out of the container (BreakFromFrameManager:
--- SetParent(UIParent) and the layout's anchor): hidden again, and the
--- game's choice gives it back where the layout put it.
+-- Edit Mode moves it (BreakFromFrameManager: SetParent(UIParent)): hidden
+-- again at once; out of the manager, its OnHide does nothing of the
+-- container's.
 T.tracker.applyLayout(false)
-T.check(not tracker:IsVisible(), "an Edit Mode layout doesn't bring it back")
-choose("game")
-T.eq(trackerEntry().get(), "game", "the game's picked")
-T.eq(tracker:GetParent(), UIParent, "back under the parent the layout gave it")
-T.check(tracker:IsVisible(), "and shown, with no reload")
-local p1, rel, p2, x, y = tracker:GetPoint(1)
-T.eq(table.concat({ p1, tostring(rel == UIParent), p2, x, y }, ","), "TOPRIGHT,true,TOPRIGHT,-100,-200", "at the layout's anchor")
-T.check(not ns.TrackerHidden(), "no longer held")
-T.check(not skin.active, "the game's look")
--- Back to the default position, hidden again, then Fettle's look.
-T.tracker.applyLayout(true)
-T.eq(tracker:GetParent(), container, "the game's layout puts it back in the container")
-choose("none")
-T.check(not tracker:IsVisible(), "hidden again")
+T.check(not tracker:IsVisible(), "a layout that moves it doesn't bring it back")
+T.eq(#T.tracker.tainted, taintedAfterHide, "hidden again with no managed-frame code run (out of the manager)")
+-- A layout in the default position puts it back in the container: hidden
+-- again, which is the same tainted hide as the first.
 T.tracker.applyLayout(true)
 T.check(not tracker:IsVisible(), "a layout in the default position doesn't bring it back")
-choose("fettle")
-T.eq(tracker:GetParent(), container, "Fettle's look: back in the container")
-T.check(tracker:IsVisible(), "shown")
-T.check(skin.active, "and themed")
-T.eq(font(T.tracker.modules[1].Header.Text), Themes.Font("head"), "in the theme's face")
-T.eq((select(2, tracker:GetPoint(1))), container, "anchored to its container, as the game anchors it")
+T.eq(container.showingFrames[tracker], nil, "and it is out of the container again")
+T.check(#T.tracker.tainted > taintedAfterHide, "that re-hide runs RemoveManagedFrame as Fettle's again (documented)")
+T.check(tracker:GetHeight() > tracker.topModulePadding, "still with room for its modules")
 
--- In combat, with a quest item (the tracker is protected): the game
--- reparents it into the container and Fettle can't move it back until
--- combat ends.
-choose("none")
-T.check((tracker:IsProtected()), "a quest item makes the tracker protected")
-T.enterCombat()
-T.tracker.manage()
-T.eq(tracker:GetParent(), container, "in combat the game's move stands")
-W.quests = { quest = {}, bonus = {} }
-tracker:Update()
-W.quests = savedQuests
-tracker:Update()
-T.eq(#W.secureCalls, 0, "no protected call from Fettle in combat")
-T.leaveCombat()
-T.check(not tracker:IsVisible(), "hidden again when combat ends")
-T.eq(#W.secureCalls, 0, "still none")
--- Picked in combat: waits for the end of combat, both ways.
-T.enterCombat()
+-- Another choice: never moved back by Fettle (that would run
+-- AddManagedFrame as Fettle's and leave a tainted entry in showingFrames);
+-- the page says it comes back after a /reload.
+local taintedBefore = #T.tracker.tainted
+printedWere = #W.printed
 choose("game")
-T.check(not tracker:IsVisible(), "the game's picked in combat: waits")
-T.leaveCombat()
-T.check(tracker:IsVisible(), "and shows after combat")
+T.eq(trackerEntry().get(), "game", "the game's picked")
+T.check(printedReload(printedWere), "the reload note: " .. RELOAD)
+T.check(not tracker:IsVisible(), "still hidden until the /reload")
+T.eq(tracker:GetParent(), holder, "not moved back by Fettle")
+T.eq(#T.tracker.tainted, taintedBefore, "so no managed-frame code runs as Fettle's")
+T.check(not ns.TrackerHidden(), "no longer kept hidden")
+T.check(not skin.active, "the game's look")
+-- The game's own Edit Mode layout now brings it back, securely.
+T.tracker.applyLayout(true)
+T.eq(tracker:GetParent(), container, "an Edit Mode layout gives it back to the game")
+T.check(tracker:IsVisible(), "shown")
+T.eq(#T.tracker.tainted, taintedBefore, "with no code of the game's run as Fettle's")
+-- Fettle's look and hidden again: the note again only after Fettle hid it.
+printedWere = #W.printed
+choose("fettle")
+T.check(not printedReload(printedWere), "no note when the tracker is showing")
+T.check(skin.active, "Fettle's look")
+choose("none")
+T.check(not tracker:IsVisible(), "hidden again")
+printedWere = #W.printed
+choose("fettle")
+T.check(printedReload(printedWere), "the note from hidden to Fettle's look too")
+
+-- In combat (the live tracker isn't protected, but the game's managed
+-- frame code it would run is): a choice waits for the end of combat.
+world({ liveItem = true })
+-- Fettle's look picked from the page stores hideGame too (Which.Set): it
+-- is not hidden.
+choose("fettle")
+T.eq(tostring(host:GetDB().tracker.hideGame), "true", "Fettle's look stores hideGame")
+T.check(tracker:IsVisible() and not ns.TrackerHidden(), "and the tracker shows")
 T.enterCombat()
 choose("none")
 T.check(tracker:IsVisible(), "hidden picked in combat: waits")
+T.eq(#T.tracker.tainted, 0, "nothing run in combat")
 T.leaveCombat()
 T.check(not tracker:IsVisible(), "and hides after combat")
+-- Any move of the game's in combat (its SetParent): hidden again only
+-- after combat, so none of the game's managed-frame code runs as Fettle's
+-- in combat.
+T.enterCombat()
+T.secure(function() tracker:SetParent(T.tracker.container) end)
+T.check(tracker:IsVisible(), "a move of the game's in combat stands until combat ends")
+T.leaveCombat()
+T.check(not tracker:IsVisible(), "then it is hidden again")
 T.eq(#W.secureCalls, 0, "no protected calls")
 -- Many changes: one hook, nothing written.
 for _ = 1, 3 do
     choose("game")
     choose("none")
     choose("fettle")
+    choose("none")
 end
 T.eq(hookCount[tracker].SetParent, 1, "still one hook on SetParent")
 T.eq(fieldsWritten(), "", "no fields written on the game's frames")
-T.eq(tracker:GetParent(), container, "Fettle's look: in the container")
 for _, f in ipairs(T.frames) do
     T.check(f.scripts.OnUpdate == nil, "no OnUpdate polling (" .. tostring(f.name) .. ")")
 end
 
+-- A tracker that isn't shown when it is hidden (nothing tracked): moved
+-- with no script run, so nothing runs as Fettle's.
+world({ liveItem = true, before = function() W.quests = { quest = {}, bonus = {} }; tracker:Update() end })
+T.check(not tracker:IsShown(), "an empty tracker is hidden by the game")
+choose("none")
+T.eq(#T.tracker.tainted, 0, "hiding a tracker that isn't shown runs nothing of the game's")
+quests()
+tracker:Update()
+T.check(tracker:IsShown() and not tracker:IsVisible(), "it shows under the hidden frame, unseen")
+T.eq(#T.tracker.tainted, 0, "and its OnShow doesn't run (it isn't visible)")
+
 -- Hidden at login: never shown, with the game's look.
-world({ sv = HIDDEN_SV })
+world({ liveItem = true, sv = HIDDEN_SV })
 T.check(not tracker:IsVisible(), "hidden from login")
 T.check(not skin.active, "with the game's look")
 -- A load-on-demand tracker: hidden as it loads.
-world({ late = true, sv = HIDDEN_SV })
+world({ late = true, liveItem = true, sv = HIDDEN_SV })
 T.strictFrames = false
-tracker = T.installObjectiveTracker()
+tracker = T.installObjectiveTracker({ liveItem = true })
 T.strictFrames = true
 T.check(tracker:IsVisible(), "a tracker that loads later shows until its addon has loaded")
 T.fire("ADDON_LOADED", "Blizzard_ObjectiveTracker")
@@ -747,12 +795,12 @@ F.settingsPages.Skins.onChange(host, "tracker.enabled", false)
 T.eq(font(_G.QuestWatchLine1), GAME_FONT, "the game's look back")
 T.eq(_G.QuestWatchLine1:GetFontObject(), _G.GameFontNormalSmall, "following its font object again")
 T.eq(fieldsWritten(), "", "no fields written on the game's frames")
--- Hidden: QuestWatchFrame under the hidden frame (never Hide), and back.
+-- Hidden: QuestWatchFrame under the hidden frame (never Hide); back after
+-- a /reload, as on modern clients.
 choose("none")
 T.check(not _G.QuestWatchFrame:IsVisible() and _G.QuestWatchFrame:IsShown(), "QuestWatchFrame hidden, not with Hide")
 choose("game")
-T.eq(_G.QuestWatchFrame:GetParent(), UIParent, "and back under UIParent")
-T.check(_G.QuestWatchFrame:IsVisible(), "shown again")
+T.check(not _G.QuestWatchFrame:IsVisible(), "the game's picked: back after a /reload")
 
 ---------------------------------------------------------------------------
 -- Questie loaded next to the game's tracker (modern). Questie draws its
@@ -841,11 +889,12 @@ T.eq(#W.secureCalls, 0, "no protected calls in combat with Questie loaded")
 T.eq(fieldsWritten(), "", "no fields written on the game's frames with Questie loaded")
 -- Hidden with Questie, which hides the game's tracker itself: hidden and
 -- back leave it hidden, and nothing of Questie's is touched.
+local questieTaint = #T.tracker.tainted -- Questie's own Hide, as addon code
 choose("none")
 T.check(not tracker:IsVisible(), "hidden with Questie")
+T.eq(#T.tracker.tainted, questieTaint, "Questie had hidden it, so Fettle's move runs none of the game's scripts")
 choose("game")
 T.check(not tracker:IsShown(), "the game's again: still hidden by Questie")
-T.eq(tracker:GetParent(), T.tracker.container, "back in its container")
 questieUntouched("hidden and back")
 
 -- Classic-style with Questie: Questie replaces QuestWatch_Update with its

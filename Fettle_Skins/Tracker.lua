@@ -44,23 +44,44 @@
 -- Hidden (R4.2): the one choice on the tab is Fettle's look, the game's,
 -- or hidden (Which.NO_BOTH over enabled and hideGame). Hidden works with
 -- the skin off: Sync moves the tracker (ObjectiveTrackerFrame, or
--- QuestWatchFrame) under a hidden frame of Fettle's, out of combat, the
--- pattern the data bars, minimap and bags use, and never calls Hide or
--- SetAlpha on it: the game shows and hides it itself after every update
--- (ObjectiveTrackerContainerMixin:Update), and a faded tracker would
--- still take clicks on its quest item buttons. It keeps its events and
--- state, so picking another choice puts it back under the parent it had,
--- with no reload. On live it is a right managed frame: the managed frame
--- container's UpdateFrame reparents it into the container (through the
--- tracker's own SetParent) whenever it is added (its OnShow, an Edit Mode
--- layout in the default position) or the container updates its frames,
--- which the game does in combat too; and an Edit Mode layout that moves it
--- (BreakFromFrameManager) gives it SetParent(UIParent). A secure post-hook
--- on the tracker's SetParent (set once, the first time it is hidden)
--- notes where the game put it and moves it back under the hidden frame,
--- out of combat (the tracker holds secure quest item buttons, so in
--- combat it is protected and waits). Its Edit Mode selection is a child,
--- so it is hidden too: a hidden tracker can't be moved in Edit Mode.
+-- QuestWatchFrame) under a hidden frame of Fettle's that covers UIParent,
+-- out of combat, and never calls Hide or SetAlpha on it: the game shows
+-- and hides it itself after every update (ObjectiveTrackerContainerMixin:
+-- Update), and a faded tracker would still take clicks.
+--
+-- Taint, from the live source: ObjectiveTrackerFrame inherits
+-- RightManagedFrameTemplate, whose OnShow and OnHide are
+-- ManagedFrameMixin's (RightManagedFrameContainer:AddManagedFrame and
+-- RemoveManagedFrame); its own OnShow also runs UpdateHeight. The client
+-- runs those, and every shown child's OnShow and OnHide, in the security
+-- of whatever changed the tracker's visibility. So when Fettle's
+-- SetParent takes a shown tracker off the screen, the game's
+-- RemoveManagedFrame (showingFrames, the container's Layout), UpdateHeight
+-- (SetHeight, then OnSizeChanged marks the tracker dirty) and its
+-- children's OnHide run as Fettle's code: tainted. There is no hide of a
+-- shown tracker that avoids it (Hide, SetShown and SetParent all change
+-- its visibility; a tracker Edit Mode has moved is out of showingFrames,
+-- so RemoveManagedFrame returns at once, but its children's OnHide still
+-- run). Only a tracker that isn't shown at the time moves with no script
+-- run. So the taint is kept to the hide itself: hidden is applied once,
+-- out of combat, and picking another choice never moves it back (that
+-- would run AddManagedFrame and write showingFrames as Fettle's, which the
+-- container then reads on every update): it comes back after a /reload,
+-- and the page says so. The hidden frame covers UIParent because
+-- UpdateHeight, in the default position, sizes the tracker from its
+-- parent's height: under a frame with no size it would be 20 px tall,
+-- leave its modules no room and hide itself for good.
+--
+-- The game moves the tracker itself through its own SetParent: Edit Mode's
+-- ApplySystemAnchor (AddManagedFrame, whose UpdateFrame reparents it into
+-- the container, for the default position; BreakFromFrameManager,
+-- SetParent(UIParent), for a moved one). Once out of showingFrames (its
+-- OnHide removed it) UpdateManagedFrames no longer touches it. A secure
+-- post-hook on the tracker's SetParent (set once, the first time it is
+-- hidden) moves it back under the hidden frame out of combat, while the
+-- choice is hidden; each such move is the same tainted hide again. Its
+-- Edit Mode selection is a child, so a hidden tracker can't be moved in
+-- Edit Mode.
 
 local _, ns = ...
 local L = ns.L
@@ -263,51 +284,54 @@ end
 ---------------------------------------------------------------------------
 
 local hiddenParent
-local held = {}   -- [tracker] = the parent to give back
+local hidden = {} -- [tracker] = true while the choice keeps it hidden
 local hooked = {} -- [tracker] = true once its SetParent hook is in
+local hidHere = false -- Fettle moved it this session: back after a /reload
 
+-- Covers UIParent, so the tracker's UpdateHeight sizes it as in the game.
 local function holder()
     if not hiddenParent then
         hiddenParent = CreateFrame("Frame", nil, UIParent)
+        hiddenParent:SetAllPoints(UIParent)
         hiddenParent:Hide()
     end
     return hiddenParent
 end
 
 local function rehide(f)
-    if held[f] and f:GetParent() ~= hiddenParent then f:SetParent(holder()) end
+    if hidden[f] and f:GetParent() ~= hiddenParent then
+        hidHere = true
+        f:SetParent(holder())
+    end
 end
 
--- After the game has reparented a hidden tracker (into its managed frame
--- container, or to UIParent from Edit Mode): that is where it goes back
--- to, and it goes under the hidden frame again once out of combat.
+-- After the game has reparented the tracker (Edit Mode's layouts): under
+-- the hidden frame again once out of combat, while the choice is hidden.
 local function reparented(f, parent)
-    if not held[f] or parent == hiddenParent then return end
-    held[f] = parent
-    host:RunOutOfCombat(function() rehide(f) end, "skin.tracker.rehide")
+    if hidden[f] and parent ~= hiddenParent then
+        host:RunOutOfCombat(function() rehide(f) end, "skin.tracker.rehide")
+    end
 end
 
 local function hideTracker(f)
-    if held[f] then return end
-    held[f] = f:GetParent() or UIParent
+    hidden[f] = true
     if not hooked[f] then
         hooked[f] = true
         hooksecurefunc(f, "SetParent", function(self, parent) ns.safe(reparented, self, parent) end)
     end
-    f:SetParent(holder())
+    rehide(f)
 end
 
+-- Never moved back by Fettle (see the top of the file): the game's
+-- tracker comes back after a /reload, or when the game moves it itself.
 local function showTracker(f)
-    local parent = held[f]
-    if not parent then return end
-    held[f] = nil
-    f:SetParent(parent)
+    hidden[f] = nil
 end
 
--- True while Fettle hides the game's tracker (for tests).
+-- True while the choice keeps the game's tracker hidden (for tests).
 function ns.TrackerHidden()
     local f = modern() or classic()
-    return f ~= nil and held[f] ~= nil
+    return f ~= nil and hidden[f] == true
 end
 
 ---------------------------------------------------------------------------
@@ -325,18 +349,35 @@ local function restyle()
 end
 ns.RestyleTracker = restyle
 
+-- The tab's choice. Fettle's look stores hideGame too (Which.Set), so the
+-- reload note is said here, whenever a tracker Fettle hid this session is
+-- asked back.
+local function trackerEntry()
+    local e = Which.Entry({
+        label = L["Quest tracker"], noBoth = true, host = host, noun = L["quest tracker"],
+        tip = L["Fettle's gives headers, quest titles, objectives and progress bars your theme's colours and fonts. Hidden takes the whole tracker off the screen; once hidden, it comes back after a /reload when you pick another choice. Edit Mode can't show or move it while it is hidden."],
+        settings = function() return Skins.Settings(skin) end,
+        apply = function() Skins.Refresh(skin) end,
+        wasHidden = function() return false end,
+    })
+    e.set = function(v)
+        local s = Skins.Settings(skin)
+        local was = not s.enabled and s.hideGame
+        Which.Set(s, v)
+        Skins.Refresh(skin)
+        if was and v ~= "none" and hidHere then
+            host:Print(L["The game's %s comes back after a /reload."]:format(L["quest tracker"]))
+        end
+    end
+    return e
+end
+
 skin = Skins.Register({
     id = "tracker",
     tab = L["Quest tracker"],
     switch = false, -- its one choice below sets enabled
     options = {
-        Which.Entry({
-            label = L["Quest tracker"], noBoth = true, host = host, noun = L["quest tracker"],
-            tip = L["Fettle's gives headers, quest titles, objectives and progress bars your theme's colours and fonts. Hidden takes the whole tracker off the screen, with no reload, and Edit Mode can't show or move it until you pick another choice."],
-            settings = function() return Skins.Settings(skin) end,
-            apply = function() Skins.Refresh(skin) end,
-            wasHidden = function() return false end, -- shown again with no reload
-        }),
+        trackerEntry(),
         { type = "text", text = L["The quest tracker stays where Edit Mode puts it, at the size Edit Mode gives it."] },
         { type = "text", text = L["Questie's own tracker is left as Questie draws it. When Questie hides the game's tracker, Fettle leaves it hidden."] },
     },
