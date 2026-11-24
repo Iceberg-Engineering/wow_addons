@@ -274,37 +274,35 @@ choose("raid", "fettle")
 T.eq(rw.alpha, 1, "shown again")
 T.eq(font(again[1]), head, "and themed")
 
--- Hidden raid warnings keep their Edit Mode box (R4.2, R4-S3): while Edit
--- Mode is open the frame has its alpha back, so its box can be seen,
--- selected and dragged; it fades again when Edit Mode closes.
+-- Hidden raid warnings keep their Edit Mode box (R4.2, R4-S3): the box
+-- ignores its parent's alpha, so with the frame at alpha 0 it still shows
+-- (once the player turns it on: the raid system hides it by default) and
+-- can be dragged. Edit Mode changes no alpha, so hidden raid warnings stay
+-- unseen in Edit Mode too.
 A.clearRaid()
 T.eq(A.seen(rw.Selection), 0, "outside Edit Mode the box isn't shown")
 A.editMode(true)
-T.eq(A.seen(rw.Selection), 1, "Fettle's: the box shows in Edit Mode")
+T.eq(A.seen(rw.Selection), 0, "the raid system hides its box on entering Edit Mode (defaultHideSelection)")
+A.showSelection()
+T.eq(A.seen(rw.Selection), 1, "Fettle's: the box shows when turned on")
 A.editMode(false)
 choose("raid", "none")
 A.editMode(true)
-T.check(rw:IsVisible() and rw.Selection:IsVisible(), "hidden: Edit Mode still shows the frame and its box")
-T.eq(A.seen(rw.Selection), 1, "and the box is drawn, so it can be selected and moved")
-T.eq(#A.active, 0, "with no raid line on it")
+T.eq(rw.alpha, 0, "hidden: the frame stays faded in Edit Mode")
+T.check(rw:IsVisible(), "the game shows it in Edit Mode")
+A.showSelection()
+T.eq(A.seen(rw.Selection), 1, "its box shows at full alpha (it ignores the frame's alpha)")
+T.check(A.dragSelection(0, -250), "and can be dragged")
+T.eq(point(rw), "1:TOP,UIParent,TOP,0,-250", "the frame moves with it")
+A.raidWarning("Unseen in Edit Mode")
+T.eq(A.seen(A.active[1]), 0, "a raid warning in Edit Mode stays hidden")
+A.clearRaid()
 Themes.Set("neutral")
-T.eq(rw.alpha, 1, "a refresh in Edit Mode keeps it")
+T.eq(rw.alpha, 0, "a refresh in Edit Mode keeps it faded")
 Themes.Set("raidsage")
 A.editMode(false)
-T.eq(rw.alpha, 0, "faded again when Edit Mode closes")
-T.eq(A.seen(rw.Selection), 0, "box and all")
-A.raidWarning("Still unseen")
-T.eq(A.seen(A.active[1]), 0, "raid warnings after Edit Mode stay hidden")
-A.clearRaid()
--- Picked while Edit Mode is open: the box stays usable either way, and
--- the choice holds once it closes.
-A.editMode(true)
-choose("raid", "fettle")
-T.eq(rw.alpha, 1, "Fettle's picked in Edit Mode")
-choose("raid", "none")
-T.eq(rw.alpha, 1, "hidden picked in Edit Mode: the box stays usable")
-A.editMode(false)
-T.eq(rw.alpha, 0, "and the frame fades when Edit Mode closes")
+T.eq(rw.alpha, 0, "still faded after Edit Mode")
+T.eq(A.seen(rw.Selection), 0, "and the box goes with Edit Mode")
 choose("raid", "game")
 T.eq(rw.alpha, 1, "the game's: given back")
 -- Another addon's alpha is left alone through Edit Mode when not hidden.
