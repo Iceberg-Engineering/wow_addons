@@ -616,7 +616,8 @@ end
 local page = F.settingsPages.Group
 T.eq(tabKeys(page.options, "Healing"),
     "heals,splitHeals,absorbs,healAbsorbs",
-    "the Healing tab: four toggles for party and raid, before click-casting")
+    "the Healing tab: four toggles for party and raid")
+T.eq(tabKeys(page.options, "Click-casting"), "", "click-casting in a section of its own")
 local upage = F.settingsPages.Units
 T.eq(tabKeys(upage.options, "Heals and absorbs"), "heals,splitHeals,absorbs,healAbsorbs",
     "the unit frames' Heals and absorbs tab")
@@ -653,7 +654,7 @@ local function opens(pageKey, tabName, label)
     return shown
 end
 -- Every section of the party and raid page.
-local GROUP_TABS = { "Party", "Party size", "Raid", "Raid layout", "Raid size", "Healing" }
+local GROUP_TABS = { "Party", "Party size", "Raid", "Raid layout", "Raid size", "Healing", "Click-casting" }
 for _, tab in ipairs(GROUP_TABS) do opens("Group", tab, "100%") end
 opens("Units", "Heals and absorbs", "100%")
 -- Toggling from the page reaches the frames.
