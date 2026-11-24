@@ -168,21 +168,21 @@ T.check(T.world.addons.Huddle.enabled == false, "and Huddle off")
 -- on here, leaves other characters alone, and turns Huddle off here only.
 F = setup()
 C_AddOns.EnableAddOn("Fettle_LFG")
-C_AddOns.DisableAddOn("Fettle_LFG", "Tester")
-T.eq(C_AddOns.GetAddOnEnableState("Fettle_LFG", "Tester"), 0, "off on this character")
+C_AddOns.DisableAddOn("Fettle_LFG", "Player-1-Tester")
+T.eq(C_AddOns.GetAddOnEnableState("Fettle_LFG", "Player-1-Tester"), 0, "off on this character")
 F.Takeover.Run({ F.Modules.byKey.LFG })
-T.eq(C_AddOns.GetAddOnEnableState("Fettle_LFG", "Tester"), 2, "switched on for this character")
-T.eq(C_AddOns.GetAddOnEnableState("Fettle_LFG", "Other"), 2, "other characters unchanged")
-T.eq(C_AddOns.GetAddOnEnableState("Huddle", "Tester"), 0, "Huddle off here")
-T.eq(C_AddOns.GetAddOnEnableState("Huddle", "Other"), 2, "Huddle still on for other characters")
+T.eq(C_AddOns.GetAddOnEnableState("Fettle_LFG", "Player-1-Tester"), 2, "switched on for this character")
+T.eq(C_AddOns.GetAddOnEnableState("Fettle_LFG", "Player-1-Other"), 2, "other characters unchanged")
+T.eq(C_AddOns.GetAddOnEnableState("Huddle", "Player-1-Tester"), 0, "Huddle off here")
+T.eq(C_AddOns.GetAddOnEnableState("Huddle", "Player-1-Other"), 2, "Huddle still on for other characters")
 -- Switched back off when it still can't load: for this character only.
 F = setup()
 C_AddOns.EnableAddOn("Fettle_LFG")
-C_AddOns.DisableAddOn("Fettle_LFG", "Tester")
+C_AddOns.DisableAddOn("Fettle_LFG", "Player-1-Tester")
 T.world.addons.Fettle_LFG.loadable = false
 T.eq(F.Takeover.Run({ F.Modules.byKey.LFG }), 0, "nothing taken over")
-T.eq(C_AddOns.GetAddOnEnableState("Fettle_LFG", "Tester"), 0, "switched back off here")
-T.eq(C_AddOns.GetAddOnEnableState("Fettle_LFG", "Other"), 2, "still on for other characters")
+T.eq(C_AddOns.GetAddOnEnableState("Fettle_LFG", "Player-1-Tester"), 0, "switched back off here")
+T.eq(C_AddOns.GetAddOnEnableState("Fettle_LFG", "Player-1-Other"), 2, "still on for other characters")
 
 -- Both switched off and out of date: the client may report "switched off"
 -- first. The takeover switches it on, sees it still can't load, switches it

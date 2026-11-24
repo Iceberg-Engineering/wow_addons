@@ -1233,9 +1233,19 @@ function T.reset()
     -- Per-character AddOns state, like the AddOns list. a.enabled is always
     -- this character's state (the loader and IsAddOnLoadable read it, and
     -- tests may set it directly). Other characters follow a.others (nil:
-    -- the same as this one) unless perChar names them. A character is its
-    -- bare name; "Name-Realm" is the same character.
-    local function bare(character) return (tostring(character):gsub("%-.*$", "")) end
+    -- the same as this one) unless perChar names them.
+    -- Like the 12.x and Forever clients (Blizzard_AddOnList/AddonList.lua,
+    -- AddOnUtil.lua), a character is given by its GUID (UnitGUID("player"));
+    -- the mock's GUIDs are "Player-1-<name>". Anything else (a bare name, as
+    -- older clients took) is not a character: the call acts on every
+    -- character, as with none, which is what the client did with Fettle's
+    -- name-keyed calls in game (Linus, 2026-11-24).
+    local function bare(character)
+        if character == nil then return nil end
+        local name = tostring(character):match("^Player%-%d+%-(.+)$")
+        if not name then return nil end
+        return (name:gsub("%-.*$", ""))
+    end
     local function stateFor(a, character)
         if character == W.player.name then return a.enabled ~= false end
         local on = a.perChar and a.perChar[character]
@@ -1247,8 +1257,8 @@ function T.reset()
     local function setEnabled(name, character, on)
         local a = W.addons[name]
         if not a then return end
+        character = bare(character)
         if character then
-            character = bare(character)
             if character == W.player.name then
                 if a.others == nil then a.others = a.enabled ~= false end
                 a.enabled = on
@@ -1276,7 +1286,8 @@ function T.reset()
         GetAddOnEnableState = function(name, character)
             local a = W.addons[name]
             if not a then return 0 end
-            if character then return stateFor(a, bare(character)) and 2 or 0 end
+            character = bare(character)
+            if character then return stateFor(a, character) and 2 or 0 end
             local here = a.enabled ~= false
             local mixed = a.others ~= nil and a.others ~= here
             for _, on in pairs(a.perChar or {}) do
@@ -1293,7 +1304,8 @@ function T.reset()
             local a = W.addons[name]
             if not a then return false, "MISSING" end
             local on = a.enabled ~= false
-            if character then on = stateFor(a, bare(character)) end
+            character = bare(character)
+            if character then on = stateFor(a, character) end
             if not on then return false, "DISABLED" end
             if a.loadable == false then return false, a.why or "INTERFACE_VERSION" end
             if a.loadOnDemand and not demandLoaded and not W.loaded[name] then return false, "DEMAND_LOADED" end

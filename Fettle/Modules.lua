@@ -68,9 +68,7 @@ end
 -- [key] = { status = "loaded" | "off" | "standalone" | "missing" | "failed", reason = string? }
 Modules.state = {}
 
-local function playerName()
-    return (UnitName("player"))
-end
+local playerName = ns.AddonCharacter -- the AddOns list's key for this character (Init.lua)
 
 -- Is the standalone version of this module going to run? Enabled for this
 -- character and able to load (not out of date, no missing dependency).

@@ -198,15 +198,18 @@ T.world.refusedFonts["bad.ttf"] = true
 T.check(not fs:SetFont("bad.ttf", 12, ""), "a refused font is refused")
 T.eq((fs:GetFont()), "a.ttf", "and the old font stays")
 T.world.addons.Demo = {}
-T.eq(C_AddOns.GetAddOnEnableState("Demo", "Tester"), 2, "on for this character")
-C_AddOns.DisableAddOn("Demo", "Tester")
-T.eq(C_AddOns.GetAddOnEnableState("Demo", "Tester"), 0, "off for this character")
-T.eq(C_AddOns.GetAddOnEnableState("Demo", "Other"), 2, "still on for another character")
+T.eq(C_AddOns.GetAddOnEnableState("Demo", "Player-1-Tester"), 2, "on for this character")
+C_AddOns.DisableAddOn("Demo", "Player-1-Tester")
+T.eq(C_AddOns.GetAddOnEnableState("Demo", "Player-1-Tester"), 0, "off for this character")
+T.eq(C_AddOns.GetAddOnEnableState("Demo", "Player-1-Other"), 2, "still on for another character")
 T.eq(C_AddOns.GetAddOnEnableState("Demo"), 1, "on for some characters")
+-- Like the 12.x and Forever clients, a name is not a character there: it
+-- reads (and sets) the state for all of them.
+T.eq(C_AddOns.GetAddOnEnableState("Demo", "Tester"), 1, "a name reads the whole account")
 C_AddOns.EnableAddOn("Demo")
 T.eq(C_AddOns.GetAddOnEnableState("Demo"), 2, "on for all again")
 C_AddOns.DisableAddOn("Demo")
-T.eq(C_AddOns.GetAddOnEnableState("Demo", "Tester"), 0, "off for all")
+T.eq(C_AddOns.GetAddOnEnableState("Demo", "Player-1-Tester"), 0, "off for all")
 
 -- Strict frames (the Larder and Huddle suites): only real widget methods.
 T.reset()
