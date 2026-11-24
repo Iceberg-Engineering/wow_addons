@@ -2,7 +2,7 @@
 
 Not pasted: the icon, which comes with the final name (roadmap 1.15; RaidSage style, 400×400, kept as `media/icon-400.png` like the standalones'). Paste the Summary below and the whole of DESCRIPTION.md as the description (set the editor to Markdown). Screenshots: take the shots listed below, upload them to the project's Images tab, and replace each `IMAGE_FETTLE_*_URL` placeholder in DESCRIPTION.md with its image address. Shots without a placeholder go in the Images tab only. Suggested categories: Unit Frames (primary), Action Bars, Bags & Inventory, Map & Minimap, Tooltip, Chat & Communication. Release type: Beta (every 0.x release). Licence: MIT, copyright Iceberg Engineering AB.
 
-Before pasting for 0.1.0: if the spellbook, loot and alert skins (roadmap 4.9 to 4.11) are merged, add them to the Skins line in DESCRIPTION.md, and drop any "Not yet" line whose item has shipped.
+Before pasting for 0.1.0: if the loot and alert skins (roadmap 4.10 and 4.11) are merged, add them to the Skins line in DESCRIPTION.md, and drop any "Not yet" line whose item has shipped.
 
 ## Summary
 
@@ -30,5 +30,5 @@ Take them in game at 1920×1080, the game's UI scale at its default, Fettle's wi
 | 10 | | `fettle-minimap.png` | The square minimap with the clock, coordinates and the addon button drawer open |
 | 11 | | `fettle-keybind.png` | Keybind mode on, pointing at an action button |
 | 12 | | `fettle-tooltip.png` | A player's tooltip with class colour, target, health bar, item level and spec |
-| 13 | | `fettle-skins.png` | The character panel and the quest tracker in the theme |
+| 13 | | `fettle-skins.png` | The character panel, spellbook and quest tracker in the theme |
 | 14 | | `fettle-text130.png` | The settings window at 130% text size, to show it stays readable |
