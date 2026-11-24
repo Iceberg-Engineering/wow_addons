@@ -668,10 +668,14 @@ return function(T)
             f.animIn:Play()
             if f.glow then f.glow:Show() end
             if f.shine then f.shine:Show() end
-            f.waitAndAnimOut:Stop()
-            if not f:IsMouseOver() then
-                f.waitAndAnimOut.animOut:SetStartDelay(4)
-                f.waitAndAnimOut:Play()
+            -- (AlertFrame_PlayAnimations: the outro only for a toast that
+            -- manages its own.)
+            if f:ManagesOwnOutroAnimation() then
+                f.waitAndAnimOut:Stop()
+                if not f:IsMouseOver() then
+                    f.waitAndAnimOut.animOut:SetStartDelay(4)
+                    f.waitAndAnimOut:Play()
+                end
             end
         end
         -- AlertFrame_ResumeOutAnimation: the outro after 1 s, for a toast
