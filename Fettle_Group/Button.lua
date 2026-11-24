@@ -224,11 +224,15 @@ end
 -- included. So, as the game's CompactUnitFrame_SetUnit does, nothing
 -- happens unless something changed: the same token with the same person
 -- (a readable GUID equal to the one drawn) returns at once. A new token,
--- a unit appearing or going, a different GUID, or a GUID that is secret
--- or unknown redraws in full.
+-- a unit appearing or going, or a different GUID redraws in full. With a
+-- secret GUID (combat in 12.x) the same token on a drawn button also
+-- returns: the header sets units on every name arriving for any unit,
+-- nameplates included, and a real change of person always comes with
+-- GROUP_ROSTER_UPDATE, whose roster check (MarkRoster) redraws a button
+-- whose GUID it can't read.
 function Button:SetUnit(unit)
     if type(unit) ~= "string" then unit = nil end
-    if unit == self.unit and (unit == nil or self:SamePerson(unit)) then return end
+    if unit == self.unit and (unit == nil or self:Unchanged(unit)) then return end
     self.unit = unit
     self:RegisterUnitEvents()
     if not unit then self.predict:Clear() end
@@ -243,6 +247,16 @@ function Button:SamePerson(unit)
     if drawn == nil then return false end
     local guid = UnitGUID(unit)
     return readable(guid) and guid == drawn -- secret-ok (checked)
+end
+
+-- SetUnit's test for the same token: drawn, and the GUID either readable
+-- and equal to the drawn one, or secret (left to the roster check). A
+-- readable GUID where the drawn one was secret redraws.
+function Button:Unchanged(unit)
+    if not self.drawn then return false end
+    local guid = UnitGUID(unit)
+    if not readable(guid) then return true end -- secret-ok (checked)
+    return guid == self.guid -- secret-ok (checked)
 end
 
 -- Unit events only mark what changed (UnitBars.Queue), as the game's
@@ -309,13 +323,13 @@ function Button:Update()
     self:ClearMarks()
     local unit = self.unit
     if not unit or not self.frame:IsVisible() or not UnitExists(unit) then
-        self.guid = nil -- nobody drawn: the next SetUnit redraws
+        self.guid, self.drawn = nil, false -- nobody drawn: the next SetUnit redraws
         return
     end
     -- Who was drawn (SetUnit's and the roster check's test); nil when secret.
     local guid = UnitGUID(unit)
     self.guid = readable(guid) and guid or nil -- secret-ok (checked)
-    self.drawnAt = GetTime()
+    self.drawn, self.drawnAt = true, GetTime()
     self:UpdateName()
     self:UpdateHealth(true, true)
     self:UpdatePower(true)

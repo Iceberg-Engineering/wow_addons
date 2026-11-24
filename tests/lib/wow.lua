@@ -662,7 +662,13 @@ function T.reset()
         W.printed[#W.printed + 1] = table.concat(parts, " ")
     end
     _G.geterrorhandler = function() return function(err) error(err, 0) end end
-    _G.securecallfunction = function(fn, ...) return fn(...) end
+    -- Like the client: an error goes to the error handler (the mock's
+    -- raises it again; a test may set its own), and the call returns.
+    local function passOn(ok, ...)
+        if not ok then _G.geterrorhandler()((...)) return end
+        return ...
+    end
+    _G.securecallfunction = function(fn, ...) return passOn(pcall(fn, ...)) end
     _G.hooksecurefunc = function(tbl, name, fn)
         if type(tbl) == "string" then tbl, name, fn = _G, tbl, name end
         local old = tbl[name] or function() end
@@ -1825,22 +1831,21 @@ function T.advance(seconds)
     W.now = target
 end
 
--- One drawn frame: time moves on by elapsed (due timers run, and GetTime()
--- changes, as it does each frame), then the OnUpdate of every visible
--- frame runs once, as the client runs them between events and drawing
--- (the frames are collected first: a script set during the frame runs
--- from the next one). Returns how many OnUpdate scripts ran.
+-- One drawn frame: the OnUpdate of every visible frame runs once, as the
+-- client runs them after the frame's events (same GetTime()), then time
+-- moves on by elapsed (due timers run), so events after this call belong
+-- to the next frame. The frames are collected first: a script set during
+-- the frame runs from the next one. Returns how many OnUpdate scripts ran.
 function T.nextFrame(elapsed)
-    elapsed = elapsed or 0.016
-    T.advance(elapsed)
     local due = {}
     for _, f in ipairs(allFrames) do
         if f.scripts.OnUpdate and f:IsVisible() then due[#due + 1] = f end
     end
     for _, f in ipairs(due) do
         local fn = f.scripts.OnUpdate
-        if fn then fn(f, elapsed) end
+        if fn then fn(f, elapsed or 0.016) end
     end
+    T.advance(elapsed or 0.016)
     return #due
 end
 

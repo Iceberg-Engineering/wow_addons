@@ -42,10 +42,14 @@ local function flush(f)
     f:SetScript("OnUpdate", nil)
     local list, n = queue, count
     queue, spare, count = spare, list, 0
-    -- All taken off first, so one failing Flush can't strand the others
-    -- (their marks stay set, and the next event queues them again).
+    -- All taken off first, so an object queued again during the pass goes
+    -- to the next frame. Each Flush runs through securecallfunction, so an
+    -- error goes to the error handler and the rest of the pass still draws.
     for i = 1, n do list[i].queued = false end
-    for i = 1, n do list[i]:Flush() end
+    for i = 1, n do
+        local obj = list[i]
+        securecallfunction(obj.Flush, obj)
+    end
 end
 function UnitBars.Queue(obj)
     if obj.queued then return end
