@@ -31,6 +31,11 @@
 --     them back once the game puts them home or that frame has gone.
 --   * Picking the game's puts each button back under the parent the game
 --     last gave it, at the anchors the game last gave it, with no reload.
+--   * opts.box: the game's own bar for these buttons, held (Hide.lua, the
+--     core's hider) while the choice isn't the game's, so its empty Edit
+--     Mode box goes too (the bag bar: BagsBar). Held only after the
+--     buttons have left it and given back before they return to it, so
+--     holding it changes no button's visibility.
 
 local _, ns = ...
 local host = ns.host
@@ -91,6 +96,8 @@ end
 -- opts.petBattle: "empty" hides the bar in a pet battle only while it
 -- holds no buttons (the micro menu: never leave the player without one);
 -- otherwise it hides in every pet battle.
+-- opts.box(): the game's frame that shows these buttons (see the header),
+-- or nil.
 function ns.NewButtonBar(key, list, home, opts)
     local f = CreateFrame("Frame", "FettleDataBars_" .. key, UIParent)
     f:SetSize(40, 40)
@@ -326,10 +333,14 @@ function ButtonBar:Sync()
     local target = self:Target()
     local was = busy
     busy = true
+    local box = self.opts.box and self.opts.box()
     local ok, err = pcall(function()
         -- Shown before any button moves in, so the move changes no
         -- button's visibility (no OnShow or OnHide run from here).
         if self.mode == "fettle" then self.frame:Show() end
+        -- The game's: its own bar back first, so the buttons return to a
+        -- shown frame.
+        if box and not target then ns.Hide.Release(box) end
         for _, b in ipairs(self.list()) do
             if not target then
                 if self.held[b] then self:Release(b) end
@@ -353,6 +364,8 @@ function ButtonBar:Sync()
                 end
             end
         end
+        -- Fettle's or hidden: the game's bar, empty now, goes.
+        if box and target then ns.Hide.Hold(box) end
         self:Layout()
     end)
     if self.frame:IsShown() ~= self:ShouldShow() then self.frame:SetShown(self:ShouldShow()) end

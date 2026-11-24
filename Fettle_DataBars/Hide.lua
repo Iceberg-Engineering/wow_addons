@@ -54,6 +54,12 @@ function Hide.Apply(on)
     end, "hide")
 end
 
+-- One more of the game's frames, held while Fettle's choice wants it gone
+-- (the game's empty BagsBar: MicroBags.lua). Out of combat (the hider's
+-- queue); again does nothing.
+function Hide.Hold(f) hider:Hold(f) end
+function Hide.Release(f) hider:Release(f) end
+
 -- True while Fettle hides this game frame.
 function Hide.IsHidden(f)
     return hider:IsHeld(f)

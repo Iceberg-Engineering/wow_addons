@@ -126,8 +126,30 @@ local function bagHome()
     return _G.BagsBar or _G.MainMenuBarArtFrame or UIParent
 end
 
+-- The game's own bars in Edit Mode (live source, 12.x).
+--   BagsBar (Blizzard_MainMenuBarBagButtons, MainMenuBarBagButtons.xml,
+--   BagsBar.lua) is the "Bags" Edit Mode system. BagsBarMixin:Layout
+--   sizes it from the bag buttons' widths wherever they are, so with them
+--   in Fettle's bar it stays full size, empty, above the micro menu: a
+--   second "Bags" box in Edit Mode. So while the choice isn't the game's
+--   it is held (Hide.lua: under a hidden frame of Fettle's), after its
+--   buttons have left it. Safe: it isn't a managed frame (Edit Mode moves
+--   it with SetPoint only, never SetParent), nothing of the game's is
+--   anchored to it (its own buttons only), the game only reads its
+--   orientation fields, and its OnHide (EditModeSystemMixin.OnSystemHide)
+--   only clears an Edit Mode selection, through the game's secure
+--   delegate. ContainerFrame_SetFullScreenFrame (ContainerFrame.lua)
+--   reparents it: the hider's guard notes that and hides it again.
+--   MicroMenuContainer is the "Micro Menu" system, and is not held: the
+--   queue status eye (QueueStatusButton, QueueStatusFrame.xml) is its
+--   child and must stay. Its Layout sizes it from MicroMenu (empty: about
+--   1 px) and that eye, so its box is small and sits in the same corner
+--   as Fettle's micro bar; MicroMenu stays in it for the vehicle bar and
+--   pet battle frame to borrow.
+local function bagBox() return _G.BagsBar end
+
 local micro = ns.NewButtonBar("micro", ns.MicroButtons, microHome, { petBattle = "empty" })
-local bags = ns.NewButtonBar("bags", ns.BagButtons, bagHome)
+local bags = ns.NewButtonBar("bags", ns.BagButtons, bagHome, { box = bagBox })
 ns.microBar, ns.bagBar = micro, bags
 
 local menu = gridMenu()
