@@ -25,7 +25,8 @@ Fettle's first release: a complete, lightweight replacement for the game's inter
 - The settings window lists only the parts you have installed and names the rest on one line. Long pages scroll, and drop-down lists close on Esc without closing the window.
 - The settings window fits at any text size. A page's tabs are now listed under it on the left, the list scrolls when it is long, a page scrolls when it is taller than the window, and the window uses more of a tall screen (up to 720 px). Long page names wrap instead of running out of their buttons.
 - Two looks, RaidSage and Neutral (`/fettle theme`), and your own: on the Themes page, copy one and change its colours and fonts (or `/fettle theme copy <from> <name>`). Your themes are shared by all your characters. Huddle, Larder and Chat follow the look you pick.
-- Fonts and text: pick the fonts for all of Fettle (over any theme's), how big the text on unit frames and cast bars is, and how big the text in Fettle's windows is (90 to 130%, after a /reload).
+- Fonts and text: pick the fonts for all of Fettle (over any theme's), how big the text on Fettle's frames is (unit frames, cast bars, action buttons, the data bars and the minimap), and how big the text in Fettle's windows is (90 to 130%, after a /reload). The frame text setting's name and tooltip now say everything it changes.
+- If you turn on the game's colour-blind mode, Fettle follows it and adds words where it would otherwise use only red, yellow or green.
 - Window size: make Fettle's windows, Huddle and Larder included, bigger or smaller (`/fettle scale 125`). Windows stay where you put them.
 - Profiles: one for your whole account to start with. On the Profiles page, make, copy, rename and delete profiles, and pick one for this character, for your spec, for each role (tank, healer, damage) and as the account default. The first that applies is used, and the page says which and why. In a group you can let the role you were given decide. `/fettle profile help` lists the same from chat.
 - Share a profile: Export gives a string to copy, with its theme and frame positions. Import shows what a pasted string holds before making it a new profile, so nothing of yours is overwritten.
@@ -79,6 +80,9 @@ Fettle's first release: a complete, lightweight replacement for the game's inter
 - The minimap in Fettle's frame, square or round, any size. It gets a clock, coordinates, the zone name, the dungeon difficulty, a calendar button that lights up for invitations, tracking, a letter when mail is waiting, expansion and world map buttons, and zoom with the mouse wheel. Each of those can be Fettle's, the game's, both or hidden.
 - Other addons' minimap buttons gather in a drawer that opens from a small button on the map. Pick any of them to keep on the minimap instead.
 - `/fettle minimap` opens the Minimap settings.
+- The minimap's text (zone, clock, coordinates, difficulty, calendar date and the drawer button) now grows all the way with the frame text size, and the buttons grow with it. It used to stop growing early.
+- A calendar invitation now puts a "!" after the date, so you don't need to see the colour to notice it.
+- With the game's colour-blind mode on, the zone name says whether the zone is friendly, hostile, contested or a sanctuary.
 - Hiding the minimap also hides Fettle's minimap button and the game's addon menu. When nothing is left to click, Fettle tells you in chat that `/fettle` (or Esc, then Options, AddOns, Fettle) still opens its settings.
 
 ### Tooltips
@@ -87,11 +91,15 @@ Fettle's first release: a complete, lightweight replacement for the game's inter
 - Players' names in class colours and creatures' by how friendly they are, with guild and rank, level, race and class, who they are targeting and a health bar.
 - Point at another player out of combat and their item level and specialization appear a moment later. Fettle asks the game one player at a time, remembers for five minutes, and never asks in combat or while the inspect window is open.
 - Item tooltips can show the item level on gear, the item ID and the spell ID, and a border in the item's quality colour.
+- With the game's colour-blind mode on, a creature's tooltip says in words how it feels about you ("Hostile", "Friendly"), and so does a creature it is targeting.
 
 ### Data bars, micro menu and bag bar
 
 - XP bar with rested XP, and a reputation bar for the faction you watch, in its standing's colour (with renown and paragon progress). Pick the text, each bar's size, and whether the XP bar goes away at level 60. Point at a bar for the details.
 - The game's own XP and reputation bars stay on by default, beside Fettle's, because they also show honor and other bars that Fettle doesn't have. Pick "Fettle's" to hide them. If you had hidden them before, they stay hidden. Fettle's bars now start side by side at the very top of the screen, clear of the game's bars and of the objectives the game shows at the top in delves, battlegrounds and scenarios; move them in Edit Mode.
+- The reputation bar's text names your standing ("Friendly 27%"), so you no longer need its colour to tell.
+- Rested XP is easier to see: it is drawn solid in the theme's mana colour instead of half see-through.
+- The bar text grows with the frame text size all the way, and the bars get taller with it. It used to stop at the bar's height.
 - The game's own micro menu and bag buttons in two bars of Fettle's, so they work exactly as before. Set buttons per row, size and spacing, and whether a bar stays faint until you point at it. In a vehicle or pet battle the game's bar shows the menu as usual.
 
 ### Chat, group finder and Larder
