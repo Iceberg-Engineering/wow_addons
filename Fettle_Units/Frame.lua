@@ -152,8 +152,9 @@ local UNIT_EVENTS = {
 local CHANGED = {
     target = { "PLAYER_TARGET_CHANGED" },
     focus = { "PLAYER_FOCUS_CHANGED" },
-    player = { "UNIT_ENTERED_VEHICLE", "UNIT_EXITED_VEHICLE" }, -- for the player
-    pet = { "UNIT_PET", "UNIT_ENTERED_VEHICLE", "UNIT_EXITED_VEHICLE", "PET_UI_UPDATE" }, -- UNIT_* for the player
+    -- VEHICLE_UPDATE: a seat change can change which frame the vehicle has.
+    player = { "UNIT_ENTERED_VEHICLE", "UNIT_EXITED_VEHICLE", "VEHICLE_UPDATE" }, -- UNIT_* for the player
+    pet = { "UNIT_PET", "UNIT_ENTERED_VEHICLE", "UNIT_EXITED_VEHICLE", "PET_UI_UPDATE", "VEHICLE_UPDATE" }, -- UNIT_* for the player
     targettarget = { "PLAYER_TARGET_CHANGED", "UNIT_TARGET" }, -- UNIT_TARGET for "target"
 }
 -- Units the game sends no unit events for: polled while shown.
@@ -167,7 +168,10 @@ function UnitFrame:Enable(on)
         if not POLLED[self.unit] then
             -- Both units a frame can show (unit and its vehicle partner);
             -- OnEvent keeps the ones for the unit shown now.
-            for _, event in ipairs(UNIT_EVENTS) do e:RegisterUnitEvent(event, self.unit, VEHICLE_PARTNER[self.unit]) end
+            local partner = VEHICLE_PARTNER[self.unit]
+            for _, event in ipairs(UNIT_EVENTS) do
+                if partner then e:RegisterUnitEvent(event, self.unit, partner) else e:RegisterUnitEvent(event, self.unit) end
+            end
         end
         e:RegisterEvent("PLAYER_ENTERING_WORLD")
         for _, event in ipairs(CHANGED[self.unit] or {}) do
@@ -207,14 +211,17 @@ function UnitFrame:Enable(on)
     if on then self:Update() end
 end
 
--- Which unit to show: the partner while the player is in a vehicle that
--- has its own frame. Never secret (the game's own frames branch on it).
+-- Is the player in a vehicle with its own player frame? Then the player
+-- frame and player cast bar show the vehicle and the pet frame the player,
+-- as the game's own frames do. Never secret (the game's frames branch on
+-- it); checked anyway.
 local function inVehicle()
     local has = UnitHasVehiclePlayerFrameUI or UnitHasVehicleUI
     if not has then return false end
     local v = has("player")
     return readable(v) and v and true or false -- secret-ok (checked)
 end
+ns.InVehicle = inVehicle
 
 function UnitFrame:DisplayUnit()
     local partner = VEHICLE_PARTNER[self.unit]
@@ -269,6 +276,7 @@ function UnitFrame:UpdateName()
 end
 
 function UnitFrame:UpdateLevel()
+    if self.display == "vehicle" then return self.level:SetText("") end -- the game's vehicle frame shows none
     local level = UnitLevel(self.display)
     if readable(level) and level <= 0 then -- secret-ok (checked)
         self.level:SetText("??")

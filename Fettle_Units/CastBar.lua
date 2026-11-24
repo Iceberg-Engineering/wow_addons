@@ -41,7 +41,7 @@ local CHANGED = { target = "PLAYER_TARGET_CHANGED", focus = "PLAYER_FOCUS_CHANGE
 
 function ns.NewCastBar(key, unit, label)
     local f = CreateFrame("Frame", "FettleUnits_cast_" .. key, UIParent)
-    local self = setmetatable({ key = key, unit = unit, frame = f, label = label }, CastBar)
+    local self = setmetatable({ key = key, unit = unit, display = unit, frame = f, label = label }, CastBar)
     f.owner = self
     f:Hide()
     f.bg = f:CreateTexture(nil, "BACKGROUND")
@@ -109,8 +109,18 @@ function CastBar:Enable(on)
     local e = self.events
     e:UnregisterAllEvents()
     if on then
-        for _, event in ipairs(EVENTS) do e:RegisterUnitEvent(event, self.unit) end
+        if self.unit == "player" then
+            -- In a vehicle with its own player frame, the vehicle's casts
+            -- show here (as on the game's bar).
+            for _, event in ipairs(EVENTS) do e:RegisterUnitEvent(event, "player", "vehicle") end
+            e:RegisterUnitEvent("UNIT_ENTERED_VEHICLE", "player")
+            e:RegisterUnitEvent("UNIT_EXITED_VEHICLE", "player")
+            e:RegisterEvent("VEHICLE_UPDATE")
+        else
+            for _, event in ipairs(EVENTS) do e:RegisterUnitEvent(event, self.unit) end
+        end
         if CHANGED[self.unit] then e:RegisterEvent(CHANGED[self.unit]) end
+        self.display = self:DisplayUnit()
         e:RegisterEvent("PLAYER_ENTERING_WORLD")
         self:Check()
     else
@@ -133,11 +143,22 @@ function CastBar:IsShownCast(castGUID)
     return not self:Casting()
 end
 
-function CastBar:OnEvent(event, _, castGUID, _, fourth)
+local VEHICLE_EVENT = { UNIT_ENTERED_VEHICLE = true, UNIT_EXITED_VEHICLE = true, VEHICLE_UPDATE = true }
+
+function CastBar:DisplayUnit()
+    if self.unit == "player" and ns.InVehicle() then return "vehicle" end
+    return self.unit
+end
+
+function CastBar:OnEvent(event, eventUnit, castGUID, _, fourth)
     -- Another unit now (or a loading screen): an ending cast belonged to
     -- the old one.
-    if event == CHANGED[self.unit] or event == "PLAYER_ENTERING_WORLD" then
+    if event == CHANGED[self.unit] or event == "PLAYER_ENTERING_WORLD" or VEHICLE_EVENT[event] then
         self.ending, self.castGUID = false, nil
+        self.display = self:DisplayUnit()
+        if VEHICLE_EVENT[event] then return self:Check() end
+    elseif eventUnit ~= nil and eventUnit ~= self.display then
+        return -- the player's casts while the vehicle's show, or the reverse
     end
     if STARTED[event] then self.castGUID = castGUID end
     -- Only the cast this bar shows ends this way: a failed attempt while
@@ -161,12 +182,12 @@ end
 
 -- Is the unit casting or channelling now? (castBarID is never secret.)
 function CastBar:Casting()
-    return select(10, UnitCastingInfo(self.unit)) ~= nil or select(11, UnitChannelInfo(self.unit)) ~= nil
+    return select(10, UnitCastingInfo(self.display)) ~= nil or select(11, UnitChannelInfo(self.display)) ~= nil
 end
 
 -- Show whatever the unit is casting or channelling now, or hide.
 function CastBar:Check()
-    local unit = self.unit
+    local unit = self.display
     local name, _, icon, startMs, endMs, _, _, notInterruptible, _, castBarID = UnitCastingInfo(unit)
     if castBarID ~= nil then
         return self:Start(false, false, name, icon, startMs, endMs, notInterruptible)
@@ -224,7 +245,7 @@ function CastBar:Ticks(stages, totalMs)
     if width <= 0 then return end
     local at = 0
     for i = 0, stages - 1 do
-        local d = GetUnitEmpowerStageDuration(self.unit, i)
+        local d = GetUnitEmpowerStageDuration(self.display, i)
         if not readable(d) or type(d) ~= "number" then return self:HideTicks() end
         if d <= 0 then break end
         at = at + d
@@ -268,7 +289,7 @@ local function onUpdate(f, elapsed)
     self.checkWait = self.checkWait - (elapsed or 0)
     if self.checkWait <= 0 then
         self.checkWait = CHECK_EVERY
-        if select(10, UnitCastingInfo(self.unit)) == nil and select(11, UnitChannelInfo(self.unit)) == nil then
+        if select(10, UnitCastingInfo(self.display)) == nil and select(11, UnitChannelInfo(self.display)) == nil then
             self:Stop()
         end
     end
@@ -282,7 +303,7 @@ function CastBar:Start(channel, empowered, name, icon, startMs, endMs, notInterr
     self.frame:SetAlpha(1)
     local open = readable(startMs, endMs)
     if empowered and open and GetUnitEmpowerHoldAtMaxTime then
-        local hold = GetUnitEmpowerHoldAtMaxTime(self.unit)
+        local hold = GetUnitEmpowerHoldAtMaxTime(self.display)
         if readable(hold) and type(hold) == "number" then endMs = endMs + hold end
     end
     self.name:SetText(name)
