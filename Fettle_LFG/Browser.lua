@@ -191,9 +191,9 @@ local function optionsMenu(owner)
     menu(owner, function(root)
         root:CreateTitle("When the game's Looking For Group panel opens")
         local labels = {
-            replace = "Open Huddle instead",
-            beside = "Open Huddle next to it",
-            off = "Leave it alone",
+            replace = ns.host.L["Open Huddle instead"],
+            beside = ns.host.L["Open Huddle next to it"],
+            off = ns.host.L["Leave it alone"],
             hide = ns.host.L["Close it and open nothing"],
         }
         for _, mode in ipairs(ns.MODES) do
