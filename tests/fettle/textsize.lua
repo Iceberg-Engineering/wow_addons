@@ -347,8 +347,11 @@ T.check(ww.intro:GetStringHeight() > 19 * 2, "the intro wraps at its width")
 local r1y = -select(3, ww.rows[1]:GetPoint(1))
 local r2y = -select(3, ww.rows[2]:GetPoint(1))
 T.check(r1y >= introBottom, "the first row sits under the intro")
-T.eq(r2y - r1y, Kit.px(26), "rows 34 px apart")
-T.check(ww:GetHeight() >= r2y + Kit.px(26) + ww.note:GetStringHeight() + ww.go:GetHeight(), "the window holds rows, note and buttons")
+local r1note = ww.rows[1].note
+T.eq(select(2, r1note:GetPoint(1)), ww.rows[1], "each part's text hangs under its switch")
+T.check(r2y >= r1y + ww.rows[1]:GetHeight() + r1note:GetStringHeight(), "the next row under that text")
+T.check(ww:GetHeight() >= r2y + ww.rows[2]:GetHeight() + ww.rows[2].note:GetStringHeight() + ww.note:GetStringHeight() + ww.go:GetHeight(),
+    "the window holds rows, their texts, the note and buttons")
 F.ShowTakeover({ { key = "LFG", title = "Huddle" } })
 local tw = _G.FettleTakeoverWindow
 T.check(tw.rowTop >= 42 + tw.intro:GetStringHeight(), "the takeover's first row under its intro")

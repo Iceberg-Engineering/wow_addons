@@ -51,9 +51,15 @@ function F.ShowWelcome(list)
     offered = list
     -- The first row under the intro, however many lines it wraps to.
     local top = math.max(104, 42 + math.ceil(window.intro:GetStringHeight() or 42) + 14)
-    local step = Kit.px(26)
-    window.rowTop, window.rowStep = top, step -- (tests)
-    for _, r in ipairs(rows) do r:Hide() end
+    window.rowTop = top -- (tests)
+    -- Each row as the wizard's: the part's name on its switch, what it
+    -- changes in a muted note under it, the next row under the note
+    -- (UX R4-U10: the texts wrap to two or three lines).
+    local y = top
+    for _, r in ipairs(rows) do
+        r:Hide()
+        r.note:Hide()
+    end
     for i, m in ipairs(list) do
         chosen[m.key] = false
         local r = rows[i]
@@ -62,18 +68,25 @@ function F.ShowWelcome(list)
             r = Kit.Toggle(window, "", function()
                 return rows[index] and chosen[rows[index].key] or false
             end, function(on) chosen[rows[index].key] = on end, 420)
+            r.note = Kit.Text(window, "body", 11, "muted")
+            r.note:SetPoint("TOPLEFT", r, "BOTTOMLEFT", 38, 0)
+            r.note:SetWidth(428 - 38)
+            r.note:SetJustifyH("LEFT")
             rows[i] = r
         end
         r.key = m.key
-        r.label:SetText(m.title .. ": " .. m.optIn)
+        r.label:SetText(m.title)
+        r.note:SetText(F.Modules.Describe(m))
         r:ClearAllPoints()
-        r:SetPoint("TOPLEFT", 16, -top - (i - 1) * step)
+        r:SetPoint("TOPLEFT", 16, -y)
         r:Refresh()
         r:Show()
+        r.note:Show()
+        y = y + r:GetHeight() + math.ceil(r.note:GetStringHeight() or 14) + 10
     end
     -- As tall as what it holds: the intro, the rows, the note and the buttons.
     local noteH = math.ceil(window.note:GetStringHeight() or 14)
     -- (72 under the rows at 100%, as before.)
-    window:SetHeight(top + #list * step + math.max(72, 8 + noteH + 14 + window.go:GetHeight() + 12))
+    window:SetHeight(y + math.max(72, 8 + noteH + 14 + window.go:GetHeight() + 12))
     window:Show()
 end
