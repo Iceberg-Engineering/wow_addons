@@ -76,12 +76,17 @@ local function mockObject(extra)
         AtBottom = function() return true end,
         GetVerticalScroll = function() return 0 end,
         HasFocus = function() return false end,
+        -- Regions show from the start, as in the game.
+        CreateFontString = function() local fs = mockObject(); fs.shown = true; return fs end,
+        CreateTexture = function() local t = mockObject(); t.shown = true; return t end,
     }
     for k, v in pairs(extra or {}) do methods[k] = v end
     return setmetatable(o, {
         __index = function(_, k)
             if methods[k] then return methods[k] end
-            return function() return mockObject() end
+            -- Any other method (they start with a capital, as the game's
+            -- do); a plain field that was never set reads nil.
+            if type(k) == "string" and k:find("^%u") then return function() return mockObject() end end
         end,
     })
 end
@@ -90,6 +95,7 @@ local created = {}
 CreateFrame = function(kind)
     local f = mockObject()
     f.kind = kind
+    f.shown = true -- new frames show, as in the game
     created[#created + 1] = f
     return f
 end
@@ -694,6 +700,79 @@ function GetChannelList() return 1, "General", false, 2, "Trade", false end
 ns.Options.Open(1, 1) -- builds and shows (the mock runs no OnShow)
 local okOpen, errOpen = pcall(ns.Options.Open, 1, 1) -- refreshes the lists
 check(okOpen, "settings window opens: " .. tostring(errOpen))
+
+-- R2.3: the settings come in tabs, each short enough for the window to fit
+-- the screen at the largest UI scale and 125% window size, and every
+-- setting is on one.
+do
+    local rows = dofile("tests/lib/chinwag_settings.lua")
+    local f = ns.Options.Frame()
+    local bar = f.bar
+    local names = {}
+    for _, b in ipairs(bar.buttons) do names[#names + 1] = b.label:GetText() end
+    eq(table.concat(names, ","), "Chat tabs,Look,Whispers and history,Shared settings", "settings tabs")
+    eq(bar.selected, 1, "the gear opens on the Chat tabs page")
+    local function labelOf(w) return w.label and w.label:GetText() or w:GetText() end
+    local found = {}
+    for n, b in ipairs(bar.buttons) do
+        b.scripts.OnClick(b)
+        for i, panel in ipairs(f.panels) do
+            eq(panel:IsShown(), i == n, ("tab %d shows only its own page (page %d)"):format(n, i))
+        end
+        local panel = f.panels[n]
+        rows.check(f, n, check, names[n])
+        for _, item in ipairs(panel.items or {}) do found[labelOf(item.widget) or ""] = n end
+    end
+    local h = f:GetHeight()
+    check(h <= 560, ("the window is at most 560 tall at 100%% (%d)"):format(h))
+    check(h * 1.25 <= rows.SCREEN, ("and fits the screen at the largest UI scale at 125%% (%d of %d)"):format(h * 1.25, rows.SCREEN))
+    for _, label in ipairs({ "Text size", "Background", "Time", "Input box", "Fade old lines after 2 minutes",
+        "Lock windows", "Show the game's chat buttons", "Reset window positions" }) do
+        eq(found[label], 2, label .. " on the Look page")
+    end
+    for _, label in ipairs({ "Whispers", "Keep chat history between sessions", "Keep it for",
+        "Join my channels on every character" }) do
+        eq(found[label], 3, label .. " on the Whispers and history page")
+    end
+    for _, label in ipairs({ "Own settings for this character", "Share these with all characters",
+        "Take tabs from the game's chat" }) do
+        eq(found[label], 4, label .. " on the Shared settings page")
+    end
+    for _, section in ipairs(Core.SECTIONS) do
+        for _, def in ipairs(section.types) do
+            check(f.typeRows[def.key] ~= nil, def.key .. " listed on the Chat tabs page")
+        end
+    end
+    eq(f.allChannels.label:GetText(), "All channels", "channels on the Chat tabs page")
+    eq(f.newTab.label:GetText() .. "|" .. f.deleteTab.label:GetText(), "New tab|Delete tab", "tab buttons there too")
+    -- The settings still work from their page.
+    local p = ns.Options.profile()
+    local locked = p.locked
+    for _, item in ipairs(f.panels[2].items) do
+        if labelOf(item.widget) == "Lock windows" then item.widget.scripts.OnClick(item.widget) end
+    end
+    eq(p.locked, not locked, "Lock windows still switches")
+    p.locked = locked
+    -- More chat tabs wrap the chips and the window grows to hold them.
+    local before = f:GetHeight()
+    local w1 = p.windows[1]
+    local n0 = #w1.tabs
+    for i = 1, 30 do w1.tabs[#w1.tabs + 1] = Core.NewTab("Extra " .. i, { "SAY" }) end
+    ns.Options.Open(1, 1)
+    check(f:GetHeight() > before, "many chat tabs: the window grows")
+    check(f.scroll:GetHeight() >= 180, "and the list keeps its room")
+    for n = 1, #f.panels do rows.check(f, n, check, names[n] .. " with many chat tabs") end
+    for i = #w1.tabs, n0 + 1, -1 do w1.tabs[i] = nil end
+    ns.Options.Open(1, 1)
+    eq(f:GetHeight(), before, "and shrinks back")
+    -- The picked page is kept; Open from a gear goes back to Chat tabs.
+    bar.buttons[3].scripts.OnClick(bar.buttons[3])
+    f:Hide()
+    ns.Options.Open()
+    eq(bar.selected, 3, "the picked page stays")
+    ns.Options.Open(1, 1)
+    eq(bar.selected, 1, "a tab's gear opens its page")
+end
 
 -- Slash command.
 -- Another addon removing the whisper group from the main game window.
