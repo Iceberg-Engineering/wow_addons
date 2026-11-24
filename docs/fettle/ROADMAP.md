@@ -178,7 +178,7 @@ From the round 3 project review (2026-11-24, at `c0434f5`; reports in the projec
 | 4.4 | DataBars: micro menu and bag bar from Blizzard's own buttons | 4.3 | Merged |
 | 4.5 | `Fettle_Skins`: quest tracker (Questie-safe) | 1.7 | Merged |
 | 4.6 | Skins: world map (theme, coordinates, windowed mode; no moving or scaling) | 4.5 | Merged |
-| 4.7 | Skins: character panel | 4.5 | Not started |
+| 4.7 | Skins: character panel | 4.5 | Merged |
 | 4.8 | Skins: talent panel | 4.5 | Merged |
 | 4.9 | Skins: spellbook | 4.5 | Not started |
 | 4.10 | Skins: loot and group roll frames | 4.5 | Not started |
