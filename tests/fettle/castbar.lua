@@ -279,10 +279,16 @@ T.world.units.vehicle = { name = "Siege Engine", health = 1, maxHealth = 1 }
 T.world.inVehicle = true
 T.fire("UNIT_ENTERED_VEHICLE", "player")
 T.world.units.vehicle.cast = { name = "Hurl Boulder", startMs = 900000, endMs = 902000 }
-T.fire("UNIT_SPELLCAST_START", "vehicle")
+T.fire("UNIT_SPELLCAST_START", "vehicle", "V1")
 T.eq(cb.name.text, "Hurl Boulder", "the vehicle's cast shows")
 T.fire("UNIT_SPELLCAST_STOP", "player")
 T.check(cb.frame:IsShown(), "a player event doesn't touch it")
+T.fire("UNIT_SPELLCAST_START", "player", "P1")
+T.fire("VEHICLE_UPDATE")
+T.eq(cb.name.text, "Hurl Boulder", "a seat update that changes nothing keeps the cast")
+T.fire("UNIT_SPELLCAST_INTERRUPTED", "vehicle", "V1")
+T.eq(cb.name.text, "Interrupted", "the vehicle's interrupt still matches after a player cast event")
+cb.frame.scripts.OnUpdate(cb.frame, 1)
 T.world.units.vehicle.cast = nil
 T.fire("UNIT_SPELLCAST_STOP", "vehicle")
 T.check(not cb.frame:IsShown(), "done")
