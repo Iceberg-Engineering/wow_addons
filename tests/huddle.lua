@@ -255,7 +255,7 @@ end
 
 local ns = {}
 -- The standalone build's load order (Huddle/Huddle.toc).
-for _, file in ipairs({ "Standalone/Host.lua", "Fettle_LFG/Defaults.lua", "Huddle/Setup.lua", "Fettle_LFG/UI.lua",
+for _, file in ipairs({ "Fettle/Kit.lua", "Standalone/Host.lua", "Fettle_LFG/Defaults.lua", "Huddle/Setup.lua", "Fettle_LFG/UI.lua",
     "Fettle_LFG/Core.lua", "Fettle_LFG/Huddle.lua", "Fettle_LFG/Browser.lua", "Fettle_LFG/Listing.lua" }) do
     local chunk = assert(loadfile(file))
     chunk("Huddle", ns)

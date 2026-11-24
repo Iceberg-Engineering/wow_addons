@@ -2,7 +2,7 @@
 -- Lists the parts that change how the game behaves, all unticked; the
 -- player ticks what they want. The round 2 wizard (2.12) replaces this.
 
-local _, ns = ...
+
 local F = Fettle
 local Kit = Fettle.Kit
 

@@ -296,7 +296,7 @@ end
 
 -- The standalone build's load order (Larder/Larder.toc): the shared host,
 -- the module's defaults, the standalone setup, then the module code.
-local FILES = { "Standalone/Host.lua", "Fettle_Larder/Defaults.lua", "Larder/Setup.lua", "Fettle_Larder/Data.lua",
+local FILES = { "Fettle/Kit.lua", "Standalone/Host.lua", "Fettle_Larder/Defaults.lua", "Larder/Setup.lua", "Fettle_Larder/Data.lua",
     "Fettle_Larder/Core.lua", "Fettle_Larder/Buff.lua", "Fettle_Larder/Larder.lua", "Fettle_Larder/UI.lua",
     "Fettle_Larder/Config.lua", "Fettle_Larder/Indicator.lua", "Fettle_Larder/Minimap.lua" }
 

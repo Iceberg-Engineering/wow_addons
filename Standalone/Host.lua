@@ -10,6 +10,7 @@
 --     THEME_CHANGED never fires
 --   - AddMovable places the frame at its default position (no Edit Mode)
 --   - AddSettingsPage only records the page; the addon shows its own window
+--   - Kit() is the same widget kit as Fettle's (copied in as Shared/Kit.lua)
 -- Saved settings keep the format the addon always had: missing keys are
 -- filled in from the defaults (tables as fresh copies), so existing players'
 -- files load unchanged.
@@ -93,6 +94,21 @@ function ns.NewStandaloneHost(opts)
             host:Flush()
         end
     end)
+    -- Use each theme font once, out of sight, so the files are loaded before
+    -- a window first shows text (text set while a font loads can stay blank).
+    host:OnReady(function()
+        local f = CreateFrame("Frame", nil, UIParent)
+        f:SetSize(1, 1)
+        f:SetPoint("TOPLEFT", UIParent, "BOTTOMRIGHT", 100, -100)
+        f:SetAlpha(0)
+        for which in pairs(THEME.fonts) do
+            local fs = f:CreateFontString(nil, "OVERLAY")
+            host:SetFont(fs, which, 12)
+            fs:SetPoint("TOPLEFT")
+            fs:SetText(addonName .. " 0123")
+        end
+        C_Timer.After(2, function() f:Hide() end)
+    end)
     return host
 end
 
@@ -115,6 +131,18 @@ end
 
 function Host:Theme() -- luacheck: ignore 212
     return THEME
+end
+
+-- The widget kit (Shared/Kit.lua, the same file as Fettle's), drawing with
+-- this build's one theme.
+function Host:Kit()
+    local Kit = ns.Kit
+    if Kit and not Kit.hosted then
+        Kit.hosted = true
+        Kit.theme = function() return THEME end
+        Kit.setFont = function(fs, which, size) self:SetFont(fs, which, size) end
+    end
+    return Kit
 end
 
 function Host:SetFont(fs, which, size, flags) -- luacheck: ignore 212

@@ -47,6 +47,12 @@ function Host:Theme() -- luacheck: ignore 212
     return ns.theme or ns.FALLBACK_THEME_GET()
 end
 
+-- The widget kit (Fettle/Kit.lua): one for the settings window and every
+-- module, following the active theme.
+function Host:Kit() -- luacheck: ignore 212
+    return ns.Kit
+end
+
 -- Register a settings page; Fettle_Options renders it. Either data:
 --   spec = { title, options = { { type = "toggle", label, key = "a.b" }, ... },
 --            onChange = function(host, key, value) end }

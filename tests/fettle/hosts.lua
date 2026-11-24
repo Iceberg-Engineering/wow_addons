@@ -307,27 +307,18 @@ for _, locale in ipairs({ "enUS", "deDE", "frFR", "ruRU", "koKR", "zhCN", "zhTW"
     end
 end
 
--- The module UI kits' hex copies (until the restyle retires them) match too.
+-- The modules' widgets come from the one kit, whose colour names are
+-- theme tokens (no copies of the palette left to drift).
+local kit = Fettle.Kit
+local tokenSet = {}
+for _, token in ipairs(Fettle.Themes.TOKENS) do tokenSet[token] = true end
+for _, name in ipairs({ "BG", "SURFACE", "SURFACE2", "LINE", "LINE2", "CONTROL", "TINT", "INK", "MUTED", "DIM",
+    "ACCENT", "ACCENT_HI", "ON_ACCENT", "WARN", "BAD", "GOOD" }) do
+    T.check(tokenSet[kit[name]], "Kit." .. name .. " is a theme token")
+end
 for _, file in ipairs({ "Fettle_LFG/UI.lua", "Fettle_Larder/UI.lua" }) do
     local src = assert(io.open(file)):read("*a")
-    local groups = {
-        { "UI.BG, UI.SURFACE, UI.SURFACE2", { "bg", "surface", "surface2" } },
-        { "UI.LINE, UI.LINE2, UI.TINT", { "line", "line2", "tint" } },
-        { "UI.INK, UI.MUTED, UI.DIM", { "text", "muted", "dim" } },
-        { "UI.ACCENT, UI.ACCENT_HI, UI.ON_ACCENT", { "accent", "accentHi", "onAccent" } },
-        { "UI.WARN, UI.BAD", { "warn", "bad" } },
-    }
-    for _, entry in ipairs(groups) do
-        local names, tokens = entry[1], entry[2]
-        local line = src:match(names:gsub("%.", "%%.") .. " = ([^\n]+)")
-        T.check(line ~= nil, file .. " defines " .. names)
-        local i = 0
-        for hex in (line or ""):gmatch('"(%x%x%x%x%x%x)"') do
-            i = i + 1
-            T.eq(hex:upper(), hexOf(fettleTheme[tokens[i]]), file .. " " .. tokens[i] .. " matches Fettle's RaidSage")
-        end
-        T.eq(i, #tokens, file .. " " .. names .. " all checked")
-    end
+    T.check(not src:find('"%x%x%x%x%x%x"'), file .. " has no palette copy")
 end
 
 T.done("hosts")
