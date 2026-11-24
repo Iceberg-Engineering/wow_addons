@@ -19,7 +19,10 @@ ns.Modules = Modules
 -- saved variable its settings live in (copied by the takeover,
 -- Fettle/Takeover.lua).
 Modules.list = {
-    { key = "Chat", addon = "Fettle_Chat", title = "Chat", scope = "global", standalone = "Chinwag" },
+    -- charVar: the standalone's character table, copied whole into the
+    -- module's character data (Chinwag keeps it at the top of ChinwagCharDB).
+    { key = "Chat", addon = "Fettle_Chat", title = "Chat (Chinwag)", scope = "global", standalone = "Chinwag", savedVar = "ChinwagDB",
+        charVar = "ChinwagCharDB", optIn = "replaces the game's chat window with Chinwag's tabs and windows" },
     -- onOpen: loads the first time you open it, not at login (see Modules.Arm).
     { key = "LFG", addon = "Fettle_LFG", title = "Huddle (Looking For Group)", scope = "global", standalone = "Huddle", savedVar = "HuddleDB",
         onOpen = { slash = "/huddle", slashKey = "FETTLE_LFG", toggle = "Fettle_LFG_Toggle",

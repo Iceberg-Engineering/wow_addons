@@ -1,5 +1,5 @@
 -- Fettle_Options: the takeover prompt. Asks whether Fettle should take over
--- from standalone Huddle or Larder (the logic is in Fettle/Takeover.lua).
+-- from standalone Chinwag, Huddle or Larder (the logic is in Fettle/Takeover.lua).
 -- The full first-run wizard (round 2) reuses this as its last page.
 
 local F = Fettle

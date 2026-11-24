@@ -1,0 +1,18 @@
+## Interface: 16001, 120105
+## Title: Fettle Chat (Chinwag)
+## Notes: Replaces the chat window with tabs and settings shared by every character on your account (Chinwag).
+## Author: lisberg
+## Version: 0.1.0
+## Dependencies: Fettle
+## LoadOnDemand: 1
+## Category: Chat
+
+Defaults.lua
+FettleSetup.lua
+UI.lua
+Core.lua
+Copy.lua
+Capture.lua
+Windows.lua
+Options.lua
+Chinwag.lua

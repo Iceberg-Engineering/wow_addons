@@ -23,6 +23,10 @@ local function boot(opts)
     opts = opts or {}
     T.reset()
     T.world.sv = opts.sv or {}
+    -- Chat (the fake module these tests use) is opt-in for real: on here.
+    T.world.sv.FettleDB = T.world.sv.FettleDB or {}
+    T.world.sv.FettleDB.modules = T.world.sv.FettleDB.modules or {}
+    if T.world.sv.FettleDB.modules.Chat == nil then T.world.sv.FettleDB.modules.Chat = true end
     if opts.spec then T.world.player.spec = opts.spec end
     for _, m in ipairs(opts.modules or {}) do
         T.addon("Fettle_" .. m[1], { folder = fakeModule(m[1], m[2]), enabled = m.enabled })

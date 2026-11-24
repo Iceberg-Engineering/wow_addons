@@ -71,7 +71,8 @@ local function savedTable(var)
 end
 
 -- opts: key, title, scope ("character" or "global"), savedVar (account
--- table), charVar (character table), defaults, dataDefaults.
+-- table), charVar (character table), charRoot (GetCharDB is charVar
+-- itself), defaults, dataDefaults.
 function ns.NewStandaloneHost(opts)
     assert(opts.scope ~= "character" or opts.charVar, "character scope needs charVar")
     assert(opts.scope == "character" or opts.savedVar, "global scope needs savedVar")
@@ -121,9 +122,11 @@ end
 
 -- Per-character data (history, caches): the sub-table "data" of the
 -- character table when there is one, else of the account table. So no
--- setting may be called "data".
+-- setting may be called "data". opts.charRoot: the character table itself
+-- (Chinwag, whose ChinwagCharDB always held its data at the top).
 function Host:GetCharDB()
     local o = self.opts
+    if o.charRoot then return fill(savedTable(o.charVar), o.dataDefaults) end
     local root = savedTable(o.charVar or o.savedVar)
     root.data = type(root.data) == "table" and root.data or {}
     return fill(root.data, o.dataDefaults)

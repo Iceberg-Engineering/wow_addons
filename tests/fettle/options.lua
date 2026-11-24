@@ -57,7 +57,7 @@ T.eq(probe.color[3], F.theme.accent[3], "fill restyled on theme change")
 
 -- Only installed modules get a switch; the rest are named on one line.
 T.check(findText(win, "Unit frames") ~= nil, "installed module listed")
-T.check(findText(win, "Coming in a later version: Chat,") ~= nil, "modules to come named")
+T.check(findText(win, "Coming in a later version: Chat (Chinwag),") ~= nil, "modules to come named")
 T.check(findText(win, "Action bars") and findText(win, "Action bars").text:find("Coming", 1, true), "no switch for a module that isn't installed")
 
 -- Module toggles: switching a loaded module off asks for a reload.

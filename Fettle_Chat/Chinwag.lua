@@ -1,7 +1,9 @@
 -- Chinwag: replaces the game's chat window with its own windows and tabs.
--- Settings are account-wide (ChinwagDB), so every character gets the same
--- tabs, channels, colours and window positions. A character can opt out and
--- keep its own (ChinwagCharDB).
+-- Settings are account-wide, so every character gets the same tabs,
+-- channels, colours and window positions. A character can opt out and keep
+-- its own. Standalone, they are ChinwagDB and ChinwagCharDB; inside Fettle
+-- (the Chat module), FettleDB.global.Chat and the character's module data.
+-- Both come from the host (Setup.lua or FettleSetup.lua).
 
 local addonName, ns = ...
 local Core, Capture, Windows, Options, UI = ns.Core, ns.Capture, ns.Windows, ns.Options, ns.UI
@@ -12,7 +14,7 @@ local started = false
 local function active() return Core.Active(db, char) end
 
 local function say(words)
-    DEFAULT_CHAT_FRAME:AddMessage("|cff" .. UI.ACCENT .. "Chinwag|r " .. words)
+    DEFAULT_CHAT_FRAME:AddMessage("|cff" .. UI.hex(UI.ACCENT) .. "Chinwag|r " .. words)
 end
 
 local applyButtons
@@ -120,8 +122,11 @@ local HELP = {
     "/chinwag on - use Chinwag again (after /reload)",
 }
 
-SLASH_CHINWAG1 = "/chinwag"
-SlashCmdList.CHINWAG = function(msg)
+-- Global names come from the build's prefix (Chinwag or Fettle_Chat), so
+-- the two builds never share one.
+local PREFIX = ns.host.prefix:upper()
+_G["SLASH_" .. PREFIX .. "1"] = "/chinwag"
+SlashCmdList[PREFIX] = function(msg)
     local cmd = (msg or ""):lower():match("^%s*(%S*)")
     if cmd == "" or cmd == "options" or cmd == "settings" then
         if started then Options.Toggle() else say("is off. Type /chinwag on, then /reload.") end
@@ -135,10 +140,14 @@ SlashCmdList.CHINWAG = function(msg)
     elseif cmd == "reset" then
         if started then Windows.ResetPositions() end
     elseif cmd == "off" then
-        db.enabled = false
+        if ns.host.isFettle then
+            Fettle.Modules.SetEnabled("Chat", false)
+        else
+            db.enabled = false
+        end
         say("is off from the next /reload. The game's chat window comes back.")
     elseif cmd == "on" then
-        db.enabled = true
+        if not ns.host.isFettle then db.enabled = true end
         say("is on from the next /reload.")
     else
         for _, line in ipairs(HELP) do say(line) end
@@ -158,8 +167,10 @@ pcall(events.RegisterEvent, events, "EDIT_MODE_LAYOUTS_UPDATED")
 pcall(events.RegisterEvent, events, "UPDATE_CHAT_WINDOWS")
 events:SetScript("OnEvent", function(_, event, arg1, arg2)
     if event == "ADDON_LOADED" and arg1 == addonName then
-        ChinwagDB, ChinwagCharDB = Core.InitDB(ChinwagDB, ChinwagCharDB)
-        db, char = ChinwagDB, ChinwagCharDB
+        db, char = Core.InitDB(ns.host:GetDB(), ns.host:GetCharDB())
+        -- Inside Fettle the module being loaded means it is on (it is
+        -- switched off in /fettle, which keeps it from loading at all).
+        if ns.host.isFettle then db.enabled = true end
         if not db.enabled and db.oldWhisperMode and SetCVar then
             -- Chinwag is off: give back the player's own whisper setting.
             SetCVar("whisperMode", db.oldWhisperMode)
@@ -179,6 +190,15 @@ events:SetScript("OnEvent", function(_, event, arg1, arg2)
             if Capture.oldWhisperMode then db.oldWhisperMode = Capture.oldWhisperMode end
             Windows.Build(active())
             applyButtons()
+            -- Switched on in Fettle after login: the login steps now.
+            if IsLoggedIn() then
+                C_Timer.After(0, Windows.PlaceEditBoxes)
+                C_Timer.After(2, applyColors)
+                C_Timer.After(5, function()
+                    if active().needsImport then importFromGame() end
+                    joinChannels()
+                end)
+            end
         end
     elseif not started then
         return
