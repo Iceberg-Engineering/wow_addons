@@ -401,7 +401,9 @@ local function makeProxy(def)
     b.icon:SetPoint("BOTTOMRIGHT", -2, 2)
     b.icon:SetTexture(def.icon)
     b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    b:RegisterForClicks("AnyUp")
+    -- Down and up, as the game's own buttons: the secure template acts on
+    -- the down click when "cast on key down" is on.
+    b:RegisterForClicks("AnyUp", "AnyDown")
     b:Hide()
     local p = { def = def, button = b, game = game, gameShown = game:IsShown() and true or false }
     Info.proxies[def.key] = p

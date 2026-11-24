@@ -92,16 +92,19 @@ local function style(db)
     holder.bg:SetShown(square)
     holder.ring:SetShown(not square and db.border.enabled)
     holder.disc:SetShown(not square)
-    holder:SetSize(db.size, db.size)
     holder.ring:SetSize(db.size + 2, db.size + 2)
     holder.disc:SetSize(db.size, db.size)
 end
 
--- Map: Fettle's frame (true) or the game's (false). Runs out of combat.
+-- Map: Fettle's frame (true) or the game's (false). Runs out of combat:
+-- Fettle's secure expansion and world map buttons sit on the map, which
+-- sits in the holder, so in combat sizing or anchoring that chain is
+-- blocked. Only the textures change at once.
 function Map.Apply(db)
     style(db)
     local fettle = db.map.enabled
     host:RunOutOfCombat(function()
+        holder:SetSize(db.size, db.size)
         holder:SetShown(fettle)
         local square = fettle and db.shape ~= "round"
         local cluster = ns.Resolve("MinimapCluster")

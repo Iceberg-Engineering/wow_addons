@@ -214,6 +214,17 @@ Minimap:SetPoint("CENTER", container, "CENTER", 0, 0)
 T.check(anchoredTo(Minimap, container), "the game moves its own map freely")
 T.eq(cluster:GetParent(), UIParent, "the game's minimap shows")
 
+-- In combat Fettle's frame keeps its size (it holds secure buttons, via
+-- the map); the textures change at once.
+T.enterCombat()
+db.size = 240
+ns.Apply()
+T.eq(holder.width, 200, "the frame isn't resized in combat")
+T.eq(holder.disc.width, 240, "its textures are")
+T.leaveCombat()
+T.eq(holder.width, 240, "resized after combat")
+db.size = 200
+ns.Apply()
 -- In combat the map waits, and so does Fettle's frame.
 T.enterCombat()
 ns.SetWhich("map", "fettle")
@@ -287,6 +298,7 @@ ns.SetWhich("tracking", "fettle")
 local landing = _G.ExpansionLandingPageMinimapButton
 local proxy = Info.proxies.landing.button
 T.eq(proxy.template, "SecureActionButtonTemplate", "a secure button")
+T.eq(table.concat(proxy.clicks, ","), "AnyUp,AnyDown", "clicks on down and up, for cast on key down")
 T.eq(proxy:GetAttribute("type"), "click", "that clicks")
 T.eq(proxy:GetAttribute("clickbutton"), landing, "the game's expansion button")
 T.check(proxy:IsShown(), "shown while the game's would be")
