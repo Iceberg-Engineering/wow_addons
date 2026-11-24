@@ -13,6 +13,8 @@
 --                theme and profile changes, hooks
 --   Tracker.lua  the quest tracker skin (4.5)
 --   Talents.lua  the talent window skin (4.8): outer chrome only
+--   MapFocus.lua one quest on the world map: other icons fade while a
+--                quest is highlighted in the map's quest log (R4.11)
 --   WorldMap.lua the world map skin, coordinates and windowed map (4.6)
 --   Character.lua the character panel skin (4.7)
 --   Spellbook.lua the spellbook skin (4.9): inside the spellbook page only
@@ -27,8 +29,9 @@ ns.DEFAULTS = {
     -- The tracker's one choice: Fettle's look, the game's or hidden (Tracker.lua).
     tracker = { enabled = true, hideGame = false },
     talents = { enabled = true },
-    -- coords and windowed work whether the theme is on or off (WorldMap.lua).
-    worldmap = { enabled = true, coords = true, windowed = false },
+    -- coords, windowed and questFocus work whether the theme is on or off
+    -- (WorldMap.lua, MapFocus.lua).
+    worldmap = { enabled = true, coords = true, windowed = false, questFocus = true },
     character = { enabled = true, quality = true },
     spellbook = { enabled = true },
     loot = { enabled = true },

@@ -12,6 +12,7 @@ Style.lua
 Skins.lua
 Tracker.lua
 Talents.lua
+MapFocus.lua
 WorldMap.lua
 Character.lua
 Spellbook.lua
