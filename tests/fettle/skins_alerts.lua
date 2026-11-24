@@ -659,8 +659,8 @@ T.eq(fromTo(partAlpha), "0>1", "an animation on a part keeps its values")
 T.eq(animsOf(part), "0>0 0>0 0>1 0>0", "the toast's own held at 0, the part's not")
 T.advance(6)
 
--- The mouse: given back as it was, and never taken while the cursor is
--- over the toast (the game waits for OnLeave to fade it out).
+-- The mouse: given back as it was; taken under the cursor too, and the
+-- fade out the game holds for OnLeave started by Fettle (R4-S2).
 world()
 local m = A.loot("Mouse off already")
 T.advance(6)
@@ -674,16 +674,46 @@ T.eq(m.mouse, false, "a toast whose mouse was off gets it back off")
 T.advance(6)
 m:EnableMouse(true)
 choose("toasts", "none")
+-- A new toast, made under the cursor.
+A.cursorOverNew = true
+local made, fresh = #A.toasts, nil
+for _ = 1, 5 do
+    fresh = A.entitlement("New, under the cursor")
+    if #A.toasts > made then break end
+end
+A.cursorOverNew = nil
+T.eq(#A.toasts, made + 1, "a new toast")
+T.eq(tostring(fresh.mouse) .. "/" .. tostring(fresh.waitAndAnimOut:IsPlaying()), "false/true", "made under the cursor: its mouse taken, its fade out started")
+T.eq(A.click(fresh, "LeftButton"), "none", "a click doesn't reach it")
+T.advance(6)
+T.eq(fresh.shown, false, "it hides itself")
+fresh.mouseOver = false
 m.mouseOver = true
+local opened = A.opened
 m = A.loot("Under the cursor")
-T.eq(m.mouse, true, "under the cursor: its mouse is left on")
-T.eq(m.waitAndAnimOut:IsPlaying(), false, "the game holds its fade out")
+T.eq(m.mouse, false, "under the cursor: its mouse is taken too")
+T.eq(A.click(m, "LeftButton") .. "/" .. A.opened, "none/" .. opened, "a left-click on the unseen toast opens nothing")
+T.eq(A.click(m, "RightButton"), "none", "and a right-click doesn't reach it")
+T.eq(m.waitAndAnimOut:IsPlaying(), true, "its fade out started, as OnLeave would")
 T.eq(A.drawnAlpha(m), 0, "still not drawn")
-T.advance(10)
-T.eq(m.shown, true, "still waiting for the cursor")
-A.leave(m)
 T.advance(3)
-T.eq(m.shown, false, "the cursor leaves: OnLeave fades it out and it hides itself")
+T.eq(m.shown, false, "it hides itself without waiting for the cursor, so its queue moves on")
+-- Shown again from its pool, still under the cursor (its mouse taken at
+-- the last showing): the same.
+local again = A.loot("Under the cursor again")
+T.eq(again, m, "the same toast from its pool")
+T.eq(m.waitAndAnimOut:IsPlaying(), true, "its fade out started again")
+T.advance(3)
+T.eq(m.shown, false, "and it hides itself")
+-- In combat: the fade out waits for the end of combat (the toast unseen
+-- and unclickable till then).
+T.enterCombat()
+m = A.loot("Under the cursor in combat")
+T.eq(tostring(m.mouse) .. "/" .. tostring(m.waitAndAnimOut:IsPlaying()), "false/false", "in combat: its mouse taken, its fade out waits")
+T.leaveCombat()
+T.eq(m.waitAndAnimOut:IsPlaying(), true, "combat over: its fade out started")
+T.advance(3)
+T.eq(m.shown, false, "and it hides itself")
 m.mouseOver = false
 m = A.loot("Mouse taken")
 T.eq(m.mouse, false, "away from the cursor: its mouse is taken")
