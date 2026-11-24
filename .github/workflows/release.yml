@@ -52,7 +52,8 @@ jobs:
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          git fetch --no-tags origin main
+          # origin/main is already here: checkout fetched every branch
+          # (fetch-depth 0) while it still had the token.
           if ! git merge-base --is-ancestor HEAD origin/main; then
             echo "$TAG is not on main: only commits that passed CI on main are released."
             exit 1
