@@ -43,7 +43,9 @@
 -- of some forty templates draws its own shaped art). Hidden: SetAlpha(0)
 -- on UIErrorsFrame, on RaidWarningFrame (and RaidBossEmoteFrame), and on
 -- each toast as it shows; each given back as the template's alpha 1 only
--- where Fettle faded it, so another addon's alpha is left alone. A toast
+-- where Fettle faded it, so another addon's alpha is left alone. The raid
+-- frame's Edit Mode box is its child, so while Edit Mode is open a hidden
+-- raid frame has its alpha back and can still be moved (R4.2). A toast
 -- plays Alpha animations on itself (animIn, waitAndAnimOut, from the
 -- template, with no childKey) that would draw it over its own alpha, so a
 -- hidden toast's own Alpha animations are held at 0 (SetFromAlpha and
@@ -239,6 +241,30 @@ local function raidAdded(frame)
     if choice("raid") == "fettle" and ns.Plain(frame) then lines(skin.style, frame:GetRegions()) end
 end
 
+-- Is the game's Edit Mode open (the core's own state, set from the game's
+-- EditMode.Enter and EditMode.Exit events)?
+local function editing()
+    local E = Fettle.EditMode
+    return type(E) == "table" and type(E.IsActive) == "function" and E.IsActive() == true
+end
+
+-- Hidden raid warnings: the frame faded. Its Edit Mode box (Selection) is
+-- a child and would fade with it, so while Edit Mode is open a hidden
+-- frame gets its alpha back and the player can still see, select and
+-- move it; it fades again when Edit Mode closes. Fading the lines instead
+-- would not last: the game sets each line's alpha itself on every frame
+-- while it fades in, holds and fades out (FadingFrame_OnUpdate).
+local function raidShown()
+    local hide = choice("raid") == "none" and not editing()
+    for _, name in ipairs(RAID_FRAMES) do
+        local f = widget(name)
+        if f then fade(f, hide) end
+    end
+end
+-- Edit Mode opening and closing (the core's bus, which never runs in
+-- combat: Edit Mode can't open then). SetAlpha isn't protected anyway.
+Fettle.bus.On("EDIT_MODE", function() ns.safe(raidShown) end)
+
 ---------------------------------------------------------------------------
 -- Toasts
 ---------------------------------------------------------------------------
@@ -421,10 +447,7 @@ skin = Skins.Register({
         end
         local f = widget("UIErrorsFrame")
         if f then fade(f, choice("errors") == "none") end
-        for _, name in ipairs(RAID_FRAMES) do
-            f = widget(name)
-            if f then fade(f, choice("raid") == "none") end
-        end
+        raidShown()
         local hide = choice("toasts") == "none"
         for t in pairs(toasts) do fadeToast(t, hide) end
     end,
