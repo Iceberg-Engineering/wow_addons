@@ -44,6 +44,33 @@ T.eq(CB.StandingWord(2), "Feindselig", "the game's own word")
 _G.FACTION_STANDING_LABEL2 = nil
 T.eq(CB.StandingWord(9) .. CB.StandingWord(nil) .. CB.StandingWord(T.Secret.new(2)), "", "nothing for anything else")
 
+-- Dispel types (R3.7, R3UX-12): a letter as well as the colour while the
+-- mode is on, as the game's AuraUtil.SetAuraSymbol does; none while off.
+T.eq(CB.On(), false, "(off)")
+T.eq(CB.DispelSymbol("Poison"), "", "off: no letter, the colour alone as the game shows it")
+local r, g, b = CB.DispelColour("Poison")
+T.check(r == 0 and g == 0.6 and b == 0, "poison's colour either way")
+SetCVar("colorblindMode", 1)
+local letters = {}
+for _, kind in ipairs(CB.DISPEL_ORDER) do letters[#letters + 1] = CB.DispelSymbol(kind) end
+T.eq(table.concat(letters, ","), "M,C,D,P,B", "on: each type's letter")
+_G.DEBUFF_SYMBOL_DISEASE = "K"
+T.eq(CB.DispelSymbol("Disease"), "K", "the game's own symbol where it has one")
+_G.DEBUFF_SYMBOL_DISEASE = nil
+-- The client refuses a secret as a table key: the mock's tables don't, so
+-- this one raises on it.
+setmetatable(CB.DISPEL, { __index = function(_, k)
+    if T.Secret.is(k) then error("secret used as a key") end
+end })
+local okSymbol, symbol = pcall(CB.DispelSymbol, T.Secret.new("Magic"))
+T.check(okSymbol and symbol == "", "a secret name: no letter, and never used as a key")
+local okColour, colour = pcall(CB.DispelColour, T.Secret.new("Magic"))
+T.check(okColour and colour == nil, "no colour looked up for a secret name")
+setmetatable(CB.DISPEL, nil)
+T.eq(CB.DispelSymbol("None") .. CB.DispelSymbol(nil), "", "nothing for no type or nil")
+SetCVar("colorblindMode", "0")
+T.eq(CB.DispelSymbol("Magic"), "", "off again: no letter")
+
 -- Older clients: no C_CVar and no such CVar, only the global the game set.
 T.reset()
 local F2 = T.loadAddon("Fettle")

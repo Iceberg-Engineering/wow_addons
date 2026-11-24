@@ -41,6 +41,11 @@ Themes.FONTS = FONTS
 -- can click or type in (at least 3:1 against bg, surface and surface2).
 -- text, muted and dim are at least 4.5:1 against those three
 -- (tests/fettle/theme.lua checks both).
+-- Heal prediction (R3.7): heal is a near-white cyan and healOther a dark
+-- teal, off green so they never sit green on green against health, and
+-- healAbsorb violet, not red, so no red-green pair forms over a green
+-- health bar; tests/fettle/theme.lua checks the contrasts and hues (see
+-- DESIGN.md, "Heal prediction you can see").
 Themes.TOKENS = {
     "bg", "surface", "surface2", "line", "line2", "control", "tint", "text", "muted", "dim",
     "accent", "accentHi", "onAccent", "warn", "bad", "good", "health", "mana",
@@ -56,7 +61,7 @@ Themes.builtin = {
         accent = hex("FF8000"), accentHi = hex("FF9A33"), onAccent = hex("1A0D00"),
         warn = hex("E8C33D"), bad = hex("F26B63"), good = hex("7BC96F"),
         health = hex("5FAF5A"), mana = hex("3D7DD8"),
-        heal = hex("8EE07F", 0.75), healOther = hex("4FA357", 0.75), absorb = hex("D9ECFF", 0.6), healAbsorb = hex("8C2B2B", 0.8),
+        heal = hex("DDFAFF"), healOther = hex("2E7A8F", 0.9), absorb = hex("F0F4FF", 0.9), healAbsorb = hex("6B2D8C", 0.85),
         fonts = FONTS, fontSize = 12, edge = 1, useClassColours = true,
     },
     neutral = {
@@ -67,7 +72,7 @@ Themes.builtin = {
         accent = hex("4DA3FF"), accentHi = hex("7AB9FF"), onAccent = hex("06121F"),
         warn = hex("E8C33D"), bad = hex("E5534B"), good = hex("57AB5A"),
         health = hex("3FAE4A"), mana = hex("2F6FD0"),
-        heal = hex("7FD989", 0.75), healOther = hex("3F9A4E", 0.75), absorb = hex("D6E9FF", 0.6), healAbsorb = hex("8A2A2A", 0.8),
+        heal = hex("DDFAFF"), healOther = hex("2E7A8F", 0.9), absorb = hex("F0F4FF", 0.9), healAbsorb = hex("6B2D8C", 0.85),
         fonts = { body = STANDARD_TEXT_FONT, bodyBold = STANDARD_TEXT_FONT, head = STANDARD_TEXT_FONT, mono = FONTS.mono },
         fontSize = 12, edge = 1, useClassColours = true,
     },
