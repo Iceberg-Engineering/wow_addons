@@ -997,12 +997,23 @@ function T.reset()
     _G.PickupAction = function(slot) W.picked[#W.picked + 1] = "pickup:" .. slot end
     _G.PlaceAction = function(slot) W.picked[#W.picked + 1] = "place:" .. slot end
     _G.IsModifiedClick = function() return false end
-    -- Key bindings the player sets (keybind mode): W.mods = { alt=, ctrl=, shift= }.
+    -- Modifier keys held: W.mods = { alt=, ctrl=, shift=, meta= }, each
+    -- true (the left key), "left", "right" or nil. As in the client,
+    -- IsModifierKeyDown is Shift, Ctrl or Alt (either side), and each key
+    -- also has a left and a right function. Also for keybind mode.
     W.mods, W.savedBindings = {}, 0
-    _G.IsAltKeyDown = function() return W.mods.alt == true end
-    _G.IsControlKeyDown = function() return W.mods.ctrl == true end
-    _G.IsShiftKeyDown = function() return W.mods.shift == true end
-    _G.IsMetaKeyDown = function() return W.mods.meta == true end
+    local function down(key, side)
+        local m = W.mods[key]
+        if side == "right" then return m == "right" end
+        if side == "left" then return m == true or m == "left" end
+        return m == true or m == "left" or m == "right"
+    end
+    for key, name in pairs({ alt = "Alt", ctrl = "Control", shift = "Shift", meta = "Meta" }) do
+        _G["Is" .. name .. "KeyDown"] = function() return down(key) end
+        _G["IsLeft" .. name .. "KeyDown"] = function() return down(key, "left") end
+        _G["IsRight" .. name .. "KeyDown"] = function() return down(key, "right") end
+    end
+    _G.IsModifierKeyDown = function() return down("shift") or down("ctrl") or down("alt") end
     _G.GetCurrentBindingSet = function() return 2 end
     _G.SaveBindings = function(set) W.savedBindings = W.savedBindings + 1; W.savedSet = set end
     _G.GetBindingAction = function(key)
