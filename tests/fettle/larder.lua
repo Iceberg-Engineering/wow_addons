@@ -1,7 +1,7 @@
 -- Larder as a Fettle module (roadmap 1.10): loads through the core, keeps
--- its settings in FettleCharDB, and never touches LarderCharDB. The
--- standalone build's behaviour is covered by tests/run.lua, which loads the
--- same module code through Standalone/Host.lua.
+-- its settings in FettleCharDB, and never touches LarderCharDB. Larder's
+-- own behaviour is covered by tests/larder.lua, which runs every case
+-- against both this module and the standalone build.
 local T = dofile("tests/lib/wow.lua")
 T.addon("Fettle_Larder")
 local F = T.loadAddon("Fettle", { modulesOn = true })
