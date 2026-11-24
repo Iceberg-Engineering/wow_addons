@@ -140,6 +140,7 @@ F.EditMode.Refresh()
 
 -- Sharing a profile carries the preset.
 if F.Share.Available() then
+    F.EditMode.ApplyPreset("Healer")
     local str = F.Share.Export("Default", { layout = true })
     local d = F.Share.Decode(str)
     T.eq(d.preset, "Healer", "the export names the layout preset")
@@ -149,6 +150,12 @@ if F.Share.Available() then
     F.EditMode.ApplyPreset("DPS")
     F.Share.Import(d, "Shared", { layout = true })
     T.eq(F.EditMode.Preset(), "Healer", "importing with positions uses the preset")
+    -- A preset Fettle doesn't know is dropped.
+    local enc = C_EncodingUtil
+    local raw = enc.DeserializeCBOR(enc.DecompressString(enc.DecodeBase64(str:sub(#F.Share.PREFIX + 1))))
+    raw.preset = "Bogus"
+    local bogus = F.Share.PREFIX .. enc.EncodeBase64(enc.CompressString(enc.SerializeCBOR(raw)))
+    T.eq(F.Share.Decode(bogus).preset, nil, "an unknown preset is dropped")
     T.world.layoutName = "Mine"
     F.EditMode.Refresh()
 end
@@ -197,6 +204,16 @@ click(trow)
 click(w.next)
 T.check(T.world.reloaded, "reloaded after the takeover")
 T.eq(F.DB.char.migrated.Huddle, true, "Huddle taken over")
+
+-- Left unticked at Finish: kept, so the login prompt stops asking.
+F = setup({ layout = "Mine", huddle = true })
+SlashCmdList.FETTLE("wizard")
+w = _G.FettleWizardWindow
+for _ = 1, 4 do click(w.next) end
+click(w.pages.takeover.frame.rows[1])
+click(w.next)
+T.eq(F.DB.char.declined.Huddle, true, "an unticked addon counts as kept")
+T.eq(#F.Takeover.Candidates(false), 0, "and isn't offered at login again")
 
 -- Declined before: offered unticked; left unticked, it stays declined.
 F = setup({ layout = "Mine", huddle = true })
