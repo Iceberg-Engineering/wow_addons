@@ -543,7 +543,7 @@ T.eq(sets, 1, "a new one is")
 Info.coords.SetText = nil
 -- Standing still with a world position (UnitPosition, plain numbers): the
 -- map position, a new table on every call in the game, isn't asked for
--- again (MEMORY-CHURN.md, item 1).
+-- again.
 do
     local realPos = C_Map.GetPlayerMapPosition
     local asks = 0
