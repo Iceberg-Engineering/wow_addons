@@ -21,7 +21,9 @@ T.check(not text:find("PROBE BUG", 1, true), "no probe bugs out of combat")
 -- game (2026-11-25) and in the mock, and taken by SetTimerDuration; the
 -- unit is in the label.
 T.check(text:find("UnitCastingDuration(target) while casting | ok: table", 1, true), "cast duration recorded, with the unit")
-T.check(text:find("StatusBar:SetTimerDuration(UnitCastingDuration(target)) | ok", 1, true), "a timer taken recorded")
+T.check(text:find("StatusBar:SetTimerDuration(UnitCastingDuration(target)) | ok: taken", 1, true), "a timer taken recorded as taken")
+T.check(text:find("StatusBar:SetTimerDuration(UnitCastingDuration(player)) | ok: not casting", 1, true),
+    "and no cast told apart from a taken timer")
 -- Values, not only kinds, and "|" doubled so filters read as written.
 T.check(text:find("nocombat/none | C_Secrets.ShouldAurasBeSecret() | ok: false", 1, true), "whether auras are secret, as a value")
 T.check(text:find("(player,HARMFUL||RAID)", 1, true) and not text:find("HARMFUL|RAID)", 1, true), "filters with | doubled")
@@ -58,6 +60,12 @@ T.check(text:find("nocombat/none | AuraContainer button:SetAlpha (refused while 
 T.check(T.said("aura container (out of combat, made nocombat): create ok, SetUnit(target) ok, UpdateAllAuras ok."),
     "the result said in chat")
 T.eq(#T.world.auraContainers, 1, "one container")
+-- Values, not kinds: the icon count, whether auras are secret, and when the
+-- container was made.
+T.check(text:find("nocombat/none | AuraContainer:GetAuraGroupFrameCount(d) | ok: 10", 1, true), "the icon count as a number")
+T.check(text:find("nocombat/none | C_Secrets.ShouldAurasBeSecret() (container run) | ok: false", 1, true),
+    "auras not secret on the container run, as a value")
+T.check(text:find("nocombat/none | aura container made in | nocombat", 1, true), "where the container was made")
 
 -- In combat with restricted auras that error, the probe records errors and
 -- never throws itself.
@@ -75,6 +83,8 @@ T.check(text:find("combat/none | AuraContainer:UpdateAllAuras() | ok", 1, true),
 T.check(text:find("combat/none | AuraContainer button:SetAlpha (refused while auras are secret) | ERROR", 1, true),
     "a button refused while auras are secret")
 T.check(T.said("aura container (in combat, made nocombat): SetUnit(target) ok, UpdateAllAuras ok."), "said in combat too")
+T.check(text:find("combat/none | C_Secrets.ShouldAurasBeSecret() (container run) | ok: true", 1, true), "auras secret in combat, as a value")
+T.check(text:find("combat/none | aura container made in | nocombat", 1, true), "made out of combat, recorded in combat")
 T.eq(#T.world.auraContainers, 1, "still one container")
 
 -- Secret aura payloads never break the event handler.
