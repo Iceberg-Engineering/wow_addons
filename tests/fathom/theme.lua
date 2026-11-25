@@ -241,9 +241,9 @@ T.check(not ns.Themes.SetValue("Blue", "name", "x"), "derived keys refused")
 fired = 0
 T.check(ns.Themes.SetValue("Blue", "useClassColours", false), "flag set")
 T.eq(fired, 0, "no event for a theme not in use")
-T.check(ns.Themes.SetValue("Blue", "fonts", { head = "Interface\\x.ttf" }), "one font set")
+T.check(ns.Themes.SetValue("Blue", "fonts", { head = "Fonts\\MORPHEUS.ttf" }), "one font set")
 local blue = ns.Themes.Resolve("Blue")
-T.eq(blue.fonts.head, "Interface\\x.ttf", "font changed")
+T.eq(blue.fonts.head, "Fonts\\MORPHEUS.ttf", "font changed")
 T.check(blue.fonts.mono ~= nil, "other fonts kept")
 ns.Themes.SetValue("Blue", "accent", ns.Themes.builtin.neutral.accent)
 T.check(FathomDB.themes.Blue.accent == nil, "value equal to the base removed")
@@ -251,7 +251,7 @@ T.check(FathomDB.themes.Blue.accent == nil, "value equal to the base removed")
 ns.Themes.Copy("blue", "Blue2")
 local blue2 = ns.Themes.Resolve("Blue2")
 T.eq(blue2.useClassColours, false, "copy of a custom keeps flags")
-T.eq(blue2.fonts.head, "Interface\\x.ttf", "copy of a custom keeps fonts")
+T.eq(blue2.fonts.head, "Fonts\\MORPHEUS.ttf", "copy of a custom keeps fonts")
 -- Exactly one event per Set; none for a same-theme profile switch.
 fired = 0
 ns.Themes.Set("neutral")
@@ -299,9 +299,24 @@ T.reset()
 _G.GetLocale = function() return "ruRU" end
 ns = T.loadAddon("Fathom")
 T.eq(ns.theme.fonts.body, STANDARD_TEXT_FONT, "ruRU uses the game font")
-T.eq(#ns.Themes.FONT_CHOICES, 1, "only the game's font is offered there")
+do
+    local files = {}
+    for _, ch in ipairs(ns.Themes.FONT_CHOICES) do files[#files + 1] = ch.value end
+    T.eq(table.concat(files, " "), STANDARD_TEXT_FONT .. " Fonts\\ARIALN.TTF Fonts\\MORPHEUS_CYR.TTF Fonts\\SKURRI_CYR.TTF",
+        "the game's font and its Cyrillic fonts are offered there, none of Fathom's")
+end
+ns.DB.account.themes.Morph = { base = "raidsage", fonts = { head = "Fonts\\MORPHEUS.ttf", body = "Fonts\\ARIALN.TTF" } }
+T.eq(ns.Themes.Resolve("Morph").fonts.head, STANDARD_TEXT_FONT, "a Latin-only game font saved elsewhere shows as the game's font")
+T.eq(ns.Themes.Resolve("Morph").fonts.body, "Fonts\\ARIALN.TTF", "Arial Narrow, which has Cyrillic, is kept")
 ns.DB.account.themes.Lat = { base = "raidsage", fonts = { head = "Interface\\AddOns\\Fathom\\media\\fonts\\JetBrainsMono-Regular.ttf" } }
 T.eq(ns.Themes.Resolve("Lat").fonts.head, STANDARD_TEXT_FONT, "a bundled font saved elsewhere shows as the game's font")
+T.login()
+T.reset()
+_G.GetLocale = function() return "koKR" end
+ns = T.loadAddon("Fathom")
+T.eq(#ns.Themes.FONT_CHOICES, 1, "on a Korean client only the game's font is offered")
+ns.DB.account.themes.Morph = { base = "raidsage", fonts = { head = "Fonts\\ARIALN.TTF" } }
+T.eq(ns.Themes.Resolve("Morph").fonts.head, STANDARD_TEXT_FONT, "and a saved Latin game font shows as the game's font")
 T.login()
 
 T.done("theme")

@@ -764,7 +764,9 @@ end
 
 -- A picker: a button with an arrow showing the current choice; clicking
 -- lists the choices. choices() -> { { value = v, text = "..." }, ... }.
--- Esc closes the list only; a long list shows ten rows and scrolls.
+-- Esc closes the list only; a long list shows ten rows and scrolls (the
+-- wheel), with a bar on its right edge saying where it is. A choice with a
+-- font (a font file) is shown in that font.
 local ARROW = "Interface\\Buttons\\Arrow-Down-Up"
 local ROW, MAX_ROWS = 22, 10
 local popup
@@ -779,6 +781,8 @@ local function ensurePopup()
     Kit.Border(popup, "control")
     popup.rows = {}
     popup.offset = 0
+    popup.thumb = Kit.Fill(popup, "control", "ARTWORK")
+    popup.thumb:SetWidth(3)
     -- Close on a click anywhere else and when combat starts (listened for
     -- only while open).
     popup:SetScript("OnShow", function(self)
@@ -820,6 +824,8 @@ local function ensurePopup()
     end)
     function popup:Fill()
         local shown = math.min(#self.list, MAX_ROWS)
+        local more = #self.list - MAX_ROWS
+        local right = more > 0 and 5 or 1
         for i = 1, shown do
             local ch = self.list[self.offset + i]
             local row = self.rows[i]
@@ -829,8 +835,14 @@ local function ensurePopup()
             end
             row:ClearAllPoints()
             row:SetPoint("TOPLEFT", 1, -1 - (i - 1) * Kit.px(ROW))
-            row:SetPoint("TOPRIGHT", -1, -1 - (i - 1) * Kit.px(ROW))
+            row:SetPoint("TOPRIGHT", -right, -1 - (i - 1) * Kit.px(ROW))
             row:SetLabel(ch.text)
+            -- The theme's font first (a row may have shown another font).
+            styled[row.label]()
+            if type(ch.font) == "string" then
+                local _, size = row.label:GetFont()
+                if not row.label:SetFont(ch.font, size or 12, "") then styled[row.label]() end
+            end
             row:SetScript("OnClick", function()
                 self:Hide()
                 self.pick(ch.value)
@@ -839,6 +851,16 @@ local function ensurePopup()
         end
         for i = shown + 1, #self.rows do self.rows[i]:Hide() end
         self:SetHeight(shown * Kit.px(ROW) + 2)
+        if more > 0 then
+            local h = shown * Kit.px(ROW)
+            local th = math.max(8, h * MAX_ROWS / #self.list)
+            self.thumb:SetHeight(th)
+            self.thumb:ClearAllPoints()
+            self.thumb:SetPoint("TOPRIGHT", -1, -1 - (h - th) * self.offset / more)
+            self.thumb:Show()
+        else
+            self.thumb:Hide()
+        end
     end
     popup:Hide()
     return popup
