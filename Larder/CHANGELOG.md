@@ -2,7 +2,7 @@
 
 All notable changes to Larder. Versions follow [Semantic Versioning](https://semver.org/).
 
-## 0.2.2 (unreleased)
+## 0.3.0 (2026-11-25)
 
 - The No XP buff reminder and the group buff reminder widen to fit their text, so a long line no longer runs past the edge or over the next line.
 - New, off until you turn it on: a group buff reminder. Out of combat, a small box lists what you can cast that you or your party or raid are missing: your class buff (Fortitude, Arcane Intellect, Mark of the Wild, a blessing and others you know), your own buff such as Inner Fire, a paladin aura or feral form, and a warlock's healthstone. Arcane Intellect and Divine Spirit leave out members without mana. It checks when your group changes, when you leave combat, on a ready check, when you change spec and after you cast one of these buffs. Turn it on in the options window or with `/larder groupbuffs on`.

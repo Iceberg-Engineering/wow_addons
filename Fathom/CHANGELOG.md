@@ -2,7 +2,7 @@
 
 All notable changes to Fathom. Versions follow [Semantic Versioning](https://semver.org/).
 
-## 0.1.0 (unreleased)
+## 0.1.0 (2026-11-25)
 
 Fathom's first release: a complete, lightweight replacement for the game's interface, in parts you switch on one by one. Each area below says what it gives you.
 
