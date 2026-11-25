@@ -382,6 +382,10 @@ do -- tabs and windows
     eq(table.concat(keys, ","), "myalts", "only a custom channel's name is joined: no community, zone, server, numbered or spaced names")
     eq(Core.JoinableChannel("Raiders_2"), true, "a plain custom name can be joined")
     eq(Core.JoinableChannel(("x"):rep(32)), false, "a name longer than the game takes can't")
+    eq(Core.JoinableChannel(("x"):rep(31)), true, "31 letters is the game's limit and joins")
+    eq(Core.JoinableChannel(("\208\175"):rep(24)), true, "a 24-letter Cyrillic name (48 bytes) joins: letters, not bytes")
+    eq(Core.JoinableChannel(("\208\175"):rep(32)), false, "a 32-letter Cyrillic name can't")
+    eq(Core.JoinableChannel(("\228\184\173"):rep(12)), true, "a 12-character Chinese name joins")
     eq(Core.JoinableChannel("Allgemein", { allgemein = true }), false, "the client's own channel names in its language are left to the game")
 end
 

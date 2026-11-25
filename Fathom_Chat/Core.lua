@@ -805,7 +805,9 @@ end
 
 -- The game's own channels, by key, for when the client's list
 -- (EnumerateServerChannels) leaves one out: the zone and world channels
--- of an English client. Other languages' names come from the client list.
+-- of an English client. Other languages' names come from the client list;
+-- a one-word game channel that list leaves out on such a client would
+-- still be tried (one notice from the server, as before).
 local SERVER_CHANNELS = {
     general = true, trade = true, localdefense = true, worlddefense = true,
     lookingforgroup = true, guildrecruitment = true, services = true,
@@ -819,8 +821,14 @@ local SERVER_CHANNELS = {
 -- joins itself through the club), not only digits (a channel number), and
 -- not one of the game's own channels. The server answers anything else
 -- with "Invalid channel name".
+-- The 31 is the game's own Create Channel box (letters="31"), which counts
+-- letters, not bytes: a Cyrillic letter is two bytes, a Chinese one three.
+local function letters(s)
+    return select(2, s:gsub("[^\128-\191]", ""))
+end
+
 function Core.JoinableChannel(name, server)
-    if type(name) ~= "string" or name == "" or #name > 31 then return false end
+    if type(name) ~= "string" or name == "" or letters(name) > 31 then return false end
     if name:find("[%s:|]") or name:find("^%d+$") then return false end
     local key = name:lower()
     return not SERVER_CHANNELS[key] and not (server and server[key])
