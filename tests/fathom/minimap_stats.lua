@@ -340,6 +340,7 @@ T.eq(ns.LIMITS["stats.warn"][1] .. "-" .. ns.LIMITS["stats.warn"][2], "5-50", "t
 ---------------------------------------------------------------------------
 do
     local overlay = Info.overlay
+    overlay.bottom = 400 -- (the mock has no layout) well clear of the screen's bottom
     local LINES = { Info.fps, Info.latency, Info.durability }
     local function set(v)
         db.stats.position = v
@@ -353,6 +354,8 @@ do
     end
     db.stats.fps, db.stats.latency, db.stats.durability = true, true, true
     db.stats.latencyShow = "both" -- the widest line
+    W.latency = { 123, 456 } -- three digits each
+    menu:SetSize(30, 20) -- an addon menu wider than the drawer button
     W.durability = { [5] = { 8, 80 } }
     T.eq(db.stats.position, "topleft", "top left by default")
     ns.Apply()
@@ -455,7 +458,7 @@ do
         -- (The top left is as it always was: clear at the default size and
         -- text, the button check above covers the rest.)
         for _, size in ipairs(where == "topleft" and { 180 } or { 120, 180, 300 }) do
-            for _, scale in ipairs(where == "topleft" and { 1 } or { 1, 1.5 }) do
+            for _, scale in ipairs(where == "topleft" and { 1 } or { 1, 1.25, 1.5 }) do
                 db.size = size
                 ns.Apply()
                 F.Themes.SetFrameText(scale)
@@ -486,6 +489,66 @@ do
         ns.Apply()
     end
     T.eq(snapshot(), topleft, "back to the top left: where it started")
+
+    -- Beside the addon menu in the bottom left: it showing or hiding moves
+    -- the lines at once (a hook on its OnShow and OnHide).
+    set("bottomleft")
+    T.eq(Info.fps.points[1][4], 8 + 30, "bottom left: beside the 30 px addon menu")
+    menu:Hide()
+    T.eq(Info.fps.points[1][4], 8 + 18, "the menu hidden: beside the drawer button")
+    menu:Show()
+    T.eq(Info.fps.points[1][4], 8 + 30, "shown again: beside the menu")
+    -- A size the game won't give (secret) counts as none.
+    local realW, realH = menu.GetWidth, menu.GetHeight
+    menu.GetWidth = function() return Secret.new(30) end
+    menu.GetHeight = function() return Secret.new(20) end
+    ns.Apply()
+    T.eq(Info.fps.points[1][4], 8 + 18, "a secret menu width isn't read")
+    T.eq(Info.BottomReserved(), 4 + 18 + 4, "nor its height")
+    menu.GetWidth, menu.GetHeight = realW, realH
+    ns.Apply()
+
+    -- Under the map at the bottom of the screen: above the map instead,
+    -- only for Fathom's own map, and again when the map is moved or scaled.
+    set("below")
+    T.eq(Info.fps.points[1][1] .. ">" .. Info.fps.points[1][3], "TOP>BOTTOM", "below: under the map")
+    overlay.bottom = 30 -- three lines (4 + 36) would reach past the screen
+    ns.Map.holder:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 30) -- as Edit Mode moves it
+    for i, f in ipairs(LINES) do
+        local p = f.points[1]
+        T.check(p[1] == "BOTTOM" and p[2] == overlay and p[3] == "TOP", "at the screen's bottom: line " .. i .. " above the map")
+    end
+    T.eq(Info.durability.points[1][5], 4, "durability 4 above the map")
+    T.check(Info.fps.points[1][5] > Info.latency.points[1][5], "frame rate still on top")
+    overlay.bottom = 41
+    ns.Map.holder:SetScale(1) -- as Edit Mode scales it
+    T.eq(Info.fps.points[1][1], "TOP", "room for the three lines (41 > 40): under the map again")
+    overlay.bottom = 30
+    db.map.enabled = false
+    ns.Apply()
+    T.eq(Info.fps.points[1][1], "TOP", "the game's map: always under it")
+    db.map.enabled = true
+    ns.Apply()
+    T.eq(Info.fps.points[1][1], "BOTTOM", "Fathom's again: above")
+    overlay.bottom = 400
+    set("topleft")
+
+    -- The map changing size outside a settings change (its Edit Mode
+    -- scale, a resize after combat): the overlay's OnSizeChanged lays the
+    -- lines out again.
+    F.Themes.SetFrameText(1.25)
+    T.check(Info.durability:IsShown(), "180 px at 125%: all three lines")
+    Minimap:SetSize(120, 120)
+    T.check(Info.durability:IsShown(), "(not laid out yet)")
+    local onSize = overlay:GetScript("OnSizeChanged")
+    T.check(onSize ~= nil, "the overlay watches its size")
+    onSize(overlay, 120, 120)
+    T.check(not Info.durability:IsShown(), "smaller: laid out again, durability left out")
+    F.Themes.SetFrameText(1)
+    ns.Apply()
+    T.check(Info.durability:IsShown(), "back")
+    menu:SetSize(20, 20)
+    W.latency = { 31, 87 }
 
     -- The top right follows the calendar button's width (a "!" for an
     -- invitation widens it).
