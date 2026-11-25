@@ -43,7 +43,8 @@ local _, ns = ...
 -- assistant's flag).
 -- party.auras, raid.auras: buffs, debuffs and the dispel highlight (3.4,
 -- Auras.lua; AURAS-PLAN.md's defaults):
---   buffs, buffCount                  your heals over time and shields
+--   buffs, buffCount                  your buffs on them (heals over time,
+--                                     shields, long buffs)
 --   debuffs, debuffCount              the debuffs the game's raid frames
 --                                     would show
 --   dispel, dispelCount               debuffs that can be dispelled

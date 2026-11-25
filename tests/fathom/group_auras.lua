@@ -75,15 +75,20 @@ T.check(pb.parent == p1.frame and pd.parent == p1.frame, "children of the secure
 T.eq(pb.template, "CustomAuraContainerTemplate", "from the template made for addons")
 T.check(pb.level > p1.over:GetFrameLevel(), "above the bars and texts")
 
--- Buffs: your heals over time and shields, top right, growing left; no
--- aura processing (its None class would drop buffs).
+-- Buffs: yours, as the game's raid frames pick them (ProcessAura's Buff
+-- class: heals over time, shields, long buffs), top right, growing left.
+-- Not RAID_IN_COMBAT: Forever's spells lack that flag and the row stayed
+-- empty in game (2026-11-25).
 local g = pb.groups.buffs
-T.eq(g.filter, "HELPFUL|PLAYER|RAID_IN_COMBAT", "your heals over time and shields")
+T.eq(g.filter, "HELPFUL|PLAYER", "your buffs on them")
+T.check(not g.filter:find("RAID_IN_COMBAT", 1, true), "not only the ones flagged for raid frames in combat")
+T.eq(g.candidateFilters.processedAuraType, AuraUtil.AuraUpdateChangedType.Buff, "the ones the game's raid frames show as buffs")
 T.eq(g.sortMethod, AuraContainerSortMethod.Expiration, "soonest to end first")
 T.eq(g.max, 3, "three on a party frame")
 T.eq(g.layout.elementWidth, 17, "a little smaller than the debuffs")
 T.eq(g.layout.elementSpacing, 1, "spacing 1")
-T.eq(pb.policy, nil, "no aura processing on the buffs container")
+T.eq(pb.policy[1], CustomAuraContainerAuraProcessingPolicy.ProcessAura, "ProcessAura policy on the buffs container")
+T.eq(pb.policy[2], nil, "with its default options (buffs not ignored)")
 T.eq(pb.flow.anchorPoint .. "," .. pb.flow.h .. "," .. pb.flow.v, "TOPRIGHT,-1,-1", "top right, growing left")
 local pt = pb.points[1]
 T.check(pt[1] == "TOPRIGHT" and pt[2] == p1.health and pt[3] == "TOPRIGHT" and pt[4] == -2 and pt[5] == -2,

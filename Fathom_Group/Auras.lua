@@ -9,11 +9,15 @@
 --
 -- Two containers on each button, each the button's child (hidden with it,
 -- it does nothing):
---   buffs    your heals over time and shields (HELPFUL|PLAYER|RAID_IN_COMBAT,
---            soonest to end first), at the health bar's top right, growing
---            left. No aura processing here: the ProcessAura policy drops
---            every aura it classes as None from all of a container's
---            groups, buffs it doesn't show included.
+--   buffs    your buffs on them, as the game's raid frames pick them: the
+--            ProcessAura policy with HELPFUL|PLAYER and the Buff class
+--            (AuraUtil.ShouldDisplayBuff: cast by you or your pet, one you
+--            can cast on others, not a self buff), so heals over time,
+--            shields and long buffs like Fortitude; soonest to end first,
+--            so heals over time and shields lead. At the health bar's top
+--            right, growing left. Not RAID_IN_COMBAT: on Forever's spells
+--            that flag is missing, and the row stayed empty (in game,
+--            2026-11-25).
 --   debuffs  with the ProcessAura policy (the game's raid frames' rules):
 --            "debuffs" (HARMFUL classed Debuff: boss, role, priority and
 --            should-show debuffs, in the game's raid-frame order), then
@@ -46,7 +50,7 @@ ns.Auras = Auras
 
 local INSET = 2   -- from the health bar's corners
 local SPACING = 1 -- between icons (the frames are small)
-local BUFFS = "HELPFUL|PLAYER|RAID_IN_COMBAT"
+local BUFFS = "HELPFUL|PLAYER"
 -- dispelBy -> the filter for the dispel row and the highlight: what you
 -- can dispel, or anyone in the group.
 local DISPEL = { me = "HARMFUL|RAID", anyone = "HARMFUL|RAID_PLAYER_DISPELLABLE" }
@@ -92,7 +96,7 @@ local function sizes(a)
 end
 Auras.Sizes = sizes
 
--- A ProcessAura class (AuraUtil.AuraUpdateChangedType.Debuff or .Dispel);
+-- A ProcessAura class (AuraUtil.AuraUpdateChangedType.Buff, .Debuff or .Dispel);
 -- nil where the client has no such enum.
 local function class(name)
     local u = _G.AuraUtil
@@ -126,15 +130,18 @@ function Auras.Spec(b, which)
     local a = s.auras
     local size, small = sizes(a)
     if which == "buffs" then
+        local buff = class("Buff")
         return {
             unit = b.unit or "none",
             point = { "TOPRIGHT", b.health, "TOPRIGHT", -INSET, -INSET },
             growth = { h = "LEFT", v = "DOWN" },
             width = s.width - 2 * (INSET + 1),
             spacing = SPACING,
+            processAura = true, -- drops what ProcessAura classes None
             groups = {
                 { key = "buffs", filter = BUFFS, kind = "helpful", max = a.buffCount, size = small,
-                    sort = "Expiration", enabled = a.buffs == true },
+                    sort = "Expiration", candidateFilters = buff and { processedAuraType = buff } or nil,
+                    enabled = a.buffs == true },
             },
         }
     end
@@ -338,7 +345,7 @@ function Auras.Entries(kind)
     local p = kind .. ".auras."
     local entries = {
         { type = "toggle", label = L["Buffs"], key = p .. "buffs",
-            tip = L["Your heals over time and shields on each member, at the top right, the soonest to end first. The game updates them in combat too."] },
+            tip = L["Your buffs on each member, as the game's raid frames show them: heals over time, shields and buffs like Fortitude, at the top right, the soonest to end first. The game updates them in combat too."] },
         { type = "slider", label = L["Most buffs"], key = p .. "buffCount", step = 1, tip = SPILL },
         { type = "toggle", label = L["Debuffs"], key = p .. "debuffs",
             tip = L["The debuffs that matter on each member, at the bottom left, picked and ordered as the game's raid frames do: boss and important debuffs first."] },
