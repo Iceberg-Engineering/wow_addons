@@ -122,17 +122,15 @@ function UnitFrame:Layout()
         end
         self.healthText:ClearAllPoints()
         self.healthText:SetPoint("RIGHT", self.health, "RIGHT", -6, 0)
-        -- The name ends where the health text starts (it sizes to its own
-        -- text, so no maths on the secret values), or at the bar's end.
-        if s.healthText == "none" then
-            self.name:SetPoint("RIGHT", self.health, "RIGHT", -6, 0)
-        else
-            self.name:SetPoint("RIGHT", self.healthText, "LEFT", -4, 0)
-        end
-        -- Where the health text would be (it is hidden while the word
-        -- shows), so the word never sits on top of the name.
+        -- A chain from the bar's right end: health text, then the status
+        -- word (Dead, Offline), then the name. Each sizes to its own text
+        -- (no maths on secret values), and only one of the first two has
+        -- any text at a time, so the name always stops before whichever
+        -- shows. With health text "none" it stays empty (hidden), so the
+        -- chain still ends at the bar.
         self.status:ClearAllPoints()
-        self.status:SetPoint("RIGHT", self.health, "RIGHT", -6, 0)
+        self.status:SetPoint("RIGHT", self.healthText, "LEFT", 0, 0)
+        self.name:SetPoint("RIGHT", self.status, "LEFT", -4, 0)
         self.name:SetShown(s.showName)
         self.level:SetShown(s.showLevel)
         self.healthText:SetShown(s.healthText ~= "none")
