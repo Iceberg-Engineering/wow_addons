@@ -76,11 +76,11 @@ end
 Auras.Wants = wants
 
 -- What a button needs from the theme: no time left (the game's raid frames
--- hide it too). With "Show tooltips on icons" (tooltips: on for party, off
--- for raid frames by default) the icons take the pointer and show the
--- aura's tooltip on hover (not in combat on raid frames); off, they take
--- no pointer at all, so it stays on the unit button under them (@mouseover
--- macros, hover-casting). Clicks always pass through. A change is a
+-- hide it too). With "Show tooltips on icons" (tooltips, on by default)
+-- the icons take the pointer and show the aura's tooltip on hover (not in
+-- combat on raid frames); off, they take no pointer at all. @mouseover
+-- casts reach the unit either way (in game, Linus 2026-11-25). Clicks
+-- always pass through. A change is a
 -- restyle: it reaches the icons only while the game lets addon code touch
 -- them (out of combat, auras not secret), and waits until then.
 local function look(kind)
@@ -215,8 +215,8 @@ local function applyButton(b, style)
                 -- The look first, so a row added now draws with it. Also
                 -- for a container shown again: while it was off it took
                 -- no restyle of its own wanting, and its icons must not
-                -- keep an old look (an icon taking the pointer with
-                -- tooltips off would break @mouseover).
+                -- keep an old look (an icon taking the pointer, or
+                -- showing a tooltip, with tooltips off).
                 if style or h.wanted == false then h:Restyle(look(b.kind)) end
                 h:Apply(Auras.Spec(b, which))
                 if which == "debuffs" then highlight(b, h) end
@@ -325,7 +325,7 @@ end
 local LATER = L["While the game keeps buffs and debuffs hidden from addons (in combat, and in some dungeons and raids), the change shows once that ends."]
 -- On each count slider.
 local SPILL = L["Large counts on small frames can spill outside the frame."]
-local TOOLTIPS = L["On: point at an icon to see what it is. Off lets mouseover macros and hover-casting work over the icons, as the pointer stays on the frame under them. Clicks always reach the frame."]
+local TOOLTIPS = L["On: point at an icon to see what it is. Off: no tooltips on the icons. Clicks always reach the frame."]
 local DISPEL_CHOICES = {
     { value = "me", text = L["You"] },
     { value = "anyone", text = L["Anyone in your group"] },

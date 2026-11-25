@@ -164,9 +164,9 @@ end
 -- What a button needs from the theme, copied (so a button never reads the
 -- database or the theme later). opts: time (show the time left, default
 -- true), tooltipInCombat (default true), motion (the icons take the
--- pointer, for their tooltip; default true. Off: no aura tooltip, and the
--- pointer stays on the frame under them, so @mouseover and hover-casting
--- work there).
+-- pointer, for their tooltip; default true. Off: no aura tooltip, the
+-- pointer stays on the frame under them. @mouseover casts reach the unit
+-- either way, in game: Linus 2026-11-25).
 function AuraRow.Look(opts)
     opts = opts or {}
     local t = ns.theme or ns.Themes.builtin.raidsage

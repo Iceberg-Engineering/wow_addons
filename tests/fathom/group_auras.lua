@@ -185,7 +185,7 @@ T.eq(rd.groups.debuffs.layout.elementWidth, 14, "raid: 14 px debuffs")
 T.eq(rd.groups.dispel.max, 1, "raid: one you can dispel")
 T.check(rd.slots.highlight ~= nil, "raid: the highlight")
 T.eq(rd.groups.debuffs.buttons[1].acHideTooltipInCombat, true, "raid: no aura tooltip in combat")
-T.eq(rd.groups.debuffs.buttons[1].mouseMotion, false, "raid: icons take no pointer (@mouseover, hover-casting)")
+T.check(rd.groups.debuffs.buttons[1].mouseMotion ~= false, "raid: icons take the pointer for their tooltip (@mouseover still reaches the unit in game)")
 T.eq(rd.groups.debuffs.buttons[1].mouseClicks, false, "nor clicks")
 T.eq(rd.flow.lineSize, 72 - 6, "raid: rows no wider than the frame")
 
@@ -353,15 +353,15 @@ ns.SetWhich("party", "game")
 T.check(not byKey["party.auras.buffs"].enabledWhen(), "greyed with the game's party frames")
 ns.SetWhich("party", "fathom")
 
--- "Show tooltips on icons": on for party, off for raid by default; off,
--- the icons take no pointer (@mouseover, hover-casting); clicks always
--- pass through. A restyle: never while the buttons are closed.
+-- "Show tooltips on icons": on by default for both; off, the icons take
+-- no pointer (no tooltips); clicks always pass through. A restyle: never while the buttons are closed.
 local tt = byKey["party.auras.tooltips"]
 T.eq(tt.label, "Show tooltips on icons", "the tooltips toggle")
-T.check(tt.tip:find("Off lets mouseover macros and hover-casting work over the icons", 1, true), "its tip says the trade-off")
+T.check(tt.tip:find("Off: no tooltips on the icons.", 1, true), "its tip says what off does")
+T.check(not tt.tip:find("mouseover", 1, true), "and no longer that off is needed for mouseover casting")
 T.check(tt.tip:find("the change shows once that ends", 1, true), "and that a change can wait")
 T.eq(db.party.auras.tooltips, true, "party: on by default")
-T.eq(db.raid.auras.tooltips, false, "raid: off by default")
+T.eq(db.raid.auras.tooltips, true, "raid: on by default too (Linus, 2026-11-25)")
 db.party.auras.buffs, db.party.auras.debuffs, db.party.auras.dispel = false, false, false
 T.check(not tt.enabledWhen(), "greyed with every icon row off")
 db.party.auras.buffs, db.party.auras.debuffs, db.party.auras.dispel = true, true, true
@@ -371,13 +371,13 @@ local rIcon = rd.groups.debuffs.buttons[1]
 T.check(pIcon.mouseMotion ~= false, "party icon: takes the pointer")
 -- The raid's setting changed in the database but not applied: a party
 -- change must not apply it.
-db.raid.auras.tooltips = true
+db.raid.auras.tooltips = false
 db.party.auras.tooltips = false
 page.onChange(host, "party.auras.tooltips", false)
 T.eq(pIcon.mouseMotion, false, "off, out of combat: at once")
 T.eq(pIcon.mouseClicks, false, "clicks still pass through")
-T.eq(rIcon.mouseMotion, false, "a party setting leaves the raid icons alone (their pending change not applied)")
-db.raid.auras.tooltips = false
+T.eq(rIcon.mouseMotion, true, "a party setting leaves the raid icons alone (their pending change not applied)")
+db.raid.auras.tooltips = true
 -- A row off while tooltips change: shown again, its icons have the new look.
 local pBuffs = handles(ns.kindButtons.party[1]).buffs
 local buffIcon = pBuffs.container.groups.buffs.buttons[1]
@@ -391,26 +391,26 @@ page.onChange(host, "party.auras.tooltips", false)
 db.party.auras.buffs = true
 page.onChange(host, "party.auras.buffs", true)
 T.check(pBuffs.container:IsEnabled(), "buffs on again")
-T.eq(buffIcon.mouseMotion, false, "with tooltips off now: no pointer on them (@mouseover works)")
--- Raid tooltips switched on in combat: waits until the game opens the icons.
+T.eq(buffIcon.mouseMotion, false, "with tooltips off now: no pointer on them")
+-- Raid tooltips switched off in combat: waits until the game opens the icons.
 T.enterCombat()
 T.world.aurasSecret = true
 local refusedBefore = T.world.auraButtonRefusals or 0
-db.raid.auras.tooltips = true
-page.onChange(host, "raid.auras.tooltips", true)
-T.eq(rIcon.mouseMotion, false, "in combat: not touched")
+db.raid.auras.tooltips = false
+page.onChange(host, "raid.auras.tooltips", false)
+T.eq(rIcon.mouseMotion, true, "in combat: not touched")
 T.eq(T.world.auraButtonRefusals or 0, refusedBefore, "without trying")
 T.eq(#T.world.secureCalls, 0, "nothing protected")
 T.leaveCombat()
-T.eq(rIcon.mouseMotion, false, "combat over, auras still secret: still waiting")
+T.eq(rIcon.mouseMotion, true, "combat over, auras still secret: still waiting")
 T.world.aurasSecret = false
 T.fire("ADDON_RESTRICTION_STATE_CHANGED", 4, 0)
-T.eq(rIcon.mouseMotion, true, "once open: raid icons take the pointer")
+T.eq(rIcon.mouseMotion, false, "once open: raid icons take no pointer")
 T.eq(rIcon.mouseClicks, false, "and clicks still pass through")
 T.eq(rIcon.acHideTooltipInCombat, true, "raid: still no tooltip in combat")
-db.party.auras.tooltips, db.raid.auras.tooltips = true, false
+db.party.auras.tooltips, db.raid.auras.tooltips = true, true
 ns.Apply()
-T.check(pIcon.mouseMotion == true and rIcon.mouseMotion == false, "back to the defaults")
+T.check(pIcon.mouseMotion == true and rIcon.mouseMotion == true, "back to the defaults")
 -- A profile with other choices, while the party frames are the game's
 -- (their containers off): switched back, the icons have the profile's look.
 F.DB.CreateProfile("NoTips")
