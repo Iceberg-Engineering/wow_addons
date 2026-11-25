@@ -109,6 +109,37 @@ local realCFF = _G.CreateFontFamily
 _G.CreateFontFamily = nil
 T.eq(ns.Windows.LineFamily("x", 13, ""), nil, "no family without CreateFontFamily")
 _G.CreateFontFamily = realCFF
+-- A file the client refuses (not loaded yet): tried on a hidden font
+-- string of Chinwag's own first, then the game chat font's file as the
+-- roman member.
+T.world.refusedFonts[F.Themes.FONTS.mono] = true
+F.Themes.SetChosenFont("body", F.Themes.FONTS.mono)
+T.eq(face(view), ARIALN, "a refused file falls back to the game's chat font")
+T.eq(member(family(view), "roman").file, ARIALN, "as the family's roman member")
+T.world.refusedFonts[F.Themes.FONTS.mono] = nil
+ns.Options.lookChanged()
+T.eq(face(view), F.Themes.FONTS.mono, "the file once the client takes it")
+F.Themes.SetChosenFont("body", "")
+ns.Options.lookChanged()
+-- The other alphabets read from the game chat font's own family where it
+-- has one (GetFontObjectForAlphabet), the built-in list otherwise.
+local function alphabetFont(file)
+    local o = T.newObject("Font")
+    o.font = { file, 14, "OUTLINE" }
+    return o
+end
+_G.ChatFontNormal.alphabets = { korean = alphabetFont("Fonts\\K_Pagetext.TTF"), russian = alphabetFont("Fonts\\FRIZQT___CYR.TTF") }
+local fam = ns.Windows.LineFamily("Fonts\\Probe.ttf", 15, "OUTLINE")
+T.eq(member(fam, "korean").file, "Fonts\\K_Pagetext.TTF", "korean member read from the game")
+T.eq(member(fam, "russian").file, "Fonts\\FRIZQT___CYR.TTF", "russian member read from the game")
+T.eq(member(fam, "simplifiedchinese").file, "Fonts\\ARHei.ttf", "an alphabet the game doesn't report: the list's file")
+_G.ChatFontNormal.alphabets = nil
+fam = ns.Windows.LineFamily("Fonts\\Probe.ttf", 16, "OUTLINE")
+T.eq(member(fam, "korean").file, "Fonts\\2002.TTF", "no game member: the list's file")
+rawset(_G.ChatFontNormal, "GetFontObjectForAlphabet", false)
+fam = ns.Windows.LineFamily("Fonts\\Probe.ttf", 17, "OUTLINE")
+T.eq(member(fam, "korean").file, "Fonts\\2002.TTF", "a client without the method: the list's file")
+rawset(_G.ChatFontNormal, "GetFontObjectForAlphabet", nil)
 -- A damaged value is repaired to the default.
 T.eq(ns.Core.Sanitize({ themeFont = "yes" }).themeFont, true, "a damaged value back to on")
 

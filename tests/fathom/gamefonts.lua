@@ -145,6 +145,7 @@ _G.GetFonts = function()
     return { "Fancy24Font", "Number18Font", "GameFontBoldExtra", "SystemFont_NamePlate", "ChatFontLarge",
         "CombatTextFont", "DamageNumberFont", "SomeAddonFont", "GameFontNormal", "NoSuchFont" }
 end
+T.fire("ADDON_LOADED", "Blizzard_Y") -- a new list: the kept one is dropped
 G.Set(true)
 T.eq(found.Fancy24Font.font[1], Th.Font("head"), "a Fancy font in the Headings font")
 T.eq(found.Number18Font.font[1], Th.Font("mono"), "a Number font in the Numbers font")
@@ -153,6 +154,19 @@ for _, n in ipairs({ "SystemFont_NamePlate", "ChatFontLarge", "CombatTextFont", 
     T.eq(found[n].font[1], FRIZ, n .. " left alone")
 end
 T.eq(G.Names().GameTooltipHeaderText, "bodyBold", "the fixed list's role wins")
+-- The list is built once, not on every apply; ADDON_LOADED rebuilds it.
+local realGetFonts, lists = _G.GetFonts, 0
+_G.GetFonts = function() lists = lists + 1 return realGetFonts() end
+G.Apply()
+G.Apply()
+G.Names()
+T.eq(lists, 0, "GetFonts not called again while the list is kept")
+T.fire("ADDON_LOADED", "Blizzard_Z")
+G.Names()
+T.eq(lists, 1, "a game addon loading builds it once more")
+T.advance(0.1)
+T.eq(lists, 1, "and the apply that follows reuses it")
+_G.GetFonts = realGetFonts
 G.Set(false)
 T.eq(found.Fancy24Font.font[1], FRIZ, "discovered objects given back too")
 _G.GetFonts = nil

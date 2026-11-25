@@ -123,7 +123,11 @@ local function roleOf(name)
 end
 GameFonts.RoleOf = roleOf
 
+-- Built once and kept: a game addon loading later (ADDON_LOADED) may add
+-- font objects, so that clears it.
+local known
 function GameFonts.Names()
+    if known then return known end
     local out = {}
     if type(GetFonts) == "function" then
         local ok, names = pcall(GetFonts)
@@ -136,6 +140,7 @@ function GameFonts.Names()
         end
     end
     for name, role in pairs(ROLES) do out[name] = role end
+    known = out
     return out
 end
 
@@ -218,6 +223,7 @@ end)
 -- frame however many addons load together; not before the first apply.
 local queued
 ns.On("ADDON_LOADED", function()
+    known = nil
     if not ready or queued or not GameFonts.IsOn() then return end
     queued = true
     C_Timer.After(0, function()
