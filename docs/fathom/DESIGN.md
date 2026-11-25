@@ -1092,7 +1092,7 @@ One row per part of Fathom, kept as each part's items merge. Item-by-item status
 | LFG (from Huddle) | Merged |
 | Larder | Merged |
 | Units | Building (2.1 to 2.4, 2.15 and 2.16 merged; heal prediction and absorbs on the player, target and focus frames with 3.3; the unit tooltip on mouseover with R3.6; target and focus buffs and debuffs with 2.14, through the game's aura container for addons, not yet confirmed in game) |
-| Group (party/raid, healer tools) | Building (3.1 party frames, 3.2 raid frames, 3.3 heal prediction and absorbs, 3.5 range fading and status icons and 3.6 click-casting merged; R3.6 the unit tooltip and a raid preview merged; 3.4 buffs, debuffs and the dispel highlight in review, through the game's aura container for addons, not yet confirmed in game) |
+| Group (party/raid, healer tools) | Building (3.1 party frames, 3.2 raid frames, 3.3 heal prediction and absorbs, 3.5 range fading and status icons and 3.6 click-casting merged; R3.6 the unit tooltip and a raid preview merged; 3.4 buffs, debuffs and the dispel highlight merged, through the game's aura container for addons, not yet confirmed in game) |
 | ActionBars | Building (2.5, 2.6, 2.7, 2.8 merged) |
 | Bags | Merged (3.7: one window, search, quality and item level, sell junk, Bagnon detection; 3.8: bank window, sorting, categories; 5.3: upgrade arrows) |
 | Auras | Merged into Skins (2.9: the game's buff and debuff frames restyled) |
