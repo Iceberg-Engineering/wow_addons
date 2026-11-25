@@ -445,6 +445,8 @@ local function rowSpec()
     return SPEC
 end
 
+local hideGen = 0 -- bumped on every run: only the latest run's hide counts
+
 local function auraContainerChecks()
     local said = {}
     local function step(label, check, fn)
@@ -485,7 +487,9 @@ local function auraContainerChecks()
             return
         end
     end
-    -- A row hidden after an earlier in-combat run comes back for this one.
+    -- A row hidden after an earlier in-combat run comes back for this one,
+    -- and that run's pending hide no longer counts.
+    hideGen = hideGen + 1
     if handle then pcall(handle.SetShown, handle, true) end
     -- From another unit, so SetUnit really changes (the same token does nothing).
     step("SetUnit(target)", "AuraContainer:SetUnit(player then target)", function()
@@ -528,7 +532,10 @@ local function auraContainerChecks()
         -- of the screen has done its job, so it goes after a short look.
         -- (SetShown is what the in-combat step above just proved works.)
         print("|cffff8000Fathom Probe|r: the test icons near the top of the screen hide in 30 seconds.")
-        C_Timer.After(30, function() pcall(handle.SetShown, handle, false) end)
+        local gen = hideGen
+        C_Timer.After(30, function()
+            if gen == hideGen then pcall(handle.SetShown, handle, false) end
+        end)
     end
 end
 
