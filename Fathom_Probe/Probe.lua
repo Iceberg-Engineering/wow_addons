@@ -263,6 +263,34 @@ local function shown(v)
     if type(v) == "number" or type(v) == "boolean" then return tostring(v) end
     return describeOne(v)
 end
+-- Like try, but records the values themselves (shown; plain strings as
+-- they are), not only their kinds.
+local function tryValues(check, fn, ...)
+    local packed = { n = 0 }
+    local function capture(...)
+        packed.n = select("#", ...)
+        for i = 1, packed.n do packed[i] = (select(i, ...)) end
+    end
+    capture(pcall(fn, ...))
+    if not packed[1] then
+        local err = packed[2]
+        local msg = describeOne(err) == "string" and err:gsub("^.-:%d+: ", "") or "non-string error"
+        record(check, "ERROR: " .. msg:sub(1, 140))
+        return false
+    end
+    if packed.n < 2 then
+        record(check, "ok: nothing")
+        return true
+    end
+    local parts = {}
+    for i = 2, packed.n do
+        local v = packed[i]
+        local plain = not (issecretvalue and issecretvalue(v))
+        parts[#parts + 1] = (plain and type(v) == "string") and v:sub(1, 60) or shown(v)
+    end
+    record(check, "ok: " .. table.concat(parts, ","))
+    return true, unpack(packed, 2, packed.n)
+end
 local function calculatorChecks()
     record("CreateUnitHealPredictionCalculator exists", tostring(type(CreateUnitHealPredictionCalculator) == "function"))
     record("UnitGetDetailedHealPrediction exists", tostring(type(UnitGetDetailedHealPrediction) == "function"))
@@ -341,7 +369,7 @@ local function castChecks(unit)
             if select(10, UnitCastingInfo(unit)) == nil then return "not casting" end
             return UnitCastingDuration(unit) -- recorded as SECRET, table or userdata
         end)
-        try("StatusBar:SetTimerDuration(UnitCastingDuration(" .. unit .. "))", function()
+        tryValues("StatusBar:SetTimerDuration(UnitCastingDuration(" .. unit .. "))", function() -- taken or not casting
             if select(10, UnitCastingInfo(unit)) == nil then return "not casting" end
             local bar = widget("StatusBar", "castTimer")
             bar:SetTimerDuration(UnitCastingDuration(unit))
@@ -366,9 +394,7 @@ local AURA_FIELDS = { "auraInstanceID", "spellId", "name", "icon", "duration", "
     "dispelName", "sourceUnit", "isFromPlayerOrPlayerPet", "isHelpful", "isHarmful" }
 
 local function auraChecks(unit)
-    -- The answer itself (true or false), not only its kind.
-    local okSecret, aurasSecret = pcall(C_Secrets.ShouldAurasBeSecret)
-    record("C_Secrets.ShouldAurasBeSecret()", okSecret and ("ok: " .. shown(aurasSecret)) or "ERROR")
+    tryValues("C_Secrets.ShouldAurasBeSecret()", C_Secrets.ShouldAurasBeSecret) -- true or false, not only its kind
     try("C_Secrets.ShouldUnitAuraIndexBeSecret(" .. unit .. ",1,HELPFUL)", function()
         return C_Secrets.ShouldUnitAuraIndexBeSecret(unit, 1, "HELPFUL")
     end)
@@ -513,12 +539,13 @@ local function auraContainerChecks()
         end)
         step("Refresh", "AuraRow handle:Refresh() in combat", function() handle:Refresh() end)
     end
-    try("AuraContainer:GetAuraGroupFrameCount(d)", function() return container:GetAuraGroupFrameCount("d") end)
+    record("aura container made in", containerMadeIn or "not made")
+    tryValues("AuraContainer:GetAuraGroupFrameCount(d)", function() return container:GetAuraGroupFrameCount("d") end)
     -- Expected refused while auras are secret (in combat), allowed otherwise.
     try("AuraContainer button:SetAlpha (refused while auras are secret)", function()
         container:GetAuraGroupFrame("d", 1):SetAlpha(1)
     end)
-    try("C_Secrets.ShouldAurasBeSecret() (container run)", C_Secrets.ShouldAurasBeSecret)
+    tryValues("C_Secrets.ShouldAurasBeSecret() (container run)", C_Secrets.ShouldAurasBeSecret)
     -- What the game refused inside Fathom's initializeFrame (or later):
     -- each step's first error, "none" when every hand-over worked.
     if AuraRow and AuraRow.Problems then
