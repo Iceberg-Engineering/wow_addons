@@ -158,10 +158,12 @@ end
 -- read half way through. The animations' glow and shine pieces are left
 -- alone.
 local HEADER_ART_ALPHA = 1
--- Which header each animation fades back in (weak keys, our own table):
--- one shared OnFinished handler, so an update builds no closure
--- (MEMORY-CHURN.md, item 3; header runs on every tracker update).
-local animHeader = setmetatable({}, { __mode = "k" })
+-- Which header each animation fades back in (our own table, never fields
+-- on the game's frames): one shared OnFinished handler, so the header walk,
+-- which runs on every tracker and module update, builds no closure. The
+-- table holds at most one entry per header animation; the game never frees
+-- those, so it doesn't need weak keys.
+local animHeader = {}
 local function headerAnimFinished(anim)
     local h = animHeader[anim]
     if h then skin.style:Dim(h.Background, HEADER_ART_ALPHA) end
