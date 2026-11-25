@@ -246,6 +246,54 @@ do
     T.eq(asked, 0, "the map's name is asked for once while the map is open")
     T.eq(formats, 0, "standing still formats no words")
 end
+-- Standing still with a world position (UnitPosition, plain numbers):
+-- the map positions, a new table each in the game, aren't asked for again
+-- (MEMORY-CHURN.md, item 2). Here the player is on another map than the
+-- one shown: two reads a tick before.
+do
+    local realPos = C_Map.GetPlayerMapPosition
+    local reads = 0
+    C_Map.GetPlayerMapPosition = function(...) reads = reads + 1 return realPos(...) end
+    W.worldPos = { -9000.5, 120.25 }
+    tick()
+    T.eq(readout(), "Player 42.3, 65.1 (Elwynn Forest)", "the same words with a world position")
+    local before = reads
+    for _ = 1, 50 do tick() end
+    T.eq(reads, before, "standing still: no map position read")
+    -- (Measured on the player's position, the part read ten times a
+    -- second; the mock's frames make garbage of their own on each tick.)
+    collectgarbage("collect")
+    collectgarbage("stop")
+    local kb = collectgarbage("count")
+    for _ = 1, 100 do Coords.Player() end
+    kb = collectgarbage("count") - kb
+    collectgarbage("restart")
+    T.check(kb < 1, ("ten seconds standing still make next to no garbage (%.2f KB)"):format(kb))
+    W.mapPos, W.worldPos = { 0.5, 0.25 }, { -9001, 120.25 }
+    tick()
+    T.eq(readout(), "Player 50.0, 25.0 (Elwynn Forest)", "moving: read again")
+    T.eq(reads, before + 2, "once (on the map shown, then the best map)")
+    -- Another map shown, standing still: read again on that map.
+    map:SetMapID(1429)
+    tick()
+    T.eq(readout(), "Player 50.0, 25.0", "the map shown changed: read on it")
+    map:SetMapID(1415)
+    tick()
+    T.eq(readout(), "Player 50.0, 25.0 (Elwynn Forest)", "and back")
+    -- No world position, or a secret one: every tick, as before.
+    W.worldPos = nil
+    before = reads
+    for _ = 1, 5 do tick() end
+    T.eq(reads, before + 10, "no world position: read every tick")
+    W.worldPos, W.worldPosSecret = { -9001, 120.25 }, true
+    before = reads
+    for _ = 1, 5 do tick() end
+    T.eq(reads, before + 10, "a secret world position: the same")
+    W.worldPos, W.worldPosSecret = nil, nil
+    W.mapPos = { 0.4231, 0.6512 }
+    tick()
+    C_Map.GetPlayerMapPosition = realPos
+end
 -- A name that can't be read (on another best map; a name read once is
 -- kept until the map closes).
 W.mapID = 1430

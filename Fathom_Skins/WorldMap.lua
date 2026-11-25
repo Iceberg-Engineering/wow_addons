@@ -182,8 +182,7 @@ end
 -- map shown; else on the best map for them, with that map's name (nil
 -- when the name can't be read, as the position then can't be told apart
 -- from the cursor's on the map shown). Returns x, y[, name].
-function Coords.Player()
-    if not (C_Map and C_Map.GetBestMapForUnit and C_Map.GetPlayerMapPosition) then return nil end
+local function playerNow()
     local shown = shownMap()
     if shown then
         local x, y = positionOn(shown)
@@ -197,6 +196,43 @@ function Coords.Player()
     if shown == nil then return x, y end
     local name = mapName(best)
     if not name then return nil end
+    return x, y, name
+end
+
+-- The player's world position (UnitPosition: plain numbers, no table), or
+-- nil when the game gives none (instances), errors or keeps it secret.
+local function worldPosition()
+    if not UnitPosition then return nil end
+    local ok, wy, wx = pcall(UnitPosition, "player")
+    if not ok then return nil end
+    wx, wy = number(wx), number(wy)
+    if not wx or not wy then return nil end
+    return wx, wy
+end
+
+-- The player's position (playerNow), worked out again only when the player
+-- moved, the map shown changed or the best map for them did:
+-- GetPlayerMapPosition makes a new table on every call, ten (or twenty)
+-- times a second while the map is open (MEMORY-CHURN.md, item 2). Without
+-- a readable world position it is read every time, as before. Forgotten
+-- when the map opens and closes.
+local last = {} -- valid, wx, wy, shown, best, x, y, name
+function Coords.Player()
+    if not (C_Map and C_Map.GetBestMapForUnit and C_Map.GetPlayerMapPosition) then return nil end
+    local wx, wy = worldPosition()
+    if not wx then
+        last.valid = nil
+        return playerNow()
+    end
+    local shown = shownMap()
+    local ok, best = pcall(C_Map.GetBestMapForUnit, "player")
+    best = ok and number(best) or nil
+    if last.valid and last.wx == wx and last.wy == wy and last.shown == shown and last.best == best then
+        return last.x, last.y, last.name
+    end
+    local x, y, name = playerNow()
+    last.valid, last.wx, last.wy, last.shown, last.best = true, wx, wy, shown, best
+    last.x, last.y, last.name = x, y, name
     return x, y, name
 end
 
@@ -297,6 +333,7 @@ local function start()
     local s = Skins.Settings(skin)
     if not (holder and holder:IsVisible() and type(s) == "table" and s.coords) then return end
     waited = 0
+    wipe(last)
     Coords.Update()
     holder:SetScript("OnUpdate", onUpdate)
 end
@@ -304,6 +341,7 @@ end
 local function stop()
     if holder then holder:SetScript("OnUpdate", nil) end
     mapNames = {}
+    wipe(last)
 end
 Coords.Running = function() return holder ~= nil and holder:GetScript("OnUpdate") ~= nil end
 
