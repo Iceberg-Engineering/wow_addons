@@ -895,6 +895,13 @@ function Frame:SetFontObject(obj)
     self.fontObject, self.font = obj, nil
 end
 function Frame:GetFontObject() return rawget(self, "fontObject") end
+-- Font:GetFontObjectForAlphabet(alphabet): the family member's Font for
+-- that alphabet (a family made by CreateFontFamily, or a test's own font
+-- with .alphabets = { [alphabet] = Font }); nil for an alphabet it hasn't.
+function Frame:GetFontObjectForAlphabet(alphabet)
+    local a = rawget(self, "alphabets")
+    return a and a[alphabet] or nil
+end
 -- On a font string the text colour and the vertex colour are one colour
 -- (as in the client: SetVertexColor recolours the text).
 function Frame:SetTextColor(r, g, b, a)
@@ -2071,9 +2078,13 @@ function T.reset()
     _G.CreateFontFamily = function(name, members)
         assert(type(name) == "string" and type(members) == "table", "CreateFontFamily(name, members)")
         local f = newObject("Font", name)
+        f.alphabets = {}
         for _, m in ipairs(members) do
             assert(m.alphabet and m.file and m.height and m.flags, "a member needs alphabet, file, height and flags")
             if m.alphabet == "roman" then f.font = { m.file, m.height, m.flags } end
+            local member = newObject("Font")
+            member.font = { m.file, m.height, m.flags }
+            f.alphabets[m.alphabet] = member
         end
         f.members = members
         _G[name] = f

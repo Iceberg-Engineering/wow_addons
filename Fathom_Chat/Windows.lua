@@ -580,14 +580,41 @@ function Windows.LineFont(p)
     return gameFile, flags
 end
 
--- The game chat font's members for the other alphabets (Blizzard_Fonts_
--- Shared, NumberFont_Shadow_Med, which ChatFontNormal inherits).
+-- The game chat font's members for the other alphabets: read from the
+-- game (ChatFontNormal:GetFontObjectForAlphabet) where it can say; this
+-- table (Blizzard_Fonts_Shared, NumberFont_Shadow_Med, which
+-- ChatFontNormal inherits) only when it can't.
 local OTHERS = {
     { "russian", "Fonts\\ARIALN.TTF" },
     { "korean", "Fonts\\2002.TTF" },
     { "simplifiedchinese", "Fonts\\ARHei.ttf" },
     { "traditionalchinese", _G.WOW_PROJECT_ID == _G.WOW_PROJECT_MAINLINE and "Fonts\\arheiuhk_bd.TTF" or "Fonts\\bHEI01B.TTF" },
 }
+local function otherFile(alphabet, fallback)
+    local chat = ChatFontNormal
+    if chat and type(chat.GetFontObjectForAlphabet) == "function" then
+        local ok, obj = pcall(chat.GetFontObjectForAlphabet, chat, alphabet)
+        if ok and type(obj) == "table" and type(obj.GetFont) == "function" then
+            local file = obj:GetFont()
+            if type(file) == "string" and file ~= "" then return file end
+        end
+    end
+    return fallback
+end
+
+-- A font file the client refuses (not loaded yet) can't be a member: tried
+-- first on a hidden font string of Chinwag's own.
+local probe
+function Windows.Usable(file, size, flags)
+    if not probe then
+        local holder = CreateFrame("Frame")
+        holder:Hide()
+        probe = holder:CreateFontString()
+    end
+    local ok, set = pcall(probe.SetFont, probe, file, size, flags)
+    return ok and set ~= false
+end
+
 local families = {} -- ["file|size|flags"] = font family made for it
 local familyCount = 0
 function Windows.LineFamily(file, size, flags)
@@ -596,7 +623,7 @@ function Windows.LineFamily(file, size, flags)
     if families[key] then return families[key] end
     local members = { { alphabet = "roman", file = file, height = size, flags = flags } }
     for _, m in ipairs(OTHERS) do
-        members[#members + 1] = { alphabet = m[1], file = m[2], height = size, flags = flags }
+        members[#members + 1] = { alphabet = m[1], file = otherFile(m[1], m[2]), height = size, flags = flags }
     end
     familyCount = familyCount + 1
     local ok, family = pcall(CreateFontFamily, ns.host.prefix .. "ChatLineFont" .. familyCount, members)
@@ -608,6 +635,10 @@ end
 local function applyLook(f)
     setInset(f)
     local file, flags = Windows.LineFont(profile)
+    if not Windows.Usable(file, profile.fontSize, flags) then
+        -- Refused: the game's chat font's own file.
+        file = ChatFontNormal and ChatFontNormal:GetFont() or STANDARD_TEXT_FONT
+    end
     local family = Windows.LineFamily(file, profile.fontSize, flags)
     for _, v in ipairs(f.views) do
         if family then v:SetFontObject(family)
