@@ -20,7 +20,7 @@ end
 -- Mock world
 ---------------------------------------------------------------------------
 
-local raises = 0
+local raises, topLevel = 0, 1
 local function mockObject(extra)
     local o = { shown = false, text = "", scripts = {}, hooks = {}, events = {}, lines = {}, alpha = 1 }
     local methods = {
@@ -39,11 +39,18 @@ local function mockObject(extra)
         SetSize = function(self, w, h) self.width, self.height = w, h end,
         SetResizeBounds = function(self, ...) self.resizeBounds = { ... } end,
         GetFrameLevel = function(self) return rawget(self, "level") or 1 end,
-        SetFrameLevel = function(self, l) self.level = l end,
+        SetFrameLevel = function(self, l)
+            self.level = l
+            topLevel = math.max(topLevel, l)
+        end,
         SetToplevel = function(self, on) self.toplevel = on end,
-        -- The client puts a raised frame above the others in its strata:
-        -- the order of raises is what the tests read.
-        Raise = function(self) raises = raises + 1 self.raisedAt = raises end,
+        -- The client puts a raised frame above the others in its strata.
+        Raise = function(self)
+            raises = raises + 1
+            self.raisedAt = raises
+            topLevel = topLevel + 1
+            self.level = topLevel
+        end,
         GetFont = function() return "font" end,
         SetScript = function(self, name, fn) self.scripts[name] = fn end,
         GetScript = function(self, name) return self.scripts[name] end,
@@ -703,13 +710,39 @@ do
     check(zf.raisedAt and zf.raisedAt > af.raisedAt, "a whisper in Zed's window brings it to the front")
     cf1:AddMessage("[Amy] whispers: me too", 1, 0.5, 1, 6, nil, nil, "CHAT_MSG_WHISPER", { "me too", "Amy" })
     check(af.raisedAt > zf.raisedAt, "and one in Amy's brings hers")
+    local amyLevel, n = af:GetFrameLevel(), raises
+    cf1:AddMessage("[Amy] whispers: still here", 1, 0.5, 1, 6, nil, nil, "CHAT_MSG_WHISPER", { "still here", "Amy" })
+    eq(raises, n, "a window already in front isn't raised again")
+    eq(af:GetFrameLevel(), amyLevel, "so its level doesn't keep climbing")
+    main.bar.scripts.OnMouseDown(main.bar)
+    cf1:AddMessage("[Amy] whispers: hello?", 1, 0.5, 1, 6, nil, nil, "CHAT_MSG_WHISPER", { "hello?", "Amy" })
+    eq(raises, n + 1, "after a click on another window's bar, a whisper raises Amy's again")
+    zf.tabs[1].scripts.OnMouseDown(zf.tabs[1])
+    cf1:AddMessage("[Amy] whispers: ok", 1, 0.5, 1, 6, nil, nil, "CHAT_MSG_WHISPER", { "ok", "Amy" })
+    eq(raises, n + 2, "and after a click on another window's tab")
     local before = raises
     cf1:AddMessage("[Amy] says: hello", 1, 1, 1, 1, nil, nil, "CHAT_MSG_SAY", { "hello", "Amy" })
     eq(raises, before, "other chat raises nothing")
+    check(af:GetFrameLevel() > Windows.Level(nWin + 2), "raises lifted Amy's level")
     Windows.Build(profile)
+    eq(af:GetFrameLevel(), Windows.Level(nWin + 2), "a rebuild puts raised windows back at their own level")
     eq(main:GetFrameLevel(), 1, "a rebuild keeps the order: main")
     check(zf:GetFrameLevel() < af:GetFrameLevel() and zf:GetFrameLevel() > main:GetFrameLevel(), "and the whisper windows above it")
     eq(Windows.Level(nWin + 1), zf:GetFrameLevel(), "levels come from the window's place, as after a /reload")
+    -- The game's input box can sit at a high level of its own.
+    local box = ChatFrame1EditBox
+    box:SetFrameLevel(500)
+    Windows.PlaceEditBoxes()
+    eq(box:GetFrameLevel(), main:GetFrameLevel() + 2, "the input box just above the main window's lines")
+    check(Windows._boxBackground(box):GetFrameLevel() < box:GetFrameLevel(), "its background behind it")
+    local setLevel = box.SetFrameLevel
+    box.SetFrameLevel = function() end -- one that stays high anyway
+    box.level = 500
+    Windows.PlaceEditBoxes()
+    box.SetFrameLevel = setLevel
+    check(main.grip:GetFrameLevel() < zf:GetFrameLevel(), "the main window's grip never above a whisper window")
+    check(main.grip:GetFrameLevel() >= main:GetFrameLevel() + 10, "but still above the window's own parts")
+    Windows.PlaceEditBoxes()
     check(last(zv) ~= "[Amy] whispers: hi", "Amy's whisper not in Zed's window")
     local f1 = Windows.Frame(1)
     f1.unread[2] = true
