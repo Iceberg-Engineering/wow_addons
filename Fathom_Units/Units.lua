@@ -62,6 +62,7 @@ local function apply()
     cp:Layout()
     cp:Enable(db.classPower.enabled)
     shown.classPower = db.classPower.hideGame
+    if ns.range then ns.range:Enable() end
     ns.Hide.Apply(shown)
 end
 ns.Apply = apply
@@ -78,6 +79,9 @@ for _, def in ipairs(CASTS) do
     host:AddMovable(cb.frame, "cast." .. def.key, { label = def.label, point = "CENTER", x = def.x, y = def.y, presets = presets(def) })
 end
 
+-- Range to the target (roadmap 5.7), over the target frame.
+ns.range = ns.NewRange(frames.target)
+
 ns.classPower = ns.NewClassPower()
 host:AddMovable(ns.classPower.frame, "classPower", { label = "Class power", point = "CENTER", x = -180, y = -172,
     presets = presets({ healer = { -340, -25 }, tank = { -160, -172 } }) })
@@ -89,6 +93,7 @@ host:On("THEME_CHANGED", function()
     for _, uf in pairs(frames) do uf:Style() end
     for _, cb in pairs(casts) do cb:Style() end
     ns.classPower:Style()
+    ns.range:Style()
 end)
 
 ---------------------------------------------------------------------------
@@ -171,6 +176,8 @@ local function frameEntries(key, title)
         { type = "toggle", label = "Name", key = key .. ".showName" },
         { type = "toggle", label = "Level", key = key .. ".showLevel" },
         { type = "dropdown", label = "Health text", key = key .. ".healthText", choices = HEALTH_TEXT },
+        key == "target" and { type = "toggle", label = L["Distance to your target"], key = "target.range",
+            tip = L["Shows about how far away your target is, such as \"8-20 yd\", above the target frame. In combat it can be less exact, and it shows nothing when the game keeps the answer hidden."] } or nil,
     })) do list[#list + 1] = e end
     return list
 end

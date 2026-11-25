@@ -25,7 +25,7 @@ local FATHOM_API = {
     "RegisterStateDriver", "SecureCmdOptionParse", "UnregisterStateDriver", "RegisterUnitWatch", "UnregisterUnitWatch",
     "RegisterAttributeDriver", "SecureHandlerWrapScript", "SecureHandlerSetFrameRef",
     "UnitExists", "UnitName", "UnitFullName", "GetNormalizedRealmName", "UnitClass", "UnitLevel", "UnitHealth", "UnitHealthMax", "UnitPower",
-    "UnitPowerMax", "UnitPowerType", "UnitInRange", "UnitIsDeadOrGhost", "UnitIsConnected", "UnitIsUnit", "UnitHasVehicleUI", "UnitHasVehiclePlayerFrameUI",
+    "UnitPowerMax", "UnitPowerType", "UnitInRange", "CheckInteractDistance", "C_SpellBook", "IsPlayerSpell", "UnitIsDeadOrGhost", "UnitIsConnected", "UnitIsUnit", "UnitHasVehicleUI", "UnitHasVehiclePlayerFrameUI",
     "UnitIsPlayer", "UnitGroupRolesAssigned", "UnitCastingInfo", "UnitChannelInfo", "UnitReaction",
     "UnitIsEnemy", "UnitIsFriend", "UnitCanAttack", "UnitAffectingCombat", "UnitGUID", "UnitRace", "UnitSex",
     "GetSpecialization", "C_SpecializationInfo", "GetSpecializationInfo", "GetSpecializationRole", "IsInGroup", "IsInRaid",
