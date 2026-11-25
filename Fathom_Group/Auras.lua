@@ -277,6 +277,8 @@ end
 
 -- Said on the settings that redraw the icons themselves.
 local LATER = L["While the game keeps buffs and debuffs hidden from addons (in combat, and in some dungeons and raids), the change shows once that ends."]
+-- On each count slider.
+local SPILL = L["Large counts on small frames can spill outside the frame."]
 local DISPEL_CHOICES = {
     { value = "me", text = L["You"] },
     { value = "anyone", text = L["Anyone in your group"] },
@@ -299,13 +301,13 @@ function Auras.Entries(kind)
     local entries = {
         { type = "toggle", label = L["Buffs"], key = p .. "buffs",
             tip = L["Your heals over time and shields on each member, at the top right, the soonest to end first. The game updates them in combat too."] },
-        { type = "slider", label = L["Most buffs"], key = p .. "buffCount", step = 1 },
+        { type = "slider", label = L["Most buffs"], key = p .. "buffCount", step = 1, tip = SPILL },
         { type = "toggle", label = L["Debuffs"], key = p .. "debuffs",
             tip = L["The debuffs that matter on each member, at the bottom left, picked and ordered as the game's raid frames do: boss and important debuffs first."] },
-        { type = "slider", label = L["Most debuffs"], key = p .. "debuffCount", step = 1 },
+        { type = "slider", label = L["Most debuffs"], key = p .. "debuffCount", step = 1, tip = SPILL },
         { type = "toggle", label = L["Debuffs that can be dispelled"], key = p .. "dispel",
             tip = L["After the other debuffs, the ones that can be dispelled, each edged in its colour: blue for magic, purple for a curse, brown for a disease, green for poison."] },
-        { type = "slider", label = L["Most debuffs that can be dispelled"], key = p .. "dispelCount", step = 1 },
+        { type = "slider", label = L["Most debuffs that can be dispelled"], key = p .. "dispelCount", step = 1, tip = SPILL },
         { type = "slider", label = L["Icon size"], key = p .. "size", step = 1,
             tip = L["The debuffs' size; buffs are a little smaller."] .. " " .. LATER },
         { type = "toggle", label = L["Highlight the frame"], key = p .. "highlight",
