@@ -1,6 +1,7 @@
 -- Fathom_DataBars: one bar. A plain frame (never protected) that moves in
 -- Edit Mode, holding what shows: a background, a lighter bar behind the
--- fill (rested XP), the fill, a 1px border and centred text. The frame
+-- fill (rested XP), two quest XP bars between them, the fill, a 1px
+-- border and centred text. The frame
 -- itself stays put while there is nothing to show (so Edit Mode can still
 -- move it); only what it holds hides. It hides in pet battles, as the
 -- game's bars do, on the pet battle events: the frame isn't protected, so
@@ -43,11 +44,24 @@ function ns.NewBar(key)
     self.rested:SetPoint("TOPLEFT", body, "TOPLEFT", 1, -1)
     self.rested:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", -1, 1)
     self.rested:Hide()
+    -- Quest XP (5.10): every quest in the log (fainter) over rested, the
+    -- quests ready to turn in over that, the fill on top. Each runs from
+    -- the bar's start, so what shows of it is the part past the one above.
+    local level = self.rested:GetFrameLevel()
+    self.questAll = CreateFrame("StatusBar", nil, body)
+    self.questDone = CreateFrame("StatusBar", nil, body)
+    for i, q in ipairs({ self.questAll, self.questDone }) do
+        q:SetStatusBarTexture(WHITE)
+        q:SetPoint("TOPLEFT", body, "TOPLEFT", 1, -1)
+        q:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", -1, 1)
+        q:SetFrameLevel(level + i)
+        q:Hide()
+    end
     self.fill = CreateFrame("StatusBar", nil, body)
     self.fill:SetStatusBarTexture(WHITE)
     self.fill:SetPoint("TOPLEFT", body, "TOPLEFT", 1, -1)
     self.fill:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", -1, 1)
-    self.fill:SetFrameLevel(self.rested:GetFrameLevel() + 1)
+    self.fill:SetFrameLevel(level + 3)
     self.edge = Kit.Border(body, "line2")
     self.text = self.fill:CreateFontString(nil, "OVERLAY")
     self.text:SetPoint("CENTER", body, "CENTER", 0, 0)
@@ -103,6 +117,7 @@ function Bar:Style()
     if self.colour then self:SetColour(self.colour) end
     if self.restedColour then self.rested:SetStatusBarColor(host:Color(self.restedColour)) end
     if self.restedAlpha then self.rested:SetAlpha(self.restedAlpha) end
+    if self.questColour then self:QuestColours() end
 end
 
 -- token: a theme colour, or { r, g, b } for a fixed one.
@@ -135,6 +150,36 @@ function Bar:SetRested(value, max, token, alpha)
     self.rested:SetMinMaxValues(0, max)
     self.rested:SetValue(value)
     self.rested:Show()
+end
+
+function Bar:QuestColours()
+    local r, g, b = host:Color(self.questColour)
+    self.questDone:SetStatusBarColor(r, g, b)
+    self.questDone:SetAlpha(1)
+    self.questAll:SetStatusBarColor(r, g, b)
+    self.questAll:SetAlpha(self.questAllAlpha or 1)
+end
+
+local function segment(q, v, max)
+    if v then
+        q:SetMinMaxValues(0, max)
+        q:SetValue(v)
+        q:Show()
+    else
+        q:Hide()
+    end
+end
+
+-- Quest XP past the fill: the quests ready to turn in up to done, every
+-- quest up to all (fainter), each out of max; nil for none. The caller
+-- keeps them within max.
+function Bar:SetQuest(done, all, max, token, allAlpha)
+    if done or all then
+        self.questColour, self.questAllAlpha = token, allAlpha
+        self:QuestColours()
+    end
+    segment(self.questDone, done, max)
+    segment(self.questAll, all, max)
 end
 
 -- What the bar holds shows (true) or not (false); the frame stays.

@@ -15,6 +15,11 @@ local Data, Hide = ns.Data, ns.Hide
 -- tests/fathom/databars.lua checks every built-in theme.
 local XP_COLOUR, RESTED_COLOUR, DONE_COLOUR = "accent", "mana", "dim"
 local RESTED_ALPHA = 1
+-- Quest XP (5.10) in the theme's good colour (green in both built-in
+-- themes, apart from the accent and mana): solid for the quests ready to
+-- turn in, fainter for the rest of the log. Each at least 3:1 against
+-- the empty bar (tests/fathom/databars_questxp.lua, every built-in theme).
+local QUEST_COLOUR, QUEST_ALL_ALPHA = "good", 0.6
 
 local xpBar = ns.NewBar("xp")
 local repBar = ns.NewBar("rep")
@@ -35,10 +40,66 @@ local XP_EVENTS = {
     { "ENABLE_XP_GAIN" }, { "DISABLE_XP_GAIN" }, { "PLAYER_UPDATE_RESTING" }, { "PLAYER_ENTERING_WORLD" },
 }
 
+---------------------------------------------------------------------------
+-- Quest XP (5.10): the reward XP of the quests in the log, past the fill.
+-- Only on Fathom's bar (the game's bar is left alone, so an addon drawing
+-- quest XP there never doubles up with this). The log is read only while
+-- the setting is on and the bar has XP to show, and then only when it
+-- changed: QUEST_LOG_UPDATE is heard (often many times a second) and
+-- coalesced into one read QUEST_DELAY seconds after the first; a level
+-- up (reward XP scales with level), entering the world and turning the
+-- setting on read it again at once. An XP update alone uses what was read.
+---------------------------------------------------------------------------
+
+local QUEST_DELAY = 0.5
+local quest = { listening = false, dirty = true, pending = false, done = 0, all = 0, doneCount = 0, allCount = 0 }
+ns.quest = quest
+local questEvents = CreateFrame("Frame")
+ns.questEvents = questEvents
+
+local function questFlush()
+    quest.pending = false
+    quest.dirty = true
+    ns.UpdateXP()
+end
+questEvents:SetScript("OnEvent", function()
+    if quest.pending then return end
+    quest.pending = true
+    C_Timer.After(QUEST_DELAY, questFlush)
+end)
+
+-- Listen for quest log changes only while wanted; when listening starts,
+-- what was read before may be old.
+local function questListen(on)
+    if on == quest.listening then return end
+    quest.listening = on
+    if on then
+        quest.dirty = true
+        pcall(questEvents.RegisterEvent, questEvents, "QUEST_LOG_UPDATE")
+    else
+        questEvents:UnregisterAllEvents()
+    end
+end
+
+-- The sums, read again if the log changed. mode: "done" or "all".
+local function questSums(mode)
+    if quest.dirty or (mode == "all") ~= quest.withAll then
+        local q = Data.QuestXP(mode == "all")
+        quest.done, quest.doneCount, quest.all, quest.allCount = q.done, q.doneCount, q.all, q.allCount
+        quest.withAll, quest.dirty = mode == "all", false
+    end
+    return quest
+end
+
 function ns.UpdateXP(levelHint)
-    if not xpBar.on then return end
     local s = host:GetDB().xp
+    local mode = s.quest == "done" and "done" or s.quest == "all" and "all" or nil
+    if not xpBar.on then
+        questListen(false)
+        return
+    end
     local d = Data.XP(levelHint)
+    questListen(mode ~= nil and d.earning)
     if not d.earning then
         -- Nothing to earn (the highest level, or XP gain turned off), or
         -- nothing known (no readable numbers): a full bar only for the
@@ -50,23 +111,47 @@ function ns.UpdateXP(levelHint)
         xpBar:SetColour(DONE_COLOUR)
         xpBar:Set(1, 1, s.text ~= "none" and (d.disabled and L["XP gain is off"] or L["Highest level"]) or "")
         xpBar:SetRested(nil)
+        xpBar:SetQuest(nil)
         xpBar:SetShown(true)
         xpBar:RefreshTip()
         return
     end
     local text = Data.Text(s.text, d.cur, d.max)
     local rested = s.rested and d.rested > 0
-    if rested and (s.text == "percent" or s.text == "full") then
+    local percent = s.text == "percent" or s.text == "full"
+    if rested and percent then
         text = L["%s (%d%% rested)"]:format(text, Data.Percent(d.rested, d.max))
+    end
+    -- Past the fill, in this order: quests ready to turn in, the rest of
+    -- the log (with "all"), then rested XP (it is spent on kills, not on
+    -- quests, so it starts where turning them in would leave the bar).
+    -- Each stops at the level's end.
+    local done, all, ahead = nil, nil, 0
+    if mode then
+        local q = questSums(mode)
+        if q.done > 0 then
+            done = math.min(d.cur + q.done, d.max)
+            if percent then
+                text = L["%s +%d%% quests"]:format(text, Data.Percent(q.done, d.max))
+            elseif s.text ~= "none" then
+                text = L["%s +%s quest XP"]:format(text, Data.Number(q.done))
+            end
+        end
+        ahead = q.done
+        if mode == "all" and q.all > q.done then
+            all, ahead = math.min(d.cur + q.all, d.max), q.all
+        end
     end
     xpBar:SetColour(XP_COLOUR)
     xpBar:Set(d.cur, d.max, text)
-    xpBar:SetRested(rested and math.min(d.cur + d.rested, d.max) or nil, d.max, RESTED_COLOUR, RESTED_ALPHA)
+    xpBar:SetQuest(done, all, d.max, QUEST_COLOUR, QUEST_ALL_ALPHA)
+    xpBar:SetRested(rested and math.min(d.cur + ahead + d.rested, d.max) or nil, d.max, RESTED_COLOUR, RESTED_ALPHA)
     xpBar:SetShown(true)
     xpBar:RefreshTip()
 end
 
 function xpBar.OnEvent(_, event, ...)
+    if event == "PLAYER_LEVEL_UP" or event == "PLAYER_ENTERING_WORLD" then quest.dirty = true end
     if event == "PLAYER_LEVEL_UP" then
         ns.UpdateXP((...))
     else
@@ -83,6 +168,14 @@ xpBar.Tip = function(tip)
         tip:AddLine(L["%s to the next level"]:format(Data.Number(d.max - d.cur)), 1, 1, 1)
         if d.rested > 0 then
             line(tip, L["Rested: %s (%d%% of a level)"]:format(Data.Number(d.rested), Data.Percent(d.rested, d.max)), RESTED_COLOUR)
+        end
+        local mode = host:GetDB().xp.quest
+        if quest.listening and (mode == "done" or mode == "all") then
+            local q = questSums(mode)
+            line(tip, L["Quests ready to turn in: %s XP (%d%% of a level)"]:format(Data.Number(q.done), Data.Percent(q.done, d.max)), QUEST_COLOUR)
+            if mode == "all" then
+                line(tip, L["All quests in your log: %s XP (%d%% of a level)"]:format(Data.Number(q.all), Data.Percent(q.all, d.max)), QUEST_COLOUR)
+            end
         end
     end
     if d.resting then line(tip, L["You are resting, so rested XP builds up."], "muted") end
@@ -245,6 +338,12 @@ local xp = {
 for _, e in ipairs(size("xp")) do xp[#xp + 1] = e end
 xp[#xp + 1] = { type = "toggle", label = L["Rested XP"], key = "xp.rested",
     tip = L["Rested XP shows as a blue part past your XP (the theme's mana colour), and as a percent in the text."] }
+xp[#xp + 1] = { type = "dropdown", label = L["Quest XP"], key = "xp.quest", choices = {
+        { value = "off", text = L["Off"] },
+        { value = "done", text = L["Quests ready to turn in"] },
+        { value = "all", text = L["All quests in your log"] },
+    },
+    tip = L["The XP your quests will give, as a green part past your XP: quests ready to turn in, or all quests in your log (the ones not ready yet fainter). Only on {name}'s XP bar, not the game's."] }
 xp[#xp + 1] = { type = "toggle", label = L["Hide at the highest level"], key = "xp.hideAtMax",
     tip = L["The XP bar goes away at the level cap and while you have turned XP gain off. Untick it to keep a full bar there."] }
 local REP_CHOICE = Which.Entry(WHICH)

@@ -3362,6 +3362,44 @@ function T.installDataBars(opts)
         return f.name, f.reaction, f.currentReactionThreshold, f.nextReactionThreshold, f.currentStanding, f.factionID
     end
     if opts.classic then return end
+    -- The quest log (forever QuestLogDocumentation.lua): W.quests holds
+    -- entries { header = true } or { id, xp, complete, ready, hidden,
+    -- task, bounty }; GetInfo gives a QuestInfo for each, GetQuestLogRewardXP
+    -- the total XP (and the base XP) for a quest in the log, else 0.
+    -- W.questCalls counts GetInfo calls.
+    W.quests, W.questCalls = {}, 0
+    local function byID(id)
+        for _, q in ipairs(W.quests) do if q.id == id and not q.header then return q end end
+    end
+    _G.C_QuestLog = {
+        GetNumQuestLogEntries = function()
+            local n = 0
+            for _, q in ipairs(W.quests) do if not q.header then n = n + 1 end end
+            return #W.quests, n
+        end,
+        GetInfo = function(i)
+            W.questCalls = W.questCalls + 1
+            local q = W.quests[i]
+            if not q then return nil end
+            return { title = q.title or "Quest", questLogIndex = i, questID = q.header and 0 or q.id, level = 10,
+                isHeader = q.header == true, isHidden = q.hidden == true, isTask = q.task == true,
+                isBounty = q.bounty == true, isCollapsed = false, isOnMap = false }
+        end,
+        IsComplete = function(id)
+            local q = byID(id)
+            return q ~= nil and q.complete == true
+        end,
+        ReadyForTurnIn = function(id)
+            local q = byID(id)
+            if not q then return nil end
+            return q.ready == true
+        end,
+    }
+    _G.GetQuestLogRewardXP = function(id)
+        local q = byID(id)
+        local v = q and q.xp or 0
+        return v, v
+    end
     _G.C_Reputation = {
         GetWatchedFactionData = function() return W.watched end,
         IsFactionParagon = function(id) return W.paragon[id] ~= nil end,

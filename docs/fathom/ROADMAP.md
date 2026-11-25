@@ -228,7 +228,7 @@ Linus (2026-11-25) wants to drop Enhance QoL and keep OneForAll, so nothing here
 | 5.7 | Units: range to target as text on the target frame ("8-20 yd") from a short ladder of spell and interact checks, a few times a second only while a target exists; nothing when the answers are secret | 2.1 | Merged |
 | 5.8 | Units: a personal resource bar (detached player health and power) on `Fathom.UnitBars` | 2.1 | Not started |
 | 5.9 | DataBars: an honor track (check the Forever honor API first) | 4.3 | Not started |
-| 5.10 | DataBars: quest-XP overlay on Fathom's XP bar (completed quests' reward XP); off when Fathom's bar isn't shown | 4.3 | Not started |
+| 5.10 | DataBars: quest-XP overlay on Fathom's XP bar (completed quests' reward XP); off when Fathom's bar isn't shown | 4.3 | Merged |
 
 Later, for other players switching from Enhance QoL (EQOL-GAP.md part B, items 11 to 29): Gear on the inspect frame, bind type and gear marks in bags, gold across characters, bag search keywords, BoP confirms, a CVar page, tooltip IDs and filters, whisper sound, unit frame fading, micro menu and bag bar on mouseover, `/way`, sound muting, a cursor ring, item counts in tooltips, a teleport menu, declining strangers' invites, auto-unwrapping mounts. Planned when a player asks.
 
