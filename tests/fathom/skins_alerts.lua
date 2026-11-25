@@ -825,6 +825,44 @@ T.eq(st.fonts[fs], "Fonts\\FRIZQT__.TTF", "and the game's font still the one rec
 st:RestoreAll()
 T.eq(fs.font[1], "Fonts\\FRIZQT__.TTF", "restore gives back the game's")
 
+-- A message frame (the error text) is a font of its own: after a SetFont
+-- the client reports the frame itself as its font object, and
+-- SetFontObject(itself) errors. Never recorded, never set (in game,
+-- 2026-11-25: "Can't create a font object loop" on a font pick).
+do
+    local st2 = ns.NewStyle("loop", skin)
+    local mf = T.newObject("MessageFrame", nil, UIParent)
+    mf:SetFontObject(_G.ErrorFont)
+    mf.SetFontObject = function(self, o)
+        if o == self then error("Can't create a font object loop") end
+        rawset(self, "fontObject", o)
+    end
+    local realSet = mf.SetFont
+    mf.SetFont = function(self, ...)
+        local ok = realSet(self, ...)
+        rawset(self, "fontObject", self) -- the client's answer for a message frame
+        return ok
+    end
+    -- First recorded while it still follows ErrorFont (its template's).
+    st2:Font(mf, "bodyBold")
+    T.eq(st2.objects[mf], _G.ErrorFont, "recorded following ErrorFont")
+    T.check(st2.objects[mf] ~= mf, "the frame itself is never recorded as its font object")
+    -- The game's text changes under it (the game fonts switch): recorded again.
+    mf.font[1] = "Fonts\\ARIALN.TTF"
+    st2:Font(mf, "bodyBold")
+    T.eq(st2.objects[mf], _G.ErrorFont, "nor when it is recorded again: ErrorFont is kept")
+    local ok, err = pcall(st2.RestoreAll, st2)
+    T.check(ok, "restore raises no loop error: " .. tostring(err))
+    T.eq(mf:GetFontObject(), _G.ErrorFont, "and it follows ErrorFont again, as the game set it up")
+    -- One that really follows a font object still gets it back.
+    local st3 = ns.NewStyle("follow", skin)
+    local fs3 = T.newObject("FontString", nil, UIParent)
+    fs3:SetFontObject(_G.ErrorFont)
+    st3:Font(fs3, "body")
+    st3:RestoreAll()
+    T.eq(fs3:GetFontObject(), _G.ErrorFont, "a font string follows its font object again")
+end
+
 ---------------------------------------------------------------------------
 -- The settings tab, at 100% and 130% text
 ---------------------------------------------------------------------------

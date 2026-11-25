@@ -144,7 +144,14 @@ function Style:Font(fs, role)
     if self.fonts[fs] == nil or (done and not sameFile(done[2], file)) then
         self.fonts[fs] = file
         if fs:GetObjectType() ~= "Font" and type(fs.GetFontObject) == "function" then
-            self.objects[fs] = fs:GetFontObject() or nil
+            -- A message frame (the error text) is a font of its own: once
+            -- given a font, the client reports the frame itself as its
+            -- font object, and SetFontObject(itself) errors ("Can't create
+            -- a font object loop", seen in game 2026-11-25, a font picked
+            -- while the game's text was in Fathom's fonts). Never record
+            -- that; keep what was recorded before.
+            local object = fs:GetFontObject()
+            if object ~= fs then self.objects[fs] = object or nil end
         end
     end
     -- A font string that can't use the file answers false; a Font object
@@ -423,10 +430,9 @@ end
 function Style:RestoreAll()
     for fs, file in pairs(self.fonts) do
         local object = self.objects[fs]
-        if object then
-            -- Following its font object again (and so the game's text size).
-            fs:SetFontObject(object)
-        else
+        -- Following its font object again (and so the game's text size);
+        -- if the client won't (a loop), the file it had at its size.
+        if not (object and object ~= fs and pcall(fs.SetFontObject, fs, object)) then
             local _, size, flags = fs:GetFont()
             if ns.readable(size) then fs:SetFont(file, size, flags or "") end
         end
