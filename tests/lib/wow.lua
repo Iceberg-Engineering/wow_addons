@@ -2762,6 +2762,15 @@ function T.reset()
             if name then return { mapID = mapID, name = name } end
         end,
     }
+    -- W.worldPos = { x, y }: UnitPosition("player") (returns y, x, z and
+    -- the instance ID, plain numbers; nil without W.worldPos, as in many
+    -- instances). W.worldPosSecret returns secret numbers.
+    _G.UnitPosition = function(u)
+        if u ~= "player" or not W.worldPos then return nil end
+        local x, y = W.worldPos[1], W.worldPos[2]
+        if W.worldPosSecret then return Secret.new(y), Secret.new(x), 0, 0 end
+        return y, x, 0, 0
+    end
     _G.GetRealZoneText = function() return W.zone or "Elwynn Forest" end
     -- Performance and gear: W.framerate (GetFramerate), W.latency { home,
     -- world } in ms (GetNetStats: bandwidth in, out, then the two),
