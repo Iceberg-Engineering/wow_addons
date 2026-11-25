@@ -256,6 +256,7 @@ local function refreshTabPicker()
         end
     end
     for i = n + 1, #tabPool do tabPool[i]:Hide() end
+    f.tabChips = tabPool -- (the tests read them)
     chat.pickerH = flow(items, chat, 0, 0, PANEL_W)
     layout()
 end
