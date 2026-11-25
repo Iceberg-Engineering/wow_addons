@@ -52,7 +52,8 @@ local _, ns = ...
 --   highlight                         the frame edged in the dispel colour
 --   tooltips                          icons take the pointer and show the
 --                                     aura's tooltip (off: no tooltips;
---                                     @mouseover works either way)
+--                                     @mouseover macros work either way
+--                                     on party frames)
 --   dispelBy                          "me" (your spells) or "anyone" in the
 --                                     group, for the dispel row and highlight
 -- raidTools: the game's raid tools panel (CompactRaidFrameManager: raid

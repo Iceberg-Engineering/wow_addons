@@ -79,7 +79,8 @@ Auras.Wants = wants
 -- hide it too). With "Show tooltips on icons" (tooltips, on by default)
 -- the icons take the pointer and show the aura's tooltip on hover (not in
 -- combat on raid frames); off, they take no pointer at all. @mouseover
--- casts reach the unit either way (in game, Linus 2026-11-25). Clicks
+-- macros reach the unit either way (party frames, in game, Linus
+-- 2026-11-25; raid frames and hover-casting not yet tried). Clicks
 -- always pass through. A change is a
 -- restyle: it reaches the icons only while the game lets addon code touch
 -- them (out of combat, auras not secret), and waits until then.
