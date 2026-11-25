@@ -30,7 +30,7 @@ DB.ACCOUNT = {
     fonts = {},          -- [body|bodyBold|head|mono] = font file over every theme's (Theme.lua, Themes.Font)
     frameText = 1,       -- text on Fathom's frames in the world, as a factor (Themes.FrameText)
     windowText = 1,      -- text in Fathom's windows, as a factor (Themes.WindowText, from the next login)
-    minimap = { hide = false, angle = 165 }, -- the minimap button (Minimap.lua; keep the angle in step)
+    minimap = { hide = false, angle = 185 }, -- the minimap button (Minimap.lua; keep the angle in step)
     global = {},         -- [moduleKey] = settings, for global-scope modules
     profiles = { ["?"] = { theme = "raidsage" } }, -- [profileName][moduleKey] = settings; .theme = theme name
     themes = { ["?"] = {} }, -- [custom theme name] = { base = "raidsage", <token> = value, ... }

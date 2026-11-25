@@ -66,7 +66,7 @@ T.check(bar ~= nil, "made when switched on")
 local f = bar.frame
 T.check(f:IsShown(), "shown (always)")
 local point, x, y = F.EditMode.Position("Units.personal")
-T.eq(point .. "," .. x .. "," .. y, "CENTER,0,-64", "movable in Edit Mode, below the middle of the screen")
+T.eq(point .. "," .. x .. "," .. y, "CENTER,0,-52", "movable in Edit Mode, below the middle of the screen")
 T.eq(f.width, 160, "width from settings")
 T.eq(f.height, 10 + 6 + 3, "health, power and three 1 px gaps")
 T.eq(bar.health.value, 800, "health")

@@ -265,6 +265,50 @@ db.size = 180
 ns.Apply()
 
 ---------------------------------------------------------------------------
+-- Fathom's minimap button, at its default angle, clear of the lines down
+-- the top left and of the drawer button and addon menu in the bottom left
+-- (at 165 degrees it sat on the frame rate and latency lines), on the
+-- square map (the default) and the round one, at the default map size and
+-- text size. In the map's own units from its centre.
+---------------------------------------------------------------------------
+do
+    local button = _G.FathomMinimapButton
+    T.check(button ~= nil and button:IsShown(), "Fathom's minimap button is on the map")
+    T.eq(F.DB.account.minimap.angle, F.MinimapButton.DEFAULT_ANGLE, "at its default angle")
+    local function meet(a, b) return a[1] < b[3] and b[1] < a[3] and a[2] < b[4] and b[2] < a[4] end
+    local step = 12
+    for _, shape in ipairs({ "square", "round" }) do
+        db.shape = shape
+        db.stats.fps, db.stats.latency, db.stats.durability = true, true, true
+        W.durability = { [5] = { 40, 80 } }
+        ns.Apply()
+        F.MinimapButton.Refresh()
+        local w, h = Minimap:GetWidth(), Minimap:GetHeight()
+        T.eq(w .. "x" .. h, "180x180", shape .. ": the map at its default size")
+        local p = button.points[1]
+        T.check(p[1] == "CENTER" and p[2] == Minimap and p[3] == "CENTER", shape .. ": the button on the map's centre")
+        local bw, bh = button:GetWidth(), button:GetHeight()
+        local b = { p[4] - bw / 2, p[5] - bh / 2, p[4] + bw / 2, p[5] + bh / 2 }
+        local n = 0
+        for _, f in ipairs({ Info.fps, Info.latency, Info.durability }) do
+            T.check(f:IsShown(), shape .. ": every status line shows")
+            local q = f.points[1]
+            local fw = f.GetStringWidth and f:GetStringWidth() or f:GetWidth()
+            local l, t = -w / 2 + q[4], h / 2 + q[5]
+            local line = { l, t - step, l + math.max(fw, 1), t }
+            n = n + 1
+            T.check(not meet(b, line), ("%s: the button clear of status line %d (button %d,%d to %d,%d)"):format(shape, n,
+                b[1], b[2], b[3], b[4]))
+        end
+        local corner = -h / 2 + Info.BottomReserved()
+        T.check(b[2] > corner, shape .. ": the button clear of the drawer button and addon menu")
+    end
+    db.shape = "square"
+    W.durability = { [5] = { 8, 80 } }
+    ns.Apply()
+end
+
+---------------------------------------------------------------------------
 -- Settings page
 ---------------------------------------------------------------------------
 local page = F.settingsPages.Minimap

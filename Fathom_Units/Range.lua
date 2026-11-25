@@ -135,8 +135,11 @@ Range.__index = Range
 function ns.NewRange(uf)
     local self = setmetatable({ uf = uf }, Range)
     self.text = uf.frame:CreateFontString(nil, "OVERLAY")
-    self.text:SetPoint("BOTTOMLEFT", uf.frame, "TOPLEFT", 0, 2)
-    self.text:SetJustifyH("LEFT")
+    -- Left of the frame, in the gap towards the player frame: above it the
+    -- text sat on the player cast bar (Damage and Tank) and below it on the
+    -- target cast bar (Healer); tests/fathom/layout.lua.
+    self.text:SetPoint("RIGHT", uf.frame, "LEFT", -4, 0)
+    self.text:SetJustifyH("RIGHT")
     self.events = CreateFrame("Frame")
     self.events:SetScript("OnEvent", function(_, event)
         if event == "SPELLS_CHANGED" then built = false end

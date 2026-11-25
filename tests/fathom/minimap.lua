@@ -27,7 +27,10 @@ local b = _G.FathomMinimapButton
 T.check(b ~= nil and b:IsShown(), "shown at login")
 local p = b.points[1]
 T.eq(p[1], "CENTER", "on the minimap")
-T.check(p[4] < 0 and p[5] > 0, "left of centre by default, clear of the game's bottom-left button")
+-- 185 degrees: just below level with the centre, clear of the game's
+-- button at the bottom left (about 225) and of Fathom's lines down the
+-- top left of its map (minimap_stats.lua).
+T.check(p[4] < 0 and p[5] < 0 and p[5] > -15, "left of centre by default, level with it: clear of the game's bottom-left button")
 T.eq(F.DB.ACCOUNT.minimap.angle, F.MinimapButton.DEFAULT_ANGLE, "one default angle")
 
 -- Dragging moves it around the edge and saves the angle.

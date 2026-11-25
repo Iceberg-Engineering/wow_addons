@@ -192,7 +192,7 @@ ns.Apply()
 db.shape = "square"
 ns.Apply()
 T.check(math.abs(button.points[1][4] - button.points[1][5]) < 0.001 and button.points[1][4] > 90, "Fathom's button moved into the square's corner")
-F.DB.account.minimap.angle = 165
+F.DB.account.minimap.angle = 185
 
 -- The game's map back: its own anchors (where the game last put it), size
 -- and a round mask.

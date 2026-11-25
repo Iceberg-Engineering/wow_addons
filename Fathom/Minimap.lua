@@ -14,9 +14,12 @@ ns.MinimapButton = Minimap_
 
 -- Fathom's logo: the porthole (media/logo.tga, 64x64, transparent outside the ring).
 Minimap_.ICON = "Interface\\AddOns\\" .. (...) .. "\\media\\logo"
--- Degrees: 0 = right, 90 = top. Left of centre, clear of the game's
--- expansion button at the bottom left and Larder's old spot (200).
-Minimap_.DEFAULT_ANGLE = 165
+-- Degrees: 0 = right, 90 = top. Just below the middle of the left edge:
+-- clear of the game's expansion button at the bottom left, and on
+-- Fathom's square map of the frame rate, latency and durability lines
+-- down its top left (Fathom_Minimap Info.lua: at 165 the button sat on
+-- them) and of the drawer button and addon menu in its bottom left corner.
+Minimap_.DEFAULT_ANGLE = 185
 local DEFAULT_ANGLE = Minimap_.DEFAULT_ANGLE
 local button
 

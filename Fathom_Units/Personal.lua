@@ -40,8 +40,14 @@ local PAD = 1
 local CVAR = "nameplateShowSelf"
 Personal.CVAR = CVAR
 -- Default place: below the middle of the screen, above the player cast bar
--- (CENTER 0, -110) and clear of the unit frames at either side.
-Personal.DEFAULT = { point = "CENTER", x = 0, y = -64 }
+-- (CENTER 0, -110) and the target cast bar (CENTER 180, -83, its top at
+-- -74; at -64 the bar's bottom touched it), clear of the unit frames at
+-- either side.
+Personal.DEFAULT = { point = "CENTER", x = 0, y = -52 }
+-- The Healer layout keeps the middle for group frames (BOTTOM 0, 207 and
+-- up) and puts the player frame above the game's: there it goes over the
+-- player cast bar (CENTER -340, 42), at the left.
+Personal.PRESETS = { Healer = { "CENTER", -340, 70 } }
 
 local bar                     -- the frame and its bars, made at first use
 local inCombat = false        -- between PLAYER_REGEN_DISABLED and _ENABLED
@@ -200,7 +206,7 @@ local function build()
         Personal.UpdateShown()
     end)
     host:AddMovable(f, "personal", { label = "Personal resource bar", point = Personal.DEFAULT.point,
-        x = Personal.DEFAULT.x, y = Personal.DEFAULT.y, visible = function() return settings().enabled == true end })
+        x = Personal.DEFAULT.x, y = Personal.DEFAULT.y, presets = Personal.PRESETS, visible = function() return settings().enabled == true end })
     return self
 end
 
