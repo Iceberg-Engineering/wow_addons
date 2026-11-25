@@ -19,4 +19,5 @@ Spellbook.lua
 Loot.lua
 Alerts.lua
 Auras.lua
+DamageMeter.lua
 Page.lua

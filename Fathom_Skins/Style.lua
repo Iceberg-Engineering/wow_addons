@@ -1,7 +1,8 @@
 -- Fathom_Skins: the restyling kit every skin uses. Each skin gets its own
 -- recorder (ns.NewStyle), which changes a game frame only through widget
 -- methods (SetFont, SetTextColor, SetAlpha, SetTexCoord,
--- SetStatusBarTexture and SetStatusBarColor), frames of Fathom's own and textures of Fathom's own
+-- SetStatusBarTexture and SetStatusBarColor, and SetTexture, SetAtlas and
+-- SetColorTexture on a texture it restyles in place), frames of Fathom's own and textures of Fathom's own
 -- made on a game frame (Fill, Edges), and remembers what each
 -- region had before, so RestoreAll gives the game's look back without a
 -- /reload. Nothing here writes a field on a game frame or replaces a game
@@ -110,6 +111,8 @@ function ns.NewStyle(id, skin, later)
         colours = {},   -- [fontString] = { r, g, b, a } it had
         alphas = {},    -- [region] = the alpha it had
         bars = {},      -- [statusBar] = { atlas, file, r, g, b, a } it had
+        barFills = {},  -- [statusBar] = { atlas, file } its fill had (BarFill)
+        flats = {},     -- [texture] = { atlas, file } it had (Flat)
         coords = {},    -- [texture] = the eight texture coordinates it had
         backdrops = {}, -- [game frame] = Fathom's backdrop behind it (kept for reuse)
         fills = {},     -- [game frame] = { [layer] = Fathom's texture on it } (kept for reuse)
@@ -241,6 +244,77 @@ function Style:Bar(bar, token)
     end
     bar:SetStatusBarTexture(WHITE)
     if token then bar:SetStatusBarColor(host:Color(token)) end
+end
+
+-- The atlas or file a texture shows now, when readable: atlas, file (one
+-- of them), or nil when neither can be read.
+local function artOf(tex)
+    local atlas = type(tex.GetAtlas) == "function" and tex:GetAtlas() or nil
+    if not (ns.readable(atlas) and type(atlas) == "string" and atlas ~= "") then atlas = nil end
+    local file = nil
+    if not atlas and type(tex.GetTexture) == "function" then
+        file = tex:GetTexture()
+        if not ns.readable(file) then file = nil end
+    end
+    if atlas or file then return atlas, file end
+end
+
+-- Give a texture the art it had (an atlas, else a file).
+local function giveArt(tex, art)
+    if art[1] then tex:SetAtlas(art[1]) elseif art[2] then tex:SetTexture(art[2]) end
+end
+
+-- A status bar's fill made flat, keeping the colour the game gives it.
+-- For a bar the game colours through its fill texture's vertex colour
+-- (the damage meter's class colours, DamageMeterEntryMixin:SetStatus-
+-- BarColor), not through SetStatusBarColor: the file goes on the bar's
+-- own fill texture (SetTexture), which leaves the vertex colour alone.
+-- SetStatusBarTexture and SetStatusBarColor are not used here, since the
+-- bar would put its own colour (white) back over the game's, and the game
+-- sets the colour again only when it changes. Nothing about the bar's
+-- values is read, so a bar whose values are secret takes it at any time.
+-- On restore the atlas goes back the game's way, SetStatusBarTexture on
+-- the bar (as UnitFrame.lua and MirrorTimer.lua set atlas fills), with
+-- the fill's vertex colour read just before and set again after it
+-- (see RestoreAll).
+function Style:BarFill(bar)
+    if not ns.Usable(bar) or bar:GetObjectType() ~= "StatusBar" then return end
+    local tex = bar:GetStatusBarTexture()
+    if not ns.Usable(tex) or type(tex.SetTexture) ~= "function" then return end
+    if self.barFills[bar] == nil then
+        local atlas, file = artOf(tex)
+        if not (atlas or file) then return end -- nothing to give back
+        self.barFills[bar] = { atlas, file }
+    end
+    tex:SetTexture(WHITE)
+end
+
+-- Give a BarFill bar its art back with SetStatusBarTexture, keeping the
+-- fill's vertex colour (which that call may reset, and which the game
+-- won't send again: it caches the colour it last set).
+local function giveBarArt(bar, art)
+    local r, g, b, a = bar:GetStatusBarTexture():GetVertexColor()
+    local keep = ns.readable(r) and ns.readable(g) and ns.readable(b)
+    bar:SetStatusBarTexture(art[1] or art[2])
+    if keep then
+        bar:GetStatusBarTexture():SetVertexColor(r, g, b, ns.readable(a) and a or 1)
+    end
+end
+
+-- One of the game's textures (a header strip, a window's background)
+-- filled with a flat theme colour in place: SetColorTexture on the game's
+-- own region, so it keeps the game's anchors, size, layer and alpha (the
+-- alpha the game sets from Edit Mode's opacity still applies). Its atlas
+-- or file is remembered and given back on restore; a texture whose art
+-- can't be read is left alone.
+function Style:Flat(tex, token)
+    if not ns.Usable(tex) or type(tex.SetColorTexture) ~= "function" then return end
+    if self.flats[tex] == nil then
+        local atlas, file = artOf(tex)
+        if not (atlas or file) then return end
+        self.flats[tex] = { atlas, file }
+    end
+    tex:SetColorTexture(host:Color(token))
 end
 
 -- May the recorder add a texture to this game frame now? Not to an
@@ -388,6 +462,14 @@ function Style:RestoreAll()
         tex:SetTexCoord(c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8])
         self.coords[tex] = nil
     end
+    for bar, art in pairs(self.barFills) do
+        giveBarArt(bar, art)
+        self.barFills[bar] = nil
+    end
+    for tex, art in pairs(self.flats) do
+        giveArt(tex, art)
+        self.flats[tex] = nil
+    end
     for _, f in pairs(self.backdrops) do f:Hide() end
     for _, mine in pairs(self.fills) do
         for _, t in pairs(mine) do t:Hide() end
@@ -401,4 +483,5 @@ end
 function Style:IsEmpty()
     return next(self.fonts) == nil and next(self.colours) == nil and next(self.alphas) == nil
         and next(self.bars) == nil and next(self.coords) == nil
+        and next(self.barFills) == nil and next(self.flats) == nil
 end
