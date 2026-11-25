@@ -64,8 +64,9 @@ T.check(ns.frames.player.auras == nil and ns.frames.pet.auras == nil, "no contai
 
 -- Groups: the plan's defaults.
 local g = tc.groups
-T.eq(g.mine.filter, "HARMFUL|PLAYER", "your debuffs")
-T.eq(g.debuffs.filter, "HARMFUL|!PLAYER|INCLUDE_NAME_PLATE_ONLY", "others' debuffs, as the game's target frame")
+T.eq(g.mine.filter, "HARMFUL|PLAYER|INCLUDE_NAME_PLATE_ONLY", "your debuffs, nameplate-only ones too")
+T.eq(g.debuffs.filter, "HARMFUL|!PLAYER|INCLUDE_NAME_PLATE_ONLY", "others' debuffs")
+T.eq(g.debuffs.candidateFilters.isFromPlayerOrPlayerPet, false, "creatures' only: a raid's DoTs never flood a boss")
 T.eq(g.buffs.filter, "HELPFUL", "buffs")
 T.eq(g.mine.max, 8, "at most 8 of each")
 T.check(g.mine.enabled and g.debuffs.enabled and g.buffs.enabled, "all three on for the target")
@@ -93,6 +94,12 @@ T.eq(tc.flow.h .. "," .. tc.flow.v, "1,-1", "growing right, then down")
 T.eq(tc.flow.lineSize, 220, "rows as wide as the frame")
 T.check(tc.level > _G.FathomUnits_target:GetFrameLevel(), "above the frame")
 
+-- The time text's colour from the binding options' one-point curve.
+local function colourOf(opts)
+    local c = opts.textColor.curve.points[1][2]
+    return T.rgb({ c.r, c.g, c.b })
+end
+
 -- Each button drawn once, by Fathom, handed to the container.
 local buttons = {}
 for _, key in ipairs({ "mine", "debuffs", "buffs" }) do
@@ -111,9 +118,10 @@ for _, e in ipairs(buttons) do
         if not (d and d.options.style == 3 and d.options.showWhenHelpful == nil) then buffEdges = false end
         if b.acLetter ~= p.letter then harmfulLetters = false end
     end
-    for _, fs in ipairs({ p.count, p.time, p.letter }) do
+    for _, fs in ipairs({ p.count, p.time, p.letter or p.count }) do
         if not fs.font then fontsFirst = false end
     end
+    if e.key == "buffs" and p.letter then harmfulLetters = false end -- no letter made for buffs
     if b.mouseClicks ~= false then clicksOff = false end
 end
 T.check(allDrawn, "every button: icon, cooldown, count and time left handed over")
@@ -128,6 +136,12 @@ T.eq(p1.icon.texCoord[1], 0.08, "icon trimmed")
 T.eq(T.rgb(p1.back.color or { p1.back:GetVertexColor() }), T.rgb(F.theme.line2), "the theme line around it")
 T.eq(#p1.icon.points, 2, "icon inset by the edge")
 T.eq(p1.icon.points[1][2], 1, "by the theme's edge (1)")
+-- The time left sits inside the icon, at its bottom: rows are 2 px apart.
+T.eq(table.concat({ p1.time.points[1][1], tostring(p1.time.points[1][2] == p1.icon), p1.time.points[1][3], p1.time.points[1][4], p1.time.points[1][5] }, ","),
+    "BOTTOM,true,BOTTOM,0,1", "time left inside the icon")
+T.check(p1.time.parent == p1.cd and p1.count.parent == p1.cd, "texts on the cooldown, above its swipe (no frame of their own)")
+T.eq(b1.acTimeOptions.textColor.property, 0, "the time's colour through the binding's options")
+T.eq(colourOf(b1.acTimeOptions), T.rgb(F.theme.text), "in the theme's text colour")
 T.check(p1.cd.reverse ~= false, "cooldown swipe")
 
 -- No Lua fields written on the container or its buttons: everything on
@@ -195,17 +209,41 @@ for _, f in ipairs(T.frames) do
 end
 T.check(waiter == nil, "and it stops listening")
 
--- Time left off: the container's duration text let go.
+-- Time left off: the container's duration text let go, and the last text
+-- it wrote hidden (ClearDurationText leaves it behind).
+T.auraTick(tc)
+T.eq(p1.time.text, "9 s", "the container writes the time")
 db.target.auras.time = false
 ns.Apply()
 T.check(b1.acTime == nil, "time left off")
+T.check(not p1.time:IsShown(), "no frozen text left")
 db.target.auras.time = true
 ns.Apply()
-T.check(b1.acTime == p1.time, "and on again")
+T.check(b1.acTime == p1.time and p1.time:IsShown(), "and on again")
+-- Never a colour set on the handed-over time text (a secret aspect): the
+-- mock refuses it, and nothing was refused.
+T.raises(function() p1.time:SetTextColor(1, 1, 1) end, "secret aspect", "the mock refuses a colour on the time text")
+T.world.auraButtonRefusals = 0
 
--- Theme: the line follows.
+-- Theme: the line and the time's colour follow.
 F.Themes.Set("neutral")
 T.eq(T.rgb(p1.back.color or { p1.back:GetVertexColor() }), T.rgb(F.Themes.builtin.neutral.line2), "theme line follows the theme")
+T.eq(colourOf(b1.acTimeOptions), T.rgb(F.Themes.builtin.neutral.text), "time colour through the binding again")
+T.eq(T.world.auraButtonRefusals or 0, 0, "no secret aspect set")
+-- A restyle that keeps failing is given up after three tries and said once.
+do
+    local real = b1.SetSize
+    rawset(b1, "SetSize", function() error("refused") end)
+    T.world.aurasSecret = true
+    target.auras:Restyle()
+    T.world.aurasSecret = false
+    for _ = 1, 4 do T.fire("PLAYER_REGEN_ENABLED") end
+    T.check(not AuraRow.Waiting(target.auras), "given up, not retried forever")
+    T.check(AuraRow.Problems()["a new look for the buff and debuff icons"] ~= nil, "the error kept")
+    T.check(T.said("Buffs and debuffs: the game refused a new look"), "and said once")
+    rawset(b1, "SetSize", real)
+    T.mockWrote[b1].SetSize = true
+end
 
 -- Growth.
 db.target.auras.growth = "left"
@@ -248,9 +286,22 @@ for _, e in ipairs(F.settingsPages.Units.options) do
     if e.key and e.key:find("%.auras%.") then entries[#entries + 1] = e end
 end
 T.eq(#entries, 16, "eight settings each for target and focus")
-local greyed = true
-for _, e in ipairs(entries) do if not e.enabledWhen then greyed = false end end
+local greyed, byKey = true, {}
+for _, e in ipairs(entries) do
+    if not e.enabledWhen then greyed = false end
+    byKey[e.key] = e
+end
 T.check(greyed, "each greyed while the frame shown isn't Fathom's")
+T.eq(byKey["target.auras.count"].label, "Most icons of each kind", "count's label")
+T.check(byKey["target.auras.size"].tip:find("the change shows once that ends", 1, true), "the wait explained")
+db.target.auras.debuffs = false
+T.check(not byKey["target.auras.onlyMine"].enabledWhen(), "only mine greyed with debuffs off")
+T.check(byKey["target.auras.smallSize"].enabledWhen(), "others' size still on: buffs use it")
+T.check(byKey["target.auras.onlyMine"].whyNot():find("Debuffs", 1, true), "and says why")
+db.target.auras.buffs = false
+T.check(not byKey["target.auras.smallSize"].enabledWhen(), "others' size greyed with both rows it sizes off")
+db.target.auras.debuffs, db.target.auras.buffs = true, true
+T.check(byKey["target.auras.onlyMine"].enabledWhen() and byKey["target.auras.smallSize"].enabledWhen(), "on again")
 
 T.eq(auraCalls, 0, "still no aura API called")
 T.eq(T.world.auraButtonRefusals or 0, 0, "and no button touched while closed")
@@ -282,7 +333,8 @@ do
     T.check(bb.acTime == nil, "time left off from the look")
     T.check(bb.acHideTooltipInCombat == true, "tooltip hidden in combat (raid frames)")
     T.check(bb.acDispel == nil, "a helpful row without steal edges")
-    AuraRow.DispelSlot(h, "highlight", "HARMFUL|RAID", holder)
+    h:AddDispelSlot("highlight", "HARMFUL|RAID", holder)
+    h:AddDispelSlot("highlight", "HARMFUL|RAID", holder)
     local slot = c.slots.highlight
     T.eq(slot.filter, "HARMFUL|RAID", "highlight: dispellable by you")
     T.check(slot.button.points[1][1] == "ALL" and slot.button.points[1][2] == holder, "covers the whole frame")
@@ -291,14 +343,40 @@ do
     T.eq(slot.button.acDispel[1].options.style, 3, "the game's dispel colours on Fathom's texture")
     h:SetShown(false)
     T.check(not c.groups.buffs.enabled and not c.groups.debuffs.enabled and not c:IsEnabled(), "hidden: every group and the container off")
+    T.eq(slot.enabled, false, "and the slot")
     h:SetShown(true)
     T.check(c.groups.buffs.enabled and c.groups.debuffs.enabled and c:IsEnabled(), "shown again: back on, no Apply needed")
+    T.eq(slot.enabled, true, "slot on again")
+    -- The look for 3.4's memory: no time text made with time left off,
+    -- no letter on buffs.
+    local pb = AuraRow.parts[bb]
+    T.check(pb.time == nil and pb.letter == nil, "no time text or letter made where the look has none")
+    -- A restyle reaches the slot too.
+    local look = AuraRow.Look()
+    look.edge = 2
+    h:Restyle(look)
+    T.eq(AuraRow.parts[slot.button][1].height, 4, "slot edges follow the theme's edge")
     h:SetUnit("party2")
     T.eq(c:GetUnit(), "party2", "follows a new unit")
     local n = c.rebuilds
     h:Refresh()
     T.eq(c.rebuilds, n + 1, "refresh: a full rebuild")
     T.raises(function() c:AddAuraGroup("bad", "HARMFUL|NOPE") end, "invalid filter", "the mock checks filters as the game")
+    T.raises(function() c:AddAuraGroup("bad2", "HARMFUL", { sortMethod = 99 }) end, "sortMethod", "and sort methods")
+    T.raises(function() c:AddAuraGroup("bad3", "HARMFUL", { layout = { forceNewLine = 1 } }) end, "forceNewLine", "and layouts")
+
+    -- A slot-only container (a raid button's highlight alone) stays on.
+    local h2 = AuraRow.New(holder, { unit = "raid1", groups = {} })
+    h2:AddDispelSlot("highlight", "HARMFUL|RAID_PLAYER_DISPELLABLE", holder)
+    T.check(h2.container:IsEnabled() and h2.container.slots.highlight.enabled, "a slot alone keeps the container on")
+    -- Made in combat: queued until it ends.
+    T.world.combat = true
+    local h3 = AuraRow.New(holder, { unit = "raid2", groups = {} })
+    h3:AddDispelSlot("highlight", "HARMFUL|RAID", holder)
+    T.check(h3.container.slots.highlight == nil, "no slot made in combat")
+    T.world.combat = false
+    T.fire("PLAYER_REGEN_ENABLED")
+    T.check(h3.container.slots.highlight ~= nil, "made after combat")
 end
 
 -- Nothing is made while the rows are off: a login with them off.

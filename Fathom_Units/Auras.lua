@@ -6,9 +6,14 @@
 -- can't read auras in combat on Forever).
 --
 -- Rows, in order (DESIGN.md, "Target and focus auras"):
---   mine     your debuffs (HARMFUL|PLAYER), larger icons
---   debuffs  everyone else's (HARMFUL|!PLAYER|INCLUDE_NAME_PLATE_ONLY, as
---            the game's target frame), unless "Only my debuffs"
+--   mine     your debuffs (HARMFUL|PLAYER|INCLUDE_NAME_PLATE_ONLY),
+--            larger icons
+--   debuffs  creatures' debuffs (HARMFUL|!PLAYER|INCLUDE_NAME_PLATE_ONLY,
+--            candidate filter isFromPlayerOrPlayerPet = false), unless
+--            "Only my debuffs". Other players' debuffs are left out, so a
+--            raid's DoTs never flood a boss: the game's target frame
+--            hides them on hostile NPCs too (TargetFrameAuraContainer.lua,
+--            ShouldShowAuraAsDebuff), though it shows them on players
 --   buffs    HELPFUL, a buff you can steal edged in its dispel colour
 -- Each row starts on a new line under the frame (or above it, "up"),
 -- as wide as the frame.
@@ -75,10 +80,11 @@ function Auras.Spec(key, uf)
         width = s.width,
         spacing = 2,
         groups = {
-            { key = "mine", filter = "HARMFUL|PLAYER", kind = "harmful", max = a.count, size = a.size,
+            { key = "mine", filter = "HARMFUL|PLAYER|INCLUDE_NAME_PLATE_ONLY", kind = "harmful", max = a.count, size = a.size,
                 enabled = a.debuffs == true, newLine = true },
             { key = "debuffs", filter = "HARMFUL|!PLAYER|INCLUDE_NAME_PLATE_ONLY", kind = "harmful", max = a.count,
-                size = a.smallSize, enabled = a.debuffs == true and a.onlyMine ~= true, newLine = true },
+                size = a.smallSize, enabled = a.debuffs == true and a.onlyMine ~= true, newLine = true,
+                candidateFilters = { isFromPlayerOrPlayerPet = false } },
             { key = "buffs", filter = "HELPFUL", kind = "helpful", stealable = true, max = a.count,
                 size = a.smallSize, enabled = a.buffs == true, newLine = true },
         },
@@ -93,16 +99,19 @@ function Auras.Apply()
         local uf = ns.frames[key]
         local row = rows[key]
         if wanted(key) then
-            if not row then
+            if row == nil then
                 host:RunOutOfCombat(function()
-                    if rows[key] or not wanted(key) then return end
+                    if rows[key] ~= nil or not wanted(key) then return end
+                    -- Marked first: a New that fails (reported) is never
+                    -- tried again this session, so no second container.
+                    rows[key] = false
                     local spec = Auras.Spec(key, uf)
                     spec.look = look(key)
                     local made = AuraRow.New(uf.frame, spec)
                     rows[key] = made
                     uf.auras = made
                 end, "auras:make:" .. key)
-            else
+            elseif row then
                 row:Apply(Auras.Spec(key, uf))
                 row:SetShown(true)
                 row:Restyle(look(key))
@@ -117,7 +126,7 @@ end
 -- closed to addon code).
 function Auras.Style()
     for key, row in pairs(rows) do
-        if wanted(key) then row:Restyle(look(key)) end
+        if row and wanted(key) then row:Restyle(look(key)) end
     end
 end
 
@@ -127,7 +136,7 @@ end
 
 local L = host.L
 -- Said on the settings that redraw the icons themselves.
-local LATER = L["While the game keeps buffs and debuffs hidden from addons (in combat, and in some dungeons and raids), this shows once it stops."]
+local LATER = L["While the game keeps buffs and debuffs hidden from addons (in combat, and in some dungeons and raids), the change shows once that ends."]
 local GROWTH_CHOICES = {
     { value = "right", text = L["Below, left to right"] },
     { value = "left", text = L["Below, right to left"] },
@@ -150,15 +159,36 @@ function Auras.Entries(key, title, needs)
         { type = "toggle", label = L["Debuffs"], key = p .. "debuffs",
             tip = L["Debuffs on this unit under the frame, yours first in larger icons. The game updates them in combat too."] },
         { type = "toggle", label = L["Only my debuffs"], key = p .. "onlyMine",
-            tip = L["Leaves out debuffs other players and creatures put on this unit."] },
+            tip = L["Leaves out the debuffs creatures put on this unit. Other players' debuffs are never shown, so a raid's never floods a boss."] },
         { type = "toggle", label = L["Buffs"], key = p .. "buffs",
             tip = L["Buffs on this unit, in a row after the debuffs. A buff you can steal or purge is edged in its colour."] },
         { type = "slider", label = L["Icon size, your debuffs"], key = p .. "size", step = 1, tip = LATER },
         { type = "slider", label = L["Icon size, others"], key = p .. "smallSize", step = 1, tip = LATER },
-        { type = "slider", label = L["Most icons in each row"], key = p .. "count", step = 1 },
+        { type = "slider", label = L["Most icons of each kind"], key = p .. "count", step = 1 },
         { type = "dropdown", label = L["Rows grow"], key = p .. "growth", choices = GROWTH_CHOICES },
-        { type = "toggle", label = L["Time left under each icon"], key = p .. "time", tip = LATER },
+        { type = "toggle", label = L["Time left on each icon"], key = p .. "time", tip = LATER },
     }
-    for _, e in ipairs(entries) do list[#list + 1] = needs(e) or e end
+    -- Greyed with the frame's choice, and with the rows they size or
+    -- narrow switched off.
+    local function a() return host:GetDB()[key].auras end
+    local ALSO = {
+        [p .. "onlyMine"] = { function() return a().debuffs == true end, L["Debuffs"] },
+        [p .. "size"] = { function() return a().debuffs == true end, L["Debuffs"] },
+        [p .. "smallSize"] = { function() return (a().debuffs == true and a().onlyMine ~= true) or a().buffs == true end,
+            L["Debuffs"] .. " / " .. L["Buffs"] },
+    }
+    for _, e in ipairs(entries) do
+        needs(e)
+        local also = ALSO[e.key]
+        if also then
+            local frameOn, frameWhy = e.enabledWhen, e.whyNot
+            e.enabledWhen = function() return frameOn() and also[1]() end
+            e.whyNot = function()
+                if not frameOn() then return type(frameWhy) == "function" and frameWhy() or frameWhy end
+                return L["Only while \"%s\" is on."]:format(also[2])
+            end
+        end
+        list[#list + 1] = e
+    end
     return list
 end

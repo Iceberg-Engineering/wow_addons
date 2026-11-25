@@ -11,11 +11,13 @@
 --   /probe clear    forget saved results
 --
 -- Each run also tries the game's aura container for addons (roadmap 2.14,
--- AURAS-PLAN.md): makes one CustomAuraContainerTemplate container (once,
--- in whatever state the first run finds), then SetUnit("target") and
--- UpdateAllAuras, and prints one line saying what worked, out of combat
--- and (2 s into the next fight) in combat. Its icons sit near the top of
--- the screen and follow your target.
+-- AURAS-PLAN.md): makes one CustomAuraContainerTemplate container the way
+-- Fathom does (Fathom.AuraRow, when Fathom is loaded; once, in whatever
+-- state the first run finds), then SetUnit("target") and UpdateAllAuras
+-- (and in combat Fathom's Apply, SetShown and Refresh), lists any step the
+-- game refused in Fathom's button drawing, and prints one line saying what
+-- worked, out of combat and (2 s into the next fight) in combat. Its icons
+-- sit near the top of the screen and follow your target.
 --
 -- Rule for this file: anything that may hold a secret is only touched inside
 -- a check closure, which runs under pcall. Code outside closures never
@@ -417,9 +419,32 @@ end
 
 -- The aura container for addons (2.14): does addon code get to make one,
 -- point it at the target and ask for a rebuild, out of combat and in it?
--- The container itself reads the auras in the game's secure code; nothing
--- here reads one. Recorded per context, and said in chat.
-local container, containerMadeIn
+-- With Fathom loaded, the container is made the way Fathom makes its own
+-- (Fathom.AuraRow.New, its own initializeFrame), so every hand-over Fathom
+-- relies on is tried; initializeFrame runs through securecallfunction,
+-- which hides errors, so AuraRow pcalls each step and the probe lists what
+-- it refused. In combat the handle's Apply (the group setters), SetShown
+-- and Refresh are tried too. The container itself reads the auras in the
+-- game's secure code; nothing here reads one. Recorded per context, and
+-- said in chat.
+local container, handle, containerMadeIn
+local rowHolder
+local SPEC
+local function rowSpec()
+    if SPEC then return SPEC end
+    SPEC = {
+        unit = "target", point = { "TOPLEFT", rowHolder, "TOPLEFT", 0, 0 }, growth = { h = "RIGHT", v = "DOWN" },
+        width = 240, spacing = 2,
+        groups = {
+            { key = "d", filter = "HARMFUL|PLAYER|INCLUDE_NAME_PLATE_ONLY", kind = "harmful", max = 8, size = 24, newLine = true },
+            { key = "o", filter = "HARMFUL|!PLAYER|INCLUDE_NAME_PLATE_ONLY", kind = "harmful", max = 8, size = 18, newLine = true,
+                candidateFilters = { isFromPlayerOrPlayerPet = false } },
+            { key = "b", filter = "HELPFUL", kind = "helpful", stealable = true, max = 8, size = 18, newLine = true },
+        },
+    }
+    return SPEC
+end
+
 local function auraContainerChecks()
     local said = {}
     local function step(label, check, fn)
@@ -430,24 +455,30 @@ local function auraContainerChecks()
     try("C_XMLUtil.GetTemplateInfo(CustomAuraContainerTemplate)", function()
         return C_XMLUtil.GetTemplateInfo("CustomAuraContainerTemplate")
     end)
+    local AuraRow = Fathom and Fathom.AuraRow
     if not container then
-        local made = step("create", "CreateFrame(AuraContainer, CustomAuraContainerTemplate)", function()
-            local c = CreateFrame("AuraContainer", nil, UIParent, "CustomAuraContainerTemplate")
-            c:SetPoint("TOP", UIParent, "TOP", 0, -140)
-            c:AddAuraGroup("d", "HARMFUL", { maxFrameCount = 8, initializeFrame = function(b)
-                b:SetSize(24, 24)
-                local t = b:CreateTexture()
-                t:SetAllPoints()
-                b:SetIcon(t)
-            end })
-            c:AddAuraGroup("b", "HELPFUL", { maxFrameCount = 8, initializeFrame = function(b)
-                b:SetSize(18, 18)
-                local t = b:CreateTexture()
-                t:SetAllPoints()
-                b:SetIcon(t)
-            end, layout = { forceNewLine = true, elementSpacing = 2 } })
-            container = c
-        end)
+        local made
+        if AuraRow then
+            made = step("create (Fathom's way)", "Fathom.AuraRow.New(target, 3 rows)", function()
+                rowHolder = CreateFrame("Frame", nil, UIParent)
+                rowHolder:SetSize(240, 1)
+                rowHolder:SetPoint("TOP", UIParent, "TOP", 0, -140)
+                handle = AuraRow.New(rowHolder, rowSpec())
+                container = handle.container
+            end)
+        else
+            made = step("create", "CreateFrame(AuraContainer, CustomAuraContainerTemplate)", function()
+                local c = CreateFrame("AuraContainer", nil, UIParent, "CustomAuraContainerTemplate")
+                c:SetPoint("TOP", UIParent, "TOP", 0, -140)
+                c:AddAuraGroup("d", "HARMFUL", { maxFrameCount = 8, initializeFrame = function(b)
+                    b:SetSize(24, 24)
+                    local t = b:CreateTexture()
+                    t:SetAllPoints()
+                    b:SetIcon(t)
+                end })
+                container = c
+            end)
+        end
         containerMadeIn = InCombatLockdown() and "combat" or "nocombat"
         if not made then
             print("|cffff8000Fathom Probe|r: aura container: " .. table.concat(said, ", ") .. ".")
@@ -461,14 +492,36 @@ local function auraContainerChecks()
         return container:GetUnit()
     end)
     step("UpdateAllAuras", "AuraContainer:UpdateAllAuras()", function() container:UpdateAllAuras() end)
+    if handle and InCombatLockdown() then
+        -- What Fathom calls in combat on a settings change or a frame
+        -- switched off and on.
+        step("Apply", "AuraRow handle:Apply (group setters) in combat", function() handle:Apply(rowSpec()) end)
+        step("SetShown", "AuraRow handle:SetShown(false then true) in combat", function()
+            handle:SetShown(false)
+            handle:SetShown(true)
+        end)
+        step("Refresh", "AuraRow handle:Refresh() in combat", function() handle:Refresh() end)
+    end
     try("AuraContainer:GetAuraGroupFrameCount(d)", function() return container:GetAuraGroupFrameCount("d") end)
     -- Expected refused while auras are secret (in combat), allowed otherwise.
     try("AuraContainer button:SetAlpha (refused while auras are secret)", function()
         container:GetAuraGroupFrame("d", 1):SetAlpha(1)
     end)
     try("C_Secrets.ShouldAurasBeSecret() (container run)", C_Secrets.ShouldAurasBeSecret)
+    -- What the game refused inside Fathom's initializeFrame (or later):
+    -- each step's first error, "none" when every hand-over worked.
+    if AuraRow and AuraRow.Problems then
+        local list = {}
+        for what, err in pairs(AuraRow.Problems()) do list[#list + 1] = what .. ": " .. err end
+        table.sort(list)
+        record("Fathom.AuraRow refused steps", #list == 0 and "none" or table.concat(list, "; "))
+        said[#said + 1] = "button steps " .. (#list == 0 and "ok" or ("FAILED: " .. table.concat(list, "; ")))
+    end
     print(("|cffff8000Fathom Probe|r: aura container (%s, made %s): %s."):format(
         InCombatLockdown() and "in combat" or "out of combat", containerMadeIn, table.concat(said, ", ")))
+    if not InCombatLockdown() then
+        print("|cffff8000Fathom Probe|r: now target a mob, put a DoT on it and fight: the icons near the top of the screen should update in combat (yours on the first row).")
+    end
 end
 
 local function unitChecks(unit)

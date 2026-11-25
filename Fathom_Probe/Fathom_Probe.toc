@@ -4,5 +4,6 @@
 ## Author: lisberg
 ## Version: 0.1.0
 ## SavedVariables: FathomProbeDB
+## OptionalDeps: Fathom
 
 Probe.lua
