@@ -70,13 +70,16 @@ end
 Auras.Wants = wants
 
 -- What a button needs from the theme: no time left (the game's raid frames
--- hide it too). Party icons show their tooltip on hover (not in combat on
--- raid frames anyway); raid icons take no pointer at all, so the pointer
--- stays on the unit button under them (@mouseover macros, hover-casting)
--- on the small frames where icons cover most of it.
+-- hide it too). With "Show tooltips on icons" (tooltips: on for party, off
+-- for raid frames by default) the icons take the pointer and show the
+-- aura's tooltip on hover (not in combat on raid frames); off, they take
+-- no pointer at all, so it stays on the unit button under them (@mouseover
+-- macros, hover-casting). Clicks always pass through. A change is a
+-- restyle: it reaches the icons only while the game lets addon code touch
+-- them (out of combat, auras not secret), and waits until then.
 local function look(kind)
-    local raid = kind == "raid"
-    return AuraRow.Look({ time = false, tooltipInCombat = not raid, motion = not raid })
+    return AuraRow.Look({ time = false, tooltipInCombat = kind ~= "raid",
+        motion = settings(kind).auras.tooltips == true })
 end
 
 local function dispelFilter(a) return DISPEL[a.dispelBy] or DISPEL.me end
@@ -305,6 +308,7 @@ end
 local LATER = L["While the game keeps buffs and debuffs hidden from addons (in combat, and in some dungeons and raids), the change shows once that ends."]
 -- On each count slider.
 local SPILL = L["Large counts on small frames can spill outside the frame."]
+local TOOLTIPS = L["On: point at an icon to see what it is. Off lets mouseover macros and hover-casting work over the icons, as the pointer stays on the frame under them. Clicks always reach the frame."]
 local DISPEL_CHOICES = {
     { value = "me", text = L["You"] },
     { value = "anyone", text = L["Anyone in your group"] },
@@ -340,6 +344,7 @@ function Auras.Entries(kind)
             tip = L["The frame's edge lights up in the debuff's colour while someone has a debuff that can be dispelled. With the game's colour-blind mode on, its letter shows too."] },
         { type = "dropdown", label = L["Debuffs that can be dispelled by"], key = p .. "dispelBy", choices = DISPEL_CHOICES,
             tip = L["For the row and the highlight. You: only what your own spells can dispel. Anyone in your group: what any of you can dispel."] },
+        { type = "toggle", label = L["Show tooltips on icons"], key = p .. "tooltips", tip = TOOLTIPS },
     }
     for _, e in ipairs(entries) do list[#list + 1] = e end
     return list
@@ -358,6 +363,8 @@ function Auras.Grey(list)
                 debuffCount = { function() return a().debuffs == true end, L["Debuffs"] },
                 dispelCount = { function() return a().dispel == true end, L["Debuffs that can be dispelled"] },
                 size = { function() return a().buffs == true or a().debuffs == true or a().dispel == true end,
+                    L["Buffs"] .. " / " .. L["Debuffs"] .. " / " .. L["Debuffs that can be dispelled"] },
+                tooltips = { function() return a().buffs == true or a().debuffs == true or a().dispel == true end,
                     L["Buffs"] .. " / " .. L["Debuffs"] .. " / " .. L["Debuffs that can be dispelled"] },
                 dispelBy = { function() return a().dispel == true or a().highlight == true end,
                     L["Debuffs that can be dispelled"] .. " / " .. L["Highlight the frame"] },

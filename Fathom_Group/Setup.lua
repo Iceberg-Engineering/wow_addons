@@ -49,6 +49,9 @@ local _, ns = ...
 --   dispel, dispelCount               debuffs that can be dispelled
 --   size                              the debuff icons (buffs about 85%)
 --   highlight                         the frame edged in the dispel colour
+--   tooltips                          icons take the pointer and show the
+--                                     aura's tooltip (off: @mouseover and
+--                                     hover-casting reach the frame)
 --   dispelBy                          "me" (your spells) or "anyone" in the
 --                                     group, for the dispel row and highlight
 -- raidTools: the game's raid tools panel (CompactRaidFrameManager: raid
@@ -62,7 +65,7 @@ ns.DEFAULTS = {
         width = 120, height = 44, showPower = true, powerHeight = 6,
         showName = true, showRole = true, showRaidIcon = true, showLeader = true,
         auras = { buffs = true, buffCount = 3, debuffs = true, debuffCount = 3, dispel = true, dispelCount = 2,
-            size = 20, highlight = true, dispelBy = "me" },
+            size = 20, highlight = true, dispelBy = "me", tooltips = true },
     },
     raid = {
         enabled = true, hideGame = true,
@@ -70,7 +73,7 @@ ns.DEFAULTS = {
         width = 72, height = 36, showPower = false, powerHeight = 4,
         showName = true, nameLength = 6, showRole = true, showRaidIcon = true, showLeader = true,
         auras = { buffs = true, buffCount = 2, debuffs = true, debuffCount = 2, dispel = true, dispelCount = 1,
-            size = 14, highlight = true, dispelBy = "me" },
+            size = 14, highlight = true, dispelBy = "me", tooltips = false },
     },
     raidTools = { enabled = false, hideGame = false },
     classColours = true, -- health in class colour

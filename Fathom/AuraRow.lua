@@ -595,6 +595,8 @@ local function restyleNow(self)
             paint(m.btn, p, look, g.size)
             timeText(m.btn, p, look)
             m.btn:SetHideTooltipInCombat(not look.tooltipInCombat)
+            m.btn:SetMouseMotionEnabled(look.motion and true or false)
+            m.btn:SetMouseClickEnabled(false) -- clicks always reach the frame below
         end
     end
     for _, s in pairs(self.slots) do
