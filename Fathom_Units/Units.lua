@@ -239,19 +239,37 @@ local SHOW_WHEN = {
 }
 local hasGameDisplay = ns.Personal.GameHasDisplay()
 local PERSONAL = which("personal", L["Resource bar shown"],
-    L["A small bar of your own health and power, apart from the player frame, below the middle of the screen. The game's own is the Personal Resource Display (Options > Combat). To hide it, {name} turns that option off, and turns it back on when you pick the game's or Both again."],
+    L["A small bar of your own health and power, apart from the player frame, below the middle of the screen. The game's own is the Personal Resource Display (Options > Combat). To hide it, {name} turns that option off, and turns it back on when you pick the game's or Both again. While {name} hides it, ticking that option again is undone the next time you log in or change this choice."],
     hasGameDisplay)
 if not hasGameDisplay then PERSONAL.tip = L["A small bar of your own health and power, apart from the player frame, below the middle of the screen."] end
+-- With the game's display chosen (the game's or Both) while its own option
+-- is off, say where to switch it on.
+local GAME_OFF = L["The game's display is off in Options > Combat (Personal Resource Display)."]
+local PERSONAL_NOTE = { type = "text", text = "", variants = { GAME_OFF }, refresh = function(w)
+    local s = host:GetDB().personal
+    w:SetText((hasGameDisplay and not s.hideGame and not ns.Personal.GameShown()) and GAME_OFF or "")
+end }
+-- Greyed out with Fathom's bar off, or with its power bar off.
+local POWER_HEIGHT = Which.Needs(PERSONAL, { type = "slider", label = L["Power bar height"], key = "personal.powerHeight", step = 1 })
+do
+    local needs, why = POWER_HEIGHT.enabledWhen, POWER_HEIGHT.whyNot
+    POWER_HEIGHT.enabledWhen = function() return needs() and host:GetDB().personal.showPower == true end
+    POWER_HEIGHT.whyNot = function()
+        if not needs() then return why end
+        return L["Only while \"%s\" is on."]:format(L["Power bar"])
+    end
+end
 for _, e in ipairs({
     { type = "tab", text = L["Personal resource bar"] },
     { type = "text", text = L["Your health and power in a small bar of their own. Move it in Edit Mode."] },
     Which.Entry(PERSONAL),
+    PERSONAL_NOTE,
     Which.Needs(PERSONAL, { type = "dropdown", label = L["Show"], key = "personal.show", choices = SHOW_WHEN,
         tip = L["\"With a target or in combat\" hides it when you are out of combat with nothing targeted."] }),
     Which.Needs(PERSONAL, { type = "slider", label = L["Width"], key = "personal.width", step = 2 }),
     Which.Needs(PERSONAL, { type = "slider", label = L["Health bar height"], key = "personal.height", step = 1 }),
     Which.Needs(PERSONAL, { type = "toggle", label = L["Power bar"], key = "personal.showPower" }),
-    Which.Needs(PERSONAL, { type = "slider", label = L["Power bar height"], key = "personal.powerHeight", step = 1 }),
+    POWER_HEIGHT,
 }) do options[#options + 1] = e end
 
 host:AddSettingsPage({

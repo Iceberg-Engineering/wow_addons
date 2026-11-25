@@ -25,7 +25,9 @@
 -- positions. Nothing here runs per frame except while a drag is held.
 --
 -- Modules call host:AddMovable(frame, key, { label, point, x, y, scale,
--- presets }). presets: [preset] = { point, x, y } for the wizard's layout
+-- presets, visible }). visible() (optional): false while the frame is
+-- switched off, so Edit Mode shows no outline for it; after a change the
+-- module calls Edit.UpdateOverlay(key). presets: [preset] = { point, x, y } for the wizard's layout
 -- presets (Wizard.PRESETS); a layout using a preset
 -- (FathomDB.presets[<layout>]) places a frame with no saved position there
 -- instead of at its default.
@@ -145,19 +147,19 @@ end
 ---------------------------------------------------------------------------
 
 -- opts: label, point ("CENTER"), x, y (offsets from that point of the
--- screen), scale (0.5 to 2).
+-- screen), scale (0.5 to 2), visible (see the top of this file).
 function Edit.Add(module, frame, key, opts)
     opts = opts or {}
     assert(not movables[key], "movable registered twice: " .. tostring(key))
     local m = {
         key = key, frame = frame, module = module, label = opts.label or key,
         default = { opts.point or "CENTER", opts.x or 0, opts.y or 0, Edit.ClampScale(opts.scale or 1) },
-        presets = opts.presets,
+        presets = opts.presets, visible = opts.visible,
     }
     movables[key] = m
     order[#order + 1] = key
     place(m) -- the default until the layout is known
-    if active then Edit.ShowOverlay(m) end
+    if active then Edit.UpdateOverlay(key) end
     return m
 end
 
@@ -379,8 +381,35 @@ function Edit.ShowOverlay(m)
     o:Show()
 end
 
+-- A movable whose visible() says it is off gets no outline.
+local function wanted(m)
+    return not m.visible or m.visible() and true or false
+end
+
+-- While Edit Mode is open: the outline shown or hidden as the frame's
+-- visible() now says (a module switched it on or off).
+-- A movable's outline (nil before Edit Mode first showed it). For tests.
+function Edit.Overlay(key)
+    return movables[key] and movables[key].overlay
+end
+
+function Edit.UpdateOverlay(key)
+    local m = movables[key]
+    if not (m and active) then return end
+    if wanted(m) then
+        Edit.ShowOverlay(m)
+    elseif m.overlay then
+        if m.overlay.dragging then m.overlay.dragging = nil; m.overlay:StopMovingOrSizing() end
+        m.overlay:Hide()
+        if selected == key then Edit.Select(nil) end
+    end
+end
+
 local function showOverlays()
-    for _, key in ipairs(order) do Edit.ShowOverlay(movables[key]) end
+    for _, key in ipairs(order) do
+        local m = movables[key]
+        if wanted(m) then Edit.ShowOverlay(m) end
+    end
 end
 
 local function hideOverlays()

@@ -9,7 +9,7 @@
 -- frame, no movable, no events. A plain frame, not a secure one, that
 -- takes no mouse: Show and Hide work in combat, and nothing protected
 -- touches it. When it shows ("show" setting):
---   always   always (not in a pet battle or with the whole UI hidden)
+--   always   always (pet battles too; it hides only with the whole UI)
 --   combat   only in combat (PLAYER_REGEN_DISABLED to PLAYER_REGEN_ENABLED)
 --   target   with a target, or in combat (also PLAYER_TARGET_CHANGED)
 -- and always while Edit Mode is open, so it can be seen where it goes.
@@ -21,10 +21,13 @@
 -- The game's own Personal Resource Display (Blizzard_PersonalResourceDisplay,
 -- loaded on WoW Forever too, with a Camelot file of its own) shows while
 -- the CVar nameplateShowSelf is on (Options > Combat). Hiding it never
--- touches its frame: Fathom turns the CVar off, out of combat, keeping the
--- value it had with the character's data, and gives it back when the game's
--- display is picked again (no /reload: the game follows the CVar at once,
--- CVarCallbackRegistry).
+-- touches its frame: Fathom turns the CVar off, out of combat, through the
+-- core's KeepCVar (which keeps the value it had where the game keeps the
+-- CVar, and gives it back at login when Units doesn't load), and gives it
+-- back when the game's display is picked again (no /reload: the game
+-- follows the CVar at once, CVarCallbackRegistry). Only when hideGame
+-- changes, and once when Units loads: a player who ticks the option again
+-- keeps it until then.
 
 local _, ns = ...
 local host = ns.host
@@ -50,51 +53,45 @@ local function settings() return host:GetDB().personal end
 -- The game's display (the CVar)
 ---------------------------------------------------------------------------
 
-local function cvarApi()
+local Keep = Fathom.KeepCVar
+
+-- Does this client have the game's display: its CVar, and no game rule
+-- turning the display off (Blizzard_SettingsDefinitions_Frame/Combat.lua
+-- offers the option only without PersonalResourceDisplayDisabled)?
+function Personal.GameHasDisplay()
     local C = _G.C_CVar
     local get = (C and C.GetCVar) or _G.GetCVar
-    local set = (C and C.SetCVar) or _G.SetCVar
-    return get, set
+    if not get or get(CVAR) == nil then return false end
+    local rules, rule = _G.C_GameRules, _G.Enum and _G.Enum.GameRule and _G.Enum.GameRule.PersonalResourceDisplayDisabled
+    if rules and rules.IsGameRuleActive and rule ~= nil then
+        local ok, active = pcall(rules.IsGameRuleActive, rule)
+        if ok and active == true then return false end
+    end
+    return true
 end
 
--- Does this client have the game's display (its CVar)?
-function Personal.GameHasDisplay()
-    local get = cvarApi()
-    return get ~= nil and get(CVAR) ~= nil
+-- Is the game's display switched on in its options now?
+function Personal.GameShown()
+    local C = _G.C_CVar
+    local get = (C and C.GetCVar) or _G.GetCVar
+    local v = get and get(CVAR)
+    return v ~= nil and tostring(v) ~= "0"
 end
 
 -- hide: the game's display should be hidden. Out of combat only (the CVar
--- may be one the game won't let addons change in combat); the value the
--- player had is kept with the character's data, never in a profile, so it
--- goes back whatever profile is active.
-local function applyGame(hide)
-    local get, set = cvarApi()
-    if not (get and set) then return end
-    local now = get(CVAR)
-    if now == nil then return end -- no such display on this client
-    local kept = host:GetCharDB()
-    if hide then
-        if tostring(now) ~= "0" then
-            kept.showSelfWas = tostring(now)
-            set(CVAR, "0")
-        end
-    elseif kept.showSelfWas ~= nil then
-        set(CVAR, kept.showSelfWas)
-        kept.showSelfWas = nil
-    end
-end
-
+-- may be one the game won't let addons change in combat).
 function Personal.ApplyGame(hide)
-    host:RunOutOfCombat(function() applyGame(hide) end, "personal:game")
+    host:RunOutOfCombat(function()
+        if hide then
+            if Personal.GameHasDisplay() then Keep.Hide("Units", CVAR, "0") end
+        else
+            Keep.Restore(CVAR)
+        end
+    end, "personal:game")
 end
 
--- Units switched off this session: a module that is off never loads, so
--- give the player's own setting back now (Chinwag does the same).
-host:OnLogout(function()
-    if Fathom.Modules and Fathom.Modules.IsEnabled and not Fathom.Modules.IsEnabled("Units") then
-        applyGame(false)
-    end
-end)
+-- The hideGame last applied this session (nil: none yet).
+local lastHide
 
 ---------------------------------------------------------------------------
 -- Fathom's bar
@@ -203,7 +200,7 @@ local function build()
         Personal.UpdateShown()
     end)
     host:AddMovable(f, "personal", { label = "Personal resource bar", point = Personal.DEFAULT.point,
-        x = Personal.DEFAULT.x, y = Personal.DEFAULT.y })
+        x = Personal.DEFAULT.x, y = Personal.DEFAULT.y, visible = function() return settings().enabled == true end })
     return self
 end
 
@@ -227,7 +224,14 @@ end
 -- (un)register what decides whether it shows, and show or hide.
 function Personal.Apply()
     local s = settings()
-    Personal.ApplyGame(s.hideGame)
+    -- The game's option only when the choice changed (or first, when Units
+    -- loads), so a profile change or another setting never undoes what the
+    -- player set in the game's options meanwhile.
+    local hide = s.hideGame == true
+    if hide ~= lastHide then
+        lastHide = hide
+        Personal.ApplyGame(hide)
+    end
     if not s.enabled and not bar then return end
     bar = bar or build()
     local e = bar.events
@@ -243,6 +247,7 @@ function Personal.Apply()
         bar:Layout()
     end
     Personal.UpdateShown()
+    if Fathom.EditMode.UpdateOverlay then Fathom.EditMode.UpdateOverlay("Units.personal") end
 end
 
 function Personal.Style()

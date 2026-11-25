@@ -36,6 +36,7 @@ DB.ACCOUNT = {
     themes = { ["?"] = {} }, -- [custom theme name] = { base = "raidsage", <token> = value, ... }
     layouts = { ["?"] = {} },  -- [Edit Mode layout name][frameKey] = position
     presets = {},        -- [Edit Mode layout name] = layout preset (EditMode.lua, Wizard.lua)
+    keptCVars = {},      -- [cvar] = { value, module }: game options a module turned off, kept account-wide (KeepCVar.lua)
     assign = {
         account = "Default",
         role = {},       -- [ROLE] = profile name (opt-in per role)
@@ -50,6 +51,7 @@ DB.CHARACTER = {
     override = false,    -- profile name, or false
     char = {},           -- [moduleKey] = settings, for character-scope modules
     data = {},           -- [moduleKey] = module data (history, caches), not settings
+    keptCVars = {},      -- [cvar] = { value, module }: the same for options the game keeps per character
     migrated = {},       -- [standalone name] = true once Fathom took over its settings
     declined = {},       -- [standalone name] = true when the player said keep it
     optInUpgraded = false, -- takeovers from before opt-in modules were kept on (Modules.lua)

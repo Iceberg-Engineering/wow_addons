@@ -18,6 +18,7 @@ DB.lua
 Modules.lua
 Bus.lua
 Combat.lua
+KeepCVar.lua
 Host.lua
 Hide.lua
 Profiles.lua
