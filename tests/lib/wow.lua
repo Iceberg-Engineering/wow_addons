@@ -1337,7 +1337,9 @@ local function validCandidateFilters(f)
         if f and f[k] ~= nil then assert(type(f[k]) == "boolean", k .. " must be a boolean or nil.") end
     end
     if f and f.processedAuraType ~= nil then
-        assert(f.processedAuraType == 1 or f.processedAuraType == 2 or f.processedAuraType == 3, "processedAuraType must be a Buff, Debuff, or Dispel.")
+        -- AuraUtil.AuraUpdateChangedType (EnumUtil.MakeEnum: None 1, Debuff 2,
+        -- Buff 3, Dispel 4); None is refused.
+        assert(f.processedAuraType == 2 or f.processedAuraType == 3 or f.processedAuraType == 4, "processedAuraType must be a Buff, Debuff, or Dispel.")
     end
 end
 -- ValidateAddAuraGroupOptions (CustomAuraContainer.lua): defaults merged
@@ -1428,6 +1430,12 @@ function AuraContainer:SetAuraSlotEnabled(key, on)
     assert(type(on) == "boolean", "enabled must be a boolean.")
     assert(self.slots[key], "aura slot was not found with this key.")
     self.slots[key].enabled = on
+end
+function AuraContainer:SetAuraSlotFilterString(key, filter)
+    note(self, "SetAuraSlotFilterString")
+    assert(self.slots[key], "aura slot was not found with this key.")
+    assert(T.validAuraFilter(filter), "invalid filter string: " .. tostring(filter))
+    self.slots[key].filter = filter
 end
 function AuraContainer:SetAuraProcessingPolicy(policy, opts) note(self, "SetAuraProcessingPolicy") self.policy = { policy, opts } end
 function AuraContainer:SetFlowLayoutAxis(a) note(self, "SetFlowLayoutAxis") self.flow.axis = a end
@@ -2202,6 +2210,8 @@ function T.reset()
         ExpirationOnly = 5, Name = 6, NameOnly = 7, AuraInstanceIDOnly = 8 }
     _G.AuraContainerSortDirection = { Normal = 0, Reverse = 1 }
     _G.CustomAuraContainerAuraProcessingPolicy = { None = 0, ProcessAura = 1 }
+    -- Blizzard_FrameXMLUtil/AuraUtil.lua: what ProcessAura classes an aura as.
+    _G.AuraUtil = { AuraUpdateChangedType = { None = 1, Debuff = 2, Buff = 3, Dispel = 4 } }
     _G.AnchorUtil = { FlowLayoutAxis = { Horizontal = 0, Vertical = 1 }, FlowDirection = { Left = -1, Right = 1, Up = 1, Down = -1 } }
     _G.C_XMLUtil = {
         GetTemplateInfo = function(name)

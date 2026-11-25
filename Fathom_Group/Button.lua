@@ -196,6 +196,9 @@ function ns.NewButton(f, kind)
 
     self:Layout()
     self:SetUnit(f:GetAttribute("unit"))
+    -- Buffs, debuffs and the dispel highlight (3.4, Auras.lua): made out of
+    -- combat, only those switched on.
+    ns.Auras.Attach(self)
     return self
 end
 
@@ -335,6 +338,8 @@ function Button:SetUnit(unit)
     if unit == self.unit and (unit == nil or self:Unchanged(unit)) then return end
     self.unit = unit
     self:RegisterUnitEvents()
+    -- The aura containers don't follow the unit attribute: told here.
+    ns.Auras.Follow(self)
     -- No unit: hidden, and forgotten (Update(nil)), so a flush after a
     -- skip is cleared never draws the unit it had (R3.4 review).
     if not unit then self.predict:Update(nil) end
@@ -458,6 +463,10 @@ function Button:Update()
     -- Who was drawn (SetUnit's and the roster check's test); nil when secret.
     local guid = UnitGUID(unit)
     local known = readable(guid) and guid or nil -- secret-ok (checked)
+    -- Someone else, or nobody can tell, or not drawn since it was hidden:
+    -- the aura containers rebuild (the game's SetUnit does nothing for the
+    -- same token). The same person drawn again costs nothing.
+    if not (self.drawn and known ~= nil and known == self.guid) then ns.Auras.Refresh(self) end
     -- Someone else (or nobody can tell): the last person's ready check
     -- answer, kept while it lingers, isn't theirs.
     if self.ready and not (known ~= nil and known == self.guid) then self.ready = nil end

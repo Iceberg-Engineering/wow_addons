@@ -120,6 +120,7 @@ local function apply()
     host:RunOutOfCombat(configure, "party")
     host:RunOutOfCombat(ns.ConfigureRaid, "raid")
     ns.Preview.Refresh() -- plain frames of Fathom's: no need to wait
+    ns.Auras.Apply(nil, true) -- buffs and debuffs (3.4): made only once wanted
     -- The game's frames hide with or without Fathom's.
     ns.Hide.Apply({ party = db.party.hideGame, raid = db.raid.hideGame, raidTools = db.raidTools.hideGame })
 end
@@ -133,6 +134,8 @@ ns.Apply = apply
 --   button keys    the inner layout of that kind's buttons only
 --   shared keys    (class colours, heals and absorbs) every button's
 --                  layout, no header
+--   aura keys      (party.auras.*, raid.auras.*) that kind's buffs and
+--                  debuffs only (Auras.lua); width also sets their rows' width
 -- Anything else (a key this doesn't know) applies everything, as a
 -- profile change does.
 local HEADER_KEYS = {
@@ -146,6 +149,10 @@ local BUTTON_KEYS = {
 }
 local function applyKey(key)
     local kind, sub = tostring(key):match("^(%a+)%.(.+)$")
+    if (kind == "party" or kind == "raid") and sub:find("^auras%.") then
+        ns.Auras.Apply(kind, true)
+        return
+    end
     if (kind == "party" or kind == "raid") and (HEADER_KEYS[sub] or BOTH_KEYS[sub] or BUTTON_KEYS[sub]) then
         if BUTTON_KEYS[sub] or BOTH_KEYS[sub] then
             for _, b in ipairs(ns.kindButtons[kind]) do b:Layout() end
@@ -153,6 +160,7 @@ local function applyKey(key)
         if HEADER_KEYS[sub] or BOTH_KEYS[sub] then
             host:RunOutOfCombat(kind == "party" and configure or ns.ConfigureRaid, kind)
         end
+        if sub == "width" or sub == "enabled" then ns.Auras.Apply(kind) end
         if kind == "raid" then ns.Preview.Refresh() end
         return
     end
@@ -182,6 +190,7 @@ host:On("LIMITS_CHANGED", apply) -- a limit clamped a setting (Host:SetLimits)
 host:On("THEME_CHANGED", function()
     for _, b in ipairs(ns.buttons) do b:Style() end
     ns.Preview.Refresh()
+    ns.Auras.Style()
 end)
 
 -- Group changes: roles, markers and the leader change. These are rare
@@ -378,11 +387,6 @@ function ns.OpenClickBindings()
     return false
 end
 
--- What the party and raid frames don't do yet (R3.6, review finding
--- R3UX-01), at the top of the Party and Raid sections, where the choice
--- between Fathom's frames and the game's is made.
-local NOT_YET = { type = "text", text = L["Not there yet: debuffs and dispel highlights. They come in a later version, once they are tested in the game. Until then the game's frames have them: set \"Party frames shown\" or \"Raid frames shown\" to Both or The game's to keep them."] }
-
 -- Range fading and status icons (3.5): one set for party and raid.
 local RANGE = {
     { type = "header", text = L["Out of range"] },
@@ -407,7 +411,6 @@ local PREVIEW = { type = "toggle", label = L["Preview the raid frames"],
 local options = {
     { type = "text", text = L["Move the party and raid frames in Edit Mode (Esc > Edit Mode), or pick a Damage, Healer or Tank layout for all of {name}'s frames with /fathom wizard. Settings follow your profile."] },
     { type = "tab", text = L["Party"] },
-    NOT_YET,
     Which.Entry(which("party", L["Party frames shown"])),
     { type = "toggle", label = L["Show yourself too"], key = "party.showPlayer" },
     { type = "toggle", label = L["Show your frame when you are not in a group"], key = "party.showSolo",
@@ -426,7 +429,6 @@ local options = {
     { type = "toggle", label = L["Party leader's crown"], key = "party.showLeader" },
     { type = "toggle", label = L["Health in class colours"], key = "classColours" },
     { type = "tab", text = L["Raid"] },
-    NOT_YET,
     Which.Entry(which("raid", L["Raid frames shown"])),
     Which.Entry(which("raidTools", L["Raid tools shown"])),
     { type = "dropdown", label = L["Sort the raid"], key = "raid.sortBy", choices = SORT_CHOICES,
@@ -450,6 +452,10 @@ local options = {
     { type = "slider", label = L["Letters of the name"], key = "raid.nameLength", step = 1,
         tip = L["At 0 the name shows as far as it fits. In combat the game may keep names secret, and then they show whole."] },
 }
+-- Buffs, debuffs and the dispel highlight (3.4, Auras.lua): a tab each.
+for _, kind in ipairs({ "party", "raid" }) do
+    for _, e in ipairs(ns.Auras.Entries(kind)) do options[#options + 1] = e end
+end
 options[#options + 1] = { type = "tab", text = L["Healing"] }
 for _, e in ipairs(HEALING) do options[#options + 1] = e end
 options[#options + 1] = { type = "tab", text = L["Range and status"] }
@@ -475,6 +481,8 @@ do
         elseif k == "raid" then Which.Needs(raid, e)
         elseif SHARED[e.key] then Which.Needs(either, e) end
     end
+    -- ... and the buffs and debuffs settings with the rows they change.
+    ns.Auras.Grey(options)
     Which.Needs(raid, PREVIEW) -- placeholders for Fathom's raid frames
     -- ... and only outside a raid, where the real ones show.
     local needs, why = PREVIEW.enabledWhen, PREVIEW.whyNot

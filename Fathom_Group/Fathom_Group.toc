@@ -12,4 +12,5 @@ Button.lua
 Hide.lua
 Raid.lua
 Preview.lua
+Auras.lua
 Group.lua

@@ -1,0 +1,379 @@
+-- Buffs, debuffs and the dispel highlight on the party and raid frames
+-- (roadmap 3.4), through the core's Fathom.AuraRow and the game's aura
+-- container (mocked in tests/lib/wow.lua from the forever source).
+local T = dofile("tests/lib/wow.lua")
+
+local function read(path)
+    local f = assert(io.open(path))
+    local s = f:read("*a")
+    f:close()
+    return s
+end
+
+-- Fathom's own code never calls an aura API: the container does that.
+for _, path in ipairs({ "Fathom_Group/Auras.lua", "Fathom_Group/Button.lua", "Fathom_Group/Group.lua" }) do
+    local src = read(path):gsub("%-%-[^\n]*", "") -- code only, not comments
+    T.check(not src:find("C_UnitAuras", 1, true), path .. " calls no C_UnitAuras function")
+    T.check(not src:find("UnitAura", 1, true) and not src:find("UnitBuff", 1, true) and not src:find("UnitDebuff", 1, true),
+        path .. " reads no aura")
+end
+T.check(not read("Fathom_Group/Auras.lua"):find("OnUpdate", 1, true), "Auras.lua has no OnUpdate")
+T.check(read("Fathom_Group/Fathom_Group.toc"):find("\nAuras.lua\nGroup.lua", 1, true) ~= nil, "Auras.lua in the TOC, before Group.lua")
+
+-- Every C_UnitAuras call counted, from any code.
+local auraCalls = 0
+local function countAuraCalls()
+    for k, fn in pairs(C_UnitAuras) do
+        if type(fn) == "function" then
+            C_UnitAuras[k] = function(...) auraCalls = auraCalls + 1 return fn(...) end
+        end
+    end
+end
+
+local function boot(opts)
+    opts = opts or {}
+    T.reset()
+    if opts.sv then T.world.sv = opts.sv end
+    if opts.noTemplate then T.world.templates.CustomAuraContainerTemplate = nil end
+    countAuraCalls()
+    auraCalls = 0
+    _G.Settings = {
+        RegisterCanvasLayoutCategory = function(frame, name) return { frame = frame, name = name } end,
+        RegisterAddOnCategory = function() end,
+    }
+    _G.GameTooltip = T.newObject("GameTooltip", "GameTooltip")
+    T.world.units.player = { name = "Tester", class = "PRIEST", isPlayer = true, health = 800, maxHealth = 1000,
+        power = 500, maxPower = 1000, powerType = 0, level = 60, role = "HEALER" }
+    T.world.player.role = "HEALER"
+    T.addon("Fathom_Options")
+    T.addon("Fathom_Group")
+    local F = T.loadAddon("Fathom", { modulesOn = true })
+    T.login()
+    return F, T.world.addons.Fathom_Group.ns
+end
+
+local F, ns = boot()
+local AuraRow = F.AuraRow
+local host = ns.host
+local db = host:GetDB()
+T.eq(F.Modules.state.Group.status, "loaded", "Group loads")
+T.check(AuraRow.Available(), "the aura container is there on Forever")
+
+---------------------------------------------------------------------------
+-- Two containers on every button, each the button's child
+---------------------------------------------------------------------------
+
+T.eq(#ns.kindButtons.party, 5, "five party buttons")
+T.eq(#ns.kindButtons.raid, 40, "forty raid buttons")
+T.eq(#T.world.auraContainers, 90, "two containers on each of the 45 buttons")
+local function handles(b) return ns.Auras.handles[b] end
+local p1 = ns.kindButtons.party[1]
+local pb, pd = handles(p1).buffs.container, handles(p1).debuffs.container
+T.check(pb.parent == p1.frame and pd.parent == p1.frame, "children of the secure unit button")
+T.eq(pb.template, "CustomAuraContainerTemplate", "from the template made for addons")
+T.check(pb.level > p1.over:GetFrameLevel(), "above the bars and texts")
+
+-- Buffs: your heals over time and shields, top right, growing left; no
+-- aura processing (its None class would drop buffs).
+local g = pb.groups.buffs
+T.eq(g.filter, "HELPFUL|PLAYER|RAID_IN_COMBAT", "your heals over time and shields")
+T.eq(g.sortMethod, AuraContainerSortMethod.Expiration, "soonest to end first")
+T.eq(g.max, 3, "three on a party frame")
+T.eq(g.layout.elementWidth, 17, "a little smaller than the debuffs")
+T.eq(g.layout.elementSpacing, 1, "spacing 1")
+T.eq(pb.policy, nil, "no aura processing on the buffs container")
+T.eq(pb.flow.anchorPoint .. "," .. pb.flow.h .. "," .. pb.flow.v, "TOPRIGHT,-1,-1", "top right, growing left")
+local pt = pb.points[1]
+T.check(pt[1] == "TOPRIGHT" and pt[2] == p1.health and pt[3] == "TOPRIGHT" and pt[4] == -2 and pt[5] == -2,
+    "inside the health bar's top right corner")
+T.eq(pb.flow.lineSize, 120 - 6, "no wider than the frame")
+
+-- Debuffs: the game's raid frames' rules (ProcessAura), then the ones you
+-- can dispel, bottom left, growing right and wrapping up.
+T.eq(pd.policy[1], CustomAuraContainerAuraProcessingPolicy.ProcessAura, "ProcessAura policy")
+local d, x = pd.groups.debuffs, pd.groups.dispel
+T.eq(d.filter, "HARMFUL", "debuffs")
+T.eq(d.candidateFilters.processedAuraType, AuraUtil.AuraUpdateChangedType.Debuff, "those the game's raid frames show")
+T.eq(d.sortMethod, AuraContainerSortMethod.UnitFrameDebuff, "in their order")
+T.eq(d.max, 3, "three")
+T.eq(d.layout.elementWidth, 20, "20 px")
+T.eq(x.filter, "HARMFUL|RAID", "then the ones you can dispel")
+T.eq(x.max, 2, "two")
+T.eq(x.layout.elementWidth, 20, "as large")
+T.check(d.layout.layoutIndex < x.layout.layoutIndex, "after the others")
+T.eq(pd.flow.anchorPoint .. "," .. pd.flow.h .. "," .. pd.flow.v, "BOTTOMLEFT,1,1", "bottom left, growing right, then up")
+pt = pd.points[1]
+T.check(pt[1] == "BOTTOMLEFT" and pt[2] == p1.health and pt[4] == 2 and pt[5] == 2, "inside the health bar's bottom left corner")
+
+-- The highlight: one slot over the whole button.
+local slot = pd.slots.highlight
+T.eq(slot.filter, "HARMFUL|RAID", "highlight: a debuff you can dispel")
+T.check(slot.enabled, "on")
+T.check(slot.button.points[1][1] == "ALL" and slot.button.points[1][2] == p1.frame, "covers the whole frame")
+T.eq(slot.button.mouse, false, "takes no mouse: clicks and the unit tooltip stay the frame's")
+T.eq(#slot.button.acDispel, 4, "four edges in the dispel colour")
+T.check(slot.button.acLetter ~= nil, "and the colour-blind letter")
+
+-- Each button drawn once: no time left (the game's raid frames hide it),
+-- the dispel edge on debuffs, clicks through to the frame.
+local b1 = d.buttons[1]
+local parts = AuraRow.parts[b1]
+T.check(b1.acIcon == parts.icon and b1.acCooldown == parts.cd, "icon and cooldown handed over")
+T.check(b1.acTime == nil and parts.time == nil, "no time left on party and raid icons")
+T.eq(b1.mouseClicks, false, "clicks pass through to the frame (click-casting, targeting)")
+T.check(b1.acHideTooltipInCombat ~= true, "party: the aura tooltip in combat too")
+T.eq(b1.width, 20, "drawn at its size")
+T.eq(#g.buttons, 10, "the container's first 10 buttons")
+
+-- Raid: the same, smaller, and no aura tooltip in combat.
+local r1 = ns.kindButtons.raid[1]
+local rb, rd = handles(r1).buffs.container, handles(r1).debuffs.container
+T.eq(rb.groups.buffs.max, 2, "raid: two buffs")
+T.eq(rb.groups.buffs.layout.elementWidth, 12, "raid: 12 px buffs")
+T.eq(rd.groups.debuffs.max, 2, "raid: two debuffs")
+T.eq(rd.groups.debuffs.layout.elementWidth, 14, "raid: 14 px debuffs")
+T.eq(rd.groups.dispel.max, 1, "raid: one you can dispel")
+T.check(rd.slots.highlight ~= nil, "raid: the highlight")
+T.eq(rd.groups.debuffs.buttons[1].acHideTooltipInCombat, true, "raid: no aura tooltip in combat")
+T.eq(rd.flow.lineSize, 72 - 6, "raid: rows no wider than the frame")
+
+-- No Lua fields written on the containers, their buttons or the secure
+-- unit buttons.
+local function addonFields(list)
+    local bad = {}
+    for _, f in ipairs(list) do
+        for k in pairs(f) do
+            if not (T.mockWrote[f] and T.mockWrote[f][k]) then bad[#bad + 1] = tostring(k) end
+        end
+    end
+    return table.concat(bad, ",")
+end
+T.eq(addonFields(T.world.auraContainers), "", "no fields written on the containers")
+T.eq(addonFields(T.world.auraButtons), "", "no fields written on the aura buttons")
+local secure = {}
+for _, b in ipairs(ns.buttons) do secure[#secure + 1] = b.frame end
+T.eq(addonFields(secure), "", "no fields written on the unit buttons")
+
+---------------------------------------------------------------------------
+-- Units: the containers follow the header's buttons
+---------------------------------------------------------------------------
+
+local function buttonFor(unit)
+    for _, b in ipairs(ns.kindButtons.party) do if b.unit == unit then return b end end
+end
+local function containersOf(b) return handles(b).buffs.container, handles(b).debuffs.container end
+T.world.units.party1 = { name = "Tankard", class = "WARRIOR", isPlayer = true, health = 900, maxHealth = 1000,
+    level = 60, role = "TANK" }
+T.world.units.party2 = { name = "Stabby", class = "ROGUE", isPlayer = true, health = 400, maxHealth = 800,
+    level = 60, role = "DAMAGER" }
+T.world.groupSize = 3
+T.fire("GROUP_ROSTER_UPDATE")
+T.runStateDrivers()
+local tank = buttonFor("party1")
+local tb, td = containersOf(tank)
+T.eq(tb:GetUnit() .. "," .. td:GetUnit(), "party1,party1", "each container on its button's unit")
+local me = buttonFor("player")
+T.eq(select(2, containersOf(me)):GetUnit(), "player", "you too")
+
+-- The same token, someone else: a full rebuild (no UNIT_AURA comes).
+local before = td.rebuilds
+T.fire("GROUP_ROSTER_UPDATE")
+T.nextFrame()
+T.eq(td.rebuilds, before, "a roster event where nobody changed rebuilds nothing")
+T.world.units.party1 = { name = "Newcomer", class = "MAGE", isPlayer = true, health = 900, maxHealth = 1000,
+    level = 60, role = "TANK" }
+T.fire("GROUP_ROSTER_UPDATE")
+T.nextFrame()
+T.eq(tank.name.text, "Newcomer", "someone else on the tank's button")
+T.check(td.rebuilds > before and tb.rebuilds > 0, "both its containers rebuild")
+
+-- In combat: someone joins, units move between buttons; the containers
+-- follow through their own calls, nothing protected, no aura read.
+T.enterCombat()
+T.world.aurasSecret = true
+T.world.secureCalls = {}
+T.world.units.party3 = { name = "Latecomer", class = "DRUID", isPlayer = true, health = 900, maxHealth = 1000,
+    level = 60, role = "DAMAGER" }
+T.world.groupSize = 4
+T.fire("GROUP_ROSTER_UPDATE")
+T.runStateDrivers()
+T.nextFrame()
+local late = buttonFor("party3")
+T.check(late ~= nil, "the latecomer has a button")
+T.eq(select(2, containersOf(late)):GetUnit(), "party3", "its containers follow, in combat")
+local inCombat = false
+for i = 1, #T.world.auraContainers do
+    for _, c in ipairs(T.world.auraContainers[i].acCalls) do
+        if c == "SetUnit (combat)" then inCombat = true end
+    end
+end
+T.check(inCombat, "SetUnit, the container's inbound call, in combat")
+T.eq(#T.world.secureCalls, 0, "nothing protected called in combat")
+T.eq(auraCalls, 0, "no aura API called by Fathom, ever")
+T.eq(T.world.auraButtonRefusals or 0, 0, "no aura button touched while auras are secret")
+
+-- Settings in combat: filters, counts and on/off at once; looks wait.
+db.party.auras.dispelBy = "anyone"
+db.party.auras.debuffCount = 5
+db.party.auras.size = 26
+local page = F.settingsPages.Group
+page.onChange(host, "party.auras.size", 26)
+T.eq(td.groups.dispel.filter, "HARMFUL|RAID_PLAYER_DISPELLABLE", "anyone: the dispel row, at once")
+T.eq(td.slots.highlight.filter, "HARMFUL|RAID_PLAYER_DISPELLABLE", "and the highlight")
+T.eq(td.groups.debuffs.max, 5, "count at once")
+T.eq(td.groups.debuffs.layout.elementWidth, 26, "row spacing follows the new size at once")
+T.eq(td.groups.debuffs.buttons[1].width, 20, "but the buttons aren't touched while closed")
+T.check(AuraRow.Waiting(handles(tank).debuffs), "their redraw waits")
+T.eq(rd.groups.debuffs.max, 2, "a party setting leaves the raid frames alone")
+db.party.auras.highlight = false
+page.onChange(host, "party.auras.highlight", false)
+T.eq(td.slots.highlight.enabled, false, "highlight off at once, in combat")
+T.eq(#T.world.secureCalls, 0, "still nothing protected")
+T.leaveCombat()
+T.world.aurasSecret = false
+T.fire("ADDON_RESTRICTION_STATE_CHANGED", 4, 0)
+T.eq(td.groups.debuffs.buttons[1].width, 26, "redrawn once the game opens the buttons")
+db.party.auras.highlight, db.party.auras.dispelBy, db.party.auras.debuffCount, db.party.auras.size = true, "me", 3, 20
+page.onChange(host, "party.auras.highlight", true)
+T.eq(td.slots.highlight.enabled, true, "highlight on again")
+T.eq(td.slots.highlight.filter, "HARMFUL|RAID", "by you again")
+
+-- Rows off: their groups off; every row off: the container off and hidden.
+db.party.auras.buffs = false
+page.onChange(host, "party.auras.buffs", false)
+T.check(not tb:IsEnabled() and not tb:IsShown(), "buffs off: that container off and hidden")
+T.check(td:IsEnabled(), "the debuffs stay")
+db.party.auras.debuffs, db.party.auras.dispel = false, false
+page.onChange(host, "party.auras.dispel", false)
+T.check(td:IsEnabled() and td.slots.highlight.enabled, "the highlight alone keeps its container on")
+T.check(not td.groups.debuffs.enabled and not td.groups.dispel.enabled, "with its rows off")
+db.party.auras.highlight = false
+page.onChange(host, "party.auras.highlight", false)
+T.check(not td:IsEnabled() and not td:IsShown(), "nothing on: off and hidden")
+for _, k in ipairs({ "buffs", "debuffs", "dispel", "highlight" }) do db.party.auras[k] = true end
+ns.Apply()
+T.check(tb:IsEnabled() and td:IsEnabled() and td.groups.debuffs.enabled and td.slots.highlight.enabled, "all on again")
+
+-- Fathom's raid frames off: their containers off.
+ns.SetWhich("raid", "game")
+T.check(not rd:IsEnabled() and not rb:IsEnabled(), "the game's raid frames: Fathom's containers off")
+ns.SetWhich("raid", "fathom")
+T.check(rd:IsEnabled() and rb:IsEnabled(), "back on")
+T.eq(#T.world.auraContainers, 90, "never a second container")
+
+-- Theme changes reach the icons.
+F.Themes.Set("neutral")
+local back = AuraRow.parts[td.groups.debuffs.buttons[1]].back
+T.eq(T.rgb(back.color or { back:GetVertexColor() }), T.rgb(F.Themes.builtin.neutral.line2), "theme line follows the theme")
+
+---------------------------------------------------------------------------
+-- Settings: a tab each, greyed with the frames and the rows
+---------------------------------------------------------------------------
+
+local tabs, byKey = {}, {}
+for _, e in ipairs(page.options) do
+    if e.type == "tab" then tabs[#tabs + 1] = e.text end
+    if type(e.key) == "string" and e.key:find("%.auras%.") then byKey[e.key] = e end
+    T.check(not (e.text and e.text:find("Not there yet", 1, true)), "no \"not there yet\" note")
+end
+T.check(table.concat(tabs, ","):find("Raid size,Party buffs and debuffs,Raid buffs and debuffs,Healing", 1, true) ~= nil,
+    "a buffs and debuffs tab each, after the sizes")
+local n = 0
+for k, e in pairs(byKey) do
+    n = n + 1
+    T.check(e.enabledWhen ~= nil, k .. " greyed while the frames aren't Fathom's")
+    if e.type == "slider" then T.check(ns.LIMITS[k] ~= nil, k .. " has its limits") end
+end
+T.eq(n, 18, "nine settings each")
+T.eq(ns.LIMITS["party.auras.buffCount"][2], 10, "counts stop at 10: no button made in combat later")
+T.eq(byKey["raid.auras.dispelBy"].type, "dropdown", "dispellable by you or anyone")
+T.check(byKey["party.auras.size"].tip:find("the change shows once that ends", 1, true), "the wait explained")
+db.party.auras.buffs = false
+T.check(not byKey["party.auras.buffCount"].enabledWhen(), "buff count greyed with buffs off")
+T.check(byKey["party.auras.buffCount"].whyNot():find("Buffs", 1, true), "and says why")
+T.check(byKey["party.auras.size"].enabledWhen(), "size still on: debuffs use it")
+db.party.auras.dispel, db.party.auras.highlight = false, false
+T.check(not byKey["party.auras.dispelBy"].enabledWhen(), "dispelled by greyed with the row and highlight off")
+db.party.auras.buffs, db.party.auras.dispel, db.party.auras.highlight = true, true, true
+ns.SetWhich("party", "game")
+T.check(not byKey["party.auras.buffs"].enabledWhen(), "greyed with the game's party frames")
+ns.SetWhich("party", "fathom")
+
+-- Rendered: each tab opens.
+SlashCmdList.FATHOM("")
+local Options = T.world.addons.Fathom_Options.ns.Options
+Options.Show("Group")
+local shown = Options.pages.Group
+for i, words in ipairs(shown.controls.tabs.labels) do
+    Options.subButtons[i]:Click()
+    T.eq(shown.controls.tabs.selected, i, words .. " opens")
+end
+
+T.eq(auraCalls, 0, "still no aura API called")
+T.eq(T.world.auraButtonRefusals or 0, 0, "and no button touched while closed")
+
+---------------------------------------------------------------------------
+-- Only what is on is made
+---------------------------------------------------------------------------
+
+db.raid.auras.buffs = false
+db.party.auras.dispel = false
+T.saveVariables("FathomDB", "FathomCharDB")
+F, ns = boot({ sv = T.world.sv })
+host, db = ns.host, ns.host:GetDB()
+T.eq(#T.world.auraContainers, 50, "raid buffs off at login: the party's two and the raid's debuff containers")
+r1 = ns.kindButtons.raid[1]
+T.eq(handles(r1).buffs, nil, "no buffs container on a raid button")
+pd = handles(ns.kindButtons.party[1]).debuffs.container
+T.check(pd.groups.dispel == nil, "a row off at login: its buttons never made")
+T.check(pd.groups.debuffs ~= nil, "the rows on are")
+-- Switched on in combat: made after it.
+T.enterCombat()
+db.party.auras.dispel = true
+db.raid.auras.buffs = true
+ns.Apply()
+T.check(pd.groups.dispel == nil, "no buttons made in combat")
+T.eq(#T.world.auraContainers, 50, "no container made in combat")
+T.leaveCombat()
+T.check(pd.groups.dispel ~= nil and #pd.groups.dispel.buttons == 10, "made after combat")
+T.eq(#T.world.auraContainers, 90, "the raid's buffs containers too")
+T.eq(handles(r1).buffs.container:GetUnit(), r1.unit or "none", "on the button's unit")
+
+-- A login in combat (a /reload mid-fight): the containers wait for it to end.
+T.saveVariables("FathomDB", "FathomCharDB")
+do
+    local sv = T.world.sv
+    T.reset()
+    T.world.sv = sv
+    T.world.combat = true
+    _G.Settings = {
+        RegisterCanvasLayoutCategory = function(frame, name) return { frame = frame, name = name } end,
+        RegisterAddOnCategory = function() end,
+    }
+    _G.GameTooltip = T.newObject("GameTooltip", "GameTooltip")
+    T.world.units.player = { name = "Tester", class = "PRIEST", isPlayer = true, health = 800, maxHealth = 1000, level = 60 }
+    T.addon("Fathom_Group")
+    T.loadAddon("Fathom", { modulesOn = true })
+    T.login()
+    T.eq(#T.world.auraContainers, 0, "nothing made in combat")
+    T.leaveCombat()
+    T.check(#T.world.auraContainers > 0, "made once combat ends")
+end
+
+-- A client without the container: the feature stays off and says why.
+F, ns = boot({ noTemplate = true })
+T.check(not F.AuraRow.Available(), "no template: not available")
+T.eq(#T.world.auraContainers, 0, "nothing made")
+local said = 0
+for _, e in ipairs(F.settingsPages.Group.options) do
+    if e.type == "text" and e.text:find("Not available", 1, true) and e.text:find("Both or The game's", 1, true) then said = said + 1 end
+    T.check(not (type(e.key) == "string" and e.key:find("%.auras%.")), "no aura setting offered")
+end
+T.eq(said, 2, "each tab says why, and how to keep the game's")
+T.world.units.party1 = { name = "Tankard", class = "WARRIOR", isPlayer = true, health = 900, maxHealth = 1000, level = 60 }
+T.world.groupSize = 2
+T.fire("GROUP_ROSTER_UPDATE")
+T.runStateDrivers()
+T.check(ns.kindButtons.party[1].unit ~= nil, "the frames work without it")
+
+T.done("group_auras")

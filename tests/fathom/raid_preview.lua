@@ -32,7 +32,8 @@ local function apply()
 end
 
 ---------------------------------------------------------------------------
--- The page says what is missing
+-- The page: debuffs and dispel highlights are there now (3.4), so the
+-- note that said they weren't is gone
 ---------------------------------------------------------------------------
 
 local page = F.settingsPages.Group
@@ -46,16 +47,10 @@ for _, e in ipairs(page.options) do
     end
 end
 for _, name in ipairs({ "Party", "Raid" }) do
-    local first = sections[name][1]
-    T.eq(first.type, "text", name .. ": a note first")
-    local text = first.text
-    for _, word in ipairs({ "debuffs", "dispel", "later version", "the game's frames have them" }) do
-        T.check(text:find(word, 1, true) ~= nil, name .. ": the note says " .. word)
+    for _, e in ipairs(sections[name]) do
+        T.check(not (e.text and e.text:find("later version", 1, true)), name .. ": no \"not there yet\" note")
     end
-    -- Range fading and status icons are there now (3.5).
-    T.check(not text:find("range fading", 1, true) and not text:find("status icons", 1, true),
-        name .. ": the note no longer says range fading or status icons are missing")
-    T.check(text:match("^%u") and text:match("%.$"), name .. ": in whole sentences")
+    T.check(sections[name .. " buffs and debuffs"] ~= nil, name .. ": a buffs and debuffs section of its own")
 end
 
 ---------------------------------------------------------------------------
