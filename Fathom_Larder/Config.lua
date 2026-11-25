@@ -350,6 +350,7 @@ local function BuildSettings(f, page)
             ns.Print("automatic updates are off; switch them on in Settings first.")
             return
         end
+        ns.Core.BagsChanged() -- a rebuild by hand reads the bags again
         ns.Update()
         local _, pending = ns.GetState()
         if pending then

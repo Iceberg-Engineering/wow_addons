@@ -587,6 +587,7 @@ local function Slash(msg)
             Print("automatic updates are off; turn them on with /larder on.")
             return
         end
+        Core.BagsChanged() -- a rebuild by hand reads the bags again
         Update()
         if pending then Print("in combat or macro window open; will rebuild afterwards.") end
     elseif cmd == "on" or cmd == "off" then

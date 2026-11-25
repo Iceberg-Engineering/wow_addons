@@ -384,8 +384,9 @@ local function suite(build)
             "#showtooltip\n/castsequence [combat] reset=combat item:19013, item:13446, item:13446, item:13446, item:13446\n/use [nocombat] item:4541",
             "stone re-added when cooldown ends")
 
-        -- Bag scans only after the bags changed (MEMORY-CHURN.md, item 4):
-        -- cooldown events and the rebuilds they bring reuse the last scan.
+        -- Bag scans only after the bags changed: cooldown events (all the
+        -- time while items and spells are used) and the rebuilds they bring
+        -- reuse the last scan, which made a table per occupied slot.
         local scans = Core.scans
         for _ = 1, 5 do
             W.cooldowns[19013] = { W.now, 120 }
@@ -413,6 +414,37 @@ local function suite(build)
             "the new food picked up")
         table.remove(W.bags[0])
         fire("BAG_UPDATE_DELAYED"); advance(1)
+        -- A loading screen: the bags are read afresh after it.
+        scans = Core.scans
+        fire("PLAYER_ENTERING_WORLD"); advance(2)
+        eq(Core.scans, scans + 1, "after a loading screen: one new scan")
+        -- A change the game didn't report: kept until /larder rebuild,
+        -- which reads the bags again.
+        table.insert(W.bags[0], { itemID = 8950, stackCount = 2 })
+        fire("BAG_UPDATE_COOLDOWN"); advance(3)
+        check(not W.macros[GetMacroIndexByName("Larder HP")].body:find("8950"), "an unreported change: the last scan kept")
+        slash("rebuild"); advance(1)
+        check(W.macros[GetMacroIndexByName("Larder HP")].body:find("item:8950"), "/larder rebuild reads the bags again")
+        table.remove(W.bags[0])
+        slash("rebuild"); advance(1)
+        check(not W.macros[GetMacroIndexByName("Larder HP")].body:find("8950"), "and again")
+        -- Empty slots (a bag bigger than what's in it) are skipped without
+        -- asking for their item info.
+        do
+            local filled = #W.bags[0]
+            local before = {}
+            for id, n in pairs(Core.ScanBags()) do before[id] = n end
+            W.bags[0].size = filled + 4
+            local realInfo, infos = C_Container.GetContainerItemInfo, 0
+            C_Container.GetContainerItemInfo = function(...) infos = infos + 1 return realInfo(...) end
+            Core.BagsChanged()
+            local counts = Core.ScanBags()
+            C_Container.GetContainerItemInfo = realInfo
+            eq(infos, filled, "empty slots: no item info asked for")
+            for id, n in pairs(before) do eq(counts[id], n, "empty slots: the same count of " .. id) end
+            W.bags[0].size = nil
+            Core.BagsChanged()
+        end
 
         -- Slash commands
         slash("order potion"); advance(1)
@@ -641,6 +673,14 @@ local function suite(build)
         f.rebuild.scripts.OnClick(f.rebuild)
         eq(W.macros[GetMacroIndexByName("Larder HP")].body, "#showtooltip\n/use [nocombat] item:4540", "rebuild now")
         check(f.hp:GetText():find("4540"), "pick line refreshed after rebuild")
+        -- Rebuild now reads the bags again, even after a change the game
+        -- didn't report.
+        W.bags[0] = { { itemID = 4541, stackCount = 1 } }
+        f.rebuild.scripts.OnClick(f.rebuild)
+        eq(W.macros[GetMacroIndexByName("Larder HP")].body, "#showtooltip\n/use [nocombat] item:4541",
+            "rebuild now reads the bags again")
+        bag({ { 4540 } })
+        f.rebuild.scripts.OnClick(f.rebuild)
 
         -- Pick lines refresh after a rebuild triggered by bags.
         bag({ { 8950 } })

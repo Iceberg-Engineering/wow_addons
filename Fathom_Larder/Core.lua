@@ -249,7 +249,7 @@ end
 -- bags changed (Core.BagsChanged, on BAG_UPDATE_DELAYED and loading
 -- screens). Read-only for callers. Before, every update scanned (and made a
 -- table per occupied slot): item and spell uses fire BAG_UPDATE_COOLDOWN
--- all the time, and a cooldown changes no bag (MEMORY-CHURN.md, item 4).
+-- all the time, and a cooldown changes no bag.
 -- Empty slots are skipped with GetContainerItemID, which makes no table.
 local bagCounts = {}
 local bagsDirty = true
