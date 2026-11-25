@@ -170,6 +170,7 @@ function Range:Enable()
         e:RegisterEvent("SPELLS_CHANGED")
     end
     self.lo, self.hi, self.drawn = nil, nil, false
+    built = false -- spells learned while the setting was off
     self:Refresh()
 end
 
