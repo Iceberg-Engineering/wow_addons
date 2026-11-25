@@ -354,6 +354,8 @@ local function onLoaded(fromEvent)
     loaded = true
     ns.setups = (ns.setups or 0) + 1 -- (the tests count them)
     db = ns.host:GetDB()
+    -- The group buff reminder's events, only while it is on.
+    if ns.GroupBuffs then ns.GroupBuffs.Apply() end
     -- Switched on in Fathom after login: the login events have been and
     -- gone (and with them UPDATE_MACROS), so start as they would.
     if IsLoggedIn() then
@@ -373,6 +375,8 @@ function handlers.ADDON_LOADED(name)
 end
 
 function handlers.PLAYER_ENTERING_WORLD()
+    -- After a loading screen the buffs may differ without an aura event.
+    Core.ForgetBuffs()
     HookMacroUI()
     ready = true
     -- Creating a macro before the client has loaded the existing ones would
@@ -421,11 +425,14 @@ end
 handlers.GET_ITEM_INFO_RECEIVED = DataLoaded
 handlers.SPELL_DATA_LOAD_RESULT = DataLoaded
 
--- Only the Well Fed buff matters, so ignore every other aura change.
+-- Larder's one UNIT_AURA handler. A real change (not a duration or stack
+-- refresh) drops the shared buff list and tells its listeners (the
+-- reminders, Core.OnBuffsChanged); the next read walks the buffs once for
+-- all of them. Here only the Well Fed buff matters.
 function handlers.UNIT_AURA(unit, updateInfo)
     if unit ~= "player" then return end
-    -- Duration and stack refreshes can't change Well Fed.
     if not ns.Core.AurasChanged(updateInfo) then return end
+    ns.Core.BuffsChanged()
     -- Auras are secret in combat; check again when combat ends.
     if InCombatLockdown() then
         MarkPending()
@@ -488,6 +495,7 @@ local HELP = {
     "/larder minimap on or off - show or hide the minimap button",
     "/larder xpreminder size <50-300> - reminder size in percent",
     "/larder xpreminder on or off - show a reminder outside cities when you have no XP buff (default on)",
+    "/larder groupbuffs on or off - out of combat, list buffs you can cast that you or your group are missing (default off)",
 }
 
 -- Commands that take a value, for the usage line when the value is wrong.
@@ -497,7 +505,7 @@ local USAGE = {
     ignore = "/larder ignore <itemID>", unignore = "/larder unignore <itemID>",
     buffmacro = "/larder buffmacro on or off", xpchoice = "/larder xpchoice spec or health",
     minimap = "/larder minimap on or off", xpreminder = "/larder xpreminder on, off or size <50-300>",
-    spec = "/larder spec auto or <spec>",
+    spec = "/larder spec auto or <spec>", groupbuffs = "/larder groupbuffs on or off",
 }
 
 -- One line on the No XP buff reminder; any error in its checks is shown
@@ -513,6 +521,7 @@ local function ReminderStatus()
     Print("No XP buff reminder: " .. (why and ("hidden, " .. why) or
         ((box and box:IsShown()) and "showing" or "should show; it updates within a second")) .. ".")
     Print(("No XP buff reminder looks for: %s, %s."):format(Core.AuraName("wellFed"), Core.AuraName("wellRested")))
+    if ns.GroupBuffs then Print(ns.GroupBuffs.Status()) end
 end
 
 local function Status()
@@ -611,6 +620,10 @@ local function Slash(msg)
         db.xpReminder = arg == "on"
         Print("missing-XP-buff reminder " .. arg .. ".")
         if ns.RefreshReminder then ns.RefreshReminder() end
+        if ns.OnUpdated then ns.OnUpdated() end
+    elseif cmd == "groupbuffs" and (arg == "on" or arg == "off") then
+        ns.GroupBuffs.SetEnabled(arg == "on")
+        Print(ns.host.L["Group buff reminder %s."]:format(arg))
         if ns.OnUpdated then ns.OnUpdated() end
     elseif cmd == "spec" and arg ~= "" then
         local class = PlayerClass()

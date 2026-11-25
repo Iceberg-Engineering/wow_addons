@@ -51,6 +51,11 @@ local OPTIONS = {
         end,
     },
     {
+        label = "Out of combat, list buffs I can cast that my group or I are missing",
+        get = function(db) return db.groupBuffs == true end,
+        set = function(v) ns.GroupBuffs.SetEnabled(v) end,
+    },
+    {
         label = "Show the minimap button",
         get = function(db) return not (db.minimap and db.minimap.hide) end,
         set = function(v) ns.SetMinimapShown(v) end,

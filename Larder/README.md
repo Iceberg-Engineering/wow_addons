@@ -48,6 +48,10 @@ In WoW Forever some buff food also increases the experience you gain from kills.
 
 While you are levelling, a small **No XP buff** box appears when you are outside a city or inn, not on a flight path, and not Well Fed (any Well Fed buff counts, since WoW Forever's buff text may list only the stat). The sleeping bag's Well-Rested buff doesn't count as being in a city. It shows the food Larder Buff would eat. Drag it to move it. Change its size from 50% to 300% with the **-**/**+** buttons in the options window or `/larder xpreminder size 150`. Turn it off in the options window or with `/larder xpreminder off`. The box only reminds you; press your Larder Buff button to eat.
 
+### Group buff reminder
+
+Off until you turn it on (in the options window or with `/larder groupbuffs on`). Out of combat, a small box lists what you can cast that is missing: your class buff on members of your party or raid and on you (Power Word: Fortitude, Divine Spirit and Shadow Protection, Arcane Intellect, Mark of the Wild, a blessing), your own buff (Inner Fire, a mage or warlock armor, Omen of Clarity, an aspect, Trueshot Aura), a paladin aura, a warrior stance or, for a feral druid, Bear or Cat Form, and a healthstone in a warlock's bags. Only spells you know are listed, and only members who are online, alive and near enough to see. It checks again when your group changes, when you leave combat, on a ready check and after you cast, at most once a second. Point at it to see who is missing each buff; drag it to move it. It only reminds you, it never casts. Rogues and shamans have nothing to check.
+
 ## Commands
 
 | Command | Effect |
@@ -70,6 +74,7 @@ While you are levelling, a small **No XP buff** box appears when you are outside
 | `/larder minimap on` / `off` | Show or hide the minimap button (default shown) |
 | `/larder xpreminder size <50-300>` | Size of the No XP buff reminder in percent |
 | `/larder xpreminder on` / `off` | Show the No XP buff reminder while levelling (default on) |
+| `/larder groupbuffs on` / `off` | Out of combat, list buffs you can cast that you or your group are missing (default off) |
 
 Settings are saved per character.
 
@@ -77,7 +82,7 @@ Settings are saved per character.
 
 `/larder config` (or a left-click on the minimap button) opens the options window. It uses the same look as RaidSage Bridge: a flat dark window with an orange accent. It has three tabs:
 
-- **Settings:** a switch for each setting (automatic updates, bonus-XP food while levelling, how XP foods are ranked, any Well Fed food, potion first in combat, the Larder Buff macro, the No XP buff reminder, the minimap button, character macros), the reminder size, what each macro uses right now, and a **Rebuild now** button.
+- **Settings:** a switch for each setting (automatic updates, bonus-XP food while levelling, how XP foods are ranked, any Well Fed food, potion first in combat, the Larder Buff macro, the No XP buff reminder, the group buff reminder, the minimap button, character macros), the reminder size, what each macro uses right now, and a **Rebuild now** button.
 - **Buff food:** the spec used to rate buff food (click it to switch, Auto first) and a box per stat weight. Type a number and press Enter; **Defaults** puts the spec back to the starting weights. Below is the food Larder Buff eats.
 - **About:** Larder's version and maker, and our other addons with whether they are installed.
 

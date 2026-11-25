@@ -15,6 +15,7 @@ ns.DEFAULTS = {
     spec = "auto",         -- spec used for buff food weights, or "auto" to detect
     weights = {},          -- ["CLASS:spec"] = { stat = weight } edits over the defaults
     xpReminder = true,     -- show the missing-XP-buff reminder while levelling
+    groupBuffs = false,    -- out of combat, list buffs I can cast that the group is missing
     xpBySpec = true,       -- between XP foods, HP/MP pick by spec stats (false: most health)
     minimap = {},          -- { hide = true, angle = degrees } for the minimap button
 }

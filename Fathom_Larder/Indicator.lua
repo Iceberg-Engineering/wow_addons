@@ -86,15 +86,19 @@ local CAPITAL_NAMES = {
     ["Thunder Bluff"] = true, ["Darnassus"] = true, ["Undercity"] = true,
 }
 
+-- From the shared buff list (Core.PlayerBuffs): by spell ID, or by the
+-- name in the client's language.
 local function HasWellRested()
-    if not ns.Core.AurasReadable() then return wellRested end
-    local A = C_UnitAuras
-    if A and A.GetPlayerAuraBySpellID then
-        local ok, aura = pcall(A.GetPlayerAuraBySpellID, WELL_RESTED)
-        if ok and aura then wellRested = true; return true end
+    local buffs = ns.Core.PlayerBuffs()
+    if not buffs then return wellRested end
+    local name = ns.Core.AuraName("wellRested")
+    wellRested = false
+    for _, aura in ipairs(buffs) do
+        if aura.spellId == WELL_RESTED or aura.name == name then
+            wellRested = true
+            break
+        end
     end
-    local aura = ns.Core.FindPlayerAura(ns.Core.AuraName("wellRested"))
-    if aura ~= nil then wellRested = aura ~= false end
     return wellRested
 end
 
@@ -142,12 +146,13 @@ local function ClampScale(scale)
 end
 
 -- Saves the box position in screen terms (centre, unscaled), so it stays
--- put when the size changes.
-local function SavePosition(f)
+-- put when the size changes. key: the setting it is saved in (the group
+-- buff reminder keeps its own).
+local function SavePosition(f, key)
     local x, y = f:GetCenter()
     if not x then return end
     local s = f:GetScale()
-    ns.GetDB().reminderPos = { "CENTER", "BOTTOMLEFT", x * s, y * s }
+    ns.GetDB()[key or "reminderPos"] = { "CENTER", "BOTTOMLEFT", x * s, y * s }
 end
 
 -- The anchor points a saved position may name.
@@ -160,9 +165,10 @@ local function finite(v)
 end
 
 -- A saved position that isn't one (hand-edited, damaged) is passed over
--- for the default place, so the box always has an anchor.
-local function ApplyPosition(f)
-    local pos = ns.GetDB().reminderPos
+-- for the default place, so the box always has an anchor. top: the
+-- default place's distance from the top of the screen.
+local function ApplyPosition(f, key, top)
+    local pos = ns.GetDB()[key or "reminderPos"]
     if not (type(pos) == "table" and POINTS[pos[1]] and POINTS[pos[2]] and finite(pos[3]) and finite(pos[4])) then
         pos = nil
     end
@@ -173,9 +179,10 @@ local function ApplyPosition(f)
     elseif pos then
         f:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4]) -- older saves
     else
-        f:SetPoint("TOP", UIParent, "TOP", 0, -120 / s)
+        f:SetPoint("TOP", UIParent, "TOP", 0, -(top or 120) / s)
     end
 end
+ns.SaveBoxPosition, ns.ApplyBoxPosition = SavePosition, ApplyPosition
 
 local function Build()
     local f = CreateFrame("Frame", "LarderXPReminder", UIParent)
@@ -284,12 +291,20 @@ for _, event in ipairs({
 }) do
     pcall(events.RegisterEvent, events, event)
 end
-if events.RegisterUnitEvent then
-    pcall(events.RegisterUnitEvent, events, "UNIT_AURA", "player")
-end
--- Coalesced: UNIT_AURA can fire many times a second. The short delay also
--- lets Larder record the new level after PLAYER_LEVEL_UP.
+-- Coalesced: aura changes can come many times a second. The short delay
+-- also lets Larder record the new level after PLAYER_LEVEL_UP.
 local queued = false
+local function Queue()
+    if queued then return end
+    queued = true
+    C_Timer.After(0.2, function()
+        queued = false
+        ns.RefreshReminder()
+    end)
+end
+-- The player's buffs changed: Larder's own UNIT_AURA handler says so
+-- (Core.OnBuffsChanged), and the refresh reads the list it walked.
+ns.Core.OnBuffsChanged(Queue)
 events:SetScript("OnEvent", function(_, event, arg1, arg2)
     -- Fires for every spell the client loads: only spells whose text the
     -- reminder is waiting for matter.
@@ -300,13 +315,6 @@ events:SetScript("OnEvent", function(_, event, arg1, arg2)
             if givesXp[arg1] == nil then givesXp[arg1] = false end
             return
         end
-    elseif event == "UNIT_AURA" and not ns.Core.AurasChanged(arg2) then
-        return
     end
-    if queued then return end
-    queued = true
-    C_Timer.After(0.2, function()
-        queued = false
-        ns.RefreshReminder()
-    end)
+    Queue()
 end)

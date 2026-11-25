@@ -318,39 +318,36 @@ function Core.AurasReadable()
     return true
 end
 
--- One aura by index as { name =, spellId = }, or nil at the end of the list.
--- Errors (secret auras) are left to the caller's pcall.
-local function auraAt(i)
+-- The one aura walk (roadmap R2.16): every buff Larder reads, the player's
+-- for Larder and its reminders and a group member's for the group buff
+-- reminder, comes through walkBuffs. It calls fn(name, spellId) for each
+-- helpful aura of the unit, up to 40, and stops early when fn returns
+-- true. A secret name or spell ID raises, and
+-- so does the game refusing the read: both are left to the caller's pcall.
+local function walkBuffs(unit, fn)
     local A = C_UnitAuras
-    if A and A.GetAuraDataByIndex then
-        local aura = A.GetAuraDataByIndex("player", i, "HELPFUL")
-        if not aura then return nil end
-        if isSecret(aura.name) or isSecret(aura.spellId) then error("secret aura") end
-        return { name = aura.name, spellId = aura.spellId }
-    elseif UnitBuff then
-        local n, _, _, _, _, _, _, _, _, id = UnitBuff("player", i)
-        if not n then return nil end
-        if isSecret(n) or isSecret(id) then error("secret aura") end
-        return { name = n, spellId = id }
-    end
-    return nil
-end
-
-local function readBuffs()
-    local list = {}
     for i = 1, 40 do
-        local aura = auraAt(i)
-        if not aura then break end
-        list[#list + 1] = aura
+        local name, id
+        if A and A.GetAuraDataByIndex then
+            local aura = A.GetAuraDataByIndex(unit, i, "HELPFUL")
+            if not aura then return end
+            name, id = aura.name, aura.spellId
+        elseif UnitBuff then
+            local n, _, _, _, _, _, _, _, _, sid = UnitBuff(unit, i)
+            if not n then return end
+            name, id = n, sid
+        else
+            return
+        end
+        if isSecret(name) or isSecret(id) then error("secret aura") end
+        if fn(name, id) then return end -- the caller has what it needs
     end
-    return list
 end
 
--- The player's buffs as a list of { name =, spellId = } (up to 40), or nil
--- when they can't be read right now (combat, secret auras).
 -- Does a UNIT_AURA change the set of buffs (not just a duration or stack
 -- refresh)? Anything unreadable counts as a change.
 function Core.AurasChanged(info)
+    if isSecret(info) then return true end
     if type(info) ~= "table" then return true end
     local full = info.isFullUpdate
     if isSecret(full) then return true end
@@ -360,11 +357,57 @@ function Core.AurasChanged(info)
         or (type(removed) == "table" and next(removed) ~= nil)
 end
 
+-- The player's buffs, walked once per change and shared by everything that
+-- asks until the next one: Larder.lua's one UNIT_AURA handler calls
+-- Core.BuffsChanged, which forgets the list and tells the listeners
+-- (the No XP buff reminder, the group buff reminder). Without the shared
+-- list one change cost up to four walks (Well Fed twice, Well-Rested, the
+-- XP buff). The list is dropped whenever auras can't be read (combat,
+-- restricted content), so nothing read before combat outlives it.
+local playerBuffs
+local listeners = {}
+Core.walks = 0 -- player walks made (tests)
+
+function Core.ForgetBuffs()
+    playerBuffs = nil
+end
+
+-- fn() runs on every change to the player's buffs (not on duration or
+-- stack refreshes), in combat too: it must not read auras itself there.
+function Core.OnBuffsChanged(fn)
+    listeners[#listeners + 1] = fn
+end
+
+function Core.BuffsChanged()
+    playerBuffs = nil
+    for _, fn in ipairs(listeners) do fn() end
+end
+
+-- The player's buffs as a list of { name =, spellId = } (up to 40), or nil
+-- when they can't be read right now (combat, secret auras).
 function Core.PlayerBuffs()
-    if not Core.AurasReadable() then return nil end
-    local ok, list = pcall(readBuffs)
+    if not Core.AurasReadable() then
+        playerBuffs = nil
+        return nil
+    end
+    if playerBuffs then return playerBuffs end
+    local list = {}
+    Core.walks = Core.walks + 1
+    local ok = pcall(walkBuffs, "player", function(name, id)
+        list[#list + 1] = { name = name, spellId = id }
+    end)
     if not ok then return nil end
+    playerBuffs = list
     return list
+end
+
+-- Another unit's buffs through the same walk, each passed to fn(name,
+-- spellId), which returns true to stop early. True when the walk finished; false when they can't be read
+-- (combat, restricted, secret). Never cached: a group member's buffs send
+-- Larder no events.
+function Core.EachUnitBuff(unit, fn)
+    if not Core.AurasReadable() then return false end
+    return (pcall(walkBuffs, unit, fn))
 end
 
 -- Buff names in the client's language, read from the game by spell ID, so

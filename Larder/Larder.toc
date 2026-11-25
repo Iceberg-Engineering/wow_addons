@@ -20,4 +20,5 @@ Larder.lua
 UI.lua
 Config.lua
 Indicator.lua
+Group.lua
 Minimap.lua
