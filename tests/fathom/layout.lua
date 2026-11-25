@@ -110,11 +110,17 @@ end
 -- the game's buffs (BuffFrame, TOPRIGHT -270, -13, growing left: taken as
 -- 400 x 100, ten buffs and a row of debuffs) and the chat window
 -- (Fathom_Chat's first window, BOTTOMLEFT 32, 95, 440 x 190, with its tabs
--- above and the input box under it: taken as 24 more each way).
+-- above and the input box under it: taken as 24 more each way), and the
+-- game's minimap cluster.
 local function gameMore()
     return {
         ["the game's buffs"] = rect("TOPRIGHT", -270, -13, 400, 100),
         ["the chat window"] = rect("BOTTOMLEFT", 32, 71, 440, 238),
+        -- The game's minimap, for a player with Fathom's off: MinimapCluster,
+        -- 256 x 256 at TOPRIGHT 0, 0 at its default size (100%: Size 5 in
+        -- live EditModePresetLayouts.lua, Modern; Blizzard_Minimap
+        -- Mainline/Minimap.xml).
+        ["the game's minimap"] = rect("TOPRIGHT", 0, 0, 256, 256),
     }
 end
 T.eq(table.concat(game()["the game's player frame"], ","), "151,250,383,350", "the game's player frame left of centre")
