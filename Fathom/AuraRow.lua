@@ -72,8 +72,10 @@
 -- Every group keeps at most 10 icons, the first batch the container makes,
 -- so no button is ever made in combat. SetUnit, UpdateAllAuras and the
 -- group setters are the container's inbound calls, which the game runs in
--- its own secure code; they work in combat on the source (not confirmed
--- in game: DESIGN.md's in-game checks, and /probe).
+-- its own secure code; they work in combat, confirmed in game (DESIGN.md,
+-- "Probe findings", 2026-11-25: made, SetUnit, UpdateAllAuras, Apply,
+-- SetShown and Refresh in combat, no refused button step). The buttons
+-- are forbidden objects to addon code in combat.
 
 local _, ns = ...
 

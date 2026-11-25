@@ -17,14 +17,18 @@ T.check(text:find("nocombat/none | UnitHealth(player) | ok: SECRET", 1, true), "
 T.check(text:find("aura field spellId (player,HELPFUL) | ok: number", 1, true), "aura fields readable out of combat")
 T.check(text:find("Frame:SetShown(UnitInRange) (expected to fail) | ERROR", 1, true), "SetShown with a secret recorded as an error")
 T.check(not text:find("PROBE BUG", 1, true), "no probe bugs out of combat")
--- Cast bar assumptions (CastBar.lua): a cast's duration object is secret
--- and refused by SetTimerDuration with an error.
-T.check(text:find("UnitCastingDuration while casting | ok: SECRET", 1, true), "cast duration secrecy recorded")
-T.check(text:find("StatusBar:SetTimerDuration(UnitCastingDuration) | ERROR", 1, true), "a refused timer recorded as an error")
+-- Cast bar assumptions (CastBar.lua): a cast's duration object, plain in
+-- game (2026-11-25) and in the mock, and taken by SetTimerDuration; the
+-- unit is in the label.
+T.check(text:find("UnitCastingDuration(target) while casting | ok: table", 1, true), "cast duration recorded, with the unit")
+T.check(text:find("StatusBar:SetTimerDuration(UnitCastingDuration(target)) | ok", 1, true), "a timer taken recorded")
+-- Values, not only kinds, and "|" doubled so filters read as written.
+T.check(text:find("nocombat/none | C_Secrets.ShouldAurasBeSecret() | ok: false", 1, true), "whether auras are secret, as a value")
+T.check(text:find("(player,HARMFUL||RAID)", 1, true) and not text:find("HARMFUL|RAID)", 1, true), "filters with | doubled")
 -- The heal prediction calculator (3.3): methods, default modes, enums and
 -- what each read returns.
 T.check(text:find("calculator:GetDamageAbsorbs exists | true", 1, true), "calculator methods recorded")
-T.check(text:find("calculator:GetDamageAbsorbClampMode() default | 2", 1, true), "a fresh calculator's clamp mode recorded")
+T.check(text:find("calculator:GetDamageAbsorbClampMode() default | 0", 1, true), "a fresh calculator's clamp mode recorded")
 T.check(text:find("Enum.UnitDamageAbsorbClampMode | MaximumHealth=2,MissingHealth=0,MissingHealthWithoutIncomingHeals=1", 1, true),
     "the clamp mode enum recorded")
 T.check(text:find("calculator:GetIncomingHeals() after (player,player) | ok: number,number,number,boolean", 1, true),

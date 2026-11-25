@@ -1,15 +1,17 @@
 -- Fathom_Units: cast bars for the player, target and focus (roadmap 2.3;
 -- docs/fathom/DESIGN.md, "Cast bars").
 --
--- Channels and empowered channels are driven the way the game's own timer
--- bars are (12.x): the duration object from UnitChannelDuration or
--- UnitEmpoweredChannelDuration handed to StatusBar:SetTimerDuration, which
--- animates the bar in C, smoothly, secret times inside it included.
--- Channels drain (RemainingTime), empowered channels fill and hold, as on
--- the game's bar. A plain cast can't go that way: UnitCastingDuration
--- returns a secret (SecretReturns = true) and SetTimerDuration refuses
--- secrets from addon code. So casts, clients without those APIs and a
--- duration the bar refuses use the fallback: with readable times, values
+-- Casts, channels and empowered channels are driven the way the game's own
+-- timer bars are (12.x): the duration object from UnitCastingDuration,
+-- UnitChannelDuration or UnitEmpoweredChannelDuration handed to
+-- StatusBar:SetTimerDuration, which animates the bar in C, smoothly, secret
+-- times inside it included. Casts and empowered channels fill (and hold),
+-- channels drain (RemainingTime), as on the game's bar. UnitCastingDuration
+-- is documented SecretReturns = true, but the in-game probe (DESIGN.md,
+-- "Probe findings", 2026-11-25) found its object plain in combat and taken
+-- by SetTimerDuration. SetTimerDuration refuses secrets from addon code, so
+-- a duration object handed out as a secret itself, clients without those
+-- APIs and a duration the bar refuses use the fallback: with readable times, values
 -- relative to the cast start (0 to the cast's length), set from an
 -- OnUpdate, never the raw millisecond times, which are so large
 -- (milliseconds since the computer started) that the bar's 32-bit floats
@@ -352,7 +354,8 @@ end
 
 -- The cast's duration object, from the API for its kind (pcall: the API
 -- may refuse the unit). UnitCastingDuration is documented SecretReturns =
--- true, so a plain cast's object is a secret and never gets this far.
+-- true, but in game its object is plain, in combat too (probe, 2026-11-25);
+-- a secret one is never handed on (CastBar:Timer).
 local function getDuration(unit, channel, empowered)
     if empowered then
         return UnitEmpoweredChannelDuration(unit, true) -- with the hold at max, as the game's bar

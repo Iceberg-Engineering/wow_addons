@@ -19,13 +19,25 @@ T.check(not cb.frame:IsShown(), "hidden while not casting")
 T.check(_G.PlayerCastingBarFrame.parent ~= UIParent, "game cast bar hidden")
 T.check(type(cb.events.events.UNIT_SPELLCAST_START) == "table", "cast events per unit")
 
--- Plain casts: UnitCastingDuration returns a secret (SecretReturns = true),
--- which SetTimerDuration refuses from addon code, so readable times give
+-- Plain casts: UnitCastingDuration's object (plain in game, probe
+-- 2026-11-25) drives the bar, which fills.
+T.world.now = 50
+T.world.units.player.cast = { name = "Mind Blast", startMs = 50000, endMs = 51500 }
+T.fire("UNIT_SPELLCAST_START", "player")
+T.eq(cb.mode, "timer", "a cast runs on the timer")
+T.check(cb.bar.timerDuration ~= nil and cb.bar.timerDuration:GetEndTime() == 51.5, "the cast's duration object drives the bar")
+T.eq(cb.bar.timerDirection, Enum.StatusBarTimerDirection.ElapsedTime, "a cast fills")
+T.world.units.player.cast = nil
+T.fire("UNIT_SPELLCAST_STOP", "player")
+
+-- A cast duration handed out as a secret (as documented, SecretReturns =
+-- true) is refused by SetTimerDuration from addon code, so readable times give
 -- values relative to the cast start, small enough for the bar's 32-bit
 -- floats (raw times are milliseconds since the computer started: 6e8
 -- after a week, which a float can only step in 64 ms). Uptime of a week.
 local ELAPSED, REMAINING = Enum.StatusBarTimerDirection.ElapsedTime, Enum.StatusBarTimerDirection.RemainingTime
 local WEEK = 7 * 86400
+T.world.castDurationSecret = true
 T.world.now = WEEK
 T.world.units.player.cast = { name = "Mind Blast", icon = 136224, startMs = WEEK * 1000, endMs = WEEK * 1000 + 1500 }
 T.fire("UNIT_SPELLCAST_START", "player")
@@ -70,6 +82,7 @@ T.eq(cb.lock.layer, "OVERLAY", "drawn over the icon")
 T.check(cb.name.secretAspects.Text and cb.name.text == "Shadow Word: Pain", "secret spell name handed to the text as is")
 T.world.units.player.cast = nil
 T.fire("UNIT_SPELLCAST_STOP", "player")
+T.world.castDurationSecret = false
 
 -- Channels: the duration object drives the bar (SetTimerDuration), which
 -- drains it, secret times too; the OnUpdate only does the text and the
@@ -110,7 +123,8 @@ T.world.units.player.cast = { name = "Mind Blast", startMs = 400000, endMs = 401
 T.fire("UNIT_SPELLCAST_START", "player")
 T.world.units.player.cast.endMs = 402000
 T.fire("UNIT_SPELLCAST_DELAYED", "player")
-T.eq(cb.bar.max, 2000, "delay moves the end")
+T.eq(cb.bar.timerDuration:GetEndTime(), 402, "delay moves the end (a new duration object)")
+T.eq(cb.time.text, "2.0", "and the time left")
 
 -- A missed stop event: the bar notices within a quarter second.
 T.world.units.player.cast = nil
