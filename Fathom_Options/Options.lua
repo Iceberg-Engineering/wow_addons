@@ -505,6 +505,7 @@ end
 function Options.ViewHeight() return Options.HEIGHT - TITLE - GAP - BAR end
 function Options.NavHeight() return Options.HEIGHT - TITLE - 1 end
 
+local relayoutPage -- (below)
 local function buildPage(page)
     local scroll, content = Kit.Scroll(body)
     scroll:SetPoint("TOPLEFT")
@@ -548,18 +549,25 @@ local function buildPage(page)
     end
     content:SetHeight(height + 12)
     scroll:Update()
+    -- A new page width (the scroll area resized) wraps texts differently.
+    page.laidWidth = content:GetWidth()
+    content:HookScript("OnSizeChanged", function(_, w)
+        if w == page.laidWidth then return end
+        page.laidWidth = w
+        relayoutPage(page)
+    end)
 end
 
 -- Measure and place a page's controls again: every control sizes from its
--- text, so new fonts or sizes (applied live), a new page width or a text
--- that changed move what is under it.
-local function relayoutPage(page)
-    if not (page and page.layout and page.content) then return end
+-- text, so new fonts (applied live), a new page width or a text that
+-- changed move what is under it. Only the page showing: a hidden one is
+-- laid out when it is shown (Options.Show refreshes it).
+function relayoutPage(page)
+    if not (page and page.layout and page.content and page.frame and page.frame:IsShown()) then return end
     local ok, h = Kit.Call(page.layout.Relayout)
     if not ok or type(h) ~= "number" then return end
     page.content:SetHeight(h + 12) -- (a new height updates the scroll area)
 end
-Options.RelayoutPage = relayoutPage -- (tests)
 
 local function refreshPage(page)
     if not page or not page.controls then return end
@@ -608,7 +616,13 @@ function Options.Show(key, tab)
         if page.frame then page.frame:SetShown(k == key) end
     end
     local page = pages[key]
-    if not page.frame then buildPage(page) end
+    if not page.frame then
+        buildPage(page)
+        -- The game loads a font file the first time it is used, and text
+        -- measured in that frame can come out wrong: measure once more on
+        -- the next frame.
+        C_Timer.After(0, function() relayoutPage(page) end)
+    end
     local tabs = page.controls and page.controls.tabs
     if tab and tabs and tab ~= tabs.selected then
         Kit.ClosePicker()

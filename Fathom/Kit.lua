@@ -193,6 +193,15 @@ local function refont(fs)
 end
 Kit.FontAgain = refont
 
+-- The width a text takes on one line. GetStringWidth stops at the width a
+-- string was given (SetWidth or two anchors), so a label held by its
+-- control would measure no wider than the control it is to size.
+local function lineWidth(fs)
+    if fs.GetUnboundedStringWidth then return fs:GetUnboundedStringWidth() or 0 end
+    return fs:GetStringWidth() or 0
+end
+Kit.LineWidth = lineWidth
+
 function Kit.Header(parent, words)
     local fs = Kit.Text(parent, "head", 15, "text")
     fs:SetText(words)
@@ -333,8 +342,11 @@ function Kit.Button(parent, label, onClick, opts)
     b.label:SetPoint("CENTER")
     function b:Fit()
         local fs = self.label
-        if not opts.width then self:SetWidth(math.max(24, 24 + math.ceil(fs:GetStringWidth() or 0))) end
-        if not opts.height then self:SetHeight(math.max(Kit.px(24), math.ceil(fs:GetStringHeight() or 0) + 6)) end
+        if not opts.width then self:SetWidth(math.max(24, 24 + math.ceil(lineWidth(fs)))) end
+        -- A plain glyph button (the close ×) stays square.
+        if not opts.height and not opts.plain then
+            self:SetHeight(math.max(Kit.px(24), math.ceil(fs:GetStringHeight() or 0) + 6))
+        end
     end
     function b:SetLabel(words)
         self.label:SetText(words)
@@ -346,6 +358,11 @@ function Kit.Button(parent, label, onClick, opts)
         refont(b.label)
         b:Fit()
     end)
+    -- Measured again when shown: a font file the game loaded only as the
+    -- button was made can measure wrong in that first frame (windows of
+    -- their own, as the welcome prompt and the setup guide, have no
+    -- layout pass of their own to catch it).
+    b:SetScript("OnShow", function(self) self:Fit() end)
     local function hover(on)
         if bg then
             bg:SetVertexColor(c(on and (opts.primary and "accentHi" or "line2") or (opts.primary and "accent" or "surface2")))
@@ -545,14 +562,6 @@ function Kit.Slider(parent, label, get, set, opts)
     f.label:SetText(label)
     f.value = Kit.Text(f, "mono", 11, "muted", "RIGHT")
     f.value:SetPoint("TOPRIGHT")
-    -- Kit.Render: w wide, the bar under the label however tall it is.
-    function f:Fit(w)
-        if w then self:SetWidth(w) end
-        refont(self.label)
-        refont(self.value)
-        local top = math.max(self.label:GetStringHeight() or 0, self.value:GetStringHeight() or 0)
-        self:SetHeight(math.max(Kit.px(40), math.ceil(top) + 26))
-    end
     local s = CreateFrame("Slider", nil, f)
     s:SetOrientation("HORIZONTAL")
     s:SetPoint("BOTTOMLEFT", 0, 4)
@@ -654,6 +663,23 @@ function Kit.Slider(parent, label, get, set, opts)
         show(v)
     end)
     f.slider = s
+    -- Kit.Render: w wide; the label wraps short of the value (room kept
+    -- for the widest value it can show), the bar under it however tall.
+    function f:Fit(w)
+        if w then self:SetWidth(w) end
+        local width = self:GetWidth() or 300
+        refont(self.label)
+        refont(self.value)
+        local now, valueW = self.value:GetText(), 0
+        for _, v in ipairs({ min, opts.max }) do
+            self.value:SetText(fmt:format(v))
+            valueW = math.max(valueW, lineWidth(self.value))
+        end
+        self.value:SetText(now or "")
+        self.label:SetWidth(math.max(40, width - math.ceil(valueW) - 8))
+        local top = math.max(self.label:GetStringHeight() or 0, self.value:GetStringHeight() or 0)
+        self:SetHeight(math.max(Kit.px(40), math.ceil(top) + 26))
+    end
     f:Refresh()
     return f
 end
@@ -717,9 +743,14 @@ function Kit.Field(parent, label, get, set, width, opts)
     box:SetPoint("LEFT", f.label, "RIGHT", 10, 0)
     box:SetPoint("RIGHT", f, "RIGHT")
     f.input = box
+    -- Kit.Render: w wide. The label takes what it needs, wrapping so the
+    -- box keeps at least 80 px; the row is as tall as the label.
     function f:Fit(w)
         if w then self:SetWidth(w) end
+        local now = self:GetWidth() or 300
         refont(self.label)
+        local most = math.max(40, now - 80 - 10)
+        self.label:SetWidth(math.min(math.ceil(lineWidth(self.label)) + 1, most))
         self:SetHeight(math.max(Kit.px(24), math.ceil(self.label:GetStringHeight() or 0) + 4))
     end
     function f:Refresh()
@@ -870,21 +901,27 @@ function Kit.Dropdown(parent, label, choices, get, set, width, most)
         local now, longest = fs:GetText(), 0
         for _, ch in ipairs(choices() or {}) do
             fs:SetText(ch.text ~= nil and tostring(ch.text) or "")
-            longest = math.max(longest, fs:GetStringWidth() or 0)
+            longest = math.max(longest, lineWidth(fs))
         end
         fs:SetText(now or "")
         local bw = math.max(least, math.ceil(longest) + 34)
         if most then bw = math.min(bw, math.max(least, most)) end
         button:SetWidth(bw)
         button:Fit()
-        self:SetSize(bw, math.max(Kit.px(44), math.ceil(self.label:GetStringHeight() or 0) + 6 + button:GetHeight()))
+        -- The title over it wraps at the page's width (or the button's).
+        local room = math.max(bw, most or bw)
+        self.label:SetWidth(math.min(math.ceil(lineWidth(self.label)) + 1, room))
+        self:SetSize(math.max(bw, self.label:GetWidth() or 0),
+            math.max(Kit.px(44), math.ceil(self.label:GetStringHeight() or 0) + 6 + button:GetHeight()))
     end
+    -- f.laidOut: Kit.Render measures it on each layout, so a refresh or a
+    -- restyle leaves that to the layout that follows.
     function f:Refresh()
         button:SetLabel(textFor(get()))
-        self:Fit()
+        if not self.laidOut then self:Fit() end
     end
     f:Refresh()
-    remember(f, function() f:Fit() end)
+    remember(f, function() if not f.laidOut then f:Fit() end end)
     f:SetScript("OnHide", function() if popup and popup.owner == button then popup:Hide() end end)
     return f
 end
@@ -1407,6 +1444,7 @@ function Kit.Render(parent, entries, db, changed, opts)
             local choices = type(e.choices) == "function" and protect(e.choices) or function() return e.choices end
             local safe = function() return choices() or {} end
             w = Kit.Dropdown(target, e.label, safe, get, set, math.min(width - indent, 260), width - indent)
+            w.laidOut = true
         elseif e.type == "input" then
             w = Kit.Field(target, e.label, get, set, math.min(width - indent, 320), { maxLetters = e.maxLetters, mono = e.mono })
         elseif e.type == "colour" then
