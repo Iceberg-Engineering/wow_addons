@@ -981,6 +981,10 @@ local function suite(build)
         eq(r.sub:GetText(), "Eat your Larder Buff food", "the line under it")
         check(fits(r), "the box holds both lines")
         eq(r:GetWidth(), 190, "never narrower than before")
+        -- Dropped after a drag: anchored by its centre again, so a later
+        -- resize grows around where it was put.
+        r.scripts.OnDragStop(r)
+        eq(point(r)[1], "CENTER", "anchored by its centre after a drag")
         if build.isFathom then
             -- Fathom's text size for frames in the world, applied live:
             -- larger text, and the box grows to hold it.
@@ -992,6 +996,16 @@ local function suite(build)
             check(fits(r), "and still holds both lines")
             Themes.SetFrameText(1)
             eq(r:GetWidth(), w, "and shrinks back")
+            -- Another font chosen and applied: the reminder's text in it.
+            local mono
+            for _, ch in ipairs(Themes.FONT_CHOICES) do
+                if ch.text == "JetBrains Mono" then mono = ch.value end
+            end
+            Themes.SetChosenFont("body", mono)
+            eq(r.sub.font[1], mono, "a chosen font reaches the reminder's text")
+            check(fits(r), "and the box holds it")
+            Themes.SetChosenFont("body", nil)
+            check(r.sub.font[1] ~= mono, "and the theme's font comes back")
         end
 
         W.resting = true; refresh()
@@ -1473,6 +1487,8 @@ local function suite(build)
             check(g:GetWidth() >= 9 + 16 + 6 + row.text:GetStringWidth() + 12, "the group box holds its line")
             check(g:GetWidth() >= 230, "never narrower than before")
             check(g:GetWidth() > 230, "a line longer than the old width widens it (it used to wrap or run over)")
+            g.scripts.OnDragStop(g)
+            eq(point(g)[1], "CENTER", "the group box anchored by its centre after a drag")
             if build.isFathom then
                 local Themes = T.world.addons.Fathom.ns.Themes
                 local w, h = g:GetWidth(), g:GetHeight()

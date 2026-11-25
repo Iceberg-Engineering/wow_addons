@@ -235,6 +235,9 @@ local function Build()
     f:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
         SavePosition(self)
+        -- Anchored by its centre again (StartMoving leaves a corner), so a
+        -- box that resizes to its text later grows around where it was put.
+        ApplyPosition(self)
     end)
     f:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
