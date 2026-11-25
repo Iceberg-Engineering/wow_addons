@@ -13,7 +13,7 @@ Every frame Fathom can replace gives you one choice: **Fathom's**, **the game's*
 ### What's in it
 
 - **Setup guide.** On your first login: pick a look, the parts you want, where the frames sit (Damage, Healer or Tank layout) and whether each role gets its own profile. `/fathom wizard` opens it again.
-- **Unit frames.** Player, target, target-of-target, focus and pet, with health and power in class or reaction colours, cast bars for you, your target and focus (with a shield on casts you can't interrupt, and Evoker empower stages), and a bar for combo points, holy power, soul shards, chi, arcane charges and essence. Vehicles are handled as the game does.
+- **Unit frames.** Player, target, target-of-target, focus and pet, with health and power in class or reaction colours, cast bars for you, your target and focus (with a shield on casts you can't interrupt, and Evoker empower stages), a bar for combo points, holy power, soul shards, chi, arcane charges and essence, and the target's and focus's buffs and debuffs, kept up to date in combat by the game. Vehicles are handled as the game does.
 - **Party and raid frames.** Party, and raid up to 40 sorted by group or role, with role icons, raid markers and who is offline or dead. Heal prediction and absorbs, and click-casting with the game's Click Bindings or Clique, on someone who joins mid-fight too.
 - **Action bars.** Bars 1 to 8, pet and stance bars, bar 1 paging with your stance or form, and a keybind mode: point at a button and press a key. The game's vehicle bar still shows in a vehicle, and in pet battles your keys work the battle as usual.
 - **Bags and bank.** One bag window with search, item level, quality borders, new-item glow and Sell junk; a bank window with your warband bank; the game's own sort and optional categories. Fathom steps aside for Bagnon and other bag addons.
@@ -44,7 +44,6 @@ Each part loads only when it is switched on (the group finder only when you firs
 
 ### Not yet
 
-- Buffs and debuffs on the target and focus frames.
 - Range and out-of-mana colouring and cooldown text on the action bars. Cooldown sweeps may not draw in combat yet.
 - Buffs and debuffs, dispel highlights, range fading and status icons on the party and raid frames.
 - Heal prediction and absorbs are built to work in combat, but still to be confirmed in game.

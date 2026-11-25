@@ -1142,6 +1142,236 @@ function Frame:SetCooldownFromExpirationTime(expiration, duration)
     self.cooldown = { Secret.reveal(expiration) - Secret.reveal(duration), Secret.reveal(duration) }
 end
 
+---------------------------------------------------------------------------
+-- The game's aura container for addons (WoW Forever, Blizzard_AuraContainer)
+---------------------------------------------------------------------------
+-- CreateFrame("AuraContainer", nil, parent, "CustomAuraContainerTemplate")
+-- (roadmap 2.14; built from the forever source, build 16001,
+-- Blizzard_AuraContainer: CustomAuraContainer.lua, AuraContainer.lua,
+-- AuraContainerFlowLayout.lua, AuraContainerFrameProviders.lua,
+-- CustomAuraButton.lua, AuraButton.lua). Its methods are the game's secure
+-- code (CustomAuraContainerInboundMixin, secure delegates): every call is
+-- recorded in c.acCalls as "Method" (with " (combat)" in combat), and
+-- the container never asks for anything protected.
+--   AddAuraGroup(key, filter, options)  the filter checked as
+--       AuraUtil.IsValidFilterString does (an unknown part errors), a key
+--       used twice errors; makes the group's first 10 buttons at once
+--       (FrameCreationBatchSize), each a CustomAuraButtonTemplate
+--       AuraButton parented to the container, running options.initializeFrame
+--       through securecallfunction, then closing it to addon code while
+--       auras are secret (DenyTaintedAccessWhenAurasAreSecret: with
+--       T.world.aurasSecret any method called on it from addon code
+--       errors). c.groups[key] = { filter, max, enabled, layout,
+--       candidateFilters, sortMethod, sortDirection, buttons }.
+--   Set*/GetAuraGroupFrame(Count), AddAuraSlot, SetUnit/GetUnit,
+--   UpdateAllAuras (c.rebuilds counts them), SetEnabled/IsEnabled, the
+--   flow layout setters (c.flow), SetAuraProcessingPolicy (c.policy).
+-- Buttons: SetIcon, SetDurationCooldown, SetApplicationCount,
+-- SetDurationText / ClearDurationText, AddDispelTypeTexture,
+-- SetDispelTypeText, SetHideTooltipInCombat, SetTooltipAnchorPoint. Each
+-- object handed over must be the button's descendant of the right type,
+-- else it errors as AuraContainerUtil.ValidateInboundScriptObject does.
+-- T.world.auraButtons lists every button made.
+local AURA_FILTERS = {
+    HELPFUL = true, HARMFUL = true, PLAYER = true, RAID = true, CANCELABLE = true, INCLUDE_NAME_PLATE_ONLY = true,
+    MAW = true, EXTERNAL_DEFENSIVE = true, CROWD_CONTROL = true, RAID_IN_COMBAT = true,
+    RAID_PLAYER_DISPELLABLE = true, BIG_DEFENSIVE = true, IMPORTANT = true, DISPELLABLE = true,
+}
+function T.validAuraFilter(s)
+    if type(s) ~= "string" then return false end
+    for part in s:gmatch("[^| ]+") do
+        local name = part:gsub("^!", "")
+        if name == "" or not AURA_FILTERS[name] then return false end
+    end
+    return true
+end
+
+local function descendant(obj, owner)
+    local p = type(obj) == "table" and rawget(obj, "parent")
+    while p do
+        if p == owner then return true end
+        p = rawget(p, "parent")
+    end
+    return false
+end
+local function inbound(btn, obj, kind)
+    if type(obj) ~= "table" or not descendant(obj, btn) then
+        error("bad object in function call (must be the owner or a direct or indirect descendant of owner)", 3)
+    end
+    if rawget(obj, "kind") ~= kind then
+        error(("bad object in function call (expected object type '%s', got '%s')"):format(kind, tostring(rawget(obj, "kind"))), 3)
+    end
+    obj.handedOver = true
+end
+
+local AuraButton = {}
+function AuraButton:SetIcon(tex) inbound(self, tex, "Texture") self.acIcon = tex end
+function AuraButton:SetDurationCooldown(cd) inbound(self, cd, "Cooldown") self.acCooldown = cd end
+function AuraButton:SetApplicationCount(fs, opts) inbound(self, fs, "FontString") self.acCount, self.acCountOptions = fs, opts end
+function AuraButton:SetDurationText(fs, opts) inbound(self, fs, "FontString") self.acTime, self.acTimeOptions = fs, opts end
+function AuraButton:ClearDurationText() self.acTime = nil end
+function AuraButton:AddDispelTypeTexture(tex, opts)
+    inbound(self, tex, "Texture")
+    if opts ~= nil and type(opts) ~= "table" then error("options must be a table or nil", 2) end
+    local list = rawget(self, "acDispel") or {}
+    list[#list + 1] = { texture = tex, options = opts }
+    self.acDispel = list
+end
+function AuraButton:SetDispelTypeText(fs, opts) inbound(self, fs, "FontString") self.acLetter, self.acLetterOptions = fs, opts end
+function AuraButton:SetHideTooltipInCombat(on) self.acHideTooltipInCombat = on == true end
+function AuraButton:SetTooltipAnchorPoint(point, x, y) self.acTooltipAnchor = { point, x, y } end
+function AuraButton:SetMouseClickEnabled(on) self.mouseClicks = on and true or false end
+function AuraButton:SetMouseMotionEnabled(on) self.mouseMotion = on and true or false end
+T.widgetMethods(AuraButton)
+
+local auraButtonMT = {
+    __index = function(self, k)
+        if type(k) ~= "string" or not k:find("^%u") then return nil end
+        local fn = AuraButton[k] or frameMT.__index(self, k)
+        if fn and rawget(self, "acRestricted") and T.world.aurasSecret and not T.isSecure() then
+            return function()
+                T.world.auraButtonRefusals = (T.world.auraButtonRefusals or 0) + 1
+                error("access to this object is denied while auras are secret (" .. k .. ")", 2)
+            end
+        end
+        return fn
+    end,
+    __newindex = frameMT.__newindex,
+}
+
+local function newAuraButton(container, init)
+    local b = newObject("Button", nil, container)
+    setmetatable(b, auraButtonMT)
+    T.cstate(b, "template", "CustomAuraButtonTemplate")
+    T.cstate(b, "auraButton", true)
+    T.cstate(b, "shown", false)
+    T.cstate(b, "mouse", true)
+    if init then _G.securecallfunction(init, b) end
+    T.cstate(b, "acRestricted", true)
+    local list = T.world.auraButtons
+    list[#list + 1] = b
+    return b
+end
+
+local AuraContainer = {}
+local function note(c, what)
+    local calls = rawget(c, "acCalls")
+    calls[#calls + 1] = what .. ((T.world.combat and " (combat)") or "")
+end
+local function group(c, key)
+    local g = rawget(c, "groups")[key]
+    if not g then error(("aura group '%s' was not found with this key."):format(tostring(key)), 3) end
+    return g
+end
+function AuraContainer:SetUnit(unit)
+    note(self, "SetUnit")
+    assert(type(unit) == "string")
+    if self.unitToken ~= unit then
+        self.unitToken = unit
+        self.rebuilds = self.rebuilds + 1
+    end
+end
+function AuraContainer:GetUnit() return self.unitToken end
+function AuraContainer:UpdateAllAuras() note(self, "UpdateAllAuras") self.rebuilds = self.rebuilds + 1 end
+function AuraContainer:SetEnabled(on) note(self, "SetEnabled") self.acEnabled = on end
+function AuraContainer:IsEnabled() return self.acEnabled == true end
+function AuraContainer:SetEditModePreviewEnabled(on) self.editModePreview = on == true end
+function AuraContainer:AddAuraGroup(key, filter, options)
+    note(self, "AddAuraGroup")
+    assert(type(key) == "string" and key ~= "", "groupKey must be a non-empty string.")
+    assert(T.validAuraFilter(filter), "invalid filter string: " .. tostring(filter))
+    assert(not self.groups[key], ("aura group '%s' already exists with this key."):format(key))
+    options = options or {}
+    local max = options.maxFrameCount or math.huge
+    assert(max == math.huge or (type(max) == "number" and max >= 0 and max == math.floor(max)), "maxFrameCount must be a non-negative integer or infinity.")
+    if options.initializeFrame ~= nil then assert(type(options.initializeFrame) == "function") end
+    local g = { filter = filter, max = max, enabled = true, layout = options.layout, candidateFilters = options.candidateFilters,
+        sortMethod = options.sortMethod, sortDirection = options.sortDirection, buttons = {} }
+    self.groups[key] = g
+    for _ = 1, 10 do g.buttons[#g.buttons + 1] = newAuraButton(self, options.initializeFrame) end
+    self.rebuilds = self.rebuilds + 1
+end
+function AuraContainer:HasAuraGroup(key) return self.groups[key] ~= nil end
+function AuraContainer:GetAuraGroupFrame(key, i) local g = self.groups[key] return g and g.buttons[i] end
+function AuraContainer:GetAuraGroupFrameCount(key) local g = self.groups[key] return g and #g.buttons or 0 end
+function AuraContainer:IsAuraGroupEnabled(key) return group(self, key).enabled end
+function AuraContainer:SetAuraGroupEnabled(key, on)
+    note(self, "SetAuraGroupEnabled")
+    assert(type(on) == "boolean", "enabled must be a boolean.")
+    group(self, key).enabled = on
+end
+function AuraContainer:SetAuraGroupFilterString(key, filter)
+    note(self, "SetAuraGroupFilterString")
+    local g = group(self, key)
+    assert(T.validAuraFilter(filter), "invalid filter string: " .. tostring(filter))
+    g.filter = filter
+end
+function AuraContainer:SetAuraGroupMaxFrameCount(key, n)
+    note(self, "SetAuraGroupMaxFrameCount")
+    assert(type(n) == "number" and n >= 0, "maxFrameCount must be a non-negative integer or infinity.")
+    group(self, key).max = n
+end
+function AuraContainer:SetAuraGroupCandidateFilters(key, f) note(self, "SetAuraGroupCandidateFilters") group(self, key).candidateFilters = f end
+function AuraContainer:SetAuraGroupSortMethod(key, m, d)
+    note(self, "SetAuraGroupSortMethod")
+    assert(type(m) == "number" and type(d) == "number", "sortMethod must be a valid AuraContainerSortMethod.")
+    local g = group(self, key)
+    g.sortMethod, g.sortDirection = m, d
+end
+function AuraContainer:SetAuraGroupLayout(key, layout) note(self, "SetAuraGroupLayout") group(self, key).layout = layout end
+function AuraContainer:AddAuraSlot(key, filter, options)
+    note(self, "AddAuraSlot")
+    assert(T.validAuraFilter(filter), "invalid filter string: " .. tostring(filter))
+    assert(not self.slots[key], "aura slot already exists")
+    local b = newAuraButton(self, options and options.initializeFrame)
+    self.slots[key] = { filter = filter, button = b, enabled = true }
+    return b
+end
+function AuraContainer:GetAuraSlotFrame(key) local s = self.slots[key] return s and s.button end
+function AuraContainer:SetAuraSlotEnabled(key, on) note(self, "SetAuraSlotEnabled") self.slots[key].enabled = on end
+function AuraContainer:SetAuraProcessingPolicy(policy, opts) note(self, "SetAuraProcessingPolicy") self.policy = { policy, opts } end
+function AuraContainer:SetFlowLayoutAxis(a) note(self, "SetFlowLayoutAxis") self.flow.axis = a end
+function AuraContainer:SetFlowLayoutAnchorPoint(p)
+    note(self, "SetFlowLayoutAnchorPoint")
+    assert(type(p) == "string", "anchorPoint must be a string.")
+    self.flow.anchorPoint = p
+end
+function AuraContainer:SetFlowLayoutGrowthDirection(h, v)
+    note(self, "SetFlowLayoutGrowthDirection")
+    assert((h == 1 or h == -1) and (v == 1 or v == -1), "direction must be valid.")
+    self.flow.h, self.flow.v = h, v
+end
+function AuraContainer:SetFlowLayoutPadding(l, r, t, b) note(self, "SetFlowLayoutPadding") self.flow.padding = { l, r, t, b } end
+function AuraContainer:SetFlowLayoutMaximumLineSize(n)
+    note(self, "SetFlowLayoutMaximumLineSize")
+    assert(n == nil or type(n) == "number", "maximumLineSize must be a number or nil.")
+    self.flow.lineSize = n or math.huge
+end
+T.widgetMethods(AuraContainer)
+
+-- Called by CreateFrame for kind "AuraContainer".
+local function newAuraContainer(name, parent, template)
+    local c = newObject("AuraContainer", name, parent)
+    T.cstate(c, "template", template)
+    T.cstate(c, "unitToken", "none")
+    T.cstate(c, "acEnabled", true)
+    T.cstate(c, "acCalls", {})
+    T.cstate(c, "groups", {})
+    T.cstate(c, "slots", {})
+    T.cstate(c, "flow", { anchorPoint = "TOPLEFT", h = 1, v = -1, lineSize = math.huge })
+    T.cstate(c, "rebuilds", 0)
+    T.cstate(c, "editModePreview", true)
+    if template and tostring(template):find("CustomAuraContainerTemplate", 1, true) then
+        for k, fn in pairs(AuraContainer) do rawset(c, k, fn) end
+        local own = T.mockWrote[c]
+        for k in pairs(AuraContainer) do own[k] = true end
+    end
+    local list = T.world.auraContainers
+    list[#list + 1] = c
+    return c
+end
+T.newAuraContainer = newAuraContainer
+
 -- Build a frame from a template name: SecureUnitButtonTemplate and friends
 -- are marked protected so tests can assert combat rules.
 local SECURE = {
@@ -1189,6 +1419,11 @@ function T.reset()
         hiders = {},          -- every Fathom.HideGame hider made (T.checkHeldParents)
         loggedIn = false,
         secureCalls = {},     -- calls to protected functions while in combat
+        auraContainers = {},  -- every AuraContainer made (newAuraContainer)
+        auraButtons = {},     -- every button they made
+        -- C_XMLUtil.GetTemplateInfo answers for these (WoW Forever ships
+        -- the aura container for addons); a test may take one out.
+        templates = { CustomAuraContainerTemplate = { type = "AuraContainer" }, CustomAuraButtonTemplate = { type = "AuraButton" } },
     }
     T.world = W
 
@@ -1278,6 +1513,7 @@ function T.reset()
             and protectedAt(parent) then
             W.secureCalls[#W.secureCalls + 1] = "CreateFrame(in " .. tostring(rawget(parent, "name")) .. ")"
         end
+        if kind == "AuraContainer" then return newAuraContainer(name, parent, template) end
         local f = newObject(kind, name, parent)
         f.template = template
         -- A plain frame (CreateFrame("Frame") with no template, as
@@ -1843,6 +2079,22 @@ function T.reset()
         return castDuration(c, hold)
     end
     _G.Enum.StatusBarTimerDirection = { ElapsedTime = 0, RemainingTime = 1 }
+    -- The aura container's enums and globals (Blizzard_AuraContainer:
+    -- AuraContainerShared.lua, AuraContainerSharedDocumentation.lua;
+    -- Blizzard_SharedXMLBase/AnchorUtil.lua).
+    _G.Enum.CustomAuraButtonDispelTypeTextureStyle = { Border = 0, BorderWithIcon = 1, Icon = 2, PreserveAsset = 3, CustomAsset = 4 }
+    _G.Enum.CustomAuraButtonDispelTypeStealableFilter = { Stealable = 0, NotStealable = 1 }
+    _G.AuraContainerSortMethod = { Default = 0, BigDefensive = 1, UnitFrameDebuff = 2, ImportantOnly = 3, Expiration = 4,
+        ExpirationOnly = 5, Name = 6, NameOnly = 7, AuraInstanceIDOnly = 8 }
+    _G.AuraContainerSortDirection = { Normal = 0, Reverse = 1 }
+    _G.CustomAuraContainerAuraProcessingPolicy = { None = 0, ProcessAura = 1 }
+    _G.AnchorUtil = { FlowLayoutAxis = { Horizontal = 0, Vertical = 1 }, FlowDirection = { Left = -1, Right = 1, Up = 1, Down = -1 } }
+    _G.C_XMLUtil = {
+        GetTemplateInfo = function(name)
+            local info = W.templates[name]
+            if info then return { type = info.type, width = 0, height = 0, keyValues = {}, inherits = "" } end
+        end,
+    }
     _G.Enum.StatusBarInterpolation = { Immediate = 0, ExponentialEaseOut = 1 }
     _G.IsInInstance = function() return W.instance ~= nil, W.instance or "none" end
     -- Groups: W.groupSize counts everyone, the player too (0 when solo);

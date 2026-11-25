@@ -44,6 +44,17 @@ T.check(text:find("nocombat/none | secret == nil (boolean, calculator clamped) |
     "a value that isn't secret is not taken for an answer")
 T.check(text:find("Fathom heal prediction calculator last error", 1, true) == nil, "no Fathom loaded: no Fathom lines")
 
+-- The aura container for addons (2.14): made once, pointed at the target,
+-- rebuilt; said in chat, out of combat and in it.
+T.check(text:find("nocombat/none | CreateFrame(AuraContainer, CustomAuraContainerTemplate) | ok", 1, true), "container made")
+T.check(text:find("nocombat/none | AuraContainer:SetUnit(player then target) | ok: string", 1, true), "SetUnit recorded")
+T.check(text:find("nocombat/none | AuraContainer:UpdateAllAuras() | ok", 1, true), "UpdateAllAuras recorded")
+T.check(text:find("nocombat/none | AuraContainer button:SetAlpha (refused while auras are secret) | ok", 1, true),
+    "a button open to addon code out of combat")
+T.check(T.said("aura container (out of combat, made nocombat): create ok, SetUnit(target) ok, UpdateAllAuras ok."),
+    "the result said in chat")
+T.eq(#T.world.auraContainers, 1, "one container")
+
 -- In combat with restricted auras that error, the probe records errors and
 -- never throws itself.
 T.world.aurasSecret, T.world.auraCallsError = true, true
@@ -56,6 +67,11 @@ T.check(text:find("combat/none | cast bar from UnitCastingInfo times | ok", 1, t
 T.check(text:find("combat/none | secret == nil (boolean, calculator clamped) | allowed: == nil gives false, ~= nil gives true", 1, true),
     "in combat the calculator's clamped answer is secret: recorded")
 T.check(not text:find("PROBE BUG", 1, true), "no probe bugs in combat: " .. (text:match("[^\n]*PROBE BUG[^\n]*") or ""))
+T.check(text:find("combat/none | AuraContainer:UpdateAllAuras() | ok", 1, true), "the container rebuilt in combat")
+T.check(text:find("combat/none | AuraContainer button:SetAlpha (refused while auras are secret) | ERROR", 1, true),
+    "a button refused while auras are secret")
+T.check(T.said("aura container (in combat, made nocombat): SetUnit(target) ok, UpdateAllAuras ok."), "said in combat too")
+T.eq(#T.world.auraContainers, 1, "still one container")
 
 -- Secret aura payloads never break the event handler.
 T.world.auraCallsError = false

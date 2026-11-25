@@ -10,6 +10,13 @@
 --   /probe show     open the report window (Ctrl+A, Ctrl+C to copy)
 --   /probe clear    forget saved results
 --
+-- Each run also tries the game's aura container for addons (roadmap 2.14,
+-- AURAS-PLAN.md): makes one CustomAuraContainerTemplate container (once,
+-- in whatever state the first run finds), then SetUnit("target") and
+-- UpdateAllAuras, and prints one line saying what worked, out of combat
+-- and (2 s into the next fight) in combat. Its icons sit near the top of
+-- the screen and follow your target.
+--
 -- Rule for this file: anything that may hold a secret is only touched inside
 -- a check closure, which runs under pcall. Code outside closures never
 -- compares, tests, indexes or iterates a value that came from the game.
@@ -408,6 +415,62 @@ local function auraChecks(unit)
     try("GetUnitAuraInstanceIDs(" .. unit .. ",HELPFUL)", function() return C_UnitAuras.GetUnitAuraInstanceIDs(unit, "HELPFUL") end)
 end
 
+-- The aura container for addons (2.14): does addon code get to make one,
+-- point it at the target and ask for a rebuild, out of combat and in it?
+-- The container itself reads the auras in the game's secure code; nothing
+-- here reads one. Recorded per context, and said in chat.
+local container, containerMadeIn
+local function auraContainerChecks()
+    local said = {}
+    local function step(label, check, fn)
+        local ok = try(check, fn)
+        said[#said + 1] = label .. " " .. (ok and "ok" or "FAILED")
+        return ok
+    end
+    try("C_XMLUtil.GetTemplateInfo(CustomAuraContainerTemplate)", function()
+        return C_XMLUtil.GetTemplateInfo("CustomAuraContainerTemplate")
+    end)
+    if not container then
+        local made = step("create", "CreateFrame(AuraContainer, CustomAuraContainerTemplate)", function()
+            local c = CreateFrame("AuraContainer", nil, UIParent, "CustomAuraContainerTemplate")
+            c:SetPoint("TOP", UIParent, "TOP", 0, -140)
+            c:AddAuraGroup("d", "HARMFUL", { maxFrameCount = 8, initializeFrame = function(b)
+                b:SetSize(24, 24)
+                local t = b:CreateTexture()
+                t:SetAllPoints()
+                b:SetIcon(t)
+            end })
+            c:AddAuraGroup("b", "HELPFUL", { maxFrameCount = 8, initializeFrame = function(b)
+                b:SetSize(18, 18)
+                local t = b:CreateTexture()
+                t:SetAllPoints()
+                b:SetIcon(t)
+            end, layout = { forceNewLine = true, elementSpacing = 2 } })
+            container = c
+        end)
+        containerMadeIn = InCombatLockdown() and "combat" or "nocombat"
+        if not made then
+            print("|cffff8000Fathom Probe|r: aura container: " .. table.concat(said, ", ") .. ".")
+            return
+        end
+    end
+    -- From another unit, so SetUnit really changes (the same token does nothing).
+    step("SetUnit(target)", "AuraContainer:SetUnit(player then target)", function()
+        container:SetUnit("player")
+        container:SetUnit("target")
+        return container:GetUnit()
+    end)
+    step("UpdateAllAuras", "AuraContainer:UpdateAllAuras()", function() container:UpdateAllAuras() end)
+    try("AuraContainer:GetAuraGroupFrameCount(d)", function() return container:GetAuraGroupFrameCount("d") end)
+    -- Expected refused while auras are secret (in combat), allowed otherwise.
+    try("AuraContainer button:SetAlpha (refused while auras are secret)", function()
+        container:GetAuraGroupFrame("d", 1):SetAlpha(1)
+    end)
+    try("C_Secrets.ShouldAurasBeSecret() (container run)", C_Secrets.ShouldAurasBeSecret)
+    print(("|cffff8000Fathom Probe|r: aura container (%s, made %s): %s."):format(
+        InCombatLockdown() and "in combat" or "out of combat", containerMadeIn, table.concat(said, ", ")))
+end
+
 local function unitChecks(unit)
     if not UnitExists(unit) then return end
     healthChecks(unit)
@@ -476,6 +539,8 @@ local function runAll()
     pcall(generalChecks)
     local calcOk, calcErr = pcall(calculatorChecks)
     if not calcOk then record("calculatorChecks", "PROBE BUG: " .. tostring(calcErr):sub(1, 140)) end
+    local acOk, acErr = pcall(auraContainerChecks)
+    if not acOk then record("auraContainerChecks", "PROBE BUG: " .. tostring(acErr):sub(1, 140)) end
     for _, unit in ipairs(units()) do
         local ok, err = pcall(unitChecks, unit)
         if not ok then record("unitChecks(" .. unit .. ")", "PROBE BUG: " .. tostring(err):sub(1, 140)) end

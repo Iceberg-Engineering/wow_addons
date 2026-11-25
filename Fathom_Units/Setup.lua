@@ -8,8 +8,9 @@ local _, ns = ...
 -- "percent", "current" (abbreviated) or "both".
 -- hideGame: hide the game's own frame for this unit. Off by default for
 -- the player and target frames: the game's player frame carries the totem
--- bar, death knight runes and stagger, and its target frame the target's
--- buffs and debuffs, which Fathom doesn't replace yet (ROADMAP 2.14).
+-- bar, death knight runes and stagger, which Fathom doesn't replace yet; the
+-- target frame stays until its buffs and debuffs on Fathom's frame (2.14)
+-- are confirmed in game.
 local function frameDefaults(width, healthText, hideGame, height, small)
     return {
         enabled = true, width = width, height = height or 40, powerHeight = small and 4 or 8,
@@ -50,6 +51,16 @@ ns.DEFAULTS = {
 }
 -- Range to the target as text left of the target frame (roadmap 5.7, Range.lua).
 ns.DEFAULTS.target.range = false
+-- Buffs and debuffs under the target and focus frames (roadmap 2.14,
+-- Auras.lua): your debuffs in a row of larger icons (size), others'
+-- debuffs (unless onlyMine) and buffs in rows of smaller ones (smallSize),
+-- at most count of each. growth: "right" (below, left to right), "left"
+-- (below, right to left) or "up" (above, left to right). time: the time
+-- left under each icon.
+ns.DEFAULTS.target.auras = { buffs = true, debuffs = true, onlyMine = false, size = 24, smallSize = 18,
+    count = 8, growth = "right", time = true }
+ns.DEFAULTS.focus.auras = { buffs = false, debuffs = true, onlyMine = true, size = 22, smallSize = 18,
+    count = 6, growth = "right", time = true }
 
 -- Number limits: the ranges of the settings page's sliders (they take them
 -- from here), known before the first frame is drawn (roadmap R3.1).
@@ -61,6 +72,13 @@ for _, key in ipairs({ "player", "target", "targettarget", "focus", "pet" }) do
     ns.LIMITS[key .. ".width"] = { 100, 400 }
     ns.LIMITS[key .. ".height"] = { 20, 100 }
     ns.LIMITS[key .. ".powerHeight"] = { 2, 30 }
+end
+for _, key in ipairs({ "target", "focus" }) do
+    -- At most 10 a row: the game's container makes its buttons 10 at a
+    -- time, so no more are ever made in combat (Fathom/AuraRow.lua).
+    ns.LIMITS[key .. ".auras.count"] = { 1, 10 }
+    ns.LIMITS[key .. ".auras.size"] = { 12, 48 }
+    ns.LIMITS[key .. ".auras.smallSize"] = { 12, 40 }
 end
 for _, key in ipairs({ "player", "target", "focus" }) do
     ns.LIMITS["cast." .. key .. ".width"] = { 80, 400 }
