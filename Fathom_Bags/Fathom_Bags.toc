@@ -8,6 +8,7 @@
 ## Category: Bags & Inventory
 
 Setup.lua
+Upgrade.lua
 Item.lua
 Category.lua
 Window.lua

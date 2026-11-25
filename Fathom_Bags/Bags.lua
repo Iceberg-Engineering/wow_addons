@@ -18,6 +18,7 @@ local _, ns = ...
 local host = ns.host
 local L = host.L
 local Window, Hide, Junk, Bank, BankWindow, Sort = ns.Window, ns.Hide, ns.Junk, ns.Bank, ns.BankWindow, ns.Sort
+local Upgrade = ns.Upgrade
 
 local function db() return host:GetDB() end
 
@@ -39,6 +40,10 @@ local function apply()
     -- The game's bags hide whether or not Fathom's show (the rule for
     -- every frame Fathom covers), except while another bag addon runs.
     Hide.Apply(s.hideGame and not ns.overlap)
+    -- Upgrade arrows: their events only while the setting is on and one
+    -- of Fathom's windows is in use (not with another bag addon or both
+    -- windows off); a change also forgets every verdict.
+    Upgrade.Apply(s.showUpgrades and (ns.Active() or ns.BankActive()))
     -- The item buttons are made only while Fathom's bags are in use (not
     -- for the game's, Neither, or another bag addon).
     if ns.Active() then Window.Layout() else Window.SetShown(false) end
@@ -148,6 +153,23 @@ local function queue()
     if not events:GetScript("OnUpdate") then events:SetScript("OnUpdate", flush) end
 end
 function ns.FlushPending() return events:GetScript("OnUpdate") ~= nil end
+
+-- Worn gear or the player's level changed (only heard while upgrade
+-- arrows are on, Upgrade.lua): the slots in view are redrawn once at the
+-- next frame however many slots changed, the bank's with its throttle; a
+-- closed window redraws when it next opens.
+Upgrade.onChange = function()
+    if Window.IsLaidOut() then
+        Window.MarkAll()
+        queue()
+    end
+    if BankWindow.IsShown() then
+        BankWindow.MarkAll()
+        Bank.Changed()
+    elseif BankWindow.IsLaidOut() then
+        BankWindow.MarkAll()
+    end
+end
 
 for _, e in ipairs({
     "BAG_UPDATE", "BAG_CONTAINER_UPDATE", "ITEM_LOCK_CHANGED", "BAG_UPDATE_COOLDOWN",
@@ -285,6 +307,8 @@ local function addPage()
         { type = "toggle", label = L["Quality borders"], key = "showQuality",
             tip = L["A border in the item's quality colour, for uncommon items and better."] },
         { type = "toggle", label = L["Item level on gear"], key = "showItemLevel" },
+        { type = "toggle", label = L["Arrow on upgrades"], key = "showUpgrades",
+            tip = L["A small green arrow on gear you can wear whose item level is higher than what you wear in that slot (for rings, trinkets and one-hand weapons, the lower of the two). Only where {name} is sure: no arrow while item data is still loading."] },
         { type = "toggle", label = L["Coin on junk"], key = "showJunk", tip = L["Grey items that sell get a small coin."] },
         { type = "toggle", label = L["Glow on new items"], key = "showNew",
             tip = L["Items you got since you last closed your bags glow until you point at them or close the bags."] },

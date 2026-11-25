@@ -18,6 +18,7 @@ ns.DEFAULTS = {
     showItemLevel = true,  -- item level on weapons and armour
     showJunk = true,       -- a coin on grey items that sell
     showNew = true,        -- a glow on items new since the bags were last closed
+    showUpgrades = false,  -- a green arrow on gear with a higher item level than what is worn (Upgrade.lua; 5.3)
     autoSellJunk = false,  -- sell grey items when a merchant opens
     categories = false,    -- group the bag window's items under headings (Category.lua)
     -- The bank window: the same four-way choice for the game's BankFrame.
