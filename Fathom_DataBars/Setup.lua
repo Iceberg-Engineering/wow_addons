@@ -32,6 +32,7 @@ ns.DEFAULTS = {
 }
 ns.DEFAULTS.xp.rested = true     -- rested XP as a lighter part past the fill
 ns.DEFAULTS.xp.hideAtMax = true  -- no bar at the highest level, or while XP gain is off
+ns.DEFAULTS.xp.quest = "off"     -- quest XP past the fill (5.10): "off", "done" (ready to turn in) or "all"
 ns.DEFAULTS.rep.showName = true  -- the faction's name before the text
 
 -- The micro menu and the bag bar: the game's own buttons, moved into a bar
