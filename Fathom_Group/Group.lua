@@ -150,9 +150,10 @@ local BUTTON_KEYS = {
 local function applyKey(key)
     local kind, sub = tostring(key):match("^(%a+)%.(.+)$")
     if (kind == "party" or kind == "raid") and sub:find("^auras%.") then
-        -- Only the icon size redraws the icons themselves (the rest are
-        -- container calls; a row switched on draws its new icons anyway).
-        ns.Auras.Apply(kind, sub == "auras.size")
+        -- Only the icon size and the icons' tooltips redraw the icons
+        -- themselves (the rest are container calls; a row switched on
+        -- draws its new icons anyway).
+        ns.Auras.Apply(kind, sub == "auras.size" or sub == "auras.tooltips")
         return
     end
     if (kind == "party" or kind == "raid") and (HEADER_KEYS[sub] or BOTH_KEYS[sub] or BUTTON_KEYS[sub]) then
