@@ -562,9 +562,7 @@ function Themes.SetFont(fs, which, size, flags)
     local t = ns.theme or Themes.builtin.raidsage
     local file = Themes.Font(which)
     size = size or t.fontSize
-    -- Text asking for no outline takes the account's (Themes.Outline);
-    -- text with flags of its own (a count on an icon) keeps them.
-    if flags == nil or flags == "" then flags = Themes.OutlineFlags() end
+    flags = Themes.OutlineFlags(flags)
     if fs:SetFont(file, size, flags) then return end
     local own = t.fonts and (t.fonts[which] or t.fonts.body)
     if own and own ~= file and fs:SetFont(own, size, flags) then return end
@@ -752,9 +750,9 @@ function Themes.SetFrameText(v)
     Themes.Apply(true)
 end
 
--- An outline on all of Fathom's text (account-wide, like the fonts): the
--- flags Themes.SetFont gives text that asks for none. "none" is the look
--- without the setting; text with flags of its own keeps them.
+-- An outline on all of Fathom's text (account-wide, like the fonts), given
+-- by Themes.SetFont (Themes.OutlineFlags). "none" is the look without the
+-- setting.
 Themes.OUTLINES = {
     { value = "none", text = "None", flags = "" },
     { value = "outline", text = "Outline", flags = "OUTLINE" },
@@ -774,8 +772,25 @@ function Themes.Outline()
     local t = ns.theme
     return t and t.outline or Themes.OutlineSetting()
 end
-function Themes.OutlineFlags()
-    return OUTLINE_FLAGS[Themes.Outline()] or ""
+-- The flags for text that asks for these (nil or "" for none), with the
+-- outline in use: text asking for none takes its flags; under "thick",
+-- text asking for OUTLINE gets THICKOUTLINE; under "mono", MONOCHROME is
+-- added to what the text asked for, as "OUTLINE, MONOCHROME" (the client
+-- reads comma-separated flags; GetFont reports them that way too).
+-- None and Outline leave text with flags of its own as it asked.
+function Themes.OutlineFlags(flags)
+    local outline = Themes.Outline()
+    if flags == nil or flags == "" then return OUTLINE_FLAGS[outline] or "" end
+    if outline ~= "thick" and outline ~= "mono" then return flags end
+    local parts, mono = {}, false
+    for part in flags:gmatch("[^,]+") do
+        part = strtrim(part):upper()
+        if part == "MONOCHROME" then mono = true end
+        if outline == "thick" and part == "OUTLINE" then part = "THICKOUTLINE" end
+        if part ~= "" then parts[#parts + 1] = part end
+    end
+    if outline == "mono" and not mono then parts[#parts + 1] = "MONOCHROME" end
+    return table.concat(parts, ", ")
 end
 
 function Themes.SetOutline(v)
