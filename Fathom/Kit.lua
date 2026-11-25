@@ -197,8 +197,9 @@ Kit.FontAgain = refont
 -- string was given (SetWidth or two anchors), so a label held by its
 -- control would measure no wider than the control it is to size.
 local function lineWidth(fs)
-    if fs.GetUnboundedStringWidth then return fs:GetUnboundedStringWidth() or 0 end
-    return fs:GetStringWidth() or 0
+    local w = fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth()
+    if type(w) ~= "number" then w = fs:GetStringWidth() end
+    return tonumber(w) or 0
 end
 Kit.LineWidth = lineWidth
 
@@ -1157,7 +1158,10 @@ function Kit.button(parent, label, onClick, primary)
     return b
 end
 
--- A small square button with one glyph (close cross, minus, plus).
+-- A small button with one glyph (close cross, minus, plus, "..."): size
+-- square, or wider when the glyph is (a wide font draws "..." wider than
+-- 22 px). Anchor it by one side: it grows away from that side. A font
+-- change (a restyle, or Kit.Refont) measures it again.
 function Kit.glyphButton(parent, glyph, size, onClick, boxed)
     local b = CreateFrame("Button", nil, parent)
     b:SetSize(size, size)
@@ -1169,7 +1173,22 @@ function Kit.glyphButton(parent, glyph, size, onClick, boxed)
     end
     b.label = Kit.text(b, "bodyBold", boxed and 14 or 20, "muted", "CENTER")
     b.label:SetPoint("CENTER", 0, boxed and 1 or 0)
-    b.label:SetText(glyph)
+    b.fit = function(self)
+        self:SetWidth(math.max(size, math.ceil(lineWidth(self.label)) + (boxed and 8 or 4)))
+    end
+    b.setLabel = function(self, words)
+        self.label:SetText(words)
+        self:fit()
+    end
+    b:setLabel(glyph)
+    measured[#measured + 1] = b
+    -- The label's own restyle sets its font too, but restyles run in no
+    -- fixed order: set it here before measuring.
+    remember(b, function()
+        local fs = b.label
+        setFontKey(fs, fs.fontKey, fs.fontSize, fs.fixedSize)
+        b:fit()
+    end)
     b.SetTip = tip
     b:SetScript("OnClick", onClick)
     b:SetScript("OnEnter", function()
