@@ -19,15 +19,23 @@ local frames = {} -- window frames by index
 -- level, LEVEL_STEP apart: higher windows above lower ones, with room for
 -- each window's children (the bar and tabs +1 to +3, the lines +1, the
 -- grip and "to the newest line" button +10, the input box's background).
--- Windows are top-level, so clicking one raises it, and a whisper window
--- is raised when it opens or a whisper arrives in it.
+-- Windows are top-level, so clicking one (its title bar, tabs or buttons;
+-- the lines take no clicks) raises it, and a whisper window is raised when
+-- it opens or a whisper arrives in it. Each raise lifts a window's level
+-- past the others, so a window already in front isn't raised again, and
+-- Windows.Build puts every window back at its own level.
 local LEVEL_STEP = 20
 function Windows.Level(i) return 1 + (i - 1) * LEVEL_STEP end
 
+local topWi -- the window last brought to the front (nil: as built)
+
 -- Brings window wi (not the main one) to the front, if it is shown.
 local function raise(wi)
-    local f = wi and wi ~= 1 and frames[wi]
-    if f and f:IsShown() and f.Raise then f:Raise() end
+    local f = wi and wi ~= 1 and wi ~= topWi and frames[wi]
+    if f and f:IsShown() and f.Raise then
+        f:Raise()
+        topWi = wi
+    end
 end
 local ownViews = {} -- [view] = true, every Chinwag message view
 local profile -- the active settings (set by Windows.Build)
@@ -354,6 +362,7 @@ local function makeTabButton(f, ti)
     b.line:SetHeight(2)
     b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     b:RegisterForDrag("LeftButton")
+    b:SetScript("OnMouseDown", f.toFront)
     b:SetScript("OnDragStart", function() f.startMove() end)
     b:SetScript("OnDragStop", function() f.stopMove() end)
     b:SetScript("OnClick", function(_, button)
@@ -420,6 +429,8 @@ local function makeWindow(i)
     f:SetFrameStrata("LOW")
     f:SetFrameLevel(Windows.Level(i)) -- before any child is made
     if f.SetToplevel then f:SetToplevel(true) end
+    -- A click on the window raises it (top-level): remember it's in front.
+    f.toFront = function() topWi = f.index end
     f:SetMovable(true)
     f:SetResizable(true)
     f:SetClampedToScreen(true)
@@ -436,6 +447,7 @@ local function makeWindow(i)
     f.bar:SetHeight(22)
     f.bar:EnableMouse(true)
     f.bar:RegisterForDrag("LeftButton")
+    f.bar:SetScript("OnMouseDown", f.toFront)
     f.barBg = UI.fill(f.bar, "BACKGROUND", UI.SURFACE, 0.8)
     f.barBg:SetAllPoints()
 
@@ -469,6 +481,7 @@ local function makeWindow(i)
         Windows.Build(profile)
         Windows.onSettings(f.index, #w.tabs)
     end)
+    for _, b in ipairs({ f.settings, f.close, f.add }) do b:HookScript("OnMouseDown", f.toFront) end
 
     -- Resize grip.
     f.grip = CreateFrame("Button", nil, f)
@@ -479,6 +492,7 @@ local function makeWindow(i)
     f.grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
     f.grip:SetFrameLevel(f:GetFrameLevel() + 10)
     f.grip:SetScript("OnMouseDown", function()
+        f.toFront()
         if not profile.locked then f:StartSizing("BOTTOMRIGHT") end
     end)
     f.grip:SetScript("OnMouseUp", function() f.stopMove(true) end)
@@ -491,6 +505,7 @@ local function makeWindow(i)
     f.toEnd:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIcon-ScrollEnd-Up")
     f.toEnd:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIcon-ScrollEnd-Down")
     f.toEnd:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+    f.toEnd:SetScript("OnMouseDown", f.toFront)
     f.toEnd:SetScript("OnClick", function()
         local v = f.views[profile.windows[f.index].selected]
         if v then v:ScrollToBottom() end
@@ -620,6 +635,12 @@ function Windows.Build(p, onlyNew)
         if not (onlyNew and f and (f:IsShown() or Windows.hideAll)) then draw(wi) end
     end
     for wi = #profile.windows + 1, #frames do frames[wi]:Hide() end
+    -- Every window back at its own level (raises only ever lift them).
+    for wi = 1, #profile.windows do
+        local f = frames[wi]
+        if f and f:IsShown() then f:SetFrameLevel(Windows.Level(wi)) end
+    end
+    topWi = nil
     Windows.PlaceEditBoxes()
 end
 
@@ -700,6 +721,9 @@ local function placeBox(box)
     -- anchored where window 1 is (a hidden frame keeps its place).
     local parent = Windows.hideAll and UIParent or f
     box:SetParent(parent)
+    -- Just above the window's lines, so the box (often at a high level of
+    -- its own) never shows through a whisper window on top.
+    if box.SetFrameLevel then box:SetFrameLevel(f:GetFrameLevel() + 2) end
     box:ClearAllPoints()
     if spot == "above" then
         box:SetPoint("BOTTOMLEFT", f, "TOPLEFT", -4, 0)
@@ -716,9 +740,11 @@ local function placeBox(box)
         placedAt[box] = "TOPLEFT"
     end
     placing = false
-    -- The resize grip stays on top of the box, so dragging it resizes.
+    -- The resize grip stays on top of the box, so dragging it resizes, but
+    -- under the next window up.
     if f.grip and box.GetFrameLevel then
-        f.grip:SetFrameLevel(math.max(f:GetFrameLevel() + 10, box:GetFrameLevel() + 5))
+        local level = f:GetFrameLevel()
+        f.grip:SetFrameLevel(math.min(level + LEVEL_STEP - 1, math.max(level + 10, box:GetFrameLevel() + 5)))
     end
     -- Our flat look in place of the game's border art (alpha only; the game
     -- still shows and hides those textures as it likes).
@@ -769,6 +795,7 @@ local function placeBox(box)
     end
     local bg = boxes[box]
     bg:SetParent(parent)
+    bg:SetFrameLevel(f:GetFrameLevel() + 1) -- behind the box
     bg:ClearAllPoints()
     if spot == "above" then
         bg:SetPoint("BOTTOMLEFT", f, "TOPLEFT", 0, 2)
