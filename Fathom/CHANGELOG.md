@@ -2,6 +2,12 @@
 
 All notable changes to Fathom. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.1.1 (unreleased)
+
+### Settings, looks and profiles
+
+- Dark text on orange (the main button in a window, a selected chip such as the chat tab you are editing in Chat's settings) stays crisp with a text outline on: it never gets the black outline, which made it unreadable. The other buttons and chips keep the outline you picked, and a chip gets it back when it is no longer selected.
+
 ## 0.1.0 (2026-11-25)
 
 Fathom's first release: a complete, lightweight replacement for the game's interface, in parts you switch on one by one. Each area below says what it gives you.

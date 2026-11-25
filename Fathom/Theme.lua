@@ -562,7 +562,7 @@ function Themes.SetFont(fs, which, size, flags)
     local t = ns.theme or Themes.builtin.raidsage
     local file = Themes.Font(which)
     size = size or t.fontSize
-    flags = Themes.OutlineFlags(flags)
+    flags = fs.kitOnAccent and Themes.OnAccentFlags() or Themes.OutlineFlags(flags)
     if fs:SetFont(file, size, flags) then return end
     local own = t.fonts and (t.fonts[which] or t.fonts.body)
     if own and own ~= file and fs:SetFont(own, size, flags) then return end
@@ -791,6 +791,14 @@ function Themes.OutlineFlags(flags)
     end
     if outline == "mono" and not mono then parts[#parts + 1] = "MONOCHROME" end
     return table.concat(parts, ", ")
+end
+
+-- The flags for dark text on an accent fill (a primary button, a selected
+-- chip or tab; the kit marks such text with fs.kitOnAccent, Kit.OnAccent):
+-- no outline, whatever the setting, as a black outline buries dark letters
+-- on orange. Monochrome is no outline and stays.
+function Themes.OnAccentFlags()
+    return Themes.Outline() == "mono" and "MONOCHROME" or ""
 end
 
 function Themes.SetOutline(v)

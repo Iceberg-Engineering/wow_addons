@@ -91,6 +91,41 @@ do
     Th.SetOutline("none")
 end
 
+-- Dark text on an accent fill (primary buttons, a selected chip) never
+-- gets the outline: a black outline buries its letters. Unselected, a chip
+-- takes the outline again.
+do
+    local Kit = F.Kit
+    local parent = CreateFrame("Frame")
+    local Primary = Kit.Button(parent, "Save", function() end, { primary = true })
+    local Plain = Kit.Button(parent, "Cancel", function() end)
+    local primary = Kit.button(parent, "Open", function() end, true)
+    local selected = false
+    local chip = Kit.chip(parent, "General", function() return selected end, function(v) selected = v end)
+    for _, o in ipairs({ { "outline", "OUTLINE" }, { "thick", "THICKOUTLINE" }, { "mono", "MONOCHROME" }, { "none", "" } }) do
+        Th.SetOutline(o[1])
+        T.eq(Primary.label.font[3], o[1] == "mono" and "MONOCHROME" or "", o[1] .. ": a primary button's label has no outline")
+        T.eq(primary.label.font[3], o[1] == "mono" and "MONOCHROME" or "", o[1] .. ": nor a primary kit button's")
+        T.eq(Plain.label.font[3], o[2], o[1] .. ": a plain button's label has the outline")
+        T.eq(chip.label.font[3], o[2], o[1] .. ": an unselected chip has the outline")
+    end
+    Th.SetOutline("outline")
+    chip.scripts.OnClick(chip)
+    T.eq(selected, true, "the chip is selected")
+    T.eq(chip.label.font[3], "", "selected (accent fill): no outline")
+    -- A selection moved by other code (a chat tab picker): refresh follows it.
+    selected = false
+    chip.refresh()
+    T.eq(chip.label.font[3], "OUTLINE", "unselected again: the outline is back")
+    selected = true
+    chip.refresh()
+    F.Kit.Refont()
+    T.eq(chip.label.font[3], "", "and stays off through a refont while selected")
+    Th.SetOutline("thick")
+    T.eq(chip.label.font[3], "", "and through a new outline")
+    Th.SetOutline("none")
+end
+
 -- The settings page.
 SlashCmdList.FATHOM("")
 local Options = T.world.addons.Fathom_Options.ns.Options

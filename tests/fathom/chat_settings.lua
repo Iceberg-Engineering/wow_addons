@@ -169,4 +169,26 @@ fitsAll()
 SlashCmdList.FATHOM("scale 125")
 local big = f:GetHeight() * f:GetScale()
 T.check(big <= rows.SCREEN, ("130%% text at 125%%: the window fits the screen (%d of %d)"):format(big, rows.SCREEN))
+-- The selected chat tab's chip is accent-filled with dark text: it never
+-- takes Fathom's text outline (a black outline buries the letters); the
+-- others do, and the outline follows the selection.
+do
+    local p2 = ns.Options.profile()
+    local w1 = p2.windows[1]
+    local added = #w1.tabs < 2
+    if added then w1.tabs[#w1.tabs + 1] = Core.NewTab("Second", { "SAY" }) end
+    F.Themes.SetOutline("outline")
+    ns.Options.Open(1, 1)
+    local chips = f.tabChips
+    T.eq(chips[1].label.font[3], "", "selected tab chip: no outline")
+    T.eq(chips[2].label.font[3], "OUTLINE", "the other tab chip: the outline")
+    chips[2].scripts.OnClick(chips[2])
+    T.eq(chips[1].label.font[3], "OUTLINE", "selection moved: the first chip takes the outline")
+    T.eq(chips[2].label.font[3], "", "and the newly selected one drops it")
+    chips[1].scripts.OnClick(chips[1])
+    F.Themes.SetOutline("none")
+    if added then w1.tabs[#w1.tabs] = nil end
+    ns.Options.Open(1, 1)
+end
+
 T.done("chat_settings")

@@ -340,6 +340,7 @@ function Kit.Button(parent, label, onClick, opts)
     if bg then bg:SetAllPoints() end
     local border = not opts.plain and Kit.Border(b, opts.primary and "accent" or "control") or nil
     b.label = Kit.Text(b, "bodyBold", opts.plain and 16 or 12, opts.primary and "onAccent" or (opts.plain and "muted" or "text"), "CENTER")
+    if opts.primary then Kit.OnAccent(b.label, true) end
     b.label:SetPoint("CENTER")
     function b:Fit()
         local fs = self.label
@@ -1034,6 +1035,22 @@ Kit.setFontKey = setFontKey
 
 local texts = {} -- font strings, so Refont can set their text again
 
+-- Dark text on an accent fill (a primary button, a selected chip): its
+-- font is set without the outline chosen on Fathom's Fonts and text page
+-- (a black outline buries dark letters on orange; Themes.OnAccentFlags).
+-- on false gives it the outline back (a chip no longer selected). The
+-- font is set again at once when this changes.
+function Kit.OnAccent(fs, on)
+    on = on and true or false
+    if (fs.kitOnAccent or false) == on then return end
+    fs.kitOnAccent = on
+    if fs.kitWhich then
+        Kit.setFont(fs, fs.kitWhich, sized(fs.kitSize))
+    elseif fs.fontKey ~= nil or fs.fontSize ~= nil then
+        setFontKey(fs, fs.fontKey, fs.fontSize, fs.fixedSize)
+    end
+end
+
 -- opts.fixed: keep the size as given (see setFontKey).
 function Kit.text(parent, key, size, colour, justify, opts)
     local fs = parent:CreateFontString(nil, "OVERLAY")
@@ -1137,6 +1154,7 @@ function Kit.button(parent, label, onClick, primary)
     bg:SetAllPoints()
     local edge = Kit.Border(b, primary and "accent" or "control")
     b.label = Kit.text(b, "bodyBold", 12, primary and "onAccent" or "text")
+    if primary then Kit.OnAccent(b.label, true) end
     b.label:SetPoint("CENTER", 0, 0)
     b.setLabel = function(self, words)
         self.label:SetText(words)
@@ -1252,6 +1270,7 @@ function Kit.chip(parent, label, get, set)
         local on = b.IsOn()
         bg:SetColorTexture(c(on and "accent" or "surface2"))
         b.label:SetTextColor(c(on and "onAccent" or "text"))
+        Kit.OnAccent(b.label, on)
         Kit.SetBorder(edge, on and "accent" or "control")
     end
     b:SetScript("OnClick", function()
