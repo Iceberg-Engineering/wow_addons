@@ -203,11 +203,11 @@ end
 -- nil when the game gives none (instances), errors or keeps it secret.
 local function worldPosition()
     if not UnitPosition then return nil end
-    local ok, wy, wx = pcall(UnitPosition, "player")
+    local ok, wy, wx, _, instance = pcall(UnitPosition, "player")
     if not ok then return nil end
-    wx, wy = number(wx), number(wy)
-    if not wx or not wy then return nil end
-    return wx, wy
+    wx, wy, instance = number(wx), number(wy), number(instance)
+    if not wx or not wy or not instance then return nil end
+    return wx, wy, instance
 end
 
 -- The player's position (playerNow), worked out again only when the player
@@ -215,11 +215,14 @@ end
 -- GetPlayerMapPosition makes a new table on every call, ten (or twenty)
 -- times a second while the map is open (MEMORY-CHURN.md, item 2). Without
 -- a readable world position it is read every time, as before. Forgotten
--- when the map opens and closes.
-local last = {} -- valid, wx, wy, shown, best, x, y, name
+-- when the map opens and closes. Only a read that gave a position is kept:
+-- an empty one (restricted, secret, a loading gap) is asked again next
+-- tick, so the readout comes back without moving. Standing still while
+-- the position turns restricted keeps the last good one (still right).
+local last = {} -- valid, wx, wy, instance, shown, best, x, y, name
 function Coords.Player()
     if not (C_Map and C_Map.GetBestMapForUnit and C_Map.GetPlayerMapPosition) then return nil end
-    local wx, wy = worldPosition()
+    local wx, wy, instance = worldPosition()
     if not wx then
         last.valid = nil
         return playerNow()
@@ -227,12 +230,17 @@ function Coords.Player()
     local shown = shownMap()
     local ok, best = pcall(C_Map.GetBestMapForUnit, "player")
     best = ok and number(best) or nil
-    if last.valid and last.wx == wx and last.wy == wy and last.shown == shown and last.best == best then
+    if last.valid and last.wx == wx and last.wy == wy and last.instance == instance and last.shown == shown
+        and last.best == best then
         return last.x, last.y, last.name
     end
     local x, y, name = playerNow()
-    last.valid, last.wx, last.wy, last.shown, last.best = true, wx, wy, shown, best
-    last.x, last.y, last.name = x, y, name
+    if x then
+        last.valid, last.wx, last.wy, last.instance, last.shown, last.best = true, wx, wy, instance, shown, best
+        last.x, last.y, last.name = x, y, name
+    else
+        last.valid = nil
+    end
     return x, y, name
 end
 
