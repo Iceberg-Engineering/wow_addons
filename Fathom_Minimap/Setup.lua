@@ -42,6 +42,14 @@ ns.PIECES = {
     { key = "difficulty", label = "Instance difficulty", fathom = true, noun = "difficulty flag",
         game = { "MinimapCluster.InstanceDifficulty", "MiniMapInstanceDifficulty", "GuildInstanceDifficulty", "MiniMapChallengeMode" },
         tip = "{name}'s names the difficulty in words at the top left of the map while you are in an instance." },
+    -- The game's own coordinates under the map (modern clients: the
+    -- Edit Mode "show coordinates" option, cvar minimapShowPlayerCoords;
+    -- Blizzard_Minimap/Mainline/Minimap.xml, PlayerCoords in
+    -- MinimapCluster.MinimapContainer, anchored under the Minimap). Its key
+    -- is the coordinates' own settings (coords: enabled, decimals).
+    { key = "coords", label = "Coordinates", fathom = true, noun = "coordinates", plural = true,
+        game = { "MinimapCluster.MinimapContainer.PlayerCoords" },
+        tip = "Where you are on the zone map. {name}'s sit above the clock; many instances don't give a position, and then none show. The game's sit under the map while its own coordinates option is on." },
     { key = "clock", label = "Clock", fathom = true, noun = "clock",
         game = { "TimeManagerClockButton" },
         tip = "{name}'s sits at the bottom of the map. Click it for the game's clock and alarm settings." },
@@ -83,7 +91,7 @@ ns.DEFAULTS = {
     size = 180,       -- Fathom's map, in pixels before its Edit Mode scale
     clock24 = true,   -- 14:05 rather than 2:05 PM
     realmTime = false, -- the server's time rather than your computer's
-    coords = { enabled = true, decimals = 1 },
+    coords = { enabled = true, hideGame = true, decimals = 1 },
     -- Frame rate, latency and the lowest durability of your gear, down the
     -- top left of the map (or where position says). Each off until the
     -- player turns it on.

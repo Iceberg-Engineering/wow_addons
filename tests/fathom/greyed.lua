@@ -282,7 +282,7 @@ for _, case in ipairs(SHARED) do
 end
 -- Coordinate decimals need the coordinates on.
 local decimals = find("Minimap", "Coordinate decimals")
-T.eq(decimals.whyNot, "Only while \"Coordinates\" is on.", "coordinate decimals need coordinates")
+T.eq(decimals.whyNot, "Set \"Coordinates\" to Fathom's or Both to use this.", "coordinate decimals need Fathom's coordinates")
 F.hosts.Minimap:GetDB().coords.enabled = false
 T.eq(decimals.enabledWhen(), false, "greyed with coordinates off")
 F.hosts.Minimap:GetDB().coords.enabled = true

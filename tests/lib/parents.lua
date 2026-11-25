@@ -44,6 +44,8 @@ local ENTRIES = {
     -- Fathom_Minimap (Setup.lua PIECES)
     { path = "MinimapCluster", src = "Blizzard_Minimap/Mainline/Minimap.lua: MinimapClusterMixin never calls GetParent" },
     { path = "MinimapCluster.BorderTop", src = "Minimap.xml: a plain frame with no script" },
+    { path = "MinimapCluster.MinimapContainer.PlayerCoords",
+        src = "Minimap.xml:287-300 (live :397-410), Minimap.lua:1420-1457 (live :1296-1333) MinimapPlayerCoordsMixin: cvar callbacks and an OnUpdate on its own CoordText, no GetParent" },
     { path = "MinimapCluster.ZoneTextButton", src = "MinimapZoneTextButton.xml, Minimap.lua: no GetParent" },
     { path = "MinimapCluster.InstanceDifficulty", src = "Blizzard_FrameXML/InstanceDifficulty.lua: no GetParent" },
     { path = "MinimapCluster.Tracking", src = "Minimap.xml, MinimapTrackingButton.xml: no GetParent" },
