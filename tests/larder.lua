@@ -1301,6 +1301,12 @@ local function suite(build)
         W.combat = false; fire("PLAYER_REGEN_ENABLED"); advance(2)
         -- A secret update payload counts as a change.
         check(Core.AurasChanged(Secret.new({ addedAuras = {} })), "a secret payload is a change")
+        -- In combat the payload's lists themselves can be secret (probe,
+        -- 2026-11-25): a change, never a next() on them.
+        check(Core.AurasChanged({ isFullUpdate = false, addedAuras = Secret.new({}) }), "a secret added list is a change")
+        check(Core.AurasChanged({ isFullUpdate = false, removedAuraInstanceIDs = Secret.new({}) }),
+            "a secret removed list is a change")
+        check(not Core.AurasChanged({ isFullUpdate = false, addedAuras = {}, removedAuraInstanceIDs = {} }), "empty lists are no change")
         W.wellFed = false
     end
 
