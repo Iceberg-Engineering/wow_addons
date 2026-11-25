@@ -24,8 +24,9 @@
 --            one button over the whole frame, its edges in the dispel
 --            colour while such a debuff is up.
 -- Only what is wanted is made: a container once one of its rows (or the
--- highlight) is on and the kind's frames are Fathom's, a row's 10 buttons
--- once that row is first on (AuraRow), all out of combat. Switched off
+-- highlight) is on and the kind's frames are Fathom's (raid buttons: only
+-- once you are in a raid, then all 40, RaidReady), a row's 10 buttons once
+-- that row is first on (AuraRow), all out of combat. Switched off
 -- later, rows and containers are disabled and hidden.
 --
 -- The header doesn't move the container when it moves a member between
@@ -164,11 +165,13 @@ end
 
 local WHICH = { "buffs", "debuffs" }
 
--- A raid button with nobody shown in it: no containers yet. Its header
--- hands out units while it makes its buttons at load (shown for a moment,
--- whoever is there), so a raid button counts only in a raid, shown.
+-- Raid buttons get no containers outside a raid (solo or in a party, the
+-- 40 sit unused; their header hands them units for a moment while making
+-- them at load, which must not count). In a raid, every raid button gets
+-- them out of combat (RaidReady), so someone shown first in a fight (a
+-- battleground's reinforcements, a join during trash) has them already.
 local function empty(b)
-    return b.kind == "raid" and not (b.unit and b.frame:IsVisible() and IsInRaid())
+    return b.kind == "raid" and not IsInRaid()
 end
 
 -- One button's containers from the settings. style: redraw the buttons'
@@ -178,16 +181,13 @@ local function applyButton(b, style)
     for _, which in ipairs(WHICH) do
         local h = mine and mine[which]
         if wants(b.kind, which) then
-            -- A raid button gets its containers the first time it shows
-            -- someone (Follow, Update): 40 buttons sit empty solo or in a
-            -- party, and most of a 10 or 20-player raid's.
             if h == nil and not empty(b) then
                 local name = b.frame:GetName() or tostring(b)
                 host:RunOutOfCombat(function()
                     local now = handles[b] or {}
                     handles[b] = now
                     if now[which] ~= nil or not wants(b.kind, which) then return end
-                    if empty(b) then return end -- emptied meanwhile: next time
+                    if empty(b) then return end -- left the raid meanwhile: next time
                     -- Marked first: a New that fails (reported) is never
                     -- tried again this session, so no second container.
                     now[which] = false
@@ -213,8 +213,11 @@ end
 
 -- Settings, profile and limit changes. kind: only that kind's buttons
 -- (nil: both). style: the buttons' look too.
+local complete = false -- every raid button has what it wants (RaidReady)
+
 function Auras.Apply(kind, style)
     if not AuraRow.Available() then return end
+    complete = false
     for _, b in ipairs(kind and ns.kindButtons[kind] or ns.buttons) do applyButton(b, style) end
 end
 
@@ -233,9 +236,32 @@ function Auras.Style()
     end
 end
 
--- A raid button showing someone for the first time gets its containers
--- (queued until combat ends; made with the unit it has then). Returns its
--- handles.
+-- In a raid and out of combat: every raid button's containers, made
+-- once (a cheap check after that). On roster changes, loading screens and
+-- combat ending; all 40, not the raid's size, so a battleground filling
+-- up or someone joining mid-fight needs nothing made in combat.
+function Auras.RaidReady()
+    if complete or not IsInRaid() or InCombatLockdown() or not AuraRow.Available() then return end
+    for _, b in ipairs(ns.kindButtons.raid) do
+        local mine = handles[b]
+        for _, which in ipairs(WHICH) do
+            if (not mine or mine[which] == nil) and wants("raid", which) then
+                applyButton(b, false)
+                break
+            end
+        end
+    end
+    complete = true
+end
+if AuraRow.Available() then
+    local events = CreateFrame("Frame")
+    for _, e in ipairs({ "GROUP_ROSTER_UPDATE", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED" }) do events:RegisterEvent(e) end
+    events:SetScript("OnEvent", function() Auras.RaidReady() end)
+end
+
+-- A raid button without its containers yet (a raid joined in combat, or
+-- buttons made after RaidReady): made now (queued until combat ends; with
+-- the unit it has then). Returns its handles.
 local function lazy(b)
     local mine = handles[b]
     if b.kind ~= "raid" or empty(b) or not AuraRow.Available() then return mine end
@@ -259,7 +285,7 @@ function Auras.Follow(b)
 end
 
 -- The button drawn in full (Button:Update): a raid button's containers
--- made if it shows someone for the first time; changed (someone else
+-- made if still missing (queued); changed (someone else
 -- behind the same token, or shown again): a full rebuild at each
 -- container's next frame.
 function Auras.Update(b, changed)

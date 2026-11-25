@@ -865,14 +865,16 @@ local function rosterBurst() for _ = 1, 20 do T.fire("GROUP_ROSTER_UPDATE") T.ne
 -- interpreter's own tables (the string table) landing in one window and
 -- not the other.
 local countingSetUnit = Button.SetUnit
-local inside = 0
+local inside, setUnits = 0, 0
 Button.SetUnit = function(self, unit)
     local before = collectgarbage("count")
     countingSetUnit(self, unit)
     inside = inside + collectgarbage("count") - before
+    setUnits = setUnits + 1
 end
 garbage(rosterBurst)
 Button.SetUnit = countingSetUnit
+T.check(setUnits > 0, ("the header set units %d times (the measurement saw them)"):format(setUnits))
 T.check(inside < 8, ("20 unchanged roster updates: %.1f KB of garbage from Fathom"):format(inside))
 _G.UnitGetDetailedHealPrediction = realDetailed
 T.world.healthReadable = false
