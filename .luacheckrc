@@ -46,7 +46,7 @@ files["Fathom_Larder/**"] = { globals = { "SlashCmdList" }, read_globals = LARDE
 local LFG_API = {
         "C_LFGList", "C_ChatInfo", "C_PartyInfo", "C_Timer", "C_AddOns", "GetAddOnMetadata", "CreateFrame", "UIParent",
         "UISpecialFrames", "GameTooltip", "STANDARD_TEXT_FONT", "InCombatLockdown", "IsInGroup", "UnitIsGroupLeader",
-        "UnitIsGroupAssistant", "UnitLevel", "InviteUnit", "ChatFrameUtil", "ChatFrame_SendTell", "MenuUtil",
+        "UnitIsGroupAssistant", "InitiateRolePoll", "UnitLevel", "InviteUnit", "ChatFrameUtil", "ChatFrame_SendTell", "MenuUtil",
         "RAID_CLASS_COLORS", "LOCALIZED_CLASS_NAMES_MALE", "LFGUtil_GetFilteredActivities", "LFGBrowseFrame",
         "LFGParentFrame", "LFGVanilla_ShowFrame", "HideUIPanel", "GetCVarBool", "SetCVar", "issecretvalue",
         "C_LFGListRoles", "Constants", "Enum", "GetNumGroupMembers", "LFGListingComment", "LFGListingFrame",
