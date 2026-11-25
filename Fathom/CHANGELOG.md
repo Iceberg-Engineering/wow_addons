@@ -10,8 +10,8 @@ All notable changes to Fathom. Versions follow [Semantic Versioning](https://sem
 
 ### Chat, group finder and Larder
 
-- Chat: the channel list on a tab now shows only the channels Forever has (General, LocalDefense, Services, Trade and TradeLocal) and your own channels. The leftover channels from the live game (ChromieTime, OOC, NewcomerChat, LookingForGroup and the beta and test discussion channels) are no longer listed, no longer shown by "All channels", taken off your saved tabs, and never joined.
-- Chat: if the server turns down one of your channel names ("Invalid channel name"), Chat says once which channel it is, stops trying to join it at every login, and tries it again only if you pick it again for a tab. Your channels are now joined one at a time.
+- Chat: the channel list on a tab now shows only the channels Forever has (General, LocalDefense, Services, Trade and TradeLocal) and your own channels. The leftover channels from the live game (ChromieTime, OOC, NewcomerChat, LookingForGroup and the beta and test discussion channels) are no longer listed, no longer shown by "All channels", taken off your saved tabs, and never joined. A channel of your own with one of those names is taken off too. On game clients in other languages these channels keep their own names and still show.
+- Chat: if the server turns down one of your channel names ("Invalid channel name"), Chat stops trying to join it at every login and says once, in chat, which channel it is. When the server's message doesn't say which channel it means, Chat waits until it happens on two logins (or reloads) before giving up. Tick the channel again on a tab to have it tried again. Your channels are now joined one at a time.
 
 ## 0.1.0 (2026-11-25)
 

@@ -152,6 +152,30 @@ SlashCmdList.FATHOM_CHAT("on")
 T.check(F.Modules.IsEnabled("Chat"), "/chinwag on switches the Chat module on")
 SlashCmdList.FATHOM_CHAT("off")
 
+-- A channel name the server turns down: inside Fathom the line is in Chat's name.
+do
+    local joined, said = {}, {}
+    local oldChat = _G.DEFAULT_CHAT_FRAME
+    _G.DEFAULT_CHAT_FRAME = { AddMessage = function(_, text) said[#said + 1] = text end }
+    _G.JoinPermanentChannel = function(name) joined[#joined + 1] = name end
+    _G.GetChannelName = function() return 0 end
+    local p = ns.Options.profile()
+    p.autoJoin = true
+    p.windows[1].tabs[1].channels = { mybad = "MyBad" }
+    p.channelStrikes = { mybad = 1 }
+    ns.ResetJoinSession()
+    T.fire("PLAYER_ENTERING_WORLD", true, false)
+    T.advance(5)
+    T.eq(joined[1], "MyBad", "joined after login")
+    T.fire("CHAT_MSG_CHANNEL_NOTICE", "INVALID_NAME", "", "", "", "", "", 0, 0, "")
+    T.eq(p.badChannels.mybad, true, "turned down on the second login")
+    T.check(said[#said]:find("Chat|r: The server won't let you join the channel \"MyBad\", so Chat has stopped", 1, true),
+        "said in Chat's name: " .. tostring(said[#said]))
+    _G.JoinPermanentChannel, _G.GetChannelName = nil, nil
+    _G.DEFAULT_CHAT_FRAME = oldChat
+    p.windows[1].tabs[1].channels = {}
+end
+
 -- Logout: history is saved before Fathom saves and prunes, and with Chat
 -- switched off the player's own whisper setting comes back.
 local chatDB = ns.host:GetDB()

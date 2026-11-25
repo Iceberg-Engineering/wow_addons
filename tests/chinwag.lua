@@ -395,7 +395,7 @@ do -- tabs and windows
         eq(Core.HiddenChannel(k), false, k .. " is offered")
     end
     for _, k in ipairs({ "chromietime", "ooc", "newcomerchat", "shadowlandsbetadiscussion", "shadowlandsptrdiscussion",
-        "warwithintestdiscussion", "lookingforgroup", "trade (services)" }) do
+        "warwithintestdiscussion", "lookingforgroup" }) do
         eq(Core.HiddenChannel(k), true, k .. " is hidden")
     end
     local saved = Core.DefaultProfile()
@@ -406,6 +406,24 @@ do -- tabs and windows
     for k in pairs(saved.windows[1].tabs[1].channels) do kept[#kept + 1] = k end
     table.sort(kept)
     eq(table.concat(kept, ","), "general,myalts,tradelocal", "saved tabs lose retail's server channels on load")
+    eq(Core.HiddenChannel("trade (services)"), false, "Trade (Services) is the Services channel: never hidden")
+    saved.windows[1].tabs[1].channels["trade (services)"] = "Trade (Services)"
+    saved = Core.Sanitize(saved)
+    eq(saved.windows[1].tabs[1].channels["trade (services)"], "Trade (Services)", "and kept on saved tabs")
+    eq(Core.Matches(Core.NewTab("All", {}, true), { channel = "trade (services)" }, saved), true, "and shown by All channels")
+    eq(Core.HiddenChannel("allgemein"), false, "a General in another language is never hidden")
+    -- A profile from before these settings (no badChannels, no strikes).
+    local old = Core.DefaultProfile()
+    old.badChannels, old.channelStrikes = nil, nil
+    old = Core.Sanitize(old)
+    eq(type(old.badChannels) .. type(old.channelStrikes), "tabletable", "an old profile gets them")
+    old.badChannels = { x = true, y = "yes", [3] = true }
+    old.channelStrikes = { x = 1, y = "two", z = 0 }
+    old = Core.Sanitize(old)
+    eq(old.badChannels.x, true, "a good entry kept")
+    eq(old.badChannels.y, nil, "a damaged one dropped")
+    eq(old.channelStrikes.x, 1, "a strike count kept")
+    eq((old.channelStrikes.y or 0) + (old.channelStrikes.z or 0), 0, "damaged counts dropped")
     eq(Core.JoinableChannel("TradeLocal"), false, "TradeLocal is the game's, never joined by name")
     eq(Core.JoinableChannel("ChromieTime"), false, "nor ChromieTime")
     local all = Core.NewTab("All", {}, true)
@@ -1342,74 +1360,117 @@ do
         for _, fn in ipairs(list) do fn() end
     end
     DEFAULT_CHAT_FRAME = { AddMessage = function(_, text) said[#said + 1] = text end }
-    JoinPermanentChannel = function(name) joined[#joined + 1] = name end
-    GetChannelName = function() return 0 end
+    local inChannel, works = {}, { Alpha = true, Gamma = true }
+    JoinPermanentChannel = function(name)
+        joined[#joined + 1] = name
+        if works[name] then inChannel[name] = 9 end
+    end
+    GetChannelName = function(name) return inChannel[name] or 0 end
     EnumerateServerChannels = function() return "General", "Trade" end
     local p = Core.Active(ChinwagDB, ChinwagCharDB)
     local before = p.windows[1].tabs[1].channels
     p.autoJoin = true
-    p.badChannels = {}
-    p.windows[1].tabs[1].channels = { myalts = "MyAlts", ["bad-name"] = "Bad-Name", chromietime = "ChromieTime",
-        ooc = "OOC", shadowlandsbetadiscussion = "ShadowlandsBetaDiscussion" }
+    p.badChannels, p.channelStrikes = {}, {}
+    p.windows[1].tabs[1].channels = { alpha = "Alpha", beta = "Beta", gamma = "Gamma", delta = "Delta",
+        chromietime = "ChromieTime", ooc = "OOC", shadowlandsbetadiscussion = "ShadowlandsBetaDiscussion" }
     local function notice(kind, channelName, baseName)
         eventFrame.scripts.OnEvent(eventFrame, "CHAT_MSG_CHANNEL_NOTICE", kind, "", "", channelName or "", "", "", 0, 0,
-            baseName or "")
+            baseName)
     end
+    local function login()
+        ns.ResetJoinSession()
+        joined = {}
+        eventFrame.scripts.OnEvent(eventFrame, "PLAYER_ENTERING_WORLD", true, false)
+        runTimers() -- the 5 s login timer: the first join
+    end
+    ns.ResetJoinSession()
     -- Outside any join of ours: ignored.
     notice("INVALID_NAME")
-    eq(next(p.badChannels), nil, "a notice with no join of ours pending is ignored")
-    eventFrame.scripts.OnEvent(eventFrame, "PLAYER_ENTERING_WORLD", true, false)
-    runTimers() -- the 5 s login timer: the first join only
-    eq(table.concat(joined, ","), "Bad-Name", "one channel at a time, and never retail's server channels")
-    -- A secret notice text is never read.
-    notice(SECRET)
-    eq(next(p.badChannels), nil, "a secret notice is left alone")
-    -- A notice naming another channel (the player's own /join) is not ours.
-    notice("INVALID_NAME", "Other")
-    eq(next(p.badChannels), nil, "a notice about another channel is left alone")
-    notice("INVALID_NAME", SECRET, SECRET)
-    eq(p.badChannels["bad-name"], true, "the name just tried is marked as turned down")
-    eq(#said, 1, "one line in chat")
-    check(said[1] and said[1]:find("won't let you join the channel \"Bad%-Name\"", 1) ~= nil, "naming the channel: " .. tostring(said[1]))
-    notice("INVALID_NAME")
-    eq(#said, 1, "a second notice says nothing more")
-    runTimers()
-    eq(table.concat(joined, ","), "Bad-Name,MyAlts", "then the next channel")
-    -- Too late for the join just made: ignored.
-    now = now + 10
-    notice("INVALID_NAME")
-    eq(p.badChannels.myalts, nil, "a notice after the join's window is ignored")
-    runTimers()
-    eq(#timers, 0, "the chain ends")
-    local wanted = Core.WantedChannels(p, { "General" })
-    eq(wanted["bad-name"], nil, "a turned-down name is no longer wanted")
-    eq(wanted.myalts, "MyAlts", "the others still are")
-    joined = {}
+    eq(next(p.channelStrikes), nil, "a notice with no join of ours pending is ignored")
+    login()
+    eq(table.concat(joined, ","), "Alpha", "one channel at a time, and never retail's server channels")
+    -- Called again mid-chain (the login steps twice): the queue is swapped, no second chain.
     eventFrame.scripts.OnEvent(eventFrame, "PLAYER_ENTERING_WORLD", false, true)
     runTimers()
+    eq(table.concat(joined, ","), "Alpha,Beta", "a second call doesn't start a second chain")
+    eq(#timers, 1, "one timer running")
+    -- Secret text, and a notice about another channel: left alone.
+    notice(SECRET)
+    notice("INVALID_NAME", "Other")
+    eq(next(p.channelStrikes), nil, "secret text or another channel's name: nothing")
+    notice("INVALID_NAME", SECRET, SECRET)
+    eq(p.channelStrikes.beta, 1, "a nameless notice (unreadable names) right after a join: one strike")
+    eq(p.badChannels.beta, nil, "but not turned down on one login")
+    notice("INVALID_NAME")
+    eq(p.channelStrikes.beta, 1, "one strike a session")
+    eq(#said, 0, "nothing said yet")
+    runTimers() -- Delta
+    now = now + 2
+    notice("INVALID_NAME")
+    eq(p.channelStrikes.delta, nil, "a nameless notice after the short window is ignored")
+    runTimers() -- Gamma: a late answer to Delta's join, after Gamma's started
+    notice("INVALID_NAME")
+    eq(p.badChannels.gamma, nil, "a stray nameless notice marks nothing on its own")
     runTimers()
-    eq(table.concat(joined, ","), "MyAlts", "the next login doesn't try it again")
-    -- Picking the channel again for a tab tries it again.
+    eq(#timers, 0, "the chain ends")
+    eq(table.concat(joined, ","), "Alpha,Beta,Delta,Gamma", "every channel tried once")
+    -- Next login: Beta's second strike turns it down; Gamma (in it now) loses its strike.
+    now = now + 10
+    login()
+    eq(joined[1], "Beta", "next login: only the ones not joined")
+    notice("INVALID_NAME")
+    eq(p.badChannels.beta, true, "a second login's strike turns Beta down")
+    eq(#said, 1, "one line in chat")
+    check(said[1] and said[1]:find("Chinwag|r: The server won't let you join the channel \"Beta\"", 1, true) ~= nil,
+        "naming the channel: " .. tostring(said[1]))
+    check(said[1]:find("tick it again on a tab", 1, true) ~= nil, "and how to try again")
+    notice("INVALID_NAME")
+    eq(#said, 1, "a second notice says nothing more")
+    -- A notice naming a channel we tried: that name, at once.
+    runTimers() -- Delta
+    notice("INVALID_NAME", "Delta")
+    eq(p.badChannels.delta, true, "a notice naming the channel tried turns it down at once")
+    eq(#said, 2, "with its own line")
+    runTimers()
+    eq(p.channelStrikes.gamma, nil, "in the channel: its strike goes")
+    now = now + 10
+    login()
+    runTimers()
+    eq(table.concat(joined, ","), "", "bad names and joined channels aren't tried")
+    -- A secret channel id: left alone.
+    inChannel = {}
+    GetChannelName = function() return SECRET end
+    login()
+    eq(#joined, 0, "a secret channel id: no join")
+    GetChannelName = function(name) return inChannel[name] or 0 end
+    local wanted = Core.WantedChannels(p, { "General" })
+    eq(wanted.beta, nil, "a turned-down name is no longer wanted")
+    eq(wanted.alpha, "Alpha", "the others still are")
+    -- Ticking the channel again on a tab tries it again; unticking doesn't.
     local tab = p.windows[1].tabs[1]
     local all = tab.allChannels
     tab.allChannels = false
     ns.Options.Open(1, 1)
-    local o, shown = ns.Options.Frame(), {}
-    for _, row in ipairs(o.channelRows) do
-        if row:IsShown() then
-            local text = row.label:GetText()
-            shown[#shown + 1] = text
-            if text == "Bad-Name" then row.toggle() row.toggle() end
+    local o, shown, row = ns.Options.Frame(), {}, nil
+    for _, r in ipairs(o.channelRows) do
+        if r:IsShown() then
+            shown[#shown + 1] = r.label:GetText()
+            if r.label:GetText() == "Beta" then row = r end
         end
     end
     local listed = table.concat(shown, ",")
-    check(listed:find("Bad-Name", 1, true) and not listed:find("ChromieTime", 1, true) and not listed:find("OOC", 1, true)
+    check(listed:find("Beta", 1, true) and not listed:find("ChromieTime", 1, true) and not listed:find("OOC", 1, true)
         and not listed:find("Discussion", 1, true), "the tab's channels leave out retail's server channels: " .. listed)
-    eq(p.badChannels["bad-name"], nil, "picking a turned-down channel again clears it")
-    eq(tab.channels["bad-name"], "Bad-Name", "and keeps it on the tab")
+    row.toggle()
+    eq(tab.channels.beta, nil, "unticked")
+    eq(p.badChannels.beta, true, "unticking keeps it turned down")
+    row.toggle()
+    eq(tab.channels.beta, "Beta", "ticked again")
+    eq(p.badChannels.beta, nil, "ticking it again clears it")
     tab.allChannels = all
     p.windows[1].tabs[1].channels = before
-    p.badChannels = {}
+    p.badChannels, p.channelStrikes = {}, {}
+    ns.ResetJoinSession()
     C_Timer.After, DEFAULT_CHAT_FRAME = oldAfter, oldChat
     JoinPermanentChannel, GetChannelName, EnumerateServerChannels = nil, nil, nil
 end
