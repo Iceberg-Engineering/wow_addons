@@ -8,7 +8,9 @@
 --   /probe          run the checks now (and again 2 s into your next fight)
 --   /probe auto     also run them 2 s into every fight (toggle)
 --   /probe show     open the report window (Ctrl+A, Ctrl+C to copy)
---   /probe clear    forget saved results
+--   /probe clear    forget saved results (do this first after updating the
+--                   probe: newer builds write "|" as "||" and record some
+--                   values, so old and new lines would mix)
 --
 -- Each run also tries the game's aura container for addons (roadmap 2.14,
 -- AURAS-PLAN.md): makes one CustomAuraContainerTemplate container the way
@@ -285,7 +287,7 @@ local function tryValues(check, fn, ...)
     local parts = {}
     for i = 2, packed.n do
         local v = packed[i]
-        local plain = not (issecretvalue and issecretvalue(v))
+        local plain = type(v) ~= "nil" and not (issecretvalue and issecretvalue(v))
         parts[#parts + 1] = (plain and type(v) == "string") and v:sub(1, 60) or shown(v)
     end
     record(check, "ok: " .. table.concat(parts, ","))
