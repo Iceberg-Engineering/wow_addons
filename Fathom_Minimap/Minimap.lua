@@ -159,7 +159,7 @@ local options = {
     -- of the map or where Position puts them; each off until turned on.
     { type = "tab", text = L["Status"] },
     { type = "toggle", label = L["Frame rate"], key = "stats.fps",
-        tip = L["Frames per second, on the map (Position below says where). It updates once a second while the map shows."] },
+        tip = L["Frames per second, where Position puts it. It updates once a second while the map shows."] },
     { type = "toggle", label = L["Latency"], key = "stats.latency",
         tip = L["How long the game server takes to answer you, in milliseconds (ms). It updates once a second while the map shows."] },
     statNeeds("latency", L["Latency"], { type = "dropdown", label = L["Latency shown"], key = "stats.latencyShow",
@@ -181,7 +181,7 @@ local options = {
             { value = "bottomright", text = L["Bottom right"] },
             { value = "below", text = L["Below the minimap"] },
         },
-        tip = L["Where frame rate, latency and durability show: a corner of the map, beside the buttons there, or in a row under the map."] }),
+        tip = L["Where frame rate, latency and durability show: a corner of the map, beside the buttons there, or under the map."] }),
     { type = "tab", text = L["Icons"] },
     which("calendar"),
     which("tracking"),

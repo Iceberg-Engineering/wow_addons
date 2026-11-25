@@ -408,6 +408,11 @@ end
 -- What the map keeps for the bottom left corner: the drawer button (shown,
 -- or holding Fathom's addon menu) and the addon menu 4 px above it
 -- (Drawer.lua), in the overlay's units. Read only.
+-- A size the game gives for its addon menu, or 0 (nil or secret).
+local function menuSize(v)
+    if v ~= nil and readable(v) and type(v) == "number" then return v end
+    return 0
+end
 function Info.BottomReserved()
     local Drawer, db = ns.Drawer, host:GetDB()
     if not Drawer then return 0 end
@@ -416,7 +421,7 @@ function Info.BottomReserved()
     if menu and not menu:IsShown() then menu = nil end
     if not (toggle:IsShown() or menu) then return 0 end
     local top = 4 + (toggle:GetHeight() or 0)
-    if menu then top = top + 4 + (menu:GetHeight() or 0) end
+    if menu then top = top + 4 + menuSize(menu:GetHeight()) end
     return top
 end
 
@@ -437,7 +442,9 @@ end
 --                (which keeps its place even when it is empty, so the
 --                lines don't jump on entering an instance).
 --   topright     beside the calendar and tracking buttons, under the
---                difficulty line (a wide line runs left across the map).
+--                difficulty line (a wide line runs left across the map),
+--                down to above the clock, coordinates, drawer button and
+--                addon menu.
 --   bottomleft   beside the drawer button and addon menu, above the
 --                clock and coordinates (centred, they would meet a wide
 --                line on a small map), clear of Fathom's minimap button on
@@ -445,8 +452,13 @@ end
 --   bottomright  beside the mail and expansion buttons, above the clock
 --                and coordinates and the drawer button and addon menu.
 --   below        centred under the map, outside it.
--- Each place keeps its offsets whether or not the things it clears show,
--- so the lines don't jump when one of them comes or goes.
+-- The offsets don't depend on whether the clock, coordinates, difficulty,
+-- calendar, tracking, mail or expansion button show, so the lines don't
+-- jump when one of them comes or goes. They do follow the calendar
+-- button's width (the date, a "!") and the drawer button and addon menu's
+-- sizes and whether those show (laid out again when they change). Under
+-- Fathom's map at the bottom of the screen, where they would be cut off,
+-- the "below" lines go above the map instead.
 Info.STAT_POSITIONS = { topleft = true, topright = true, bottomleft = true, bottomright = true, below = true }
 local function statsPosition()
     local p = stats().position
@@ -462,7 +474,7 @@ local function leftColumn()
     local Drawer, w = ns.Drawer, 18
     if Drawer then w = math.max(w, Drawer.toggle:GetWidth() or 0) end
     local menu = host:GetDB().compartment.enabled and ns.Resolve("AddonCompartmentFrame")
-    if menu and menu:IsShown() then w = math.max(w, menu:GetWidth() or 0) end
+    if menu and menu:IsShown() then w = math.max(w, menuSize(menu:GetWidth())) end
     return w
 end
 local function rightColumn() return math.max(18, Info.calendar:GetWidth() or 0) end
@@ -475,15 +487,15 @@ local function place(where, scale, height)
     -- Under the zone name and the difficulty line, as Info.Style places it.
     local underDifficulty = 13 + math.floor(11 * scale + 0.5) + math.ceil(10 * scale)
     local clockBand = 4 + math.ceil(16 * scale) + math.ceil(12 * scale) -- clock and coordinates
+    -- A wide line runs across the map: on the right too, clear of the
+    -- clock and coordinates and of the drawer button and addon menu.
+    local bottomBand = math.max(clockBand, Info.BottomReserved() + 2)
     if where == "topright" then
-        return "TOPRIGHT", -(8 + rightColumn()), underDifficulty, height - clockBand - underDifficulty, false, "RIGHT"
+        return "TOPRIGHT", -(8 + rightColumn()), underDifficulty, height - bottomBand - underDifficulty, false, "RIGHT"
     elseif where == "bottomleft" then
         return "BOTTOMLEFT", 8 + leftColumn(), clockBand, height - underDifficulty - clockBand, true, "LEFT"
     elseif where == "bottomright" then
-        -- A wide line runs left across the map: above the drawer button
-        -- and addon menu too.
-        local from = math.max(clockBand, Info.BottomReserved() + 2)
-        return "BOTTOMRIGHT", -(8 + 18), from, height - underDifficulty - from, true, "RIGHT"
+        return "BOTTOMRIGHT", -(8 + 18), bottomBand, height - underDifficulty - bottomBand, true, "RIGHT"
     elseif where == "below" then
         return "TOP", 0, 4, nil, false, "CENTER"
     end
@@ -518,7 +530,37 @@ end
 -- Runs on a change (settings, size, text size, durability), never on the
 -- once-a-second ticker.
 local LINES = { Info.fps, Info.latency, Info.durability }
-local function layoutStats()
+
+-- Under Fathom's map, would n lines of step reach past the bottom of the
+-- screen? Then they go above the map. Only for Fathom's own map (the
+-- game's sits in its cluster at the top right); a frame with no place yet
+-- counts as clear.
+local function offScreenBelow(n, step)
+    if not host:GetDB().map.enabled then return false end
+    -- The overlay's bottom in its own units, as the lines are: the
+    -- screen's bottom is 0.
+    local ok, bottom = pcall(overlay.GetBottom, overlay)
+    if not ok or bottom == nil or not readable(bottom) or type(bottom) ~= "number" then return false end
+    return bottom < 4 + n * step
+end
+Info.OffScreenBelow = offScreenBelow
+
+-- The addon menu showing or hiding changes the bottom left corner: laid
+-- out again. A script hook on the game's frame (no field written on it),
+-- once; the set of hooked frames is Fathom's own.
+local layoutStats
+local menuHooked = setmetatable({}, { __mode = "k" })
+local function watchMenu()
+    local menu = ns.Resolve("AddonCompartmentFrame")
+    if not menu or menuHooked[menu] or not menu.HookScript then return end
+    menuHooked[menu] = true
+    local function again() layoutStats() end
+    pcall(menu.HookScript, menu, "OnShow", again)
+    pcall(menu.HookScript, menu, "OnHide", again)
+end
+
+function layoutStats()
+    watchMenu()
     local scale = host:FrameTextScale()
     local step = math.ceil(12 * scale)
     local height = overlay:GetHeight() or 0
@@ -530,6 +572,7 @@ local function layoutStats()
         f:SetShown(show)
         if show then n = n + 1 end
     end
+    local flip = point == "TOP" and offScreenBelow(n, step)
     sideDurability(justify)
     Info.fps:SetJustifyH(justify)
     Info.latency:SetJustifyH(justify)
@@ -537,7 +580,9 @@ local function layoutStats()
     for _, f in ipairs(LINES) do
         if f:IsShown() then
             f:ClearAllPoints()
-            if point == "TOP" then
+            if point == "TOP" and flip then
+                f:SetPoint("BOTTOM", overlay, "TOP", x, from + (n - 1 - i) * step)
+            elseif point == "TOP" then
                 f:SetPoint("TOP", overlay, "BOTTOM", x, -(from + i * step))
             elseif up then
                 f:SetPoint(point, overlay, point, x, from + (n - 1 - i) * step)
@@ -555,6 +600,17 @@ local function layoutStats()
     end
 end
 Info.LayoutStats = layoutStats
+
+-- Laid out again when the map changes size outside a settings change (its
+-- Edit Mode scale, a resize the game made after combat), and, under the
+-- map, when Fathom's map is moved or scaled in Edit Mode. Fathom's own
+-- frames: the overlay and the map's holder.
+overlay:SetScript("OnSizeChanged", function() layoutStats() end)
+local function moved()
+    if statsPosition() == "below" then layoutStats() end
+end
+hooksecurefunc(ns.Map.holder, "SetPoint", moved)
+hooksecurefunc(ns.Map.holder, "SetScale", moved)
 
 function Info.UpdateStats()
     local s = stats()
