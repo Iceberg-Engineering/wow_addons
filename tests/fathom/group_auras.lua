@@ -185,7 +185,7 @@ T.eq(rd.groups.debuffs.layout.elementWidth, 14, "raid: 14 px debuffs")
 T.eq(rd.groups.dispel.max, 1, "raid: one you can dispel")
 T.check(rd.slots.highlight ~= nil, "raid: the highlight")
 T.eq(rd.groups.debuffs.buttons[1].acHideTooltipInCombat, true, "raid: no aura tooltip in combat")
-T.check(rd.groups.debuffs.buttons[1].mouseMotion ~= false, "raid: icons take the pointer for their tooltip (@mouseover still reaches the unit in game)")
+T.check(rd.groups.debuffs.buttons[1].mouseMotion ~= false, "raid: icons take the pointer for their tooltip")
 T.eq(rd.groups.debuffs.buttons[1].mouseClicks, false, "nor clicks")
 T.eq(rd.flow.lineSize, 72 - 6, "raid: rows no wider than the frame")
 
