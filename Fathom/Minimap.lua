@@ -19,6 +19,9 @@ Minimap_.ICON = "Interface\\AddOns\\" .. (...) .. "\\media\\logo"
 -- Fathom's square map of the frame rate, latency and durability lines
 -- down its top left (Fathom_Minimap Info.lua: at 165 the button sat on
 -- them) and of the drawer button and addon menu in its bottom left corner.
+-- That clearance holds from the map's default size (180) up to its largest
+-- (300), at the default text size, but not below about 160, where the
+-- lines reach down to the button (tests/fathom/minimap_stats.lua).
 Minimap_.DEFAULT_ANGLE = 185
 local DEFAULT_ANGLE = Minimap_.DEFAULT_ANGLE
 local button

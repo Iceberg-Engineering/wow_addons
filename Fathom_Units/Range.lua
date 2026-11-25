@@ -1,4 +1,4 @@
--- Fathom_Units: range to the target as text over the target frame
+-- Fathom_Units: range to the target as text left of the target frame
 -- (roadmap 5.7), such as "8-20 yd". Off by default ("target.range").
 --
 -- A short ladder of yes/no checks, nearest first; the band is from the

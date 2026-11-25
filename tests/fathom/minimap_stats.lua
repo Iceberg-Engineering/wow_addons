@@ -268,8 +268,10 @@ ns.Apply()
 -- Fathom's minimap button, at its default angle, clear of the lines down
 -- the top left and of the drawer button and addon menu in the bottom left
 -- (at 165 degrees it sat on the frame rate and latency lines), on the
--- square map (the default) and the round one, at the default map size and
--- text size. In the map's own units from its centre.
+-- square map (the default) and the round one, at the default text size and
+-- every map size from the default (180) to the largest (300). Below about
+-- 160 the lines reach down to the button. In the map's own units from its
+-- centre.
 ---------------------------------------------------------------------------
 do
     local button = _G.FathomMinimapButton
@@ -277,14 +279,17 @@ do
     T.eq(F.DB.account.minimap.angle, F.MinimapButton.DEFAULT_ANGLE, "at its default angle")
     local function meet(a, b) return a[1] < b[3] and b[1] < a[3] and a[2] < b[4] and b[2] < a[4] end
     local step = 12
+    for size = 180, 300, 10 do
     for _, shape in ipairs({ "square", "round" }) do
-        db.shape = shape
+        shape = shape .. " " .. size
+        db.size = size
+        db.shape = shape:match("^%a+")
         db.stats.fps, db.stats.latency, db.stats.durability = true, true, true
         W.durability = { [5] = { 40, 80 } }
         ns.Apply()
         F.MinimapButton.Refresh()
         local w, h = Minimap:GetWidth(), Minimap:GetHeight()
-        T.eq(w .. "x" .. h, "180x180", shape .. ": the map at its default size")
+        T.eq(w .. "x" .. h, size .. "x" .. size, shape .. ": the map at that size")
         local p = button.points[1]
         T.check(p[1] == "CENTER" and p[2] == Minimap and p[3] == "CENTER", shape .. ": the button on the map's centre")
         local bw, bh = button:GetWidth(), button:GetHeight()
@@ -303,7 +308,8 @@ do
         local corner = -h / 2 + Info.BottomReserved()
         T.check(b[2] > corner, shape .. ": the button clear of the drawer button and addon menu")
     end
-    db.shape = "square"
+    end
+    db.shape, db.size = "square", 180
     W.durability = { [5] = { 8, 80 } }
     ns.Apply()
 end
