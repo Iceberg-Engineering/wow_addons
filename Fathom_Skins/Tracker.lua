@@ -158,6 +158,14 @@ end
 -- read half way through. The animations' glow and shine pieces are left
 -- alone.
 local HEADER_ART_ALPHA = 1
+-- Which header each animation fades back in (weak keys, our own table):
+-- one shared OnFinished handler, so an update builds no closure
+-- (MEMORY-CHURN.md, item 3; header runs on every tracker update).
+local animHeader = setmetatable({}, { __mode = "k" })
+local function headerAnimFinished(anim)
+    local h = animHeader[anim]
+    if h then skin.style:Dim(h.Background, HEADER_ART_ALPHA) end
+end
 local function header(style, h, parent)
     if not ns.Plain(h) then return end
     style:Dim(h.Background, HEADER_ART_ALPHA)
@@ -168,7 +176,8 @@ local function header(style, h, parent)
     for _, key in ipairs(HEADER_ANIMS) do
         local anim = h[key]
         if type(anim) == "table" then
-            Skins.HookScript(skin, anim, "OnFinished", function() style:Dim(h.Background, HEADER_ART_ALPHA) end)
+            animHeader[anim] = h
+            Skins.HookScript(skin, anim, "OnFinished", headerAnimFinished)
         end
     end
 end

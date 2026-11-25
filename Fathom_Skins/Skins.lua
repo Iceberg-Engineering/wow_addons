@@ -83,8 +83,16 @@ local function sync(skin)
     if skin.Sync and here then ns.safe(skin.Sync, skin) end
 end
 
+-- One sync closure and queue key per skin, made once: a refresh asked for
+-- again (in combat, each addon loading) builds nothing new.
+local syncers, syncKeys = {}, {}
 function Skins.Refresh(skin)
-    host:RunOutOfCombat(function() sync(skin) end, "skin." .. skin.id)
+    local run = syncers[skin]
+    if not run then
+        run = function() sync(skin) end
+        syncers[skin], syncKeys[skin] = run, "skin." .. skin.id
+    end
+    host:RunOutOfCombat(run, syncKeys[skin])
 end
 
 function Skins.RefreshAll()
