@@ -70,6 +70,27 @@ host:SetFont(fs, "body", 12)
 T.eq(fs.font[3], "THICKOUTLINE", "host:SetFont passes it to frames in the world")
 Th.SetOutline("none")
 
+-- Edit Mode labels: set when shown, so a change made while hidden shows.
+do
+    local frame = CreateFrame("Frame", nil, UIParent)
+    frame:SetSize(100, 20)
+    F.hosts.Units:AddMovable(frame, "probe", { label = "Probe frame", point = "CENTER" })
+    EventRegistry:TriggerEvent("EditMode.Enter")
+    local overlay
+    for _, child in ipairs(UIParent.children) do
+        if child.label and child.label.text == "Probe frame" then overlay = child end
+    end
+    T.check(overlay and overlay:IsShown(), "an Edit Mode overlay")
+    T.eq(overlay.label.font[3], "", "its label without an outline")
+    EventRegistry:TriggerEvent("EditMode.Exit")
+    T.check(not overlay:IsShown(), "hidden after Edit Mode")
+    Th.SetOutline("thick")
+    EventRegistry:TriggerEvent("EditMode.Enter")
+    T.eq(overlay.label.font[3], "THICKOUTLINE", "reopened: the label has the outline chosen meanwhile")
+    EventRegistry:TriggerEvent("EditMode.Exit")
+    Th.SetOutline("none")
+end
+
 -- The settings page.
 SlashCmdList.FATHOM("")
 local Options = T.world.addons.Fathom_Options.ns.Options

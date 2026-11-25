@@ -775,8 +775,8 @@ end
 -- The flags for text that asks for these (nil or "" for none), with the
 -- outline in use: text asking for none takes its flags; under "thick",
 -- text asking for OUTLINE gets THICKOUTLINE; under "mono", MONOCHROME is
--- added to what the text asked for, as "OUTLINE, MONOCHROME" (the client
--- reads comma-separated flags; GetFont reports them that way too).
+-- added to what the text asked for, as "OUTLINE, MONOCHROME" (flags
+-- separated by commas).
 -- None and Outline leave text with flags of its own as it asked.
 function Themes.OutlineFlags(flags)
     local outline = Themes.Outline()
