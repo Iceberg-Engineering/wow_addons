@@ -584,6 +584,14 @@ do
     T.advance(1)
     T.check(asks >= before + 4, "a secret world position: the same")
     W.worldPosSecret = nil
+    -- An empty read (restricted while moving) isn't kept: once it lifts,
+    -- the text comes back standing still.
+    W.mapRestricted = true
+    W.mapPos, W.worldPos = { 0.5, 0.5 }, { -9002, 120.25 }
+    T.advance(0.21)
+    W.mapRestricted = nil
+    T.advance(2)
+    T.eq(Info.coords.text, "50.0, 50.0", "comes back standing still after an empty read")
     -- Hidden and shown again: read afresh.
     Info.overlay:Hide()
     W.mapPos = { 0.5, 0.5 }

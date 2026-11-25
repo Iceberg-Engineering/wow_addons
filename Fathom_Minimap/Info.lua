@@ -232,10 +232,10 @@ end
 -- nil when the game gives none (instances) or keeps it from addons.
 local function worldPosition()
     if not UnitPosition then return nil end
-    local ok, wy, wx = pcall(UnitPosition, "player")
-    if not ok or not readable(wx) or not readable(wy) then return nil end
+    local ok, wy, wx, _, instance = pcall(UnitPosition, "player")
+    if not ok or not readable(wx) or not readable(wy) or not readable(instance) then return nil end
     if type(wx) ~= "number" or type(wy) ~= "number" then return nil end
-    return wx, wy
+    return wx, wy, instance
 end
 
 -- Info.Position, read again only when the player moved or the map changed.
@@ -243,20 +243,28 @@ end
 -- second standing still were garbage (MEMORY-CHURN.md, item 1: Fathom's
 -- minimap memory 0.6 to 2.4 MB in 50 minutes). Without a readable world
 -- position, read it every time, as before.
-local last = {} -- mapID, wx, wy, x, y
+-- Only a read that gave a position is kept: an empty one (restricted,
+-- secret, a loading gap) is asked again next tick, so the text comes back
+-- without moving. Standing still while the map position turns restricted
+-- keeps showing the last good one (the player hasn't moved, so it is right).
+local last = {} -- mapID, wx, wy, instance, x, y
 local function position()
-    local wx, wy = worldPosition()
+    local wx, wy, instance = worldPosition()
     local mapID
     if wx and C_Map and C_Map.GetBestMapForUnit then
         local okMap
         okMap, mapID = pcall(C_Map.GetBestMapForUnit, "player")
         if not okMap or not readable(mapID) then wx = nil end
     end
-    if wx and last.wx == wx and last.wy == wy and last.mapID == mapID then
+    if wx and last.wx == wx and last.wy == wy and last.mapID == mapID and last.instance == instance then
         return last.x, last.y
     end
     local x, y = Info.Position()
-    last.mapID, last.wx, last.wy, last.x, last.y = mapID, wx, wy, x, y
+    if x then
+        last.mapID, last.wx, last.wy, last.instance, last.x, last.y = mapID, wx, wy, instance, x, y
+    else
+        last.wx = nil
+    end
     return x, y
 end
 
