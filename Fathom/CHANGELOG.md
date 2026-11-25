@@ -8,6 +8,11 @@ All notable changes to Fathom. Versions follow [Semantic Versioning](https://sem
 
 - Dark text on orange (the main button in a window, a selected chip such as the chat tab you are editing in Chat's settings) stays crisp with a text outline on: it never gets the black outline, which made it unreadable. The other buttons and chips keep the outline you picked, and a chip gets it back when it is no longer selected.
 
+### Chat, group finder and Larder
+
+- Chat: the channel list on a tab now shows only the channels Forever has (General, LocalDefense, Services, Trade and TradeLocal) and your own channels. The leftover channels from the live game (ChromieTime, OOC, NewcomerChat, LookingForGroup and the beta and test discussion channels) are no longer listed, no longer shown by "All channels", taken off your saved tabs, and never joined.
+- Chat: if the server turns down one of your channel names ("Invalid channel name"), Chat says once which channel it is, stops trying to join it at every login, and tries it again only if you pick it again for a tab. Your channels are now joined one at a time.
+
 ## 0.1.0 (2026-11-25)
 
 Fathom's first release: a complete, lightweight replacement for the game's interface, in parts you switch on one by one. Each area below says what it gives you.

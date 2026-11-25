@@ -64,15 +64,70 @@ local function applyColors()
     end
 end
 
+-- Your channels are joined one at a time, JOIN_GAP seconds apart. The
+-- server answers a name it won't take with CHAT_MSG_CHANNEL_NOTICE
+-- "INVALID_NAME"; the game's own text for it ("Invalid channel name")
+-- names no channel, and the notice's channel name argument is not
+-- documented to carry the name tried, so a notice within JOIN_GAP of a join
+-- is put down to the name just tried (unless the notice plainly names
+-- another channel). That name goes in p.badChannels and is not tried again
+-- until the player picks it again for a tab (Options).
+local JOIN_GAP = 2
+local joinQueue, joining, pending
+
+local function joinNext()
+    joining = false
+    while joinQueue and #joinQueue > 0 do
+        local entry = table.remove(joinQueue, 1)
+        local p = active()
+        local id = GetChannelName(entry.display)
+        if not p.badChannels[entry.key] and (not id or id == 0) then
+            pending = { key = entry.key, display = entry.display, at = GetTime() }
+            JoinPermanentChannel(entry.display)
+            joining = true
+            C_Timer.After(JOIN_GAP, joinNext)
+            return
+        end
+    end
+end
+
 local function joinChannels()
     local p = active()
     if not (p.autoJoin and JoinPermanentChannel and GetChannelName) then return end
     local server = EnumerateServerChannels and { EnumerateServerChannels() } or {}
-    for _, display in pairs(Core.WantedChannels(p, server)) do
-        local id = GetChannelName(display)
-        if not id or id == 0 then JoinPermanentChannel(display) end
+    local queue = {}
+    for key, display in pairs(Core.WantedChannels(p, server)) do
+        queue[#queue + 1] = { key = key, display = display }
     end
+    table.sort(queue, function(a, b) return a.key < b.key end)
+    joinQueue = queue
+    -- A chain already running takes the new list; it never runs twice.
+    if not joining then joinNext() end
 end
+
+-- The server turned a channel name down (CHAT_MSG_CHANNEL_NOTICE). The
+-- notice's text can be secret while chat is locked down: read nothing then.
+local function onChannelNotice(kind, channelName, baseName)
+    local readable = ns.host:Secret().Readable
+    if not (pending and readable(kind) and kind == "INVALID_NAME") then return end
+    if GetTime() - pending.at > JOIN_GAP then pending = nil return end
+    local named = false
+    for _, n in ipairs({ channelName, baseName }) do
+        if readable(n) and type(n) == "string" then
+            local key = Core.ChannelKey(n)
+            if key == pending.key then named = false break end
+            if key then named = true end
+        end
+    end
+    if named then return end -- about another channel (the player's own /join)
+    local p = active()
+    local display = pending.display
+    if p.badChannels[pending.key] then pending = nil return end
+    p.badChannels[pending.key] = true
+    pending = nil
+    say(ns.host.L["the server won't let you join the channel \"%s\", so Chinwag will stop trying. Remove it from your tab's channels or pick another name."]:format(display))
+end
+ns.OnChannelNotice = onChannelNotice -- (the tests call it)
 
 ---------------------------------------------------------------------------
 -- Wiring
@@ -213,6 +268,7 @@ events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
 pcall(events.RegisterEvent, events, "EDIT_MODE_LAYOUTS_UPDATED")
 pcall(events.RegisterEvent, events, "UPDATE_CHAT_WINDOWS")
+pcall(events.RegisterEvent, events, "CHAT_MSG_CHANNEL_NOTICE")
 -- This addon's files have loaded: set up. From its own ADDON_LOADED, or
 -- (inside Fathom) from the core right after it loads the module, as the
 -- client may not pass a load-on-demand addon its own ADDON_LOADED when it
@@ -271,11 +327,15 @@ local function onLoaded(fromEvent)
 end
 if ns.host.OnLoaded then ns.host:OnLoaded(function() onLoaded(false) end) end
 
-events:SetScript("OnEvent", function(_, event, arg1, arg2)
+events:SetScript("OnEvent", function(_, event, arg1, arg2, ...)
     if event == "ADDON_LOADED" and arg1 == addonName then
         onLoaded(true)
     elseif not started then
         return
+    elseif event == "CHAT_MSG_CHANNEL_NOTICE" then
+        -- arg4 is the channel name, arg9 its base name (never secret).
+        local _, _, channelName, _, _, _, _, baseName = arg2, ...
+        onChannelNotice(arg1, channelName, baseName)
     elseif event == "PLAYER_LOGIN" then
         -- Labels made before our fonts loaded can come up blank; set them again.
         C_Timer.After(1, UI.Refont)
