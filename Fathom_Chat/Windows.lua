@@ -353,7 +353,7 @@ end
 
 local function makeTabButton(f, ti)
     local b = CreateFrame("Button", nil, f.bar)
-    b:SetHeight(22)
+    b:SetHeight(UI.px(22))
     b.label = UI.text(b, "bodyBold", 12, UI.MUTED, "CENTER")
     b.label:SetPoint("CENTER", 0, 1)
     b.line = UI.fill(b, "ARTWORK", UI.ACCENT)
@@ -444,7 +444,7 @@ local function makeWindow(i)
     f.bar = CreateFrame("Frame", nil, f)
     f.bar:SetPoint("TOPLEFT", 1, -1)
     f.bar:SetPoint("TOPRIGHT", -1, -1)
-    f.bar:SetHeight(22)
+    f.bar:SetHeight(UI.px(22)) -- (grows with the text size in windows, as its buttons do)
     f.bar:EnableMouse(true)
     f.bar:RegisterForDrag("LeftButton")
     f.bar:SetScript("OnMouseDown", f.toFront)
@@ -482,6 +482,10 @@ local function makeWindow(i)
         Windows.onSettings(f.index, #w.tabs)
     end)
     for _, b in ipairs({ f.settings, f.close, f.add }) do b:HookScript("OnMouseDown", f.toFront) end
+    -- A new width (the grip) lays the tabs out again in the room there is.
+    f:HookScript("OnSizeChanged", function()
+        if profile and profile.windows[f.index] and f.tabs then Windows.Relayout(f.index) end
+    end)
 
     -- Resize grip.
     f.grip = CreateFrame("Button", nil, f)
@@ -520,13 +524,43 @@ local function makeWindow(i)
     return f
 end
 
+-- The tabs, then "+", from the left; they stop short of the buttons on the
+-- right ("...", and the close cross), which widen with a wide font. When
+-- the tabs don't fit, the wide ones give way first and their names are cut
+-- short ("...").
 local function layoutTabs(f, w)
     local x = 4
+    local right = f.settings:GetWidth() + 2 + 2
+    if f.close:IsShown() then right = right + f.close:GetWidth() + 2 end
+    local room = (f:GetWidth() or 0) - x - right - 2 - f.add:GetWidth() - 4
+    local want, total = {}, 0
     for ti, tab in ipairs(w.tabs) do
         local b = f.tabs[ti] or makeTabButton(f, ti)
         f.tabs[ti] = b
+        b.label:SetWidth(0) -- (unbounded while measured)
         b.label:SetText(tab.name)
-        b:SetWidth(math.max(40, b.label:GetStringWidth() + 18))
+        want[ti] = math.max(40, math.ceil(UI.LineWidth(b.label)) + 18)
+        total = total + want[ti]
+    end
+    -- Too wide: a cap that the wide tabs are cut to, the narrow ones kept.
+    local cap
+    if total > room and #w.tabs > 0 then
+        local sorted = {}
+        for ti = 1, #w.tabs do sorted[ti] = want[ti] end
+        table.sort(sorted)
+        local left, n = room, #sorted
+        for i, v in ipairs(sorted) do
+            local share = left / (n - i + 1)
+            if v > share then cap = math.max(24, math.floor(share)) break end
+            left = left - v
+        end
+    end
+    for ti in ipairs(w.tabs) do
+        local b = f.tabs[ti]
+        local width = cap and math.min(want[ti], cap) or want[ti]
+        b:SetWidth(width)
+        b.label:SetWordWrap(false)
+        if width < want[ti] then b.label:SetWidth(width - 8) end
         b:ClearAllPoints()
         b:SetPoint("BOTTOMLEFT", f.bar, "BOTTOMLEFT", x, 0)
         x = x + b:GetWidth()
@@ -535,7 +569,7 @@ local function layoutTabs(f, w)
     end
     for ti = #w.tabs + 1, #f.tabs do f.tabs[ti]:Hide() end
     f.add:ClearAllPoints()
-    f.add:SetPoint("LEFT", f.bar, "BOTTOMLEFT", x + 2, 11)
+    f.add:SetPoint("LEFT", f.bar, "BOTTOMLEFT", x + 2, UI.px(22) / 2)
 end
 
 local boxes = {} -- [game input box] = Chinwag's background frame behind it
@@ -553,7 +587,7 @@ local function setInset(f)
     local inset = (f.index == 1 and profile.editBox == "inside" and boxShown()) and 32 or 6
     for _, v in ipairs(f.views) do
         v:ClearAllPoints()
-        v:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -28)
+        v:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -(UI.px(22) + 6))
         v:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -8, inset)
     end
     f.toEnd:ClearAllPoints()

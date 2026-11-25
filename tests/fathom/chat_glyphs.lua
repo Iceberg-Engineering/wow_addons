@@ -69,4 +69,78 @@ T.world.fontWidths[Th.Font("bodyBold")] = nil
 F.Kit.Refont()
 T.eq(s:GetWidth(), base[1], "and back")
 
+-- A boxed button (Larder's and Chat's -/+) keeps 8 px round its glyph.
+local boxed = F.Kit.glyphButton(UIParent, "+++", 10, function() end, true)
+T.eq(boxed:GetWidth(), math.ceil(boxed.label:GetUnboundedStringWidth()) + 8, "a boxed glyph gets 8 px of room")
+-- A client without GetUnboundedStringWidth: the plain width is used.
+local old = F.Kit.glyphButton(UIParent, "x", 10, function() end)
+old.label.GetUnboundedStringWidth = false -- (an older client has no such method)
+old.label.GetStringWidth = function() return 77 end
+old:setLabel("......")
+T.eq(old:GetWidth(), 77 + 4, "falls back to GetStringWidth")
+
+-- Restyles run in no fixed order: the button sets its glyph's font itself
+-- before measuring, so either order gives the same width.
+local realPairs = pairs
+local function ordered(buttonsFirst)
+    _G.pairs = function(t)
+        local keys = {}
+        for k in realPairs(t) do keys[#keys + 1] = k end
+        table.sort(keys, function(a, b)
+            local ka = type(a) == "table" and rawget(a, "kind") == "Button" and 0 or 1
+            local kb = type(b) == "table" and rawget(b, "kind") == "Button" and 0 or 1
+            if buttonsFirst then return ka < kb end
+            return ka > kb
+        end)
+        local i = 0
+        return function()
+            i = i + 1
+            local k = keys[i]
+            if k ~= nil then return k, t[k] end
+        end
+    end
+end
+local widths = {}
+for n, first in ipairs({ true, false }) do
+    ordered(first)
+    Th.SetChosenFont("bodyBold", mono)
+    _G.pairs = realPairs
+    widths[n] = s:GetWidth()
+    T.check(holds(s), (first and "buttons" or "labels") .. " restyled first: the glyph fits")
+    ordered(first)
+    Th.ResetFonts()
+    _G.pairs = realPairs
+    T.eq(s:GetWidth(), base[1], "and back")
+end
+T.eq(widths[1], widths[2], "the same width in either order")
+
+-- The tabs stop short of "..." and the close cross, however wide those
+-- grow: at the smallest window, with long tab names and a wide font.
+local profile = ns.Options.profile()
+local w1 = profile.windows[1]
+local saved = w1.tabs
+w1.tabs = {}
+for i = 1, 4 do w1.tabs[i] = ns.Core.NewTab("A long tab name " .. i, { "SAY" }) end
+Th.SetChosenFont("bodyBold", mono)
+f:SetWidth(220)
+ns.Windows.Relayout(1)
+local function rightOf(b)
+    local p = { b:GetPoint(1) }
+    return p[4] + b:GetWidth()
+end
+local last = f.tabs[#w1.tabs]
+local addP = { add:GetPoint(1) }
+local addRight = addP[4] + add:GetWidth()
+local buttonsLeft = f:GetWidth() - 2 - 2 - s:GetWidth() - (close:IsShown() and close:GetWidth() + 2 or 0)
+T.check(rightOf(last) <= addP[4], "the tabs end before +")
+T.check(addRight <= buttonsLeft, "and + before the buttons on the right")
+T.check(last:GetWidth() < 40 + #"A long tab name 4" * 10, "long tabs were cut")
+T.eq(last.label:GetWidth(), last:GetWidth() - 8, "their names cut short inside them")
+-- A wider window gives the names their room back.
+f:SetWidth(2000)
+T.eq(last.label:GetWidth(), 0, "wide enough again: names whole")
+w1.tabs = saved
+Th.ResetFonts()
+ns.Windows.Relayout(1)
+
 T.done("chat_glyphs")

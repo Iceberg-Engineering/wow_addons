@@ -1164,6 +1164,8 @@ end
 -- change (a restyle, or Kit.Refont) measures it again.
 function Kit.glyphButton(parent, glyph, size, onClick, boxed)
     local b = CreateFrame("Button", nil, parent)
+    -- Grown with the text size in windows, as the glyph is.
+    size = Kit.px(size)
     b:SetSize(size, size)
     local bg
     if boxed then
