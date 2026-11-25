@@ -37,6 +37,14 @@ frame:SetScript("OnEvent", function(_, event, ...)
     end
 end)
 
+-- One font file in two spellings: the client may report a file with other
+-- slashes or case than it was given.
+function ns.SameFile(a, b)
+    if a == b then return true end
+    if type(a) ~= "string" or type(b) ~= "string" then return false end
+    return (a:lower():gsub("/", "\\")) == (b:lower():gsub("/", "\\"))
+end
+
 -- Text a player reads (roadmap 2.17): ns.L[english] gives the text for the
 -- game's language, or the English itself until a translation exists.
 -- "{name}" in the text becomes ns.NAME, so the addon's name is never a

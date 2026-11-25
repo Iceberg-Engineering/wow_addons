@@ -19,7 +19,7 @@ local FATHOM_API = {
     "Fathom", "CreateFrame", "UIParent", "WorldFrame", "C_Timer", "C_AddOns", "C_AddOnProfiler", "C_Secrets",
     "C_EncodingUtil", "C_EditMode", "C_UnitAuras", "C_Spell", "C_Item", "C_Container", "C_ActionBar", "C_Map", "UnitPosition",
     "EventRegistry", "EditModeManagerFrame", "Enum", "Mixin", "CreateFromMixins", "hooksecurefunc",
-    "issecretvalue", "InCombatLockdown", "IsLoggedIn", "GetTime", "GetBuildInfo", "GetLocale", "ReloadUI",
+    "issecretvalue", "InCombatLockdown", "IsLoggedIn", "GetTime", "GetBuildInfo", "GetLocale", "GetFonts", "CreateFontFamily", "ReloadUI",
     "GetAddOnMemoryUsage", "UpdateAddOnMemoryUsage", "UISpecialFrames", "STANDARD_TEXT_FONT",
     "RAID_CLASS_COLORS", "GameTooltip", "PlaySound", "SOUNDKIT", "GetCVar", "GetCVarBool", "SetCVar",
     "RegisterStateDriver", "SecureCmdOptionParse", "UnregisterStateDriver", "RegisterUnitWatch", "UnregisterUnitWatch",

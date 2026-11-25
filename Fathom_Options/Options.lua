@@ -442,7 +442,7 @@ local function textEntries()
     end }
     if F.GameFonts.Available() then
         entries[#entries + 1] = { type = "toggle", label = "Use these fonts for the game's text too",
-            tip = F.L["The game's own windows, quest text, tooltips and chat, and addons that use the game's fonts, in the fonts above at their own sizes. Names over heads and damage numbers keep the game's font. Changes made in combat show when it ends."],
+            tip = F.L["The game's own windows, quest text and tooltips, and addons that use the game's fonts, in the fonts above at their own sizes. Letters of other alphabets (Cyrillic, Korean, Chinese) may not show while it is on. Chat, names over heads and damage numbers are left alone. Changes made in combat show when it ends."],
             get = function() return F.GameFonts.IsOn() end,
             set = function(on) F.GameFonts.Set(on) end }
     end

@@ -24,8 +24,16 @@ local quest = font("QuestFont", FRIZ, 13, "")
 local tipText = font("GameTooltipText", FRIZ, 12, "")
 local numbers = font("NumberFont_Outline_Med", ARIALN, 13, "OUTLINE")
 local header = font("GameTooltipHeaderText", FRIZ, 14, "")
--- Not a font object: never touched.
-_G.SystemFont_Small = { GetFont = function() return FRIZ, 10, "" end, SetFont = function() error("touched") end }
+-- Not font objects: never touched (each call recorded, not raised, as the
+-- calls run inside pcall).
+local touched = {}
+_G.SystemFont_Small = { GetFont = function() return FRIZ, 10, "" end,
+    SetFont = function() touched[#touched + 1] = "SystemFont_Small" end }
+_G.SystemFont_Med1 = { GetFont = function() return FRIZ, 10, "" end, GetObjectType = function() return "Frame" end,
+    SetFont = function() touched[#touched + 1] = "SystemFont_Med1" end }
+-- A tracker font object the tracker skin already gave Fathom's heading
+-- font: never taken as the game's own.
+local trackerHeader = font("ObjectiveTrackerHeaderFont", "interface/addons/fathom/media/fonts/familjengrotesk-semibold.ttf", 14, "")
 
 T.addon("Fathom_Options")
 local F = T.loadAddon("Fathom", { modulesOn = true })
@@ -45,8 +53,7 @@ G.Set(true)
 T.check(G.IsOn(), "switched on")
 T.eq(normal.font[1], mono, "GameFontNormal in the chosen Text font")
 T.eq(normal.font[2], 12, "at its own size")
-T.eq(chat.font[1], mono, "chat font object too")
-T.eq(chat.font[2], 14, "chat at its own size")
+T.eq(chat.font[1], ARIALN, "the chat font object left alone (Chinwag draws chat itself)")
 T.eq(quest.font[1], mono, "quest text")
 T.eq(tipText.font[1], mono, "tooltip text")
 T.eq(large.font[1], Th.Font("head"), "large text in the Headings font")
@@ -70,7 +77,7 @@ Th.Set("raidsage")
 -- Off: every object gets its own file back, size and outline as they are.
 G.Set(false)
 T.eq(normal.font[1], FRIZ, "GameFontNormal back to its own file")
-T.eq(chat.font[1], ARIALN, "chat back to its own file")
+T.eq(trackerHeader.font[1], STANDARD_TEXT_FONT, "Fathom's own font (another spelling) never kept as the original")
 T.eq(numbers.font[1], ARIALN, "numbers back")
 T.eq(numbers.font[3], "OUTLINE", "outline kept")
 T.eq(quest.font[2], 15, "size as the game left it")
@@ -96,6 +103,60 @@ Th.SetChosenFont("body", "")
 G.Set(false)
 T.eq(normal.font[1], FRIZ, "the real original given back after several changes")
 
+T.eq(#touched, 0, "a table or frame under a font's name never touched")
+
+-- The client may report a file in another spelling: compared without case
+-- or slash direction, so an object already in the font is not set again.
+G.Set(true)
+local sets = 0
+local realSet = quest.SetFont
+quest.SetFont = function(self, ...) sets = sets + 1 return realSet(self, ...) end
+quest.font[1] = quest.font[1]:upper():gsub("\\", "/")
+Th.SetFrameText(1) -- everything restyles, in the same fonts
+T.eq(sets, 0, "the same file in another spelling is not set again")
+quest.SetFont = nil
+G.Set(false)
+
+-- A font object a game addon makes later is picked up after ADDON_LOADED,
+-- once however many addons load together.
+G.Set(true)
+local later = font("QuestFont_Large", FRIZ, 16, "")
+T.fire("ADDON_LOADED", "Blizzard_QuestLog")
+T.fire("ADDON_LOADED", "Blizzard_Other")
+T.eq(later.font[1], FRIZ, "not at once")
+T.advance(0.1)
+T.eq(later.font[1], Th.Font("body"), "picked up on the next frame")
+G.Set(false)
+T.eq(later.font[1], FRIZ, "and given back")
+-- Off: ADDON_LOADED changes nothing.
+local later2 = font("QuestFont_Shadow_Small", FRIZ, 12, "")
+T.fire("ADDON_LOADED", "Blizzard_X")
+T.advance(0.1)
+T.eq(later2.font[1], FRIZ, "off: a later object left alone")
+
+-- GetFonts (Mainline): the game's font objects it lists, role by name;
+-- never chat, nameplate, damage or combat text, or another addon's.
+local found = {}
+for _, n in ipairs({ "Fancy24Font", "Number18Font", "GameFontBoldExtra", "SystemFont_NamePlate", "ChatFontLarge",
+    "CombatTextFont", "DamageNumberFont", "SomeAddonFont" }) do
+    found[n] = font(n, FRIZ, 12, "")
+end
+_G.GetFonts = function()
+    return { "Fancy24Font", "Number18Font", "GameFontBoldExtra", "SystemFont_NamePlate", "ChatFontLarge",
+        "CombatTextFont", "DamageNumberFont", "SomeAddonFont", "GameFontNormal", "NoSuchFont" }
+end
+G.Set(true)
+T.eq(found.Fancy24Font.font[1], Th.Font("head"), "a Fancy font in the Headings font")
+T.eq(found.Number18Font.font[1], Th.Font("mono"), "a Number font in the Numbers font")
+T.eq(found.GameFontBoldExtra.font[1], Th.Font("bodyBold"), "a Bold font in the Bold text font")
+for _, n in ipairs({ "SystemFont_NamePlate", "ChatFontLarge", "CombatTextFont", "DamageNumberFont", "SomeAddonFont" }) do
+    T.eq(found[n].font[1], FRIZ, n .. " left alone")
+end
+T.eq(G.Names().GameTooltipHeaderText, "bodyBold", "the fixed list's role wins")
+G.Set(false)
+T.eq(found.Fancy24Font.font[1], FRIZ, "discovered objects given back too")
+_G.GetFonts = nil
+
 -- Never a field written on a game font object.
 for _, o in ipairs({ normal, large, chat, quest, tipText, numbers, header }) do
     for k in pairs(o) do
@@ -116,7 +177,9 @@ for i, e in ipairs(page.entries) do
 end
 T.check(switch ~= nil and switch.type == "toggle", "a switch on the Fonts and text page")
 T.check(at and fontsAt and at > fontsAt, "under the font choices")
-T.check(switch.tip:find("Names over heads", 1, true) ~= nil, "its tooltip says what stays the game's")
+T.check(switch.tip:find("names over heads", 1, true) ~= nil, "its tooltip says what stays the game's")
+T.check(switch.tip:find("other alphabets", 1, true) ~= nil, "and that other alphabets may not show")
+T.check(not switch.tip:find("tooltips and chat", 1, true), "and doesn't promise chat")
 T.check(not switch.get(), "shows off")
 switch.set(true)
 T.check(G.IsOn() and switch.get(), "the switch turns it on")

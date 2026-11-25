@@ -120,13 +120,8 @@ function ns.NewStyle(id, skin, later)
     }, Style)
 end
 
--- One font file in two spellings (the client may report the file it was
--- given with other slashes or case).
-local function sameFile(a, b)
-    if a == b then return true end
-    if type(a) ~= "string" or type(b) ~= "string" then return false end
-    return (a:lower():gsub("/", "\\")) == (b:lower():gsub("/", "\\"))
-end
+-- One font file in two spellings (the core's Fathom.SameFile).
+local function sameFile(a, b) return Fathom.SameFile(a, b) end
 
 -- The theme's face for a role ("body", "bodyBold", "head"), at the size
 -- and outline the game gave this font string, Font object or message

@@ -560,30 +560,58 @@ local function setInset(f)
     f.toEnd:SetPoint("BOTTOMRIGHT", -16, inset - 2)
 end
 
--- The font for chat lines: the game's chat font (it has every alphabet
--- players type in), or inside Fathom with themeFont on the Text font from
--- Fathom's Fonts and text page. Only the face changes: the size is the
--- player's chat text size, and an outline the game's chat font has stays.
--- Returns file, fallback file, flags.
+-- The font for chat lines. A font family, like the game's chat font: the
+-- Latin letters (the roman member) in the line font, every other alphabet
+-- in the game's chat font for it, so a Russian, Korean or Chinese name in
+-- chat still shows. The line font is the game's chat font's own file, or
+-- inside Fathom with themeFont on the Text font from Fathom's Fonts and
+-- text page (on a Latin client only). Only the face changes: the size is
+-- the player's chat text size, and an outline the game's chat font has
+-- stays. Returns the line font's file and flags.
+local NON_LATIN = { ruRU = true, koKR = true, zhCN = true, zhTW = true }
 function Windows.LineFont(p)
     local gameFile, _, flags
     if ChatFontNormal then gameFile, _, flags = ChatFontNormal:GetFont() end
     gameFile = gameFile or STANDARD_TEXT_FONT
     flags = type(flags) == "string" and flags or ""
-    local file = gameFile
-    if p and p.themeFont and ns.host.isFathom and ns.host.FontFile then
-        file = ns.host:FontFile("body") or gameFile
+    if p and p.themeFont and ns.host.isFathom and ns.host.FontFile and not NON_LATIN[GetLocale()] then
+        return ns.host:FontFile("body") or gameFile, flags
     end
-    return file, gameFile, flags
+    return gameFile, flags
+end
+
+-- The game chat font's members for the other alphabets (Blizzard_Fonts_
+-- Shared, NumberFont_Shadow_Med, which ChatFontNormal inherits).
+local OTHERS = {
+    { "russian", "Fonts\\ARIALN.TTF" },
+    { "korean", "Fonts\\2002.TTF" },
+    { "simplifiedchinese", "Fonts\\ARHei.ttf" },
+    { "traditionalchinese", _G.WOW_PROJECT_ID == _G.WOW_PROJECT_MAINLINE and "Fonts\\arheiuhk_bd.TTF" or "Fonts\\bHEI01B.TTF" },
+}
+local families = {} -- ["file|size|flags"] = font family made for it
+local familyCount = 0
+function Windows.LineFamily(file, size, flags)
+    if type(CreateFontFamily) ~= "function" then return nil end
+    local key = file .. "|" .. size .. "|" .. flags
+    if families[key] then return families[key] end
+    local members = { { alphabet = "roman", file = file, height = size, flags = flags } }
+    for _, m in ipairs(OTHERS) do
+        members[#members + 1] = { alphabet = m[1], file = m[2], height = size, flags = flags }
+    end
+    familyCount = familyCount + 1
+    local ok, family = pcall(CreateFontFamily, ns.host.prefix .. "ChatLineFont" .. familyCount, members)
+    if not ok or not family then return nil end
+    families[key] = family
+    return family
 end
 
 local function applyLook(f)
     setInset(f)
-    local file, gameFile, flags = Windows.LineFont(profile)
+    local file, flags = Windows.LineFont(profile)
+    local family = Windows.LineFamily(file, profile.fontSize, flags)
     for _, v in ipairs(f.views) do
-        local ok, set = pcall(v.SetFont, v, file, profile.fontSize, flags)
-        -- A file the client refuses (not loaded yet): the game's chat font.
-        if not (ok and set ~= false) and file ~= gameFile then pcall(v.SetFont, v, gameFile, profile.fontSize, flags) end
+        if family then v:SetFontObject(family)
+        else pcall(v.SetFont, v, file, profile.fontSize, flags) end
         v:SetShadowColor(0, 0, 0, 0.9)
         v:SetShadowOffset(1, -1)
         v:SetFading(profile.fade)

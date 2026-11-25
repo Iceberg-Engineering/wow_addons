@@ -79,6 +79,10 @@ local function sync(skin)
         skin.active = false
         if skin.Restore then ns.safe(skin.Restore, skin, skin.style) end
         skin.style:RestoreAll()
+        -- With "Use these fonts for the game's text too" on, the game's
+        -- font objects the skin gave back take Fathom's fonts again.
+        local G = Fathom.GameFonts
+        if G and G.IsOn() then G.Apply() end
     end
     if skin.Sync and here then ns.safe(skin.Sync, skin) end
 end

@@ -2064,6 +2064,22 @@ function T.reset()
     _G.PlaySound = function() end
     _G.SOUNDKIT = setmetatable({}, { __index = function() return 0 end })
     _G.GetLocale = function() return "enUS" end
+    -- CreateFontFamily(name, members) (Font system, every client): a named
+    -- Font object whose roman member is what GetFont reports; the members
+    -- are kept in .members for assertions. GetFonts (Mainline) lists the
+    -- names in W.fontNames.
+    _G.CreateFontFamily = function(name, members)
+        assert(type(name) == "string" and type(members) == "table", "CreateFontFamily(name, members)")
+        local f = newObject("Font", name)
+        for _, m in ipairs(members) do
+            assert(m.alphabet and m.file and m.height and m.flags, "a member needs alphabet, file, height and flags")
+            if m.alphabet == "roman" then f.font = { m.file, m.height, m.flags } end
+        end
+        f.members = members
+        _G[name] = f
+        return f
+    end
+    _G.GetFonts = nil
     _G.GetBuildInfo = function() return "12.0.5", "1", "Nov 2026", 120105 end
 
     -- Units
