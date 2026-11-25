@@ -971,6 +971,28 @@ local function suite(build)
         end
         check(r and r:IsShown(), "shown while levelling outside a city without an XP buff")
         eq(r.icon.texture, 1000000 + 21072, "shows the buff food it would eat")
+        -- The box fits its text (Linus, 2026-11-25: a wider font ran past
+        -- the right edge): icon, gap, the wider line and padding.
+        local function fits(box)
+            local need = 9 + 26 + 8 + math.max(box.text:GetStringWidth(), box.sub:GetStringWidth()) + 12
+            return box:GetWidth() >= need and box:GetHeight() >= box.text:GetStringHeight() + box.sub:GetStringHeight() + 2
+        end
+        eq(r.text:GetText(), "No XP buff", "the title")
+        eq(r.sub:GetText(), "Eat your Larder Buff food", "the line under it")
+        check(fits(r), "the box holds both lines")
+        eq(r:GetWidth(), 190, "never narrower than before")
+        if build.isFathom then
+            -- Fathom's text size for frames in the world, applied live:
+            -- larger text, and the box grows to hold it.
+            local Themes = T.world.addons.Fathom.ns.Themes
+            local w, h = r:GetWidth(), r:GetHeight()
+            Themes.SetFrameText(1.5)
+            eq(r.sub.font[2], math.floor(10.5 * 1.5 + 0.5), "the line follows the frame text size")
+            check(r:GetWidth() > w and r:GetHeight() > h, "the box grows with its text")
+            check(fits(r), "and still holds both lines")
+            Themes.SetFrameText(1)
+            eq(r:GetWidth(), w, "and shrinks back")
+        end
 
         W.resting = true; refresh()
         eq(r:IsShown(), false, "hidden in a city or inn")
@@ -1443,6 +1465,25 @@ local function suite(build)
         eq(ns.GroupBuffs.events.events.UNIT_SPELLCAST_SUCCEEDED[1], "player", "the player's casts only")
         advance(1)
         check(has("Power Word: Fortitude (1 missing)"), "a party member without Fortitude")
+        -- The box fits its rows (Linus, 2026-11-25): as wide as the widest
+        -- line, never narrower than before.
+        do
+            local g = ns.GroupBuffs.GetFrame()
+            local row = g.rows[1]
+            check(g:GetWidth() >= 9 + 16 + 6 + row.text:GetStringWidth() + 12, "the group box holds its line")
+            check(g:GetWidth() >= 230, "never narrower than before")
+            check(g:GetWidth() > 230, "a line longer than the old width widens it (it used to wrap or run over)")
+            if build.isFathom then
+                local Themes = T.world.addons.Fathom.ns.Themes
+                local w, h = g:GetWidth(), g:GetHeight()
+                Themes.SetFrameText(1.5)
+                eq(row.text.font[2], 18, "rows follow the frame text size")
+                check(g:GetHeight() > h, "rows grow taller with their text")
+                check(g:GetWidth() >= 9 + 16 + 6 + row.text:GetStringWidth() + 12, "and the box still holds the line")
+                Themes.SetFrameText(1)
+                eq(g:GetWidth(), w, "back")
+            end
+        end
         -- The member gets it: the player's cast refreshes the box.
         W.auras.party1 = { { name = "Power Word: Fortitude", spellId = 10938 } }
         -- Another spell's cast queues nothing; Fortitude's does.

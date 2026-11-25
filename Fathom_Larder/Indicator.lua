@@ -184,9 +184,48 @@ local function ApplyPosition(f, key, top)
 end
 ns.SaveBoxPosition, ns.ApplyBoxPosition = SavePosition, ApplyPosition
 
+-- The box fits its text (Linus, 2026-11-25: with a wider font the line
+-- ran past the right edge). Its words follow the font and the text size
+-- for frames in the world (host:SetFont: Fathom's chosen fonts and frame
+-- text size; the standalone's own fonts at the size given), set before
+-- the text, and the box is measured again whenever either changes.
+local TITLE, SUBTITLE = "No XP buff", "Eat your Larder Buff food"
+local PAD, LEFT, ICON, GAP, RIGHT = 7, 9, 26, 8, 12
+local MIN_WIDTH, MIN_HEIGHT = 190, 40
+
+local function StyleText(f)
+    local UI = ns.UI
+    ns.host:SetFont(f.text, "bodyBold", 13)
+    f.text:SetTextColor(UI.color(UI.INK))
+    ns.host:SetFont(f.sub, "body", 10.5)
+    f.sub:SetTextColor(UI.color(UI.MUTED))
+end
+
+-- Size the box to its two lines: icon, gap, the wider line, padding; the
+-- lines stacked and centred beside the icon.
+local function Fit(f)
+    local th, sh = f.text:GetStringHeight() or 0, f.sub:GetStringHeight() or 0
+    local block = th + 2 + sh
+    local h = math.max(MIN_HEIGHT, math.ceil(math.max(ICON, block) + 2 * PAD))
+    local w = math.max(f.text:GetStringWidth() or 0, f.sub:GetStringWidth() or 0)
+    f:SetSize(math.max(MIN_WIDTH, math.ceil(LEFT + ICON + GAP + w + RIGHT)), h)
+    f.text:ClearAllPoints()
+    f.text:SetPoint("TOPLEFT", f, "TOPLEFT", LEFT + ICON + GAP, -math.floor((h - block) / 2))
+    f.sub:ClearAllPoints()
+    f.sub:SetPoint("TOPLEFT", f.text, "BOTTOMLEFT", 0, -2)
+end
+
+-- The words again (the font may still have been loading at login), then
+-- measured.
+local function SetWords(f)
+    f.text:SetText(""); f.text:SetText(TITLE)
+    f.sub:SetText(""); f.sub:SetText(SUBTITLE)
+    Fit(f)
+end
+
 local function Build()
     local f = CreateFrame("Frame", "LarderXPReminder", UIParent)
-    f:SetSize(190, 40)
+    f:SetSize(MIN_WIDTH, MIN_HEIGHT)
     f:SetFrameStrata("MEDIUM")
     f:SetClampedToScreen(true)
     f:SetMovable(true)
@@ -214,20 +253,20 @@ local function Build()
     bar:SetPoint("TOPLEFT", 1, -1); bar:SetPoint("BOTTOMLEFT", 1, 1); bar:SetWidth(3)
 
     local icon = f:CreateTexture(nil, "ARTWORK")
-    icon:SetSize(26, 26)
-    icon:SetPoint("LEFT", f, "LEFT", 9, 0)
+    icon:SetSize(ICON, ICON)
+    icon:SetPoint("LEFT", f, "LEFT", LEFT, 0)
     f.icon = icon
 
     -- A frame in the world, not a window: the text size in windows
-    -- doesn't apply (the reminder has its own size).
-    local text = UI.rawText(f, "bodyBold", 13, UI.INK)
-    text:SetPoint("TOPLEFT", icon, "TOPRIGHT", 8, 0)
-    text:SetText("No XP buff")
-    f.text = text
-    local sub = UI.rawText(f, "body", 10.5, UI.MUTED)
-    sub:SetPoint("BOTTOMLEFT", icon, "BOTTOMRIGHT", 8, 0)
-    sub:SetText("Eat your Larder Buff food")
-    f.sub = sub
+    -- doesn't apply. Plain font strings styled here (StyleText), not the
+    -- kit's, so a kit refont never puts back a size the box wasn't
+    -- measured for.
+    f.text = f:CreateFontString(nil, "OVERLAY")
+    f.text:SetJustifyH("LEFT")
+    f.sub = f:CreateFontString(nil, "OVERLAY")
+    f.sub:SetJustifyH("LEFT")
+    StyleText(f) -- the font before any text
+    SetWords(f)
 
     f:SetScale(ClampScale(ns.GetDB().reminderScale))
     ApplyPosition(f)
@@ -261,10 +300,7 @@ function ns.RefreshReminder()
     if not box:IsShown() then
         box:Show()
         -- Set the words again in case the font was still loading at login.
-        C_Timer.After(0.3, function()
-            box.text:SetText(""); box.text:SetText("No XP buff")
-            box.sub:SetText(""); box.sub:SetText("Eat your Larder Buff food")
-        end)
+        C_Timer.After(0.3, function() SetWords(box) end)
     end
 end
 
@@ -282,6 +318,14 @@ function ns.SetReminderScale(scale)
 end
 
 ns.GetReminderFrame = function() return box end
+
+-- Fathom's fonts or text size changed (applied with the theme; the
+-- standalone never fires this): the new font, then measured again.
+ns.host:On("THEME_CHANGED", function()
+    if not box then return end
+    StyleText(box)
+    SetWords(box)
+end)
 
 local events = CreateFrame("Frame")
 for _, event in ipairs({
