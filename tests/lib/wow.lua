@@ -2183,11 +2183,16 @@ function T.reset()
     -- An item ID, or an item link.
     local function idOf(item) return tonumber(item) or tonumber(tostring(item):match("item:(%d+)")) end
     -- The bag item with this ID (for its name, quality, level and price).
+    -- Also an equipped item (T.world.equipment, tests/lib/character.lua:
+    -- { id=, level=, quality=, equipLoc=, name= }).
     local function bagEntry(id)
         for _, b in pairs(W.bags) do
             for _, it in pairs(b) do
                 if type(it) == "table" and it.itemID == id then return it end
             end
+        end
+        for _, it in pairs(W.equipment or {}) do
+            if type(it) == "table" and it.id == id then return it end
         end
     end
     local function s(v) return Secret.maybe(W.bagsSecret, v) end

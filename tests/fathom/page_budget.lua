@@ -17,7 +17,7 @@
 local T = dofile("tests/lib/wow.lua")
 
 local MODULES = { "Fathom_Units", "Fathom_Group", "Fathom_ActionBars", "Fathom_Bags", "Fathom_Minimap",
-    "Fathom_Tooltip", "Fathom_DataBars", "Fathom_Skins", "Fathom_Chat", "Fathom_LFG", "Fathom_Larder" }
+    "Fathom_Tooltip", "Fathom_DataBars", "Fathom_Skins", "Fathom_Chat", "Fathom_LFG", "Fathom_Larder", "Fathom_Gear" }
 
 -- Every module installed and on, on a screen `screen` high.
 local function boot(text, screen)

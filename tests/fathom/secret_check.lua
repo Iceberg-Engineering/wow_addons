@@ -65,7 +65,7 @@ T.installMinimap()
 T.installDataBars()
 T.installGameTooltips()
 for _, m in ipairs({ "Fathom_Options", "Fathom_Bags", "Fathom_DataBars", "Fathom_Minimap", "Fathom_Skins",
-    "Fathom_Tooltip", "Fathom_Units", "Fathom_LFG", "Fathom_Chat", "Fathom_Larder" }) do
+    "Fathom_Tooltip", "Fathom_Units", "Fathom_LFG", "Fathom_Chat", "Fathom_Larder", "Fathom_Gear" }) do
     T.addon(m)
 end
 F = T.loadAddon("Fathom", { modulesOn = true })
@@ -73,14 +73,14 @@ T.login()
 S = F.Secret
 local A = T.world.addons
 -- Load-on-demand modules, loaded as the game would.
-for _, m in ipairs({ "Fathom_LFG", "Fathom_Chat", "Fathom_Larder" }) do
+for _, m in ipairs({ "Fathom_LFG", "Fathom_Chat", "Fathom_Larder", "Fathom_Gear" }) do
     if not T.world.loaded[m] then T.doLoad(m) end
     T.check(T.world.loaded[m], m .. " loaded")
 end
 T.eq(A.Fathom_Bags.ns.plain, S.Plain, "Bags' ns.plain is Fathom.Secret.Plain")
 T.eq(A.Fathom_DataBars.ns.readable, S.Readable, "DataBars' ns.readable is Fathom.Secret.Readable")
 T.eq(A.Fathom_DataBars.ns.number, S.Number, "DataBars' ns.number is Fathom.Secret.Number")
-for _, m in ipairs({ "Fathom_Minimap", "Fathom_Skins", "Fathom_Tooltip" }) do
+for _, m in ipairs({ "Fathom_Minimap", "Fathom_Skins", "Fathom_Tooltip", "Fathom_Gear" }) do
     T.eq(A[m].ns.readable, S.Readable, m .. "'s ns.readable is Fathom.Secret.Readable")
 end
 T.eq(F.UnitBars.IsSecret, S.IsSecret, "UnitBars.IsSecret is Fathom.Secret.IsSecret")
