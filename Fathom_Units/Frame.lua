@@ -129,8 +129,10 @@ function UnitFrame:Layout()
         else
             self.name:SetPoint("RIGHT", self.healthText, "LEFT", -4, 0)
         end
+        -- Where the health text would be (it is hidden while the word
+        -- shows), so the word never sits on top of the name.
         self.status:ClearAllPoints()
-        self.status:SetPoint("CENTER", self.health, "CENTER")
+        self.status:SetPoint("RIGHT", self.health, "RIGHT", -6, 0)
         self.name:SetShown(s.showName)
         self.level:SetShown(s.showLevel)
         self.healthText:SetShown(s.healthText ~= "none")
@@ -152,7 +154,7 @@ function UnitFrame:Style()
     self.name:SetTextColor(host:Color("text"))
     self.level:SetTextColor(host:Color("text")) -- on the coloured bar now: muted would be hard to read
     self.healthText:SetTextColor(host:Color("text"))
-    self.status:SetTextColor(host:Color("muted"))
+    self.status:SetTextColor(host:Color("text")) -- muted was too faint over the bar
     if self.predict then self.predict:Style() end
     self:Update()
 end
