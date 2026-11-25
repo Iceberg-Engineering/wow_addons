@@ -56,6 +56,14 @@ Modules.list = {
     { key = "Gear", addon = "Fathom_Gear", title = "Gear (character panel)", scope = "profile",
         onOpen = { panel = "CharacterFrame", panelAddon = "Blizzard_UIPanels_Game" },
         notSuggested = true, optIn = L["adds item level, durability and a mark for a missing enchant to the item slots on your character panel"] },
+    -- Round 5 (roadmap 5.4): small helpers, each its own switch.
+    -- helpers: the module's settings that each switch one helper on, with
+    -- their defaults. Switched on, it loads at login only while one of
+    -- them is on; with all off it waits (state "ready") and loads when the
+    -- settings window opens, so they can be ticked again.
+    { key = "QoL", addon = "Fathom_QoL", title = "Quality of life", scope = "global",
+        helpers = { deleteWord = true },
+        notSuggested = true, optIn = L["adds small helpers, each with its own switch, such as typing the word the game asks for before you destroy a good item"] },
 }
 -- What a part changes, as one plain sentence (the wizard, the welcome
 -- prompt and the General page show it under the part's switch).
@@ -279,6 +287,18 @@ function Modules.LoadReady()
     end
 end
 
+-- Is any of a module's helpers on (m.helpers)? Read from its saved
+-- settings before it loads: a helper never saved keeps its default.
+function Modules.AnyHelperOn(m)
+    if not m.helpers then return true end
+    local db = ns.DB.ModuleDB(m.key, m.scope)
+    for key, default in pairs(m.helpers) do
+        local v = rawget(db, key)
+        if v == true or (v == nil and default) then return true end
+    end
+    return false
+end
+
 function Modules.LoadEnabled()
     -- Once per character: a takeover from before modules could be opt-in
     -- wrote no switch, so keep that module on (its standalone is off now).
@@ -293,7 +313,13 @@ function Modules.LoadEnabled()
     end
     for _, m in ipairs(Modules.list) do
         if Modules.IsEnabled(m.key) then
-            if m.onOpen then Modules.Arm(m.key) else Modules.Load(m.key) end
+            if m.onOpen then
+                Modules.Arm(m.key)
+            elseif not Modules.AnyHelperOn(m) then
+                Modules.state[m.key] = { status = "ready", reason = "no helper is ticked; loads when you open its settings" }
+            else
+                Modules.Load(m.key)
+            end
         elseif Modules.IsStandaloneEnabled(m) and not Modules.IsSwitched(m.key) then
             Modules.state[m.key] = { status = "standalone", reason = m.standalone .. " is installed and enabled" }
         else

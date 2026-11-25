@@ -11,7 +11,7 @@ Fathom's first release: a complete, lightweight replacement for the game's inter
 - Fathom has its own icon, a porthole looking at an iceberg, in the addon list, on the minimap button and in the addon menu.
 - One download, many parts. Switch each part on or off in `/fathom`; a part you switch off is never loaded and costs nothing.
 - On your first login a short setup guide opens. Pick a look, the parts you want (it says when another addon you run already does the same job), where the frames sit (a Damage, Healer or Tank layout), whether each role gets its own profile, and whether to move your separate Chinwag, Huddle or Larder over. Skip any step to leave it as it is; `/fathom wizard` opens the guide again.
-- Parts that change how the game works start off until you tick them: the chat, the group finder, Larder's macros, the unit frames, the action bars, the party and raid frames, the bags, the minimap, the tooltips, the data bars, the skins and the gear marks.
+- Parts that change how the game works start off until you tick them: the chat, the group finder, Larder's macros, the unit frames, the action bars, the party and raid frames, the bags, the minimap, the tooltips, the data bars, the skins, the gear marks and the quality-of-life helpers.
 - Already use Chinwag, Huddle or Larder? Fathom offers to move your settings over and switch the separate addon off for that character (`/fathom takeover` asks again). It only offers a part Fathom can actually load, so you are never left without either.
 - Switching Chinwag, Huddle or Larder off on one character now counts: Fathom no longer keeps its own Chat, Huddle or Larder off because your other characters still have the separate addon on, and the takeover switches the separate addon off for this character only, as it says.
 - Chat (Chinwag), Huddle and Larder now start properly inside Fathom. Before, they could load without setting up: Chinwag's settings window was empty and its chat windows never appeared, and Larder gave an error (Larder.lua:199) instead of making its macros.
@@ -186,3 +186,7 @@ Fathom's first release: a complete, lightweight replacement for the game's inter
 ### Gear
 
 - A new part, Gear, puts the item level (in the item's quality colour), durability as a percentage (coloured fine, low or very low) and a "!" for a missing enchant on the item slots of your character panel. It is off until you switch it on, loads the first time you open the panel, and each of the three can be switched off on its Gear page. The enchant mark is only on slots that take an enchant on vanilla gear: back, chest, wrists, hands, feet, main hand, and the off hand when it holds a shield or a weapon.
+
+### Quality of life
+
+- A new part, Quality of life, holds small helpers you tick one by one. It is off until you switch it on, and with every helper unticked it doesn't load at login. The first helper, Type DELETE for me: when you destroy a rare or better item, Fathom types the word the game asks for (DELETE, or its translation), so one click on Yes or Enter destroys it. No and Esc still cancel, and other popups are never touched.
