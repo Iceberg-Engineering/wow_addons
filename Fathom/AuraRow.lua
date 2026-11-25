@@ -60,7 +60,8 @@
 --                     that shows while a matching aura is up, edged in its
 --                     dispel colour (3.4's highlight); out of combat
 --   :SetSlot(key, on, filter)   a slot on or off and its filter (container
---                     calls: in combat too)
+--                     calls: in combat too); a slot whose mouse the game
+--                     wouldn't turn off stays off
 --
 -- Buttons (the container's, CustomAuraButtonTemplate) get no Lua fields:
 -- what Fathom made on each is kept in a table of its own here. The
@@ -160,7 +161,10 @@ end
 
 -- What a button needs from the theme, copied (so a button never reads the
 -- database or the theme later). opts: time (show the time left, default
--- true), tooltipInCombat (default true).
+-- true), tooltipInCombat (default true), motion (the icons take the
+-- pointer, for their tooltip; default true. Off: no aura tooltip, and the
+-- pointer stays on the frame under them, so @mouseover and hover-casting
+-- work there).
 function AuraRow.Look(opts)
     opts = opts or {}
     local t = ns.theme or ns.Themes.builtin.raidsage
@@ -174,6 +178,7 @@ function AuraRow.Look(opts)
         scale = ns.Themes.FrameText(),
         time = opts.time ~= false,
         tooltipInCombat = opts.tooltipInCombat ~= false,
+        motion = opts.motion ~= false,
     }
 end
 
@@ -311,6 +316,7 @@ function AuraRow.StyleButton(btn, look, group)
     if not look.tooltipInCombat then step("SetHideTooltipInCombat", btn.SetHideTooltipInCombat, btn, true) end
     -- Clicks pass through to the frame below; the tooltip stays (motion).
     step("SetMouseClickEnabled", btn.SetMouseClickEnabled, btn, false)
+    if not look.motion then step("SetMouseMotionEnabled", btn.SetMouseMotionEnabled, btn, false) end
     return p
 end
 
@@ -407,7 +413,7 @@ end
 -- frame's dispel highlight, stays on)?
 function Row:AnyOn()
     for _, g in pairs(self.groups) do if groupOn(g) then return true end end
-    for _, s in pairs(self.slots) do if s.enabled ~= false then return true end end
+    for _, s in pairs(self.slots) do if s.enabled ~= false and not s.refused then return true end end
     return false
 end
 
@@ -480,7 +486,7 @@ function Row:Show()
         if g.added then c:SetAuraGroupEnabled(key, (on and groupOn(g)) and true or false) end
     end
     for key, s in pairs(self.slots) do
-        if s.added then c:SetAuraSlotEnabled(key, (on and s.enabled ~= false) and true or false) end
+        if s.added then c:SetAuraSlotEnabled(key, (on and s.enabled ~= false and not s.refused) and true or false) end
     end
     c:SetEnabled(on and true or false)
     ns.combat.Run(function() c:SetShown(on and true or false) end, "aurarow:shown:" .. tostring(self))
@@ -503,8 +509,13 @@ end
 -- One aura slot: a button over cover (a frame of Fathom's) that shows
 -- only while an aura matching filter is up ("HARMFUL|RAID": one you can
 -- dispel), edged in its dispel colour, with its letter in colour-blind
--- mode. No mouse: clicks and the unit tooltip stay the frame's (a refusal
--- is reported). Made out of combat (queued); a key used twice is ignored.
+-- mode. No mouse: clicks and the unit tooltip stay the frame's. It covers
+-- the frame only once its mouse is off: EnableMouse(false), else clicks
+-- and motion off one by one; if the game refuses all of that, the slot is
+-- left uncovering nothing and switched off for good (reported), since a
+-- frame-sized button taking clicks would block targeting and click-casting
+-- on the unit button just when a healer needs to dispel. Made out of combat
+-- (queued); a key used twice is ignored.
 -- Counts as on (Show keeps a slot-only container enabled).
 function Row:AddDispelSlot(key, filter, cover)
     if self.slots[key] then return end
@@ -517,8 +528,18 @@ function Row:AddDispelSlot(key, filter, cover)
             initializeFrame = function(btn)
                 local look = self.look
                 btn:ClearAllPoints()
-                btn:SetAllPoints(cover)
-                step("EnableMouse(false) on a dispel slot", btn.EnableMouse, btn, false)
+                local quiet = step("EnableMouse(false) on a dispel slot", btn.EnableMouse, btn, false)
+                if not quiet then
+                    local clicks = step("SetMouseClickEnabled(false) on a dispel slot", btn.SetMouseClickEnabled, btn, false)
+                    local motion = step("SetMouseMotionEnabled(false) on a dispel slot", btn.SetMouseMotionEnabled, btn, false)
+                    quiet = clicks and motion
+                end
+                if quiet then
+                    btn:SetAllPoints(cover)
+                else
+                    s.refused = true -- never shown: it would take the frame's clicks
+                    report("a dispel highlight without the mouse", "mouse could not be turned off")
+                end
                 local p = { slot = key }
                 local style = DispelStyle("PreserveAsset")
                 for i, side in ipairs(SIDES) do

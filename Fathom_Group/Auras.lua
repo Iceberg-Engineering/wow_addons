@@ -32,7 +32,7 @@
 -- buttons: nothing in the container reads the button's "unit" attribute.
 -- So Button:SetUnit hands each container the button's unit (Follow), and
 -- Button:Update asks for a full rebuild when the person behind the token
--- changed (Refresh): the game's SetUnit does nothing for the same token.
+-- changed (Update): the game's SetUnit does nothing for the same token.
 -- Both are the container's own inbound calls, fine in combat.
 
 local _, ns = ...
@@ -69,9 +69,13 @@ end
 Auras.Wants = wants
 
 -- What a button needs from the theme: no time left (the game's raid frames
--- hide it too), and no aura tooltip in combat on raid frames.
+-- hide it too). Party icons show their tooltip on hover (not in combat on
+-- raid frames anyway); raid icons take no pointer at all, so the pointer
+-- stays on the unit button under them (@mouseover macros, hover-casting)
+-- on the small frames where icons cover most of it.
 local function look(kind)
-    return AuraRow.Look({ time = false, tooltipInCombat = kind ~= "raid" })
+    local raid = kind == "raid"
+    return AuraRow.Look({ time = false, tooltipInCombat = not raid, motion = not raid })
 end
 
 local function dispelFilter(a) return DISPEL[a.dispelBy] or DISPEL.me end
@@ -84,13 +88,33 @@ local function sizes(a)
 end
 Auras.Sizes = sizes
 
--- The ProcessAura class for "debuffs" (AuraUtil.AuraUpdateChangedType.Debuff);
--- nil where the client has no such enum (then the row is plain HARMFUL).
-local function debuffClass()
+-- A ProcessAura class (AuraUtil.AuraUpdateChangedType.Debuff or .Dispel);
+-- nil where the client has no such enum.
+local function class(name)
     local u = _G.AuraUtil
     local t = u and u.AuraUpdateChangedType
-    return t and t.Debuff
+    return t and t[name]
 end
+
+-- The rows' candidate filters. The policy classes a debuff you can dispel
+-- as Dispel, any other it shows as Debuff, and drops the rest (None). The
+-- game's raid frames list both classes in their debuffs. So:
+--   dispel row on, by you: it takes the Dispel class, and the debuffs row
+--     the Debuff class only: each debuff in one row, none dropped (past
+--     the dispel row's count, the extra ones you can dispel don't show)
+--   otherwise: the debuffs row takes both (no filter); with "anyone" the
+--     dispel row is unfiltered too, so a debuff you can dispel shows in
+--     both rows (RAID_PLAYER_DISPELLABLE has no class of its own)
+local function candidates(a)
+    if a.dispel == true and a.dispelBy ~= "anyone" then
+        local debuff, dispel = class("Debuff"), class("Dispel")
+        if debuff and dispel then
+            return { processedAuraType = debuff }, { processedAuraType = dispel }
+        end
+    end
+    return nil, nil
+end
+Auras.Candidates = candidates
 
 -- The two containers' specs from the settings (fresh copies each time).
 function Auras.Spec(b, which)
@@ -110,7 +134,7 @@ function Auras.Spec(b, which)
             },
         }
     end
-    local class = debuffClass()
+    local forDebuffs, forDispel = candidates(a)
     return {
         unit = b.unit or "none",
         point = { "BOTTOMLEFT", b.health, "BOTTOMLEFT", INSET, INSET },
@@ -120,10 +144,9 @@ function Auras.Spec(b, which)
         processAura = true,
         groups = {
             { key = "debuffs", filter = "HARMFUL", kind = "harmful", max = a.debuffCount, size = size,
-                sort = "UnitFrameDebuff", candidateFilters = class and { processedAuraType = class } or nil,
-                enabled = a.debuffs == true },
+                sort = "UnitFrameDebuff", candidateFilters = forDebuffs, enabled = a.debuffs == true },
             { key = "dispel", filter = dispelFilter(a), kind = "harmful", max = a.dispelCount, size = size,
-                sort = "UnitFrameDebuff", enabled = a.dispel == true },
+                sort = "UnitFrameDebuff", candidateFilters = forDispel, enabled = a.dispel == true },
         },
     }
 end
@@ -141,6 +164,13 @@ end
 
 local WHICH = { "buffs", "debuffs" }
 
+-- A raid button with nobody shown in it: no containers yet. Its header
+-- hands out units while it makes its buttons at load (shown for a moment,
+-- whoever is there), so a raid button counts only in a raid, shown.
+local function empty(b)
+    return b.kind == "raid" and not (b.unit and b.frame:IsVisible() and IsInRaid())
+end
+
 -- One button's containers from the settings. style: redraw the buttons'
 -- look too (sizes, theme), which waits while they are closed to addon code.
 local function applyButton(b, style)
@@ -148,12 +178,16 @@ local function applyButton(b, style)
     for _, which in ipairs(WHICH) do
         local h = mine and mine[which]
         if wants(b.kind, which) then
-            if h == nil then
+            -- A raid button gets its containers the first time it shows
+            -- someone (Follow, Update): 40 buttons sit empty solo or in a
+            -- party, and most of a 10 or 20-player raid's.
+            if h == nil and not empty(b) then
                 local name = b.frame:GetName() or tostring(b)
                 host:RunOutOfCombat(function()
                     local now = handles[b] or {}
                     handles[b] = now
                     if now[which] ~= nil or not wants(b.kind, which) then return end
+                    if empty(b) then return end -- emptied meanwhile: next time
                     -- Marked first: a New that fails (reported) is never
                     -- tried again this session, so no second container.
                     now[which] = false
@@ -199,9 +233,24 @@ function Auras.Style()
     end
 end
 
+-- A raid button showing someone for the first time gets its containers
+-- (queued until combat ends; made with the unit it has then). Returns its
+-- handles.
+local function lazy(b)
+    local mine = handles[b]
+    if b.kind ~= "raid" or empty(b) or not AuraRow.Available() then return mine end
+    for _, which in ipairs(WHICH) do
+        if (not mine or mine[which] == nil) and wants(b.kind, which) then
+            applyButton(b, false)
+            break
+        end
+    end
+    return handles[b]
+end
+
 -- The button's unit changed (Button:SetUnit): each container follows.
 function Auras.Follow(b)
-    local mine = handles[b]
+    local mine = lazy(b)
     if not mine then return end
     for _, which in ipairs(WHICH) do
         local h = mine[which]
@@ -209,11 +258,13 @@ function Auras.Follow(b)
     end
 end
 
--- Someone else behind the same token (Button:Update): a full rebuild at
--- each container's next frame.
-function Auras.Refresh(b)
-    local mine = handles[b]
-    if not mine then return end
+-- The button drawn in full (Button:Update): a raid button's containers
+-- made if it shows someone for the first time; changed (someone else
+-- behind the same token, or shown again): a full rebuild at each
+-- container's next frame.
+function Auras.Update(b, changed)
+    local mine = lazy(b)
+    if not mine or not changed then return end
     for _, which in ipairs(WHICH) do
         local h = mine[which]
         if h then h:Refresh() end

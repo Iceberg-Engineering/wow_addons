@@ -859,12 +859,21 @@ local burst = garbage(function()
 end) - garbage(function() frames(50) end)
 T.check(burst < 8, ("4,000 health and prediction events in 50 frames: %.1f KB of garbage"):format(burst))
 local function rosterBurst() for _ = 1, 20 do T.fire("GROUP_ROSTER_UPDATE") T.nextFrame() end end
-local roster = garbage(rosterBurst)
+-- Fathom's part measured inside it: what the buttons' SetUnit allocates
+-- (the header calls it on every button each update), with the collector
+-- stopped. A difference of two whole bursts swung by a resize of the
+-- interpreter's own tables (the string table) landing in one window and
+-- not the other.
 local countingSetUnit = Button.SetUnit
-Button.SetUnit = function() end
-local headerOnly = garbage(rosterBurst)
+local inside = 0
+Button.SetUnit = function(self, unit)
+    local before = collectgarbage("count")
+    countingSetUnit(self, unit)
+    inside = inside + collectgarbage("count") - before
+end
+garbage(rosterBurst)
 Button.SetUnit = countingSetUnit
-T.check(roster - headerOnly < 8, ("20 unchanged roster updates: %.1f KB of garbage from Fathom"):format(roster - headerOnly))
+T.check(inside < 8, ("20 unchanged roster updates: %.1f KB of garbage from Fathom"):format(inside))
 _G.UnitGetDetailedHealPrediction = realDetailed
 T.world.healthReadable = false
 

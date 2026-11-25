@@ -60,13 +60,15 @@ T.eq(F.Modules.state.Group.status, "loaded", "Group loads")
 T.check(AuraRow.Available(), "the aura container is there on Forever")
 
 ---------------------------------------------------------------------------
--- Two containers on every button, each the button's child
+-- Two containers on every party button, each the button's child; raid
+-- buttons get theirs once someone is in them
 ---------------------------------------------------------------------------
 
 T.eq(#ns.kindButtons.party, 5, "five party buttons")
 T.eq(#ns.kindButtons.raid, 40, "forty raid buttons")
-T.eq(#T.world.auraContainers, 90, "two containers on each of the 45 buttons")
+T.eq(#T.world.auraContainers, 10, "solo: two containers on each party button, none on the empty raid buttons")
 local function handles(b) return ns.Auras.handles[b] end
+T.eq(handles(ns.kindButtons.raid[1]), nil, "an empty raid button has none")
 local p1 = ns.kindButtons.party[1]
 local pb, pd = handles(p1).buffs.container, handles(p1).debuffs.container
 T.check(pb.parent == p1.frame and pd.parent == p1.frame, "children of the secure unit button")
@@ -93,7 +95,17 @@ T.eq(pb.flow.lineSize, 120 - 6, "no wider than the frame")
 T.eq(pd.policy[1], CustomAuraContainerAuraProcessingPolicy.ProcessAura, "ProcessAura policy")
 local d, x = pd.groups.debuffs, pd.groups.dispel
 T.eq(d.filter, "HARMFUL", "debuffs")
-T.eq(d.candidateFilters.processedAuraType, AuraUtil.AuraUpdateChangedType.Debuff, "those the game's raid frames show")
+-- The policy classes a debuff you can dispel as Dispel, others it shows as
+-- Debuff: with the dispel row on (by you) each row takes one class, so
+-- none shows twice and none is dropped.
+T.eq(d.candidateFilters.processedAuraType, AuraUtil.AuraUpdateChangedType.Debuff, "debuffs: those you can't dispel")
+T.eq(pd.groups.dispel.candidateFilters.processedAuraType, AuraUtil.AuraUpdateChangedType.Dispel, "dispel: those you can")
+-- The dispel row off: the debuffs row shows both classes, as the game's
+-- raid frames' debuff list does (none dropped).
+local deb, dis = ns.Auras.Candidates({ dispel = false, dispelBy = "me" })
+T.check(deb == nil and dis == nil, "dispel row off: debuffs row unfiltered (Debuff and Dispel)")
+deb, dis = ns.Auras.Candidates({ dispel = true, dispelBy = "anyone" })
+T.check(deb == nil and dis == nil, "anyone: both unfiltered (a debuff you can dispel shows in both)")
 T.eq(d.sortMethod, AuraContainerSortMethod.UnitFrameDebuff, "in their order")
 T.eq(d.max, 3, "three")
 T.eq(d.layout.elementWidth, 20, "20 px")
@@ -125,9 +137,38 @@ T.check(b1.acHideTooltipInCombat ~= true, "party: the aura tooltip in combat too
 T.eq(b1.width, 20, "drawn at its size")
 T.eq(#g.buttons, 10, "the container's first 10 buttons")
 
--- Raid: the same, smaller, and no aura tooltip in combat.
-local r1 = ns.kindButtons.raid[1]
+-- Party icons take the pointer for their tooltip.
+T.check(b1.mouseMotion ~= false, "party: hover shows the aura's tooltip")
+
+-- Raid: made the first time a button has someone in it.
+local function makeRaid(n)
+    for i = 1, 40 do T.world.units["raid" .. i] = nil end
+    for i = 1, n do
+        T.world.units["raid" .. i] = { name = i == 1 and "Tester" or ("Member" .. i), class = "MAGE", isPlayer = true,
+            health = 100, maxHealth = 100, level = 60, role = "DAMAGER" }
+    end
+    T.world.raid, T.world.groupSize = n > 0 or nil, n > 0 and n or 1
+    T.fire("GROUP_ROSTER_UPDATE")
+    T.runStateDrivers()
+end
+makeRaid(10)
+T.eq(#T.world.auraContainers, 30, "a raid of 10: containers on its 10 raid buttons only")
+local r1
+for _, b in ipairs(ns.kindButtons.raid) do if b.unit == "raid1" then r1 = b end end
 local rb, rd = handles(r1).buffs.container, handles(r1).debuffs.container
+T.eq(rd:GetUnit(), "raid1", "on its unit")
+-- Someone joining in combat: their button's containers once it ends.
+T.enterCombat()
+makeRaid(11)
+T.eq(#T.world.auraContainers, 30, "none made in combat")
+T.leaveCombat()
+T.eq(#T.world.auraContainers, 32, "made once combat ends")
+local r11
+for _, b in ipairs(ns.kindButtons.raid) do if b.unit == "raid11" then r11 = b end end
+T.eq(handles(r11).debuffs.container:GetUnit(), "raid11", "on the unit it has then")
+makeRaid(0)
+T.eq(rd:GetUnit(), "none", "the raid gone: no unit")
+-- The same, smaller, and no pointer on raid icons at all.
 T.eq(rb.groups.buffs.max, 2, "raid: two buffs")
 T.eq(rb.groups.buffs.layout.elementWidth, 12, "raid: 12 px buffs")
 T.eq(rd.groups.debuffs.max, 2, "raid: two debuffs")
@@ -135,6 +176,8 @@ T.eq(rd.groups.debuffs.layout.elementWidth, 14, "raid: 14 px debuffs")
 T.eq(rd.groups.dispel.max, 1, "raid: one you can dispel")
 T.check(rd.slots.highlight ~= nil, "raid: the highlight")
 T.eq(rd.groups.debuffs.buttons[1].acHideTooltipInCombat, true, "raid: no aura tooltip in combat")
+T.eq(rd.groups.debuffs.buttons[1].mouseMotion, false, "raid: icons take no pointer (@mouseover, hover-casting)")
+T.eq(rd.groups.debuffs.buttons[1].mouseClicks, false, "nor clicks")
 T.eq(rd.flow.lineSize, 72 - 6, "raid: rows no wider than the frame")
 
 -- No Lua fields written on the containers, their buttons or the secure
@@ -217,6 +260,8 @@ db.party.auras.dispelBy = "anyone"
 db.party.auras.debuffCount = 5
 db.party.auras.size = 26
 local page = F.settingsPages.Group
+page.onChange(host, "party.auras.debuffCount", 5)
+T.check(not AuraRow.Waiting(handles(tank).debuffs), "a count change redraws no icon (container calls only)")
 page.onChange(host, "party.auras.size", 26)
 T.eq(td.groups.dispel.filter, "HARMFUL|RAID_PLAYER_DISPELLABLE", "anyone: the dispel row, at once")
 T.eq(td.slots.highlight.filter, "HARMFUL|RAID_PLAYER_DISPELLABLE", "and the highlight")
@@ -259,7 +304,7 @@ ns.SetWhich("raid", "game")
 T.check(not rd:IsEnabled() and not rb:IsEnabled(), "the game's raid frames: Fathom's containers off")
 ns.SetWhich("raid", "fathom")
 T.check(rd:IsEnabled() and rb:IsEnabled(), "back on")
-T.eq(#T.world.auraContainers, 90, "never a second container")
+T.eq(#T.world.auraContainers, 32, "never a second container")
 
 -- Theme changes reach the icons.
 F.Themes.Set("neutral")
@@ -321,8 +366,10 @@ db.party.auras.dispel = false
 T.saveVariables("FathomDB", "FathomCharDB")
 F, ns = boot({ sv = T.world.sv })
 host, db = ns.host, ns.host:GetDB()
-T.eq(#T.world.auraContainers, 50, "raid buffs off at login: the party's two and the raid's debuff containers")
-r1 = ns.kindButtons.raid[1]
+T.eq(#T.world.auraContainers, 10, "solo at login: the party's only")
+makeRaid(5)
+T.eq(#T.world.auraContainers, 15, "raid buffs off: only the debuffs containers on the five")
+for _, b in ipairs(ns.kindButtons.raid) do if b.unit == "raid1" then r1 = b end end
 T.eq(handles(r1).buffs, nil, "no buffs container on a raid button")
 pd = handles(ns.kindButtons.party[1]).debuffs.container
 T.check(pd.groups.dispel == nil, "a row off at login: its buttons never made")
@@ -333,11 +380,38 @@ db.party.auras.dispel = true
 db.raid.auras.buffs = true
 ns.Apply()
 T.check(pd.groups.dispel == nil, "no buttons made in combat")
-T.eq(#T.world.auraContainers, 50, "no container made in combat")
+T.eq(#T.world.auraContainers, 15, "no container made in combat")
 T.leaveCombat()
+T.runStateDrivers() -- the raid headers set up again after combat show again
 T.check(pd.groups.dispel ~= nil and #pd.groups.dispel.buttons == 10, "made after combat")
-T.eq(#T.world.auraContainers, 90, "the raid's buffs containers too")
-T.eq(handles(r1).buffs.container:GetUnit(), r1.unit or "none", "on the button's unit")
+T.eq(#T.world.auraContainers, 20, "the raid members' buffs containers too")
+T.eq(handles(r1).buffs.container:GetUnit(), "raid1", "on the button's unit")
+makeRaid(0)
+
+-- The game refusing to take the mouse off the highlight: it never covers
+-- the frame (it would block clicks and click-casting on it) and stays off.
+T.world.auraSlotRefuses = { EnableMouse = true }
+do
+    local holder = CreateFrame("Button", nil, UIParent, "SecureUnitButtonTemplate")
+    local h = AuraRow.New(holder, { unit = "party1", groups = {} })
+    h:AddDispelSlot("highlight", "HARMFUL|RAID", holder)
+    local s = h.container.slots.highlight
+    T.check(s.button.points[1] and s.button.points[1][2] == holder, "EnableMouse refused: clicks and motion off instead, then it covers")
+    T.eq(s.button.mouseClicks, false, "clicks off")
+    T.eq(s.button.mouseMotion, false, "motion off")
+    T.check(s.enabled, "and it works")
+    T.world.auraSlotRefuses = { EnableMouse = true, SetMouseClickEnabled = true }
+    local h2 = AuraRow.New(holder, { unit = "party1", groups = {} })
+    h2:AddDispelSlot("highlight", "HARMFUL|RAID", holder)
+    local s2 = h2.container.slots.highlight
+    T.eq(#s2.button.points, 0, "all refused: it covers nothing")
+    T.eq(s2.enabled, false, "and is switched off")
+    T.check(not h2.container:IsEnabled(), "a container with only that slot is off")
+    h2:SetSlot("highlight", true, "HARMFUL|RAID_PLAYER_DISPELLABLE")
+    T.eq(s2.enabled, false, "and stays off whatever the settings say")
+    T.check(AuraRow.Problems()["a dispel highlight without the mouse"] ~= nil, "the refusal is reported")
+    T.world.auraSlotRefuses = nil
+end
 
 -- A login in combat (a /reload mid-fight): the containers wait for it to end.
 T.saveVariables("FathomDB", "FathomCharDB")
