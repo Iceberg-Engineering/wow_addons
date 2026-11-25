@@ -947,6 +947,45 @@ T.check(not _G.QuestWatchFrame:IsShown(), "QuestWatchFrame stays hidden")
 T.eq(font(_G.QuestWatchLine1), Themes.Font("body"), "a theme change still themes the lines")
 
 ---------------------------------------------------------------------------
+-- With "Use these fonts for the game's text too" (Fathom/GameFonts.lua):
+-- both set the tracker's font objects; neither takes Fathom's font for the
+-- game's, whichever goes first, and each switch gives the game's back.
+---------------------------------------------------------------------------
+world()
+local hf, lf = T.tracker.headerFont, T.tracker.lineFont
+T.eq(font(hf), Themes.Font("head"), "skin on: the header font object in the heading face")
+F.GameFonts.Set(true) -- skin first, then the game's text
+T.eq(font(hf), Themes.Font("head"), "both on: still the heading face")
+F.GameFonts.Set(false)
+T.eq(font(hf), Themes.Font("head"), "game's text off, skin on: the skin's face again (it re-runs)")
+local sdb = host:GetDB()
+sdb.tracker.enabled = false
+F.settingsPages.Skins.onChange(host, "tracker.enabled", false)
+T.eq(font(hf), GAME_FONT, "both off: the game's font")
+T.eq(font(lf), GAME_FONT, "line font too")
+-- Skin on, then the game's text; the skin off while it is on keeps
+-- Fathom's face; then off gives the game's (never Fathom's, which the skin
+-- had set when the game's text first took it).
+sdb.tracker.enabled = true
+F.settingsPages.Skins.onChange(host, "tracker.enabled", true)
+F.GameFonts.Set(true)
+sdb.tracker.enabled = false
+F.settingsPages.Skins.onChange(host, "tracker.enabled", false)
+T.eq(font(hf), Themes.Font("head"), "skin off while the game's text is on: Fathom's face kept")
+F.GameFonts.Set(false)
+T.eq(font(hf), GAME_FONT, "then off: the game's font")
+F.GameFonts.Set(true) -- the game's text first, then the skin
+sdb.tracker.enabled = true
+F.settingsPages.Skins.onChange(host, "tracker.enabled", true)
+T.eq(font(hf), Themes.Font("head"), "both on the other way round")
+sdb.tracker.enabled = false
+F.settingsPages.Skins.onChange(host, "tracker.enabled", false)
+T.eq(font(hf), Themes.Font("head"), "skin off, game's text on: Fathom's face kept")
+F.GameFonts.Set(false)
+T.eq(font(hf), GAME_FONT, "then off: the game's font, never Fathom's")
+T.eq(font(lf), GAME_FONT, "line font too")
+
+---------------------------------------------------------------------------
 -- A client with no tracker at all: loads, waits, never errors.
 ---------------------------------------------------------------------------
 world({ late = true })

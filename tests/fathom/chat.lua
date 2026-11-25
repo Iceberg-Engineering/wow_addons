@@ -40,33 +40,75 @@ T.check(builds > 0, "theme change redraws the chat windows")
 ns.Windows.Build = realBuild
 
 -- Chat lines in Fathom's Text font (the Fonts and text page), at the
--- player's chat text size, keeping the game chat font's outline.
+-- player's chat text size, keeping the game chat font's outline: a font
+-- family whose roman member is the Text font and whose other alphabets
+-- are the game chat font's, so Cyrillic and CJK names still show.
 local profile = ns.Options.profile()
 local view = ns.Windows.Frame(1).views[1]
+local ARIALN = "Fonts\\ARIALN.TTF"
+local function face(v) return (v:GetFont()) end
+local function family(v) return v:GetFontObject() end
+local function member(fam, alphabet)
+    for _, m in ipairs(fam and fam.members or {}) do
+        if m.alphabet == alphabet then return m end
+    end
+end
 T.eq(profile.themeFont, true, "on by default")
-T.eq(view.font[1], F.Themes.Font("body"), "chat lines in the Text font in use")
-T.eq(view.font[2], profile.fontSize, "at the chat text size")
-T.eq(view.font[3], "OUTLINE", "keeping the chat font's outline")
+T.check(family(view) ~= nil, "lines follow a font family")
+T.eq(face(view), F.Themes.Font("body"), "chat lines in the Text font in use")
+T.eq(select(2, view:GetFont()), profile.fontSize, "at the chat text size")
+T.eq(select(3, view:GetFont()), "OUTLINE", "keeping the chat font's outline")
+for _, alphabet in ipairs({ "russian", "korean", "simplifiedchinese", "traditionalchinese" }) do
+    local m = member(family(view), alphabet)
+    T.check(m and m.file:find("^Fonts\\") and m.height == profile.fontSize and m.flags == "OUTLINE",
+        alphabet .. " letters in the game's chat font for them, at the chat size and outline")
+end
+T.check(family(view) ~= _G.ChatFontNormal, "the game's chat font object itself untouched")
+T.eq(_G.ChatFontNormal.font[1], ARIALN, "and its file")
 F.Themes.SetChosenFont("body", F.Themes.FONTS.mono)
-T.eq(view.font[1], F.Themes.FONTS.mono, "a font picked on Fonts and text reaches chat")
-T.eq(view.font[2], profile.fontSize, "the size unchanged")
+T.eq(face(view), F.Themes.FONTS.mono, "a font picked on Fonts and text reaches chat")
+T.eq(select(2, view:GetFont()), profile.fontSize, "the size unchanged")
+local monoFamily = family(view)
+ns.Options.lookChanged()
+T.eq(family(view), monoFamily, "the same family reused, not a new one per redraw")
 profile.fontSize = 17
 ns.Options.lookChanged()
-T.eq(view.font[1], F.Themes.FONTS.mono, "a new chat text size keeps the font")
-T.eq(view.font[2], 17, "at the new size")
--- A file the client refuses: the game's chat font.
-T.world.refusedFonts[F.Themes.FONTS.mono] = true
-ns.Options.lookChanged()
-T.eq(view.font[1], "Fonts\\ARIALN.TTF", "a refused file falls back to the game's chat font")
-T.world.refusedFonts[F.Themes.FONTS.mono] = nil
--- Off: the game's chat font, with every alphabet.
+T.eq(face(view), F.Themes.FONTS.mono, "a new chat text size keeps the font")
+T.eq(select(2, view:GetFont()), 17, "at the new size")
+-- Off: the game's chat font (as a family too, at the chat size).
 profile.themeFont = false
 ns.Options.lookChanged()
-T.eq(view.font[1], "Fonts\\ARIALN.TTF", "off: the game's chat font")
-T.eq(view.font[2], 17, "at the chat text size")
-profile.themeFont, profile.fontSize = true, 13
+T.eq(face(view), ARIALN, "off: the game's chat font")
+T.eq(select(2, view:GetFont()), 17, "at the chat text size")
+T.eq(member(family(view), "korean").file, "Fonts\\2002.TTF", "with every alphabet")
+-- Off while the game's text is in Fathom's fonts: still the game's chat
+-- font (the game text switch leaves the chat fonts alone).
+F.GameFonts.Set(true)
+T.eq(face(view), ARIALN, "game's text on, chat switch off: the game's chat font")
+T.eq(_G.ChatFontNormal.font[1], ARIALN, "the chat font object untouched by the game text switch")
+profile.themeFont = true
+ns.Options.lookChanged()
+T.eq(face(view), F.Themes.FONTS.mono, "chat switch on again")
+-- The game text switch redraws chat (everything restyles).
+local builds2 = 0
+local realBuild2 = ns.Windows.Build
+ns.Windows.Build = function(...) builds2 = builds2 + 1 return realBuild2(...) end
+F.GameFonts.Set(false)
+T.check(builds2 > 0, "flipping the game text switch redraws the chat windows")
+ns.Windows.Build = realBuild2
+profile.fontSize = 13
 F.Themes.SetChosenFont("body", "")
 ns.Options.lookChanged()
+-- Russian, Korean and Chinese clients keep the game's chat font.
+local realLocale = GetLocale
+_G.GetLocale = function() return "ruRU" end
+T.eq((ns.Windows.LineFont(profile)), ARIALN, "a Russian client: the game's chat font")
+_G.GetLocale = realLocale
+-- No CreateFontFamily (an old client): the file itself.
+local realCFF = _G.CreateFontFamily
+_G.CreateFontFamily = nil
+T.eq(ns.Windows.LineFamily("x", 13, ""), nil, "no family without CreateFontFamily")
+_G.CreateFontFamily = realCFF
 -- A damaged value is repaired to the default.
 T.eq(ns.Core.Sanitize({ themeFont = "yes" }).themeFont, true, "a damaged value back to on")
 

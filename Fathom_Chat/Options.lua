@@ -497,7 +497,7 @@ local function build()
     -- Inside Fathom only: a standalone Chinwag has no Fonts and text page.
     if ns.host.isFathom then
         local t = toggle(L["Chat text in {name}'s Text font"], "themeFont")
-        UI.SetTip(t, L["The font picked for Text on the Fonts and text page of /fathom, at your chat text size. Untick it for the game's chat font, which has the letters of every language players write in."])
+        UI.SetTip(t, L["The font picked for Text on the Fonts and text page of /fathom, at your chat text size. Letters it doesn't have (Cyrillic, Korean, Chinese) show in the game's chat font. Untick it for the game's chat font."])
     end
     f.timestampTip = note(L["Turn off the game's own chat timestamps (Options > Social) if you use Chinwag's, or lines show the time twice."], nil, nil, 44)
     place(UI.button(page, L["Reset window positions"], function() ns.Windows.ResetPositions() end))
