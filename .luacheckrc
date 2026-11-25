@@ -89,6 +89,10 @@ local TOOLTIP_API = {
 }
 for _, name in ipairs(FATHOM_API) do TOOLTIP_API[#TOOLTIP_API + 1] = name end
 files["Fathom_Tooltip/**"] = { read_globals = TOOLTIP_API }
+local GEAR_API = { "GetInventoryItemLink", "GetInventoryItemDurability", "GetInventoryItemQuality", "GetItemInfo",
+    "PaperDollItemSlotButton_Update", "PaperDollFrame", "CharacterFrame" }
+for _, name in ipairs(FATHOM_API) do GEAR_API[#GEAR_API + 1] = name end
+files["Fathom_Gear/**"] = { read_globals = GEAR_API }
 files["Fathom_Probe/**"] = { globals = { "FathomProbeDB", "SLASH_FATHOMPROBE1", "SlashCmdList" }, read_globals = FATHOM_API }
 files["tools/**"] = { globals = { "arg" } }
 files["Standalone/**"] = { read_globals = { "GetLocale", "geterrorhandler", "IsLoggedIn" } }

@@ -34,7 +34,9 @@
 --     which calls button:SetItemButtonQuality(...) through the instance.
 --     Slots listen for PLAYER_EQUIPMENT_CHANGED while shown. C.equip(slot,
 --     item) changes T.world.equipment and fires the event; an item's
---     quality may be a secret.
+--     quality may be a secret. GetInventoryItemLink and
+--     GetInventoryItemDurability read the same table (Fathom_Gear), and
+--     C_Item's item level and instant info find equipped items too.
 --   - CharacterStatsPane: ClassBackground, the three categories
 --     (Background, Title), ItemLevelFrame (Background at 0.3, Value), and
 --     a frame pool of CharacterStatFrameTemplate lines (Background at 0.3,
@@ -129,6 +131,31 @@ return function(T)
         _G.GetInventoryItemID = function(_, id)
             local it = W.equipment[id]
             return it and it.id
+        end
+        -- An equipped item's link carries its enchant ID (field 2 of
+        -- "item:"; it.enchant, empty for none), its durability is it.dur
+        -- = { current, max } (nil: it can't wear out). W.gearSecret: links
+        -- and durability come back secret (the client doesn't do this
+        -- today; for the secret-safe checks). W.linkReads counts the link
+        -- reads.
+        -- it.count: a stack in the slot (thrown weapons); 1 otherwise.
+        _G.GetInventoryItemCount = function(_, id)
+            local it = W.equipment[id]
+            return it and (it.count or 1) or 0
+        end
+        W.linkReads = 0
+        _G.GetInventoryItemLink = function(_, id)
+            local it = W.equipment[id]
+            if not it then return nil end
+            W.linkReads = W.linkReads + 1
+            local link = ("|cffa335ee|Hitem:%d:%s::::::::60:::::|h[%s]|h|r"):format(it.id, it.enchant and tostring(it.enchant) or "",
+                it.name or ("Item" .. it.id))
+            return T.Secret.maybe(W.gearSecret, link)
+        end
+        _G.GetInventoryItemDurability = function(id)
+            local it = W.equipment[id]
+            if not (it and it.dur) then return nil end
+            return T.Secret.maybe(W.gearSecret, it.dur[1]), T.Secret.maybe(W.gearSecret, it.dur[2])
         end
 
         -- PaperDollFrame.lua
@@ -379,6 +406,8 @@ return function(T)
             { "CharacterFinger0Slot", 11 }, { "CharacterFinger1Slot", 12 }, { "CharacterTrinket0Slot", 13 },
             { "CharacterTrinket1Slot", 14 }, { "CharacterMainHandSlot", 16, true }, { "CharacterSecondaryHandSlot", 17, true },
         }
+        -- opts.ranged: the ranged slot WoW Forever has (vanilla content).
+        if opts.ranged then SLOT_IDS[#SLOT_IDS + 1] = { "CharacterRangedSlot", 18, true } end
         -- The scripts as the XML captured them at load, run as the game's
         -- code.
         local onEvent, onShow, onHide, onClick = _G.PaperDollItemSlotButton_OnEvent, _G.PaperDollItemSlotButton_OnShow,

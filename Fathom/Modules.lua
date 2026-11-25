@@ -51,6 +51,11 @@ Modules.list = {
         optIn = L["adds XP and reputation bars beside the game's status bars (which keep honor and other bars until you choose), and moves the game's micro menu and bag buttons into bars you place in Edit Mode"] },
     { key = "Skins", addon = "Fathom_Skins", title = "Skins", scope = "profile",
         optIn = L["gives your theme to the game's quest tracker, world map, character panel, talent window, spellbook, loot window, damage meter and your buffs and debuffs, and to the error text, raid warnings and toasts. The quest tracker, your buffs and debuffs and those three can also be hidden, and the error text moved up or down"] },
+    -- Round 5 (roadmap 5.2): loads the first time the character panel
+    -- opens; off until the player switches it on (not ticked by the wizard).
+    { key = "Gear", addon = "Fathom_Gear", title = "Gear (character panel)", scope = "profile",
+        onOpen = { panel = "CharacterFrame", panelAddon = "Blizzard_UIPanels_Game" },
+        notSuggested = true, optIn = L["adds item level, durability and a mark for a missing enchant to the item slots on your character panel"] },
 }
 -- What a part changes, as one plain sentence (the wizard, the welcome
 -- prompt and the General page show it under the part's switch).
@@ -197,25 +202,31 @@ local function armStandIns(m)
     if m.armed then return end
     m.armed = true
     local o = m.onOpen
-    local slashStub
-    slashStub = function(msg)
-        local wasLoaded = Modules.IsLoaded(m.key)
-        if not openModule(m, "slash") then return end
-        -- The game caches the function a slash command first ran, so this
-        -- stand-in keeps passing commands on after the module replaced it.
-        local real = SlashCmdList[o.slashKey]
-        if real and real ~= slashStub then real(msg)
-        elseif wasLoaded then ns.Print(("%s didn't set up %s."):format(m.title, o.slash)) end
+    -- A module with only a panel (Gear: the character panel) has no slash
+    -- command or key binding of its own.
+    if o.slash then
+        local slashStub
+        slashStub = function(msg)
+            local wasLoaded = Modules.IsLoaded(m.key)
+            if not openModule(m, "slash") then return end
+            -- The game caches the function a slash command first ran, so this
+            -- stand-in keeps passing commands on after the module replaced it.
+            local real = SlashCmdList[o.slashKey]
+            if real and real ~= slashStub then real(msg)
+            elseif wasLoaded then ns.Print(("%s didn't set up %s."):format(m.title, o.slash)) end
+        end
+        _G["SLASH_" .. o.slashKey .. "1"] = o.slash
+        SlashCmdList[o.slashKey] = slashStub
     end
-    _G["SLASH_" .. o.slashKey .. "1"] = o.slash
-    SlashCmdList[o.slashKey] = slashStub
-    local toggleStub
-    toggleStub = function(...)
-        if not openModule(m, "key") then return end
-        local real = _G[o.toggle]
-        if real and real ~= toggleStub then real(...) end
+    if o.toggle then
+        local toggleStub
+        toggleStub = function(...)
+            if not openModule(m, "key") then return end
+            local real = _G[o.toggle]
+            if real and real ~= toggleStub then real(...) end
+        end
+        _G[o.toggle] = toggleStub
     end
-    _G[o.toggle] = toggleStub
     -- The game's own panel: open it and the module loads and takes over
     -- (it checks whether the panel is showing as it loads).
     local function hookPanel()
