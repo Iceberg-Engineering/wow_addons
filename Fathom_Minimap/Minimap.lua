@@ -150,11 +150,9 @@ local options = {
     which("clock"),
     Which.Needs(piece("clock"), { type = "toggle", label = L["24-hour clock"], key = "clock24" }),
     Which.Needs(piece("clock"), { type = "toggle", label = L["Realm time instead of your computer's"], key = "realmTime" }),
-    { type = "toggle", label = L["Coordinates"], key = "coords.enabled",
-        tip = L["Where you are on the zone map. Many instances don't give a position, and then none shows."] },
-    -- Greyed out while coordinates are off.
-    Which.Needs({ label = L["Coordinates"], toggle = true, settings = function() return host:GetDB().coords end },
-        { type = "slider", label = L["Coordinate decimals"], key = "coords.decimals", step = 1 }),
+    which("coords"),
+    -- Greyed out while Fathom's coordinates are off (Which.Needs).
+    Which.Needs(piece("coords"), { type = "slider", label = L["Coordinate decimals"], key = "coords.decimals", step = 1 }),
     -- Frame rate, latency and durability (roadmap 5.1), down the top left
     -- of the map or where Position puts them; each off until turned on.
     { type = "tab", text = L["Status"] },

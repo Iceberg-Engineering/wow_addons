@@ -23,6 +23,14 @@ Minimap.parent = container
 container.children[#container.children + 1] = Minimap
 Minimap:SetPoint("CENTER", container, "CENTER", 0, -10)
 cluster.ZoneTextButton = new("Button", "MinimapZoneTextButton", cluster)
+-- The game's own coordinates, under the map in its container (forever and
+-- live Blizzard_Minimap/Mainline/Minimap.xml, PlayerCoords, a frame with a
+-- CoordText font string, anchored BOTTOM to the Minimap at 0, -18).
+container.PlayerCoords = new("Frame", nil, container)
+container.PlayerCoords:SetPoint("BOTTOM", Minimap, "BOTTOM", 0, -18)
+container.PlayerCoords.CoordText = new("FontString", nil, container.PlayerCoords)
+cluster.MinimapContainer = container
+local gameCoords = container.PlayerCoords
 cluster.BorderTop = new("Frame", nil, cluster)
 cluster.Tracking = new("Frame", nil, cluster)
 cluster.IndicatorFrame = new("Frame", nil, cluster)
@@ -94,7 +102,8 @@ _G.GetMinimapShape = function() return "CORNER-TOPRIGHT" end
 -- holds now; only secure hooks (hooksecurefunc) may add to them.
 local GAME = { cluster, container, Minimap, cluster.ZoneTextButton, cluster.BorderTop, cluster.Tracking,
     cluster.IndicatorFrame, cluster.IndicatorFrame.MailFrame, cluster.InstanceDifficulty, Minimap.ZoomIn,
-    Minimap.ZoomOut, compass, _G.GameTimeFrame, _G.ExpansionLandingPageMinimapButton, compartment }
+    Minimap.ZoomOut, compass, _G.GameTimeFrame, _G.ExpansionLandingPageMinimapButton, compartment, gameCoords,
+    gameCoords.CoordText }
 local before = T.rememberFields(GAME)
 local hooked = T.trackHooks() -- the hooks run as addon code
 local function fieldsWritten() return T.fieldsWritten(GAME, before, hooked) end
@@ -606,6 +615,32 @@ T.check(not Info.CoordsRunning() and not Info.coords:IsShown(), "coordinates off
 db.coords.enabled = true
 ns.Apply()
 
+-- The game's own coordinates under the map (its Edit Mode option): a
+-- piece like the others, hidden while Fathom's show, so they never show
+-- twice.
+T.eq(F.Which.Get(db.coords), "fathom", "coordinates: Fathom's by default")
+T.eq(gameCoords:GetParent(), hidden, "the game's coordinates hidden by default")
+T.check(ns.Hide.IsHidden(gameCoords), "and reported hidden")
+ns.SetWhich("coords", "both")
+T.eq(gameCoords:GetParent(), container, "both: the game's back in its container")
+T.check(Info.coords:IsShown() and Info.CoordsRunning(), "and Fathom's still show")
+local gp = gameCoords.points[1]
+T.check(gp[1] == "BOTTOM" and gp[2] == Minimap and gp[5] < 0, "the game's keep their place under the map, clear of Fathom's on it")
+ns.SetWhich("coords", "game")
+T.check(not Info.coords:IsShown() and not Info.CoordsRunning(), "the game's only: Fathom's off, no timer")
+T.eq(gameCoords:GetParent(), container, "the game's show")
+ns.SetWhich("coords", "none")
+T.check(not Info.coords:IsShown() and gameCoords:GetParent() == hidden, "neither")
+T.enterCombat()
+ns.SetWhich("coords", "game")
+T.eq(gameCoords:GetParent(), hidden, "in combat the game's wait")
+T.leaveCombat()
+T.eq(gameCoords:GetParent(), container, "and come back after it")
+ns.SetWhich("coords", "fathom")
+T.check(Info.coords:IsShown() and Info.CoordsRunning() and gameCoords:GetParent() == hidden, "Fathom's again, the game's hidden")
+T.eq(db.coords.decimals, 1, "the decimals kept")
+T.eq(fieldsWritten(), "", "no field written on the game's frames")
+
 ---------------------------------------------------------------------------
 -- Calendar, tracking, mail, zoom
 ---------------------------------------------------------------------------
@@ -853,7 +888,7 @@ for _, e in ipairs(page.options) do
     if e.type == "dropdown" and e.choices == F.Which.CHOICES then choices[#choices + 1] = e.label end
 end
 T.eq(tabs, 5, "five tabs (Status, 5.1)")
-T.eq(table.concat(choices, ","), "Border,Zoom,Zone name,Instance difficulty,Clock,Calendar,Tracking,New mail,Expansion button",
+T.eq(table.concat(choices, ","), "Border,Zoom,Zone name,Instance difficulty,Clock,Coordinates,Calendar,Tracking,New mail,Expansion button",
     "every piece but the map and the addon menu has the four choices")
 T.eq(entry("Minimap shown").choices, F.Which.NO_BOTH, "the map: Fathom's, the game's or hidden")
 T.eq(entry("Addon menu").choices, F.Which.NO_BOTH, "the addon menu too")
