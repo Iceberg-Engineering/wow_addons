@@ -359,11 +359,13 @@ end
 
 -- The player's buffs, walked once per change and shared by everything that
 -- asks until the next one: Larder.lua's one UNIT_AURA handler calls
--- Core.BuffsChanged, which forgets the list and tells the listeners
+-- Core.ForgetBuffs, does its own check, then Core.BuffsChanged tells the listeners
 -- (the No XP buff reminder, the group buff reminder). Without the shared
 -- list one change cost up to four walks (Well Fed twice, Well-Rested, the
--- XP buff). The list is dropped whenever auras can't be read (combat,
--- restricted content), so nothing read before combat outlives it.
+-- XP buff). The list is dropped whenever a read finds auras unreadable
+-- (combat, restricted content), and Larder.lua drops it on entering and
+-- leaving combat and at a loading screen, so nothing read before combat
+-- outlives it even when nothing asked during combat.
 local playerBuffs
 local listeners = {}
 Core.walks = 0 -- player walks made (tests)
@@ -378,9 +380,15 @@ function Core.OnBuffsChanged(fn)
     listeners[#listeners + 1] = fn
 end
 
+-- Tells the listeners the player's buffs changed. Each runs under pcall,
+-- so one that errors can't stop the others or Larder's own handling (which
+-- runs first). The list itself is dropped by the caller (ForgetBuffs).
+Core.listenerErrors = 0 -- (tests)
 function Core.BuffsChanged()
-    playerBuffs = nil
-    for _, fn in ipairs(listeners) do fn() end
+    for _, fn in ipairs(listeners) do
+        local ok = pcall(fn)
+        if not ok then Core.listenerErrors = Core.listenerErrors + 1 end
+    end
 end
 
 -- The player's buffs as a list of { name =, spellId = } (up to 40), or nil

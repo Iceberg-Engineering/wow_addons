@@ -1,6 +1,7 @@
 -- Larder group buff reminder (roadmap 5.6): out of combat, a small box
 -- listing what the player can cast that is missing: a class buff on group
--- members, a self buff, a stance, aura or form, a healthstone in the bags.
+-- members, a self buff, a paladin aura or feral form, a healthstone in the
+-- bags.
 -- Display only, never casts. Off by default (/larder groupbuffs on, or
 -- Larder's options).
 --
@@ -23,10 +24,11 @@ local Core = ns.Core
 -- its spells known (any rank, `known` or `ids`), so a priest without
 -- Divine Spirit is never asked for it.
 --   kind "group": a buff for every group member (the player too); `also`
---                 are the group-wide versions that count as well
---   kind "self":  a buff on the player; `form` also counts any stance,
---                 aura or form on the stance bar
---   kind "form":  any stance or form (GetShapeshiftForm), `specs` limits it
+--                 are the group-wide versions that count as well; `mana`
+--                 skips members without mana (Intellect, Spirit)
+--   kind "self":  a buff on the player; `form` also counts any aura or
+--                 form on the stance bar
+--   kind "form":  any form (GetShapeshiftForm), `specs` limits it
 --   kind "item":  one of `items` in the bags
 -- Buffs match by spell ID (every rank) or by the spells' names in the
 -- client's language (the first ID's name, then `english`).
@@ -34,15 +36,13 @@ G.CLASSES = {
     PRIEST = {
         { key = "fortitude", kind = "group", english = { "Power Word: Fortitude", "Prayer of Fortitude" },
           ids = { 1243, 1244, 1245, 2791, 10937, 10938 }, also = { 21562, 21564 } },
-        { key = "spirit", kind = "group", english = { "Divine Spirit", "Prayer of Spirit" },
+        { key = "spirit", kind = "group", mana = true, english = { "Divine Spirit", "Prayer of Spirit" },
           ids = { 14752, 14818, 14819, 27841 }, also = { 27681 } },
-        { key = "shadowProtection", kind = "group", english = { "Shadow Protection", "Prayer of Shadow Protection" },
-          ids = { 976, 10957, 10958 }, also = { 27683 } },
         { key = "innerFire", kind = "self", english = { "Inner Fire" },
           ids = { 588, 7128, 602, 1006, 10951, 10952 } },
     },
     MAGE = {
-        { key = "intellect", kind = "group", english = { "Arcane Intellect", "Arcane Brilliance" },
+        { key = "intellect", kind = "group", mana = true, english = { "Arcane Intellect", "Arcane Brilliance" },
           ids = { 1459, 1460, 1461, 10156, 10157 }, also = { 23028 } },
         { key = "armor", kind = "self", label = "Frost, Ice or Mage Armor",
           english = { "Frost Armor", "Ice Armor", "Mage Armor" },
@@ -76,9 +76,6 @@ G.CLASSES = {
         { key = "armor", kind = "self", label = "Demon Skin or Demon Armor", english = { "Demon Skin", "Demon Armor" },
           ids = { 687, 696, 706, 1086, 11733, 11734, 11735 } },
     },
-    WARRIOR = {
-        { key = "stance", kind = "form", label = "A stance", known = { 2457 } }, -- Battle Stance
-    },
     HUNTER = {
         { key = "aspect", kind = "self", label = "An aspect",
           english = { "Aspect of the Hawk", "Aspect of the Monkey", "Aspect of the Cheetah", "Aspect of the Pack",
@@ -87,7 +84,8 @@ G.CLASSES = {
         { key = "trueshot", kind = "self", english = { "Trueshot Aura" }, ids = { 19506, 20905, 20906 } },
     },
     -- Rogues and shamans: weapon poisons and totems aren't buffs Larder can
-    -- see this way, so nothing for them.
+    -- see this way, so nothing for them. Warriors: always in a stance once
+    -- they have one, so nothing either.
 }
 
 ---------------------------------------------------------------------------
@@ -175,11 +173,12 @@ local function shapeshifted()
     return form > 0
 end
 
+local HEALTHSTONES = {}
+for _, entry in ipairs(ns.Data and ns.Data.healthstone or {}) do HEALTHSTONES[entry[1]] = true end
+
 local function hasHealthstone()
-    local ids = {}
-    for _, entry in ipairs(ns.Data and ns.Data.healthstone or {}) do ids[entry[1]] = true end
     for id in pairs(Core.ScanBags()) do
-        if ids[id] then return true end
+        if HEALTHSTONES[id] then return true end
     end
     return false
 end
@@ -210,6 +209,19 @@ local function checkable(u)
     return true
 end
 
+-- Does the member use mana? Unknown (secret, missing API) counts as yes.
+local NO_MANA = { WARRIOR = true, ROGUE = true }
+local function hasMana(u)
+    local classFile = S.Plain(select(2, UnitClass(u)))
+    if type(classFile) == "string" and NO_MANA[classFile] then return false end
+    if UnitPowerMax then
+        local max = S.Number(UnitPowerMax(u, 0)) -- 0 = mana
+        if max and max <= 0 then return false end
+    end
+    return true
+end
+G.hasMana = hasMana
+
 local function unitName(u)
     local n = S.Plain(UnitName(u))
     return type(n) == "string" and n or u
@@ -224,9 +236,9 @@ end
 -- What's missing right now, as a list of { entry =, label =, icon =,
 -- missing = number of members (group buffs), names = { ... } }; nil when
 -- auras can't be read (combat, restricted content).
--- class: the player's class file name.
-function G.Missing(class)
-    local entries = G.CLASSES[class]
+-- playerClass: the player's class file name (ns.PlayerClass, checked).
+function G.Missing(playerClass)
+    local entries = G.CLASSES[playerClass or ""]
     if not entries then return {} end
     local buffs = Core.PlayerBuffs()
     if not buffs then return nil end
@@ -248,7 +260,7 @@ function G.Missing(class)
                 if entry.kind == "self" then
                     if not has and not (entry.form and shapeshifted()) then out[#out + 1] = line end
                 else
-                    if not has then
+                    if not has and (not entry.mana or hasMana("player")) then
                         line.missing = 1
                         line.names[1] = unitName("player")
                     end
@@ -260,10 +272,10 @@ function G.Missing(class)
     end
     -- One walk per member covers every group buff.
     if #group > 0 then
-        local found, left = {}, 0
+        local found, skip, left = {}, {}, 0
         local function visit(name, id)
             for i, line in ipairs(group) do
-                if not found[i] and matches(line.m, name, id) then
+                if not found[i] and not skip[i] and matches(line.m, name, id) then
                     found[i] = true
                     left = left - 1
                 end
@@ -273,10 +285,15 @@ function G.Missing(class)
         for _, u in ipairs(others()) do
             if checkable(u) then
                 for i in pairs(found) do found[i] = nil end
-                left = #group
-                if Core.EachUnitBuff(u, visit) then
+                local mana = hasMana(u)
+                left = 0
+                for i, line in ipairs(group) do
+                    skip[i] = line.entry.mana and not mana or nil
+                    if not skip[i] then left = left + 1 end
+                end
+                if left > 0 and Core.EachUnitBuff(u, visit) then
                     for i, line in ipairs(group) do
-                        if not found[i] then
+                        if not found[i] and not skip[i] then
                             line.missing = line.missing + 1
                             line.names[#line.names + 1] = unitName(u)
                         end
@@ -296,7 +313,7 @@ end
 function G.LineText(line)
     local kind = line.entry.kind
     if kind == "group" then
-        return L["%s: %d missing"]:format(line.label, line.missing)
+        return L["%s (%d missing)"]:format(line.label, line.missing)
     elseif kind == "item" then
         return L["No healthstone in your bags"]
     end
@@ -413,7 +430,13 @@ function G.Refresh()
         end
         lines = {}
     end
-    if lines == nil then return end -- unreadable now: keep what shows
+    if lines == nil then
+        -- Unreadable out of combat (restricted content): hide rather than
+        -- show a list that may be stale, as the No XP buff reminder does.
+        last = nil
+        Hide()
+        return
+    end
     last = lines
     if #lines == 0 then Hide() else Show(lines) end
 end
@@ -436,15 +459,38 @@ Core.OnBuffsChanged(function() Queue() end)
 local events = CreateFrame("Frame")
 local EVENTS = {
     "GROUP_ROSTER_UPDATE", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "READY_CHECK",
-    "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "UPDATE_SHAPESHIFT_FORM", "SPELLS_CHANGED",
+    "PLAYER_ENTERING_WORLD", "UPDATE_SHAPESHIFT_FORM", "SPELLS_CHANGED",
     "PLAYER_ALIVE", "PLAYER_UNGHOST", "PLAYER_CONTROL_GAINED", "PLAYER_SPECIALIZATION_CHANGED",
+    "CHARACTER_POINTS_CHANGED", "PLAYER_TALENT_UPDATE",
 }
-events:SetScript("OnEvent", function(_, event)
+
+-- The class's spells (every rank and group version) whose cast can change
+-- what the box shows; any other cast is ignored. Built when turned on.
+local castSpells = {}
+local function classEntries()
+    return G.CLASSES[ns.PlayerClass and ns.PlayerClass() or ""] or {}
+end
+local function buildCastSpells()
+    for k in pairs(castSpells) do castSpells[k] = nil end
+    for _, entry in ipairs(classEntries()) do
+        for _, list in ipairs({ entry.ids or {}, entry.also or {} }) do
+            for _, id in ipairs(list) do castSpells[id] = true end
+        end
+    end
+end
+G.castSpells = castSpells -- (tests)
+
+events:SetScript("OnEvent", function(_, event, _, _, spellID)
     if event == "PLAYER_REGEN_DISABLED" then
         Hide() -- out of combat only; auras can't be read now anyway
         return
     end
     if InCombatLockdown() then return end -- leaving combat checks again
+    if event == "UNIT_SPELLCAST_SUCCEEDED" then
+        -- Out of combat only (above); a secret ID is no buff of ours.
+        local id = S.Number(spellID)
+        if not (id and castSpells[id]) then return end
+    end
     Queue()
 end)
 
@@ -452,6 +498,11 @@ end)
 function G.Apply()
     if on() then
         for _, event in ipairs(EVENTS) do pcall(events.RegisterEvent, events, event) end
+        -- Bags matter only to a class with an item entry (a healthstone).
+        buildCastSpells()
+        for _, entry in ipairs(classEntries()) do
+            if entry.kind == "item" then pcall(events.RegisterEvent, events, "BAG_UPDATE_DELAYED") end
+        end
         -- The player's casts: buffing the group sends no aura event Larder
         -- listens to (it registers the player's auras only).
         if events.RegisterUnitEvent then

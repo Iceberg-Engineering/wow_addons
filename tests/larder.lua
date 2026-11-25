@@ -1278,6 +1278,27 @@ local function suite(build)
         walks = Core.walks
         Core.PlayerBuffs()
         eq(Core.walks - walks, 1, "walked again after combat")
+        -- Combat ends with nothing read during it: the list is not trusted.
+        Core.PlayerBuffs()
+        W.combat = true; fire("PLAYER_REGEN_DISABLED")
+        W.combat = false; fire("PLAYER_REGEN_ENABLED")
+        walks = Core.walks
+        Core.PlayerBuffs()
+        eq(Core.walks - walks, 1, "a fresh walk after combat ends")
+        -- A listener that errors doesn't stop Larder's own handling.
+        Core.OnBuffsChanged(function() error("boom") end)
+        local errors = Core.listenerErrors
+        W.wellFed = false
+        fire("UNIT_AURA", "player", { removedAuraInstanceIDs = { 1 } }); advance(2)
+        eq(Core.listenerErrors - errors, 1, "the listener's error is caught")
+        eq(W.macros[GetMacroIndexByName("Larder HP")] ~= nil, true, "macros still there")
+        local _, owed = ns.GetState()
+        eq(owed, false, "Larder's handling still ran")
+        W.combat = true; W.wellFed = true
+        fire("UNIT_AURA", "player", { addedAuras = { {} } })
+        _, owed = ns.GetState()
+        eq(owed, true, "in combat an update is still owed despite the listener")
+        W.combat = false; fire("PLAYER_REGEN_ENABLED"); advance(2)
         -- A secret update payload counts as a change.
         check(Core.AurasChanged(Secret.new({ addedAuras = {} })), "a secret payload is a change")
         W.wellFed = false
@@ -1311,7 +1332,7 @@ local function suite(build)
     local function party(n)
         W.groupSize = n + 1
         for i = 1, n do
-            W.units["party" .. i] = { name = "Member" .. i, class = "WARRIOR", level = 60 }
+            W.units["party" .. i] = { name = "Member" .. i, class = "PRIEST", level = 60, maxPower = 1000 }
             W.auras["party" .. i] = {}
         end
     end
@@ -1344,10 +1365,17 @@ local function suite(build)
         check(ns.GroupBuffs.events.events.PLAYER_REGEN_ENABLED ~= nil, "leaving combat while on")
         eq(ns.GroupBuffs.events.events.UNIT_SPELLCAST_SUCCEEDED[1], "player", "the player's casts only")
         advance(1)
-        check(has("Power Word: Fortitude: 1 missing"), "a party member without Fortitude")
+        check(has("Power Word: Fortitude (1 missing)"), "a party member without Fortitude")
         -- The member gets it: the player's cast refreshes the box.
         W.auras.party1 = { { name = "Power Word: Fortitude", spellId = 10938 } }
-        fire("UNIT_SPELLCAST_SUCCEEDED", "player"); advance(1.1)
+        -- Another spell's cast queues nothing; Fortitude's does.
+        local refreshes = ns.GroupBuffs.refreshes
+        fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", 133); advance(1.1)
+        eq(ns.GroupBuffs.refreshes, refreshes, "an unrelated cast refreshes nothing")
+        fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-2", Secret.new(10938)); advance(1.1)
+        eq(ns.GroupBuffs.refreshes, refreshes, "a secret spell ID refreshes nothing")
+        eq(ns.GroupBuffs.events.events.BAG_UPDATE_DELAYED, nil, "no bag events for a priest")
+        fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-3", 10938); advance(1.1)
         eq(ns.GroupBuffs.GetFrame():IsShown(), false, "hidden when nobody misses anything")
         slash("groupbuffs off")
         eq(next(ns.GroupBuffs.events.events), nil, "events dropped when off")
@@ -1376,7 +1404,7 @@ local function suite(build)
             party(2)
             slash("groupbuffs on"); advance(1)
             local label = ns.GroupBuffs.Label(entry)
-            local text = entry.kind == "group" and (label .. ": 3 missing")
+            local text = entry.kind == "group" and (label .. " (3 missing)")
                 or entry.kind == "item" and "No healthstone in your bags" or (label .. " is not on")
             check(not has(text), tag .. ": not asked for while the spell isn't known")
             known[spell] = true
@@ -1387,13 +1415,13 @@ local function suite(build)
                 local top = entry.ids[#entry.ids]
                 W.extraBuff = { name = "Something else", spellId = top }
                 fire("UNIT_AURA", "player", { addedAuras = { {} } }); advance(1.1)
-                check(has(label .. ": 2 missing"), tag .. ": any rank on the player counts")
+                check(has(label .. " (2 missing)"), tag .. ": any rank on the player counts")
                 W.auras.party1 = { { name = "x", spellId = (entry.also or entry.ids)[1] } }
                 fire("GROUP_ROSTER_UPDATE"); advance(1.1)
-                check(has(label .. ": 1 missing"), tag .. ": the group version counts")
+                check(has(label .. " (1 missing)"), tag .. ": the group version counts")
                 W.auras.party2 = { { name = entry.english[1], spellId = 1 } }
                 fire("READY_CHECK"); advance(1.1)
-                check(not has(label .. ": 1 missing") and not has(text), tag .. ": matched by name too")
+                check(not has(label .. " (1 missing)") and not has(text), tag .. ": matched by name too")
             elseif entry.kind == "self" then
                 W.extraBuff = { name = "x", spellId = entry.ids[#entry.ids] }
                 fire("UNIT_AURA", "player", { addedAuras = { {} } }); advance(1.1)
@@ -1403,6 +1431,7 @@ local function suite(build)
                 fire("UPDATE_SHAPESHIFT_FORM"); advance(1.1)
                 check(not has(text), tag .. ": gone in a form")
             elseif entry.kind == "item" then
+                check(ns.GroupBuffs.events.events.BAG_UPDATE_DELAYED ~= nil, tag .. ": bag events for an item entry")
                 bag({ { 19013 } })
                 fire("BAG_UPDATE_DELAYED"); advance(1.1)
                 check(not has(text), tag .. ": gone with a healthstone in the bags")
@@ -1442,7 +1471,7 @@ local function suite(build)
         W.units.party2.offline = true
         W.units.party3.far = true
         slash("groupbuffs on"); advance(1.1)
-        check(has("Arcane Intellect: 1 missing"), "only the one that counts: " .. table.concat(lines(), "; "))
+        check(has("Arcane Intellect (1 missing)"), "only the one that counts: " .. table.concat(lines(), "; "))
         local f = ns.GroupBuffs.GetFrame()
         f.scripts.OnEnter(f)
         check(GameTooltip:Text():find("Arcane Intellect: Member4", 1, true), "the tooltip names who misses it")
@@ -1457,7 +1486,7 @@ local function suite(build)
         slash("status")
         local said = false
         for _, line in ipairs(W.printed) do
-            if line:find("Group buff reminder: Arcane Intellect: 1 missing", 1, true) then said = true end
+            if line:find("Group buff reminder: Arcane Intellect (1 missing)", 1, true) then said = true end
         end
         check(said, "status lists what is missing")
         -- Dragging saves its own place.
@@ -1490,13 +1519,44 @@ local function suite(build)
         W.aurasSecret = true; W.auraReads = 0
         fire("GROUP_ROSTER_UPDATE"); advance(1.1)
         eq(W.auraReads, 0, "no read while auras are secret")
-        eq(f:IsShown(), true, "kept as it was")
+        eq(f:IsShown(), false, "hidden rather than stale")
         W.aurasSecret = false
-        -- The game refusing a read: no error, the box kept.
+        fire("GROUP_ROSTER_UPDATE"); advance(1.1)
+        eq(f:IsShown(), true, "back once readable")
+        -- The game refusing a read: no error, the box hidden.
         W.auraReadsRefused = true
         fire("UNIT_AURA", "player"); advance(1.1)
-        eq(f:IsShown(), true, "a refused read keeps the box")
+        eq(f:IsShown(), false, "a refused read hides the box")
         W.auraReadsRefused = false
+        groupDone()
+    end
+
+    do -- mana buffs skip members without mana; Shadow Protection and stances gone
+        groupWorld("MAGE", { 1459 })
+        W.extraBuff = { name = "Arcane Intellect", spellId = 1459 }
+        fire("UNIT_AURA", "player")
+        party(3)
+        W.units.party1.class = "WARRIOR"
+        W.units.party2.class = "PALADIN"; W.units.party2.maxPower = 0 -- (a mana class reporting none)
+        slash("groupbuffs on"); advance(1.1)
+        check(has("Arcane Intellect (1 missing)"), "a warrior and a member with no mana skipped: " .. table.concat(lines(), "; "))
+        for _, e in ipairs(ns.GroupBuffs.CLASSES.PRIEST) do
+            check(e.key ~= "shadowProtection", "no Shadow Protection by default")
+        end
+        eq(ns.GroupBuffs.CLASSES.WARRIOR, nil, "no warrior stance entry")
+        W.extraBuff = nil
+        groupDone()
+    end
+
+    do -- talent and spec changes refresh it
+        groupWorld("DRUID", { 768 })
+        ns.SetSpec("balance")
+        slash("groupbuffs on"); advance(1.1)
+        check(ns.GroupBuffs.events.events.CHARACTER_POINTS_CHANGED ~= nil, "talent points")
+        check(ns.GroupBuffs.events.events.PLAYER_TALENT_UPDATE ~= nil, "talent updates")
+        check(not has("Bear or Cat Form is not on"), "balance: no form")
+        slash("spec feral"); advance(1.1)
+        check(has("Bear or Cat Form is not on"), "/larder spec feral refreshes the box")
         groupDone()
     end
 
@@ -1510,7 +1570,7 @@ local function suite(build)
         W.units.raid40.is = "player" -- the player's own raid unit
         W.units.raid7.dead = true; W.auras.raid7 = {}
         slash("groupbuffs on"); advance(1.1)
-        check(has("Mark of the Wild: 1 missing"), "the player alone misses it in the raid")
+        check(has("Mark of the Wild (1 missing)"), "the player alone misses it in the raid")
         local refreshes = ns.GroupBuffs.refreshes
         W.auraReads = 0
         for _ = 1, 100 do fire("GROUP_ROSTER_UPDATE") end
