@@ -226,7 +226,7 @@ Linus (2026-11-25) wants to drop Enhance QoL and keep OneForAll, so nothing here
 | 5.5 | Skins: the game's damage meter (Blizzard_DamageMeter) in Fathom's look: windows, bars, fonts and the header, restyled in place like the other skins | 4.5 | Merged |
 | 5.6 | Larder: group buff reminder out of combat (missing class buffs, a healthstone in bags, stance, paladin aura or form), in party and raid on roster changes, leaving combat and ready checks, reusing Larder's one aura walk (so it waits for that part of R2.16) | R2.16 | Not started |
 | 5.7 | Units: range to target as text on the target frame ("8-20 yd") from a short ladder of spell and interact checks, a few times a second only while a target exists; nothing when the answers are secret | 2.1 | Merged |
-| 5.8 | Units: a personal resource bar (detached player health and power) on `Fathom.UnitBars` | 2.1 | Not started |
+| 5.8 | Units: a personal resource bar (detached player health and power) on `Fathom.UnitBars` | 2.1 | Merged |
 | 5.9 | DataBars: an honor track (check the Forever honor API first). Forever has no vanilla rank calls (`GetPVPRankInfo`, `UnitPVPRank`, `GetPVPThisWeekStats` are not in its API docs): its PvP rank is a renown faction (ID 2800, `C_MajorFactions.GetMajorFactionProgressionInfo`, with a weekly rank cap; Camelot `PVPRankFrame.lua`). It also keeps the retail honor level (`UnitHonor`, `UnitHonorMax`, `UnitHonorLevel`; the game's `HonorBar`, shown only in battlegrounds and world PvP). The bar shows the rank, else the honor level; off by default (DESIGN, Data bars). In-game checks pending | 4.3 | Merged |
 | 5.10 | DataBars: quest-XP overlay on Fathom's XP bar (completed quests' reward XP); off when Fathom's bar isn't shown | 4.3 | Merged |
 

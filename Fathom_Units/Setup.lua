@@ -34,6 +34,13 @@ ns.DEFAULTS = {
     -- Class power (combo points, holy power, ...) under the player frame.
     -- hideGame: hide the game's own class power bar on the player frame.
     classPower = { enabled = true, width = 220, height = 10, hideGame = true },
+    -- The personal resource bar (roadmap 5.8): your own health and power,
+    -- apart from the player frame. Off by default. show: "always",
+    -- "combat" (in combat only) or "target" (with a target or in combat).
+    -- hideGame: hide the game's Personal Resource Display (its CVar
+    -- nameplateShowSelf, turned off and given back; Personal.lua).
+    personal = { enabled = false, hideGame = false, show = "always", width = 160, height = 10,
+        showPower = true, powerHeight = 6 },
     classColours = true,    -- health in class colour (players) or reaction colour (NPCs)
     -- Heal prediction and absorbs (roadmap 3.3) on the player, target and
     -- focus frames, one set for all three: incoming heals (splitHeals:
@@ -48,6 +55,7 @@ ns.DEFAULTS.target.range = false
 -- from here), known before the first frame is drawn (roadmap R3.1).
 ns.LIMITS = {
     ["classPower.width"] = { 60, 400 }, ["classPower.height"] = { 4, 30 },
+    ["personal.width"] = { 60, 400 }, ["personal.height"] = { 4, 40 }, ["personal.powerHeight"] = { 2, 20 },
 }
 for _, key in ipairs({ "player", "target", "targettarget", "focus", "pet" }) do
     ns.LIMITS[key .. ".width"] = { 100, 400 }

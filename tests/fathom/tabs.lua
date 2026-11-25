@@ -163,7 +163,7 @@ Options.Show("Units")
 local page = Options.pages.Units
 local tabs = page.controls.tabs
 T.check(tabs ~= nil, "Unit frames page has tabs")
-T.eq(table.concat(tabs.labels, ","), "Player,Target,Target of target,Focus,Pet,Player cast bar,Target cast bar,Focus cast bar,Class power,Heals and absorbs", "the tabs")
+T.eq(table.concat(tabs.labels, ","), "Player,Target,Target of target,Focus,Pet,Player cast bar,Target cast bar,Focus cast bar,Class power,Heals and absorbs,Personal resource bar", "the tabs")
 local subs = {}
 for _, s in ipairs(Options.subButtons) do if s:IsShown() then subs[#subs + 1] = s.label.text end end
 T.eq(table.concat(subs, ","), table.concat(tabs.labels, ","), "listed under the page in the side list")
