@@ -1,6 +1,7 @@
 -- Fathom_DataBars: XP and reputation bars (roadmap 4.3), the micro menu
--- and the bag bar (4.4), an honor bar (5.9). Two bars of Fathom's own, each moved in Edit
--- Mode, updated only on the game's XP and reputation events (no polling).
+-- and the bag bar (4.4), an honor bar (5.9). Three bars of Fathom's own,
+-- each moved in Edit Mode, updated only on the game's XP, reputation and
+-- honor events (no polling).
 -- The game's status bars (the ones at the bottom of the screen) can be
 -- Fathom's, the game's, both or hidden, one choice for both (DESIGN.md,
 -- "Hiding the Blizzard frames Fathom replaces"). The micro menu and bag

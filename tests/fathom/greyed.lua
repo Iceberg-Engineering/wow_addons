@@ -220,7 +220,7 @@ local CASES = {
     { "Minimap", "map", { "Shape", "Size" }, { "Coordinates", "Gather addon buttons into a drawer" } },
     { "Minimap", "clock", { "24-hour clock", "Realm time instead of your computer's" }, {} },
     { "DataBars", "", { "XP bar", "Width", "Height", "Text", "Rested XP", "Hide at the highest level", "Reputation bar",
-        "Faction name in the text" }, { "XP and reputation bars shown" } },
+        "Faction name in the text" }, { "Status bars shown" } },
     { "DataBars", "micro", { "Buttons per row", "Spacing", "Fade until you point at it" }, {} },
     { "Units", "player", { "Width", "Height", "Power bar", "Name", "Level", "Health text" }, { "Class and reaction colours", "Incoming heals" } },
     { "Group", "party", { "Show yourself too", "Show your frame when you are not in a group", "The frames line up" }, {} },

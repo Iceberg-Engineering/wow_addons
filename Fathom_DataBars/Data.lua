@@ -286,15 +286,20 @@ Data.honor = honor
 
 --   kind ("rank" or "level"), level (the rank or honor level), title
 --   (words: "Knight", "Rank 6", "Honor level 12"), value and max (the
---   bar: 0 to max), full (the top reached), weekCap (the highest rank
+--   bar: 0 to max), full (the season's top rank reached), unknown (the
+--   rank is known but its points can't be read: the title alone), weekCap (the highest rank
 --   this week allows, 0 when unknown; ranks only), capped (that cap is
 --   reached), maxLevel (the season's top rank; ranks only)
--- Returns nil when neither can be read.
+-- Returns nil when nothing can be read. A client with the rank call
+-- (Forever) never falls back to the honor level: a nil answer there is
+-- what the game's rank panel shows as PVP_RANK_DETAIL_UNAVAILABLE, so the
+-- bar hides. Only a client without the call (live) reads the honor level.
 function Data.Honor()
     local M = _G.C_MajorFactions
-    local d = M and call(M.GetMajorFactionProgressionInfo, RANK_FACTION)
-    if type(d) == "table" and number(d.renownLevel) then
-        local level = number(d.renownLevel)
+    if M and type(M.GetMajorFactionProgressionInfo) == "function" then
+        local d = call(M.GetMajorFactionProgressionInfo, RANK_FACTION)
+        local level = type(d) == "table" and number(d.renownLevel)
+        if not level then return nil end
         local earned, threshold = number(d.renownReputationEarned), number(d.renownLevelThreshold)
         local top, cap = number(d.maxLevel) or 0, number(d.currentWeekProgressiveMaxLevel) or 0
         honor.kind, honor.level, honor.maxLevel, honor.weekCap = "rank", level, top, cap
@@ -304,9 +309,10 @@ function Data.Honor()
         else
             honor.title = title ~= "" and title or L["No rank"]
         end
-        honor.full = (top > 0 and level >= top) or not (earned and threshold and threshold > 0)
+        honor.full = top > 0 and level >= top
+        honor.unknown = not honor.full and not (earned and threshold and threshold > 0)
         honor.capped = not honor.full and cap > 0 and level >= cap
-        if honor.full then
+        if honor.full or honor.unknown then
             honor.value, honor.max = 1, 1
         else
             honor.value, honor.max = math.max(0, math.min(earned, threshold)), threshold
@@ -318,7 +324,7 @@ function Data.Honor()
     if not (level and cur and max and max > 0) then return nil end
     honor.kind, honor.level, honor.maxLevel, honor.weekCap = "level", level, 0, 0
     honor.title = L["Honor level %d"]:format(level)
-    honor.full, honor.capped = false, false
+    honor.full, honor.capped, honor.unknown = false, false, false
     honor.value, honor.max = math.max(0, math.min(cur, max)), max
     return honor
 end

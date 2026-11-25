@@ -515,8 +515,13 @@ for _, preset in ipairs({ "DPS", "Healer", "Tank" }) do
         local game = rect("BOTTOM", 0, 0, 571, 34, sw, sh)
         local bar1 = rect("BOTTOM", 0, 45, 476, 36, sw, sh) -- its default place (Fathom_ActionBars)
         local widgets = rect("TOP", 0, -15, 600, 200, sw, sh)
+        -- The game's minimap cluster (TOPRIGHT, about 256 square with the
+        -- zone text) and buffs (BuffFrame, TOPRIGHT -255, -10, growing
+        -- left: taken as 400 x 100, ten buffs and a row of debuffs).
+        local cluster = rect("TOPRIGHT", 0, 0, 256, 256, sw, sh)
+        local buffs = rect("TOPRIGHT", -255, -10, 400, 100, sw, sh)
         local mine = {}
-        for _, key in ipairs({ "xp", "rep" }) do
+        for _, key in ipairs({ "xp", "rep", "honor" }) do
             local point, x, y = E.Position("DataBars." .. key)
             local s = db[key]
             mine[key] = rect(point, x, y, s.width, s.height, sw, sh)
@@ -524,12 +529,20 @@ for _, preset in ipairs({ "DPS", "Healer", "Tank" }) do
             T.check(not meet(mine[key], game), where .. ": clear of the game's status bars")
             T.check(not meet(mine[key], bar1), where .. ": clear of Fathom's action bar 1")
             T.check(not meet(mine[key], widgets), where .. ": clear of the game's top centre widgets")
+            T.check(not meet(mine[key], cluster), where .. ": clear of the game's minimap cluster")
+            -- At 1024 wide the game's buffs reach the middle: XP and
+            -- reputation (from before 5.9) meet them there; honor doesn't.
+            if key == "honor" or sw >= 1920 then
+                T.check(not meet(mine[key], buffs), where .. ": clear of the game's buffs")
+            end
             T.check(mine[key][1] >= 0 and mine[key][3] <= sw and mine[key][2] >= 0 and mine[key][4] <= sh, where .. ": on screen")
         end
-        T.check(not meet(mine.xp, mine.rep), preset .. ": the two bars don't overlap")
+        T.check(not meet(mine.xp, mine.rep) and not meet(mine.honor, mine.xp) and not meet(mine.honor, mine.rep),
+            preset .. ": the three bars don't overlap")
     end
 end
-T.eq(pos("xp") .. "|" .. pos("rep"), "TOP,-120,-2|TOP,120,-2", "side by side at the very top, XP left")
+T.eq(pos("xp") .. "|" .. pos("rep") .. "|" .. pos("honor"), "TOP,-120,-2|TOP,120,-2|TOP,-360,-2",
+    "side by side at the very top: honor, XP, reputation")
 T.eq(xp.frame.points[1][1], "TOP", "the bar is there")
 E.ApplyPreset("DPS")
 
@@ -711,18 +724,18 @@ local function tabList(name) return table.concat(inTab[name] or {}, "|") end
 -- The XP and reputation choice opens the XP tab and the Reputation tab
 -- (one tab for both is too tall: tests/fathom/page_budget.lua).
 T.eq(tabList(""), "text:" .. page.options[1].text, "no choice above the tabs")
-T.check(tabList("XP"):find("^XP and reputation bars shown|XP bar|") ~= nil, "the XP tab opens with the choice")
-T.check(tabList("Reputation"):find("^XP and reputation bars shown|Reputation bar|") ~= nil, "so does the Reputation tab")
-T.check(tabList("Honor"):find("^XP and reputation bars shown|Honor bar|") ~= nil, "and the Honor tab")
+T.check(tabList("XP"):find("^Status bars shown|XP bar|") ~= nil, "the XP tab opens with the choice")
+T.check(tabList("Reputation"):find("^Status bars shown|Reputation bar|") ~= nil, "so does the Reputation tab")
+T.check(tabList("Honor"):find("^Status bars shown|Honor bar|") ~= nil, "and the Honor tab")
 for _, name in ipairs({ "Micro menu", "Bag bar" }) do
-    T.check(not tabList(name):find("XP and reputation bars shown", 1, true), name .. ": no XP and reputation choice")
+    T.check(not tabList(name):find("Status bars shown", 1, true), name .. ": no XP and reputation choice")
 end
 T.check(tabList("Micro menu"):find("^Micro menu shown") ~= nil, "the micro menu tab opens with its own choice")
 T.check(tabList("Bag bar"):find("^Bag bar shown") ~= nil, "the bag bar tab with its own")
 -- The two dropdowns are one setting; neither is greyed by the other.
 local choices = {}
 for _, e in ipairs(page.options) do
-    if e.label == "XP and reputation bars shown" then choices[#choices + 1] = e end
+    if e.label == "Status bars shown" then choices[#choices + 1] = e end
 end
 T.eq(#choices, 3, "the choice on the XP, Reputation and Honor tabs")
 T.check(not choices[1].enabledWhen and not choices[2].enabledWhen, "never greyed")
@@ -730,7 +743,7 @@ choices[2].set("game")
 T.eq(choices[1].get(), "game", "set on the Reputation tab, read on the XP tab")
 choices[1].set("fathom")
 T.eq(choices[2].get(), "fathom", "and back")
-local which = entry("XP and reputation bars shown")
+local which = entry("Status bars shown")
 T.eq(which.choices, F.Which.CHOICES, "the four choices")
 which.set("game")
 T.eq(manager:GetParent(), UIParent, "the page's choice applies")
