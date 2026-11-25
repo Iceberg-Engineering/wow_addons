@@ -45,14 +45,17 @@ T.eq(#player.name.points, 2, "name: a left and a right anchor")
 local nl = point(player.name, "LEFT")
 T.check(nl[2] == player.level and nl[3] == "RIGHT" and nl[4] == 4, "name follows the level")
 local nr = point(player.name, "RIGHT")
-T.check(nr[2] == player.healthText and nr[3] == "LEFT" and nr[4] == -4, "name ends where the health text starts")
+T.check(nr[2] == player.status and nr[3] == "LEFT" and nr[4] == -4, "name ends before the status word")
+local sr = point(player.status, "RIGHT")
+T.check(sr[2] == player.healthText and sr[3] == "LEFT" and sr[4] == 0, "status word ends where the health text starts")
 T.eq(player.level.textColor[1], F.Themes.builtin.raidsage.text[1], "level in the text colour, readable on the bar")
 ns.host:GetDB().player.showLevel = false
 ns.host:GetDB().player.healthText = "none"
 ns.Apply()
 nl, nr = point(player.name, "LEFT"), point(player.name, "RIGHT")
 T.check(nl[2] == player.health and nl[3] == "LEFT" and nl[4] == 6, "no level: the name starts the bar")
-T.check(nr[2] == player.health and nr[3] == "RIGHT" and nr[4] == -6, "no health text: the name runs to the bar's end")
+T.check(nr[2] == player.status and nr[3] == "LEFT", "no health text: the name still stops before the status word")
+T.check(point(player.healthText, "RIGHT")[2] == player.health, "the empty health text holds the chain at the bar's end")
 ns.host:GetDB().player.healthText = "percent"
 ns.host:GetDB().player.showLevel = true
 ns.Apply()
@@ -107,10 +110,34 @@ T.fire("PLAYER_TARGET_CHANGED")
 T.eq(target.status.text, "Dead", "dead")
 T.eq(target.healthText.text, "", "no health text when dead")
 do
-    local pt = target.status.points and target.status.points[1]
-    T.eq(pt and pt[1], "RIGHT", "the word sits where the health text would, not over the name")
-    local tr = ns.host:Color("text")
-    T.eq(target.status.textColor and target.status.textColor[1], tr, "the word in the text colour, not the faint muted one")
+    local function rightOf(fs)
+        for _, p in ipairs(fs.points or {}) do
+            if p[1] == "RIGHT" then return p end
+        end
+    end
+    local sp = rightOf(target.status)
+    T.eq(sp and sp[2], target.healthText, "the word sits at the health text's place, at the bar's end")
+    T.eq(sp and sp[3], "LEFT", "right up against the (empty) health text")
+    local np = rightOf(target.name)
+    T.eq(np and np[2], target.status, "the name stops before the word, so a long name never runs under it")
+    local function sameColour(what)
+        local want = { ns.host:Color("text") }
+        local got = target.status.textColor or {}
+        T.check(got[1] == want[1] and got[2] == want[2] and got[3] == want[3], what)
+    end
+    sameColour("the word in the text colour, not the faint muted one")
+    target:Style()
+    sameColour("still the text colour after a restyle")
+end
+-- With no health text at all (the pet frame's default) the chain still
+-- keeps the name off the word.
+do
+    local pet = ns.frames and ns.frames.pet
+    if pet then
+        local np
+        for _, p in ipairs(pet.name.points or {}) do if p[1] == "RIGHT" then np = p end end
+        T.eq(np and np[2], pet.status, "pet frame: the name stops before the word too")
+    end
 end
 
 -- Events for the frame's unit only.
