@@ -125,6 +125,15 @@ T.world.units.player.cast.endMs = 402000
 T.fire("UNIT_SPELLCAST_DELAYED", "player")
 T.eq(cb.bar.timerDuration:GetEndTime(), 402, "delay moves the end (a new duration object)")
 T.eq(cb.time.text, "2.0", "and the time left")
+-- Delayed again with the duration handed out as a secret: the fallback,
+-- relative values to the new end.
+T.world.castDurationSecret = true
+T.world.units.player.cast.endMs = 402500
+T.fire("UNIT_SPELLCAST_DELAYED", "player")
+T.eq(cb.mode, "relative", "a secret duration after a delay: relative values")
+T.eq(cb.bar.timerDuration, nil, "the secret object never reaches the bar")
+T.eq(cb.bar.max, 2500, "the delay moves the end there too")
+T.world.castDurationSecret = false
 
 -- A missed stop event: the bar notices within a quarter second.
 T.world.units.player.cast = nil

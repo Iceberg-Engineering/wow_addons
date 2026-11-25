@@ -353,7 +353,9 @@ function Core.AurasChanged(info)
     if isSecret(full) then return true end
     if full then return true end -- secret-ok
     local added, removed = info.addedAuras, info.removedAuraInstanceIDs
-    -- In combat the lists themselves are secret (probe, 2026-11-25).
+    -- A safeguard: the lists can be secret too (probe, 2026-11-25; in
+    -- combat isFullUpdate already is, so this is reached only if that
+    -- changes). Never call next() on them then.
     if isSecret(added) or isSecret(removed) then return true end
     return (type(added) == "table" and next(added) ~= nil)
         or (type(removed) == "table" and next(removed) ~= nil)
