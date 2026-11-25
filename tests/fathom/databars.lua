@@ -728,7 +728,7 @@ T.check(tabList("XP"):find("^Status bars shown|XP bar|") ~= nil, "the XP tab ope
 T.check(tabList("Reputation"):find("^Status bars shown|Reputation bar|") ~= nil, "so does the Reputation tab")
 T.check(tabList("Honor"):find("^Status bars shown|Honor bar|") ~= nil, "and the Honor tab")
 for _, name in ipairs({ "Micro menu", "Bag bar" }) do
-    T.check(not tabList(name):find("Status bars shown", 1, true), name .. ": no XP and reputation choice")
+    T.check(not tabList(name):find("Status bars shown", 1, true), name .. ": no status bars choice")
 end
 T.check(tabList("Micro menu"):find("^Micro menu shown") ~= nil, "the micro menu tab opens with its own choice")
 T.check(tabList("Bag bar"):find("^Bag bar shown") ~= nil, "the bag bar tab with its own")
