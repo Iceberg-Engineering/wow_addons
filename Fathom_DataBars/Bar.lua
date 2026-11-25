@@ -44,9 +44,12 @@ function ns.NewBar(key)
     self.rested:SetPoint("TOPLEFT", body, "TOPLEFT", 1, -1)
     self.rested:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", -1, 1)
     self.rested:Hide()
-    -- Quest XP (5.10): every quest in the log (fainter) over rested, the
-    -- quests ready to turn in over that, the fill on top. Each runs from
-    -- the bar's start, so what shows of it is the part past the one above.
+    -- Quest XP (5.10): every quest in the log (a darker colour, solid)
+    -- over rested, the quests ready to turn in over that, the fill on top.
+    -- Each runs from the bar's start, so what shows of it is the part past
+    -- the one above. Each quest part ends in a 1 px line in the empty
+    -- bar's colour (a tick, over the bars), so where it meets the next part
+    -- shows at 3:1 or more whatever that part's colour.
     local level = self.rested:GetFrameLevel()
     self.questAll = CreateFrame("StatusBar", nil, body)
     self.questDone = CreateFrame("StatusBar", nil, body)
@@ -62,6 +65,14 @@ function ns.NewBar(key)
     self.fill:SetPoint("TOPLEFT", body, "TOPLEFT", 1, -1)
     self.fill:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", -1, 1)
     self.fill:SetFrameLevel(level + 3)
+    self.ticks = {}
+    for i = 1, 2 do
+        local t = self.fill:CreateTexture(nil, "OVERLAY", nil, -1)
+        t:SetTexture(WHITE)
+        t:SetWidth(1)
+        t:Hide()
+        self.ticks[i] = t
+    end
     self.edge = Kit.Border(body, "line2")
     self.text = self.fill:CreateFontString(nil, "OVERLAY")
     self.text:SetPoint("CENTER", body, "CENTER", 0, 0)
@@ -79,8 +90,10 @@ function ns.NewBar(key)
     self.events:SetScript("OnEvent", function(_, event, ...)
         if event == PET_BATTLE_START then
             self.frame:Hide()
+            if self.OnPetBattle then self:OnPetBattle(true) end
         elseif event == PET_BATTLE_END then
             self.frame:Show()
+            if self.OnPetBattle then self:OnPetBattle(false) end
         elseif self.OnEvent then
             self:OnEvent(event, ...)
         end
@@ -115,6 +128,7 @@ function Bar:Style()
     host:SetFont(self.text, "body", TEXT_SIZE, "OUTLINE")
     self.text:SetTextColor(host:Color("text"))
     if self.colour then self:SetColour(self.colour) end
+    for _, t in ipairs(self.ticks) do t:SetVertexColor(host:Color("surface")) end
     if self.restedColour then self.rested:SetStatusBarColor(host:Color(self.restedColour)) end
     if self.restedAlpha then self.rested:SetAlpha(self.restedAlpha) end
     if self.questColour then self:QuestColours() end
@@ -152,34 +166,52 @@ function Bar:SetRested(value, max, token, alpha)
     self.rested:Show()
 end
 
-function Bar:QuestColours()
-    local r, g, b = host:Color(self.questColour)
-    self.questDone:SetStatusBarColor(r, g, b)
-    self.questDone:SetAlpha(1)
-    self.questAll:SetStatusBarColor(r, g, b)
-    self.questAll:SetAlpha(self.questAllAlpha or 1)
+-- The theme colour token over the empty bar's colour at share, as one
+-- opaque colour: solid, so what is under it never shows through.
+function ns.Blend(token, share)
+    local r, g, b = host:Color(token)
+    local br, bg, bb = host:Color("surface")
+    return r * share + br * (1 - share), g * share + bg * (1 - share), b * share + bb * (1 - share)
 end
 
-local function segment(q, v, max)
-    if v then
-        q:SetMinMaxValues(0, max)
-        q:SetValue(v)
-        q:Show()
-    else
+function Bar:QuestColours()
+    self.questDone:SetStatusBarColor(host:Color(self.questColour))
+    self.questAll:SetStatusBarColor(ns.Blend(self.questColour, self.questAllShare or 1))
+end
+
+-- One quest part up to v out of max (nil: none), and its tick: the last
+-- pixel column of the part, unless the part reaches the bar's end.
+local function segment(self, q, tick, v, max)
+    if not v then
         q:Hide()
+        tick:Hide()
+        return
     end
+    q:SetMinMaxValues(0, max)
+    q:SetValue(v)
+    q:Show()
+    local inner = (self.frame:GetWidth() or 0) - 2
+    if v >= max or inner <= 0 then
+        tick:Hide()
+        return
+    end
+    local x = math.max(1, math.floor(inner * v / max + 0.5))
+    tick:ClearAllPoints()
+    tick:SetPoint("TOPLEFT", self.body, "TOPLEFT", x, -1)
+    tick:SetPoint("BOTTOMLEFT", self.body, "BOTTOMLEFT", x, 1)
+    tick:Show()
 end
 
 -- Quest XP past the fill: the quests ready to turn in up to done, every
--- quest up to all (fainter), each out of max; nil for none. The caller
--- keeps them within max.
-function Bar:SetQuest(done, all, max, token, allAlpha)
+-- quest up to all (token blended with the empty bar at allShare), each
+-- out of max; nil for none. The caller keeps them within max.
+function Bar:SetQuest(done, all, max, token, allShare)
     if done or all then
-        self.questColour, self.questAllAlpha = token, allAlpha
+        self.questColour, self.questAllShare = token, allShare
         self:QuestColours()
     end
-    segment(self.questDone, done, max)
-    segment(self.questAll, all, max)
+    segment(self, self.questDone, self.ticks[1], done, max)
+    segment(self, self.questAll, self.ticks[2], all, max)
 end
 
 -- What the bar holds shows (true) or not (false); the frame stays.

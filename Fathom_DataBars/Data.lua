@@ -68,9 +68,10 @@ local function flag(v) return readable(v) and v == true end
 -- The reward XP of the quests in the log (forever and live source:
 -- C_QuestLog.GetNumQuestLogEntries, C_QuestLog.GetInfo(index) giving a
 -- QuestInfo, C_QuestLog.IsComplete(questID) and ReadyForTurnIn(questID),
--- and the global GetQuestLogRewardXP(questID), whose first answer is the
--- total XP). Headers, hidden quests, bonus objectives (isTask, turned in
--- on their own) and bounties are skipped. withAll: also add up every
+-- C_QuestLog.IsFailed(questID), and the global GetQuestLogRewardXP(questID),
+-- whose first answer is the total XP). Headers, hidden quests, bonus
+-- objectives (isTask, turned in on their own), bounties and failed quests
+-- (they give nothing until taken again) are skipped. withAll: also add up every
 -- other quest in the log.
 --   done, doneCount   quests ready to turn in
 --   all, allCount     every counted quest, ready ones included (0 unless
@@ -87,7 +88,7 @@ function Data.QuestXP(withAll)
         if type(info) == "table" and not flag(info.isHeader) and not flag(info.isHidden)
             and not flag(info.isTask) and not flag(info.isBounty) then
             local id = number(info.questID)
-            local reward = id and number(call(rewardXP, id))
+            local reward = id and not flag(call(Q.IsFailed, id)) and number(call(rewardXP, id))
             if reward and reward > 0 then
                 local ready = flag(call(Q.IsComplete, id)) or flag(call(Q.ReadyForTurnIn, id))
                 if ready then

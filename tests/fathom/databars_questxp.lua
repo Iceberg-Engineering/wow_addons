@@ -1,8 +1,10 @@
 -- Quest XP on Fathom's XP bar (roadmap 5.10): off by default, the reward
 -- XP of quests ready to turn in (and, with "all", the rest of the log,
--- fainter) past the fill, rested XP after it, everything stopping at the
+-- darker, solid) past the fill, rested XP after it, everything stopping at the
 -- level's end; the text and tooltip; QUEST_LOG_UPDATE coalesced into one
--- read, heard only while the setting is on and the bar has XP to show;
+-- read (and again 0.5 s after a level up), heard only while the setting is
+-- on and the bar has XP to show and is not hidden in a pet battle; failed
+-- quests skipped; end ticks at 3:1 against every part;
 -- secret values never used; the settings entry; contrast in every theme.
 local T = dofile("tests/lib/wow.lua")
 local Secret = T.Secret
@@ -67,7 +69,7 @@ T.check(ns.questEvents.events.QUEST_LOG_UPDATE, "on: QUEST_LOG_UPDATE heard")
 T.check(xp.questDone:IsShown(), "quests ready to turn in drawn")
 T.eq(xp.questDone.min .. "," .. xp.questDone.max .. "," .. xp.questDone.value, "0,10000,1800",
     "from the bar's start to XP plus the ready quests' 800 (headers, not-ready, hidden, bonus and bounty skipped)")
-T.check(not xp.questAll:IsShown(), "no fainter part with ready quests only")
+T.check(not xp.questAll:IsShown(), "no darker part with ready quests only")
 T.eq(xp.text.text, "10% +8% quests", "percent text names the quest XP")
 local r, g, b = host:Color("good")
 T.eq(table.concat({ xp.questDone.barColor[1], xp.questDone.barColor[2], xp.questDone.barColor[3] }, ","),
@@ -124,6 +126,12 @@ Q(4).xp = 4000
 T.fire("PLAYER_LEVEL_UP", 21)
 T.eq(W.questCalls - calls, #W.quests, "a level up reads the log at once")
 T.eq(xp.questDone.value, 6800, "with the new rewards")
+-- And again once the level has settled (its rewards may come late).
+calls = W.questCalls
+Q(4).xp = 3000
+T.advance(0.5)
+T.eq(W.questCalls - calls, #W.quests, "a level up reads the log again 0.5 s later")
+T.eq(xp.questDone.value, 5800, "with the settled rewards")
 
 -- Clamped to the level's end.
 Q(4).xp = 50000
@@ -144,7 +152,8 @@ ns.Apply()
 T.check(xp.questDone:IsShown() and xp.questAll:IsShown(), "both parts drawn")
 T.eq(xp.questDone.value, 2800, "ready ones: 800")
 T.eq(xp.questAll.value, 3900, "every counted quest: 1900")
-T.eq(xp.questAll.alpha, 0.6, "fainter")
+local br = ns.Blend("good", 0.6)
+T.eq(xp.questAll.barColor[1], br, "darker: green blended with the empty bar")
 T.eq(xp.text.text, "20% +8% quests", "the text names only the ready ones")
 -- Nothing ready: only the faint part.
 Q(1).complete, Q(2).ready = false, false
@@ -155,22 +164,73 @@ T.eq(xp.questAll.value, 3900, "the faint part stays")
 T.eq(xp.text.text, "20%", "and no quest XP in the text")
 Q(1).complete, Q(2).ready = true, true
 
--- Contrast: every part at least 3:1 against the empty bar in each theme.
+-- Contrast, with rested XP on too: every part past the fill side by side.
+T.fire("QUEST_LOG_UPDATE")
+T.advance(0.5)
+W.xp.rested = 1000
+T.fire("UPDATE_EXHAUSTION")
+T.check(xp.questDone:IsShown() and xp.questAll:IsShown() and xp.rested:IsShown(), "ready, all and rested drawn")
+T.eq(xp.rested.value, 4900, "rested after the whole log")
+T.eq(xp.questAll.alpha or 1, 1, "the darker part is solid: rested never shows through it")
+-- Each quest part ends in a 1 px tick in the empty bar's colour, at the
+-- part's last pixel column (234 px inside the 236 px bar).
+local t1, t2 = xp.ticks[1], xp.ticks[2]
+T.check(t1:IsShown() and t2:IsShown(), "both parts' ends ticked")
+T.eq(t1.points[1][4], 66, "the ready part's end: 2800 of 10000")
+T.eq(t2.points[1][4], 91, "the whole log's end: 3900 of 10000")
+T.eq(t1.width, 1, "1 px wide")
+-- 3:1 for every part against the empty bar, and for the tick against
+-- every part. Two parts side by side need not reach 3:1 (green and its
+-- darker blend, green and rested blue can't, at 3:1 to the empty bar
+-- too): the tick between them does.
 local checked = 0
 for key in pairs(F.Themes.builtin) do
     checked = checked + 1
     F.Themes.Set(key)
     local empty = xp.body.bg.color
-    for name, bar in pairs({ ready = xp.questDone, all = xp.questAll }) do
-        local c = bar.barColor
-        local ratio = T.contrast(T.over(c, (c[4] or 1) * (bar.alpha or 1), empty), empty)
+    local function solid(bar) return T.over(bar.barColor, (bar.barColor[4] or 1) * (bar.alpha or 1), empty) end
+    local ready, all, rested = solid(xp.questDone), solid(xp.questAll), solid(xp.rested)
+    local tick = t1.color
+    T.eq(table.concat({ tick[1], tick[2], tick[3] }, ","), table.concat({ empty[1], empty[2], empty[3] }, ","),
+        key .. ": the tick is the empty bar's colour")
+    for name, c in pairs({ ready = ready, all = all }) do
+        local ratio = T.contrast(c, empty)
         T.check(ratio >= 3, ("%s: %s quest XP %.2f:1 against the empty bar, at least 3:1"):format(key, name, ratio))
     end
-    local c = xp.questAll.barColor
-    T.eq(c[1], host:Color("good"), key .. ": a theme change recolours it")
+    for name, c in pairs({ ready = ready, all = all, rested = rested }) do
+        local ratio = T.contrast(tick, c)
+        T.check(ratio >= 3, ("%s: the tick %.2f:1 against %s, at least 3:1"):format(key, ratio, name))
+    end
+    local r, g, b = ns.Blend("good", 0.6)
+    T.eq(xp.questAll.barColor[1], r, key .. ": a theme change recolours the darker part")
+    T.eq(xp.questDone.barColor[1], host:Color("good"), key .. ": and the ready part")
 end
 T.check(checked >= 2, "every built-in theme checked")
 F.Themes.Set("raidsage")
+-- A part reaching the bar's end has no tick.
+W.xp.cur = 9000
+T.fire("PLAYER_XP_UPDATE", "player")
+T.check(t1:IsShown() and not t2:IsShown(), "the whole log past the end: no tick there")
+W.xp.cur, W.xp.rested = 2000, nil
+T.fire("PLAYER_XP_UPDATE", "player")
+T.fire("UPDATE_EXHAUSTION")
+db.xp.quest = "done"
+ns.Apply()
+T.check(not t2:IsShown(), "ready only: one tick")
+db.xp.quest = "all"
+ns.Apply()
+
+-- Failed quests count as nothing.
+W.quests[#W.quests + 1] = { id = 8, xp = 700, failed = true }
+W.quests[#W.quests + 1] = { id = 9, xp = 400, failed = true, complete = true }
+T.fire("QUEST_LOG_UPDATE")
+T.advance(0.5)
+T.eq(ns.quest.all, 1900, "failed quests are not in the whole log")
+T.eq(ns.quest.done, 800, "nor ready")
+table.remove(W.quests)
+table.remove(W.quests)
+T.fire("QUEST_LOG_UPDATE")
+T.advance(0.5)
 
 ---------------------------------------------------------------------------
 -- The tooltip
@@ -202,6 +262,18 @@ db.xp.show = true
 ns.Apply()
 T.check(ns.questEvents.events.QUEST_LOG_UPDATE, "back on: heard again")
 T.check(W.questCalls > calls, "and read again at once (it may have changed meanwhile)")
+
+-- A pet battle hides the bar: nothing heard until it ends.
+T.fire("PET_BATTLE_OPENING_START")
+T.check(not xp.frame:IsShown(), "the bar hides in a pet battle")
+T.check(not ns.questEvents.events.QUEST_LOG_UPDATE, "and stops listening")
+calls = W.questCalls
+T.fire("QUEST_LOG_UPDATE")
+T.advance(1)
+T.eq(W.questCalls, calls, "the log not read in the battle")
+T.fire("PET_BATTLE_CLOSE")
+T.check(ns.questEvents.events.QUEST_LOG_UPDATE, "listening again after it")
+T.check(W.questCalls > calls, "and the log read again at once")
 
 -- The game's bars only (Fathom's off).
 ns.SetWhich("game")
