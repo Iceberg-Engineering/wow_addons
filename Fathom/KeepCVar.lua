@@ -69,6 +69,7 @@ function Keep.Hide(module, cvar, off)
     if now == nil then return false end -- no such option on this client
     now = tostring(now)
     if now == off then return true end
+    local added
     if not find(cvar) then
         local _, _, owner = stores(cvar)
         if not owner then return false end
@@ -78,8 +79,12 @@ function Keep.Hide(module, cvar, off)
             rawset(owner, "keptCVars", t)
         end
         t[cvar] = { value = now, module = module }
+        added = t
     end
-    set(cvar, off)
+    if set(cvar, off) == false then
+        if added then added[cvar] = nil end -- the game refused: nothing to give back
+        return false
+    end
     return true
 end
 
