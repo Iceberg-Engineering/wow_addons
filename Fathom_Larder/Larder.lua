@@ -375,8 +375,10 @@ function handlers.ADDON_LOADED(name)
 end
 
 function handlers.PLAYER_ENTERING_WORLD()
-    -- After a loading screen the buffs may differ without an aura event.
+    -- After a loading screen the buffs may differ without an aura event,
+    -- and the bags are read afresh.
     Core.ForgetBuffs()
+    Core.BagsChanged()
     HookMacroUI()
     ready = true
     -- Creating a macro before the client has loaded the existing ones would
@@ -415,8 +417,15 @@ function handlers.PLAYER_REGEN_DISABLED()
     Core.ForgetBuffs()
 end
 
+-- The bags changed (once after a burst of BAG_UPDATE): the next update
+-- scans them again. Every other update reuses the last scan.
+function handlers.BAG_UPDATE_DELAYED()
+    Core.BagsChanged()
+    Generic()
+end
+
 for _, event in ipairs({
-    "BAG_UPDATE_DELAYED", "PLAYER_ALIVE",
+    "PLAYER_ALIVE",
     "PLAYER_UNGHOST", "ZONE_CHANGED_NEW_AREA", "ENABLE_XP_GAIN", "DISABLE_XP_GAIN",
     "PLAYER_TALENT_UPDATE", "SKILL_LINES_CHANGED", "CHARACTER_POINTS_CHANGED", "ACTIVE_TALENT_GROUP_CHANGED",
 }) do
