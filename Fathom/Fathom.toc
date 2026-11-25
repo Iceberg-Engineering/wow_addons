@@ -25,6 +25,7 @@ Profiles.lua
 Theme.lua
 ColourBlind.lua
 UnitBars.lua
+AuraRow.lua
 ClickCast.lua
 Kit.lua
 EditMode.lua

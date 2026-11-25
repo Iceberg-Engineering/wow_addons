@@ -67,6 +67,9 @@ local function apply()
     -- The personal resource bar (5.8): made only once switched on; the
     -- game's display is a CVar, not a frame (Personal.lua).
     ns.Personal.Apply()
+    -- Buffs and debuffs on the target and focus frames (2.14): made only
+    -- once wanted.
+    ns.Auras.Apply()
 end
 ns.Apply = apply
 
@@ -98,6 +101,7 @@ host:On("THEME_CHANGED", function()
     ns.classPower:Style()
     ns.range:Style()
     ns.Personal.Style()
+    ns.Auras.Style()
 end)
 
 ---------------------------------------------------------------------------
@@ -117,7 +121,7 @@ local HEALTH_TEXT = {
 local L = host.L
 local CARRIES = {
     player = L["The game's player frame also carries your totem bar, death knight runes and stagger, which {name} doesn't have yet. Its pet frame and class power bar have their own choices on their tabs. If you keep either of those, the totem bar, runes and stagger stay too."],
-    target = L["The game's target frame also carries the target's buffs and debuffs, which {name} doesn't have yet, and its target of target. Its cast bar has its own choice on the Target cast bar tab."],
+    target = L["The game's target frame also carries its target of target. Its cast bar has its own choice on the Target cast bar tab. {name}'s target frame shows the target's buffs and debuffs itself (the Target buffs and debuffs tab)."],
     focus = L["The game's focus frame also carries its target of target. Its cast bar has its own choice on the Focus cast bar tab."],
     pet = L["The game's pet frame stays when you hide the game's player frame."],
 }
@@ -184,6 +188,11 @@ local function frameEntries(key, title)
         key == "target" and { type = "toggle", label = L["Distance to your target"], key = "target.range",
             tip = L["Shows about how far away your target is, such as \"8-20 yd\", left of the target frame. In combat it can be less exact, and it shows nothing when the game keeps the answer hidden."] } or nil,
     })) do list[#list + 1] = e end
+    -- Buffs and debuffs (2.14): a tab of their own after the target and
+    -- focus tabs, greyed with the frame's choice.
+    if key == "target" or key == "focus" then
+        for _, e in ipairs(ns.Auras.Entries(key, title, function(e) Which.Needs(frame, e) end)) do list[#list + 1] = e end
+    end
     return list
 end
 

@@ -323,6 +323,10 @@ end
 function UnitFrame:Update()
     self:ClearMarks() -- anything marked is drawn here already
     self.display = self:DisplayUnit()
+    -- Buffs and debuffs (target and focus, Auras.lua): a full rebuild at
+    -- the container's next frame. The game sends no UNIT_AURA when the
+    -- target or focus becomes someone else.
+    if self.auras then self.auras:Refresh() end
     -- A new unit under the pointer: its tooltip, if this frame has it.
     UnitBars.RefreshTooltip(self.frame, self.display)
     if not UnitExists(self.display) then return end
