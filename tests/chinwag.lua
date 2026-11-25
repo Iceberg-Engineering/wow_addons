@@ -20,6 +20,7 @@ end
 -- Mock world
 ---------------------------------------------------------------------------
 
+local raises = 0
 local function mockObject(extra)
     local o = { shown = false, text = "", scripts = {}, hooks = {}, events = {}, lines = {}, alpha = 1 }
     local methods = {
@@ -37,7 +38,12 @@ local function mockObject(extra)
         SetHeight = function(self, h) self.height = h end,
         SetSize = function(self, w, h) self.width, self.height = w, h end,
         SetResizeBounds = function(self, ...) self.resizeBounds = { ... } end,
-        GetFrameLevel = function() return 1 end,
+        GetFrameLevel = function(self) return rawget(self, "level") or 1 end,
+        SetFrameLevel = function(self, l) self.level = l end,
+        SetToplevel = function(self, on) self.toplevel = on end,
+        -- The client puts a raised frame above the others in its strata:
+        -- the order of raises is what the tests read.
+        Raise = function(self) raises = raises + 1 self.raisedAt = raises end,
         GetFont = function() return "font" end,
         SetScript = function(self, name, fn) self.scripts[name] = fn end,
         GetScript = function(self, name) return self.scripts[name] end,
@@ -684,6 +690,26 @@ do
     eq(last(zv), "[Zed-Firemaw]: sup", "my reply in Zed's window too")
     cf1:AddMessage("[Amy] whispers: hi", 1, 0.5, 1, 6, nil, nil, "CHAT_MSG_WHISPER", { "hi", "Amy" })
     eq(#profile.windows, nWin + 2, "another window for Amy")
+    -- Stacking: each window above the ones before it, with room for its
+    -- children, whatever order the game would otherwise pick.
+    local main, zf, af = Windows.Frame(1), Windows.Frame(nWin + 1), Windows.Frame(nWin + 2)
+    eq(main:GetFrameLevel(), 1, "the main window lowest")
+    check(zf:GetFrameLevel() > main.grip:GetFrameLevel() and zf:GetFrameLevel() > main.toEnd:GetFrameLevel(),
+        "a whisper window above the main window and its buttons")
+    check(af:GetFrameLevel() > zf:GetFrameLevel() + 10, "the next above that, with room for its children")
+    check(main.toplevel and zf.toplevel, "clicking a window raises it (top-level)")
+    check(af.raisedAt ~= nil, "a new whisper window comes to the front")
+    cf1:AddMessage("[Zed] whispers: again", 1, 0.5, 1, 6, nil, nil, "CHAT_MSG_WHISPER", { "again", "Zed-Firemaw" })
+    check(zf.raisedAt and zf.raisedAt > af.raisedAt, "a whisper in Zed's window brings it to the front")
+    cf1:AddMessage("[Amy] whispers: me too", 1, 0.5, 1, 6, nil, nil, "CHAT_MSG_WHISPER", { "me too", "Amy" })
+    check(af.raisedAt > zf.raisedAt, "and one in Amy's brings hers")
+    local before = raises
+    cf1:AddMessage("[Amy] says: hello", 1, 1, 1, 1, nil, nil, "CHAT_MSG_SAY", { "hello", "Amy" })
+    eq(raises, before, "other chat raises nothing")
+    Windows.Build(profile)
+    eq(main:GetFrameLevel(), 1, "a rebuild keeps the order: main")
+    check(zf:GetFrameLevel() < af:GetFrameLevel() and zf:GetFrameLevel() > main:GetFrameLevel(), "and the whisper windows above it")
+    eq(Windows.Level(nWin + 1), zf:GetFrameLevel(), "levels come from the window's place, as after a /reload")
     check(last(zv) ~= "[Amy] whispers: hi", "Amy's whisper not in Zed's window")
     local f1 = Windows.Frame(1)
     f1.unread[2] = true

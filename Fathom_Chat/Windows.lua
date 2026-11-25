@@ -12,6 +12,23 @@ ns.Windows = Windows
 local HISTORY = 1000 -- lines kept for rebuilding tabs when their filters change
 local history, head, count = {}, 0, 0
 local frames = {} -- window frames by index
+
+-- Stacking. Every window is in the LOW strata; with equal frame levels the
+-- order they overlap in was left to chance (after a /reload a whisper
+-- window could draw under the main one). So window i starts at its own
+-- level, LEVEL_STEP apart: higher windows above lower ones, with room for
+-- each window's children (the bar and tabs +1 to +3, the lines +1, the
+-- grip and "to the newest line" button +10, the input box's background).
+-- Windows are top-level, so clicking one raises it, and a whisper window
+-- is raised when it opens or a whisper arrives in it.
+local LEVEL_STEP = 20
+function Windows.Level(i) return 1 + (i - 1) * LEVEL_STEP end
+
+-- Brings window wi (not the main one) to the front, if it is shown.
+local function raise(wi)
+    local f = wi and wi ~= 1 and frames[wi]
+    if f and f:IsShown() and f.Raise then f:Raise() end
+end
 local ownViews = {} -- [view] = true, every Chinwag message view
 local profile -- the active settings (set by Windows.Build)
 
@@ -151,6 +168,7 @@ function Windows.PopOutWhisper(chatType, target, source)
         profile.windows[wi].selected = ti
         Windows.Redraw(wi)
     end
+    raise(wi)
 end
 
 function Windows.CopyTab(wi, ti)
@@ -187,11 +205,12 @@ function Windows.Add(text, r, g, b, rec)
     local e = { text = text, r = r or 1, g = g or 1, b = b or 1, rec = rec, time = time() }
     remember(e)
     if not profile then return end
-    local madeWi
+    local madeWi, whisperWi
     if rec and rec.whisper ~= nil and profile.whisperWindows ~= "off" then
         -- Unknown partner (secret name): a tab of its own ("?").
         local wi, ti, made, added = Core.WhisperTarget(profile, profile.whisperWindows,
             Core.WhisperTabKey(rec), rec.whisperName)
+        whisperWi = wi
         if made then
             Windows.Build(profile, true) -- the new window replays history, this line included
             madeWi = wi
@@ -219,6 +238,8 @@ function Windows.Add(text, r, g, b, rec)
             end
         end
     end
+    -- The whisper's window to the front (it may overlap the main one).
+    raise(whisperWi)
 end
 
 ---------------------------------------------------------------------------
@@ -397,6 +418,8 @@ local function makeWindow(i)
     f.index = i
     f.views, f.tabs, f.unread = {}, {}, {}
     f:SetFrameStrata("LOW")
+    f:SetFrameLevel(Windows.Level(i)) -- before any child is made
+    if f.SetToplevel then f:SetToplevel(true) end
     f:SetMovable(true)
     f:SetResizable(true)
     f:SetClampedToScreen(true)
