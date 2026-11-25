@@ -30,6 +30,7 @@ DB.ACCOUNT = {
     fonts = {},          -- [body|bodyBold|head|mono] = font file over every theme's (Theme.lua, Themes.Font)
     frameText = 1,       -- text on Fathom's frames in the world, as a factor (Themes.FrameText)
     windowText = 1,      -- text in Fathom's windows, as a factor (Themes.WindowText, from the next login)
+    outline = "none",    -- outline on Fathom's text: none, outline, thick, mono (Themes.Outline)
     minimap = { hide = false, angle = 185 }, -- the minimap button (Minimap.lua; keep the angle in step)
     global = {},         -- [moduleKey] = settings, for global-scope modules
     profiles = { ["?"] = { theme = "raidsage" } }, -- [profileName][moduleKey] = settings; .theme = theme name
@@ -440,6 +441,11 @@ function DB.Repair(account, char)
             account[key] = nil
             fixed[#fixed + 1] = key
         end
+    end
+    local outline = rawget(account, "outline")
+    if outline ~= nil and type(outline) ~= "string" then
+        account.outline = nil
+        fixed[#fixed + 1] = "outline"
     end
     repairTables(char, CHAR_TABLES, "character ", fixed)
     local o = rawget(char, "override")

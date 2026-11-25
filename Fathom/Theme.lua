@@ -555,14 +555,16 @@ function Themes.Delete(name)
     return true
 end
 
--- Set a font string's font from the theme. A refused file (missing, or not
--- loaded yet) falls back to the theme's own font for the role, then to the
--- game's font.
+-- Set a font string's font from the theme, with the account's outline. A
+-- refused file (missing, or not loaded yet) falls back to the theme's own
+-- font for the role, then to the game's font.
 function Themes.SetFont(fs, which, size, flags)
     local t = ns.theme or Themes.builtin.raidsage
     local file = Themes.Font(which)
     size = size or t.fontSize
-    flags = flags or ""
+    -- Text asking for no outline takes the account's (Themes.Outline);
+    -- text with flags of its own (a count on an icon) keeps them.
+    if flags == nil or flags == "" then flags = Themes.OutlineFlags() end
     if fs:SetFont(file, size, flags) then return end
     local own = t.fonts and (t.fonts[which] or t.fonts.body)
     if own and own ~= file and fs:SetFont(own, size, flags) then return end
@@ -750,10 +752,44 @@ function Themes.SetFrameText(v)
     Themes.Apply(true)
 end
 
+-- An outline on all of Fathom's text (account-wide, like the fonts): the
+-- flags Themes.SetFont gives text that asks for none. "none" is the look
+-- without the setting; text with flags of its own keeps them.
+Themes.OUTLINES = {
+    { value = "none", text = "None", flags = "" },
+    { value = "outline", text = "Outline", flags = "OUTLINE" },
+    { value = "thick", text = "Thick outline", flags = "THICKOUTLINE" },
+    { value = "mono", text = "Monochrome", flags = "MONOCHROME" },
+}
+local OUTLINE_FLAGS = {}
+for _, o in ipairs(Themes.OUTLINES) do OUTLINE_FLAGS[o.value] = o.flags end
+-- The saved outline (what the settings page shows); anything unknown is
+-- "none".
+function Themes.OutlineSetting()
+    local v = ns.DB.account and rawget(ns.DB.account, "outline")
+    return OUTLINE_FLAGS[v] and v or "none"
+end
+-- The outline in use (changes when the theme is applied, as fonts do).
+function Themes.Outline()
+    local t = ns.theme
+    return t and t.outline or Themes.OutlineSetting()
+end
+function Themes.OutlineFlags()
+    return OUTLINE_FLAGS[Themes.Outline()] or ""
+end
+
+function Themes.SetOutline(v)
+    if not OUTLINE_FLAGS[v] then return false end
+    ns.DB.account.outline = v
+    Themes.Apply(true)
+    return true
+end
+
 -- What is in use, taken with the theme when it is applied.
 function Themes.Snapshot(t)
     t.chosenFonts = chosenNow()
     t.frameText = Themes.FrameTextSetting()
+    t.outline = Themes.OutlineSetting()
     return t
 end
 
