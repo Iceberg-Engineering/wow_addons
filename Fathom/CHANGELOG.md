@@ -23,7 +23,7 @@ Fathom's first release: a complete, lightweight replacement for the game's inter
 - When you ask a hidden game frame back and it needs a /reload, the settings window says so in its reload bar, not only in chat.
 - The small prompt that offers new parts no longer draws its rows over each other when their text runs to two or three lines.
 - A minimap button: left-click for settings, right-click for Edit Mode, drag it around the minimap. Hide it in `/fathom` or with `/fathom minimap button off`; Fathom is also in the game's addon menu by the minimap.
-- Fathom's frames no longer overlap where they start: action bars 4 and 5 sit under the minimap with slightly smaller buttons, the minimap button moved off the frame rate and latency lines, and the personal resource bar sits clear of the target cast bar. Frames you already moved in Edit Mode, and a minimap button you dragged, stay where you put them (bars 4 and 5 take the smaller buttons unless you set a size).
+- Fathom's frames no longer overlap where they start: action bars 4 and 5 sit under the minimap with slightly smaller buttons, the minimap button moved off the frame rate and latency lines, and the personal resource bar sits clear of the target cast bar. Frames you already moved in Edit Mode, and a minimap button you dragged, stay where you put them (bars 4 and 5 take smaller, closer buttons unless you set a size or spacing).
 
 ### Which frame shows
 
