@@ -405,8 +405,14 @@ function handlers.PLAYER_LEVEL_UP(level)
 end
 
 function handlers.PLAYER_REGEN_ENABLED()
+    -- Buffs may have changed in combat with no read to notice it.
+    Core.ForgetBuffs()
     -- Always rebuild after combat: cooldowns and stacks have likely changed.
     RequestUpdate()
+end
+
+function handlers.PLAYER_REGEN_DISABLED()
+    Core.ForgetBuffs()
 end
 
 for _, event in ipairs({
@@ -426,21 +432,21 @@ handlers.GET_ITEM_INFO_RECEIVED = DataLoaded
 handlers.SPELL_DATA_LOAD_RESULT = DataLoaded
 
 -- Larder's one UNIT_AURA handler. A real change (not a duration or stack
--- refresh) drops the shared buff list and tells its listeners (the
--- reminders, Core.OnBuffsChanged); the next read walks the buffs once for
--- all of them. Here only the Well Fed buff matters.
+-- refresh) drops the shared buff list, does Larder's own check, then tells
+-- the listeners (the reminders, Core.OnBuffsChanged); the next read walks
+-- the buffs once for all of them. Here only the Well Fed buff matters.
 function handlers.UNIT_AURA(unit, updateInfo)
     if unit ~= "player" then return end
     if not ns.Core.AurasChanged(updateInfo) then return end
-    ns.Core.BuffsChanged()
-    -- Auras are secret in combat; check again when combat ends.
+    ns.Core.ForgetBuffs()
+    -- Larder's own handling first, then the listeners (each under pcall).
     if InCombatLockdown() then
+        -- Auras are secret in combat; check again when combat ends.
         MarkPending()
-        return
-    end
-    if HasWellFed() ~= wellFed then
+    elseif HasWellFed() ~= wellFed then
         Generic()
     end
+    ns.Core.BuffsChanged()
 end
 
 -- Fires on many item and spell uses. Cooldowns only matter for the start of
@@ -633,6 +639,7 @@ local function Slash(msg)
         end
         if ok then
             ns.SetSpec(arg)
+            if ns.GroupBuffs then ns.GroupBuffs.Queue() end
             local _, spec, auto = ActiveSpec()
             Print(("buff food rated for %s%s."):format(ns.Buff.SpecLabel(spec), auto and " (detected)" or ""))
         else
