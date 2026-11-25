@@ -143,22 +143,59 @@ honor.body:GetScript("OnEnter")(honor.body)
 T.check(tipHas("You are at the highest rank this season."), "the tooltip says so")
 honor.body:GetScript("OnLeave")(honor.body)
 
--- Secret numbers: never used in maths; the bar shows full, not a guess.
-W.progression[2800] = { renownLevel = 6, renownReputationEarned = Secret.new(250),
-    renownLevelThreshold = 1000, maxLevel = 14, currentWeekProgressiveMaxLevel = 8 }
-local ok, err = pcall(T.fire, "UPDATE_FACTION")
-T.check(ok, "secret rank points don't error: " .. tostring(err))
-T.eq(honor.fill.value .. "/" .. honor.fill.max, "1/1", "secret: a full bar")
+-- Unknown points (secret, or a threshold of 0): never used in maths, and
+-- never called the top rank: the title alone, in the honor colour, and no
+-- highest-rank line.
+local orange = "0.9,0.45,0.1"
+local function fillColour()
+    return table.concat({ honor.fill.barColor[1], honor.fill.barColor[2], honor.fill.barColor[3] }, ",")
+end
+for what, p in pairs({
+    ["secret points"] = { renownLevel = 6, renownReputationEarned = Secret.new(250), renownLevelThreshold = 1000 },
+    ["a secret threshold"] = { renownLevel = 6, renownReputationEarned = 250, renownLevelThreshold = Secret.new(1000) },
+    ["a threshold of 0"] = { renownLevel = 6, renownReputationEarned = 0, renownLevelThreshold = 0 },
+}) do
+    p.maxLevel, p.currentWeekProgressiveMaxLevel = 14, 8
+    W.progression[2800] = p
+    local ok, err = pcall(T.fire, "UPDATE_FACTION")
+    T.check(ok, what .. ": no error: " .. tostring(err))
+    T.check(honor:IsShowing(), what .. ": shown")
+    T.eq(honor.text.text, "Knight", what .. ": the title alone")
+    T.eq(fillColour(), orange, what .. ": in the honor colour, not the top rank's")
+    honor.body:GetScript("OnEnter")(honor.body)
+    T.check(tipHas("Rank 6: Knight"), what .. ": the tooltip names the rank")
+    T.check(not tipHas("You are at the highest rank this season."), what .. ": not called the top rank")
+    T.check(not tipHas("0 / 0 (0%)"), what .. ": no numbers")
+    honor.body:GetScript("OnLeave")(honor.body)
+end
+-- The top rank needs a known top: maxLevel 0 is not the top.
+W.progression[2800] = { renownLevel = 6, renownReputationEarned = 250, renownLevelThreshold = 1000, maxLevel = 0,
+    currentWeekProgressiveMaxLevel = 0 }
+T.fire("UPDATE_FACTION")
+T.eq(honor.text.text, "Knight 25%", "no known top: progress as usual")
+-- The game's own "rank and title" string in the tooltip when it has one.
+_G.PVP_RANK_NUMBER_AND_TITLE = "Rank %d - %s"
+honor.body:GetScript("OnEnter")(honor.body)
+T.check(tipHas("Rank 6 - Knight"), "the game's PVP_RANK_NUMBER_AND_TITLE")
+honor.body:GetScript("OnLeave")(honor.body)
+_G.PVP_RANK_NUMBER_AND_TITLE = nil
 W.progression[2800].renownLevel = Secret.new(6)
-ok, err = pcall(T.fire, "UPDATE_FACTION")
+local ok, err = pcall(T.fire, "UPDATE_FACTION")
 T.check(ok, "a secret rank doesn't error: " .. tostring(err))
 T.check(not honor:IsShowing(), "a secret rank: nothing to show")
 
----------------------------------------------------------------------------
--- The honor level (live): no rank faction on this client.
----------------------------------------------------------------------------
+-- Forever with no rank answer (its rank panel says
+-- PVP_RANK_DETAIL_UNAVAILABLE): hidden, never the honor level instead.
 W.progression[2800] = nil
 W.honorLevel = { level = 12, cur = 300, max = 1200 }
+T.fire("UPDATE_FACTION")
+T.check(not honor:IsShowing(), "the rank call answers nil: hidden, no honor level")
+
+---------------------------------------------------------------------------
+-- The honor level (live): no rank call on this client.
+---------------------------------------------------------------------------
+local progressionInfo = C_MajorFactions.GetMajorFactionProgressionInfo
+C_MajorFactions.GetMajorFactionProgressionInfo = nil
 T.fire("HONOR_XP_UPDATE", "player")
 T.check(honor:IsShowing(), "the honor level shows")
 T.eq(honor.text.text, "Honor level 12 25%", "the honor level and its progress")
@@ -178,6 +215,8 @@ T.check(not honor:IsShowing(), "nothing to fill: hidden")
 W.honorLevel = nil
 T.fire("HONOR_XP_UPDATE", "player")
 T.check(not honor:IsShowing(), "neither: hidden")
+
+C_MajorFactions.GetMajorFactionProgressionInfo = progressionInfo
 
 ---------------------------------------------------------------------------
 -- The four-way choice and switching off.
@@ -220,24 +259,25 @@ for _, e in ipairs(page.options) do
         inHonor[#inHonor + 1] = e.label or e.type
     end
 end
-T.eq(table.concat(inHonor, "|"), "XP and reputation bars shown|Honor bar|Width|Height|Text", "the Honor tab")
+T.eq(table.concat(inHonor, "|"), "Status bars shown|Honor bar|Width|Height|Text", "the Honor tab")
 for _, e in ipairs(page.options) do
     if e.key == "honor.show" then T.check(e.tip:find("Off until you tick it%.$"), "its tip says it starts off") end
 end
 
 ---------------------------------------------------------------------------
--- Place: right of the reputation bar, clear of the game's top centre
--- widgets (TOP, y -15, 600 px wide) and on screen at 1024 wide.
+-- Place: left of the XP bar, mirroring reputation, clear of the game's
+-- top centre widgets (TOP, y -15, 600 px wide) and on screen at 1024 wide
+-- (tests/fathom/databars.lua checks the minimap cluster and buffs).
 ---------------------------------------------------------------------------
 local E = F.EditMode
 local point, x, y = E.Position("DataBars.honor")
-T.eq(table.concat({ point, x, y }, ","), "TOP,360,-2", "right of reputation at the very top")
+T.eq(table.concat({ point, x, y }, ","), "TOP,-360,-2", "left of XP at the very top")
 for _, sw in ipairs({ 1920, 1024 }) do
     local left = sw / 2 + x - db.honor.width / 2
     local right = left + db.honor.width
-    T.check(left > sw / 2 + 120 + db.rep.width / 2, sw .. ": clear of the reputation bar")
-    T.check(left > sw / 2 + 300 or y - db.honor.height > -15, sw .. ": clear of the widgets")
-    T.check(right <= sw, sw .. ": on screen")
+    T.check(right < sw / 2 - 120 - db.xp.width / 2, sw .. ": clear of the XP bar")
+    T.check(right < sw / 2 - 300 or y - db.honor.height > -15, sw .. ": clear of the widgets")
+    T.check(left >= 0, sw .. ": on screen")
 end
 
 -- Logout: the default isn't saved.

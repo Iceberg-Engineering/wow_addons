@@ -284,7 +284,7 @@ function ns.UpdateHonor()
     local text = ""
     if s.text ~= "none" then
         -- The rank in words before the numbers ("Knight 27%").
-        text = d.full and d.title or L["%s %s"]:format(d.title, Data.Text(s.text, d.value, d.max))
+        text = (d.full or d.unknown) and d.title or L["%s %s"]:format(d.title, Data.Text(s.text, d.value, d.max))
         if d.capped then text = L["%s (this week's cap)"]:format(text) end
     end
     honorBar:SetColour(d.full and DONE_COLOUR or HONOR_COLOUR)
@@ -302,14 +302,16 @@ honorBar.Tip = function(tip)
     if not d then return end
     if d.kind == "rank" then
         tip:SetText(L["PvP rank"])
-        tip:AddLine(d.level > 0 and L["Rank %d: %s"]:format(d.level, d.title) or d.title, 1, 1, 1)
+        local both = _G.PVP_RANK_NUMBER_AND_TITLE
+        if type(both) ~= "string" then both = L["Rank %d: %s"] end
+        tip:AddLine(d.level > 0 and both:format(d.level, d.title) or d.title, 1, 1, 1)
     else
         tip:SetText(L["Honor"])
         tip:AddLine(d.title, 1, 1, 1)
     end
     if d.full then
         line(tip, L["You are at the highest rank this season."], "muted")
-    else
+    elseif not d.unknown then
         tip:AddLine(L["%s / %s (%d%%)"]:format(Data.Number(d.value), Data.Number(d.max), Data.Percent(d.value, d.max)), 1, 1, 1)
         tip:AddLine(L["%s to go"]:format(Data.Number(d.max - d.value)), 1, 1, 1)
     end
@@ -352,8 +354,11 @@ ns.Apply = apply
 -- (UIWidgetTopCenterContainerFrame: TOP, y -15, growing down; live
 -- Blizzard_UIWidgetTopCenterFrame.xml) show in delves, battlegrounds,
 -- arenas, scenarios and zone events, so the bars end above it, at y -12.
--- Honor goes right of reputation, past the widgets' 600 px (5.9).
-ns.PLACES = { xp = { "TOP", -120, -2 }, rep = { "TOP", 120, -2 }, honor = { "TOP", 360, -2 } }
+-- Honor goes left of XP, mirroring reputation (5.9): right of reputation
+-- it met the game's buffs (BuffFrame, TOPRIGHT -255, -10) at 1920 wide and
+-- the minimap cluster at 1024. Fathom's own frames up there (the raid
+-- frames, TOPLEFT 240, -24 or lower) start below its 12 px.
+ns.PLACES = { xp = { "TOP", -120, -2 }, rep = { "TOP", 120, -2 }, honor = { "TOP", -360, -2 } }
 local function movable(bar, key, label)
     local p = ns.PLACES[key]
     host:AddMovable(bar.frame, key, { label = label, point = p[1], x = p[2], y = p[3] })
@@ -377,7 +382,7 @@ end)
 
 local Which = Fathom.Which
 local WHICH = {
-    label = L["XP and reputation bars shown"], host = host, apply = apply, noun = L["status bars"], plural = true,
+    label = L["Status bars shown"], host = host, apply = apply, noun = L["status bars"], plural = true,
     tip = L["{name}'s: its own XP, reputation and honor bars, which move in Edit Mode. The game's: its status bars at the bottom of the screen, which also carry artifact and other bars {name} doesn't have. Both, or neither."],
     settings = function() return host:GetDB() end,
     -- Fathom puts the game's bars back without a reload.
@@ -404,7 +409,7 @@ local function size(key)
 end
 
 -- Only the intro sits above the tabs: Kit shows entries before the first
--- tab above every tab, so the XP and reputation choice there showed on the
+-- tab above every tab, so the status bars choice there showed on the
 -- micro menu and bag bar tabs too. It opens the XP tab and the Reputation
 -- tab instead (one setting, two dropdowns). One tab for both would be
 -- taller than a section may be (tests/fathom/page_budget.lua).
