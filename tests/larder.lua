@@ -32,7 +32,10 @@ local BUILDS = {
 -- W.wellFedSpell and its name W.wellFedName), Well-Rested (W.wellRested),
 -- one more (W.extraBuff), and a name the client hides (W.secretBuffName).
 local function playerBuffs(W)
-    local list = { { name = W.secretBuffName and Secret.new("Power Word: Fortitude") or "Power Word: Fortitude", spellId = 1243 } }
+    local list = {}
+    if not W.noFortitude then
+        list[1] = { name = W.secretBuffName and Secret.new("Power Word: Fortitude") or "Power Word: Fortitude", spellId = 1243 }
+    end
     if W.wellRested then table.insert(list, { name = W.wellRestedName, spellId = 429959 }) end
     if W.wellFed then table.insert(list, { name = W.wellFedName, spellId = W.wellFedSpell }) end
     if W.extraBuff then table.insert(list, W.extraBuff) end
@@ -576,7 +579,7 @@ local function suite(build)
         check(f ~= nil, "config window built")
         eq(f:IsShown(), true, "config window shown")
         eq(_G[UISpecialFrames[#UISpecialFrames]], f, "Esc closes the window")
-        eq(#f.checks, 9, "nine toggles")
+        eq(#f.checks, 10, "ten toggles")
         eq(f.checks[1].IsOn(), true, "updates toggle reflects db")
         eq(f.checks[5].IsOn(), false, "order toggle reflects db")
         check(f.hp:GetText():find("Larder HP") and f.hp:GetText():find("8950"), "HP pick line shows resting food")
@@ -596,7 +599,7 @@ local function suite(build)
 
         click(4); eq(db().buffFood, true, "buff food toggle")
         click(2); eq(db().xpFood, false, "xp food toggle")
-        click(9); eq(db().perCharacter, false, "per character toggle")
+        click(10); eq(db().perCharacter, false, "per character toggle")
 
         -- Turning updates off stops rebuilds; Rebuild now after turning on works.
         click(1); eq(db().enabled, false, "updates toggle")
@@ -635,7 +638,7 @@ local function suite(build)
         advance(1)
 
         -- Character-macro toggle explains how to move existing macros.
-        click(9)
+        click(10)
         check(W.printed[#W.printed]:find("Delete the existing Larder macros"), "per-character toggle explains")
         eq(f.word:GetText(), "larder", "wordmark in the header")
         eq(f.checks[1].label:GetText(), "Keep the macros updated automatically", "toggle label")
@@ -889,10 +892,16 @@ local function suite(build)
         bag({ { 21072, 5 } })
         fire("PLAYER_ENTERING_WORLD"); fire("UPDATE_MACROS"); advance(2)
         local r = ns.GetReminderFrame()
+        -- The buffs the test changes reach the reminder as in game: through
+        -- an aura event, which drops the shared buff list.
+        local function refresh()
+            fire("UNIT_AURA", "player")
+            ns.RefreshReminder()
+        end
         check(r and r:IsShown(), "shown while levelling outside a city without an XP buff")
         eq(r.icon.texture, 1000000 + 21072, "shows the buff food it would eat")
 
-        W.resting = true; ns.RefreshReminder()
+        W.resting = true; refresh()
         eq(r:IsShown(), false, "hidden in a city or inn")
         slash("status")
         local said = false
@@ -900,35 +909,35 @@ local function suite(build)
         check(said, "status says why the reminder is hidden")
         -- Sleeping bag: Well-Rested turns resting on outside towns too.
         W.wellRested = true
-        ns.RefreshReminder()
+        refresh()
         eq(r:IsShown(), true, "Well-Rested in the wild: resting is ignored")
-        W.mapID = 84; ns.RefreshReminder()
+        W.mapID = 84; refresh()
         eq(r:IsShown(), false, "Well-Rested in Stormwind: hidden")
-        W.mapID = nil; W.zone = "Orgrimmar"; ns.RefreshReminder()
+        W.mapID = nil; W.zone = "Orgrimmar"; refresh()
         eq(r:IsShown(), false, "Well-Rested in a capital by zone name: hidden")
         W.zone = nil; W.wellRested = false
-        W.resting = false; W.player.dead = true; ns.RefreshReminder()
+        W.resting = false; W.player.dead = true; refresh()
         eq(r:IsShown(), false, "hidden while dead")
         W.player.dead = false
-        W.player.taxi = true; ns.RefreshReminder()
+        W.player.taxi = true; refresh()
         eq(r:IsShown(), false, "hidden on a flight path")
-        W.player.taxi = false; ns.RefreshReminder()
+        W.player.taxi = false; refresh()
         eq(r:IsShown(), true, "back after landing")
         W.wellFed = true; W.wellFedSpell = 70; W.descs[70] = "Spell damage increased by 4. Experience gained from kills increased by 5%."
-        ns.RefreshReminder()
+        refresh()
         eq(r:IsShown(), false, "hidden with an XP Well Fed buff")
         W.descs[70] = "Stamina increased by 5."
-        ns.RefreshReminder()
+        refresh()
         eq(r:IsShown(), false, "Forever: Well Fed text lists only the stat, still counts")
         W.descs[70] = nil
-        ns.RefreshReminder()
+        refresh()
         eq(r:IsShown(), false, "buff text not loaded yet: still counts")
         -- A German client: the buff is "Satt", found by its spell ID's name.
         W.spellNames[19705], W.wellFedName = "Satt", "Satt"
-        ns.RefreshReminder()
+        refresh()
         eq(r:IsShown(), false, "German client: Well Fed found by spell ID")
         eq(ns.Core.AuraName("wellFed"), "Satt", "the client's own name is used")
-        W.wellFed = false; ns.RefreshReminder()
+        W.wellFed = false; refresh()
         eq(r:IsShown(), true, "German client: shows again without the buff")
         W.wellFed = true
         W.spellNames[19705], W.wellFedName = nil, "Well Fed"
@@ -943,17 +952,17 @@ local function suite(build)
         C_Spell.GetSpellName = nil
         eq(ns.Core.AuraName("wellFed"), "Well Fed", "English when the API is missing")
         C_Spell.GetSpellName = getName
-        W.wellFed = false; ns.RefreshReminder()
-        W.combat = true; W.wellFed = true; ns.RefreshReminder()
+        W.wellFed = false; refresh()
+        W.combat = true; W.wellFed = true; refresh()
         eq(r:IsShown(), true, "kept as it is in combat")
         W.combat = false; W.wellFed = false
-        W.auraReadsRefused = true; ns.RefreshReminder()
+        W.auraReadsRefused = true; refresh()
         eq(r:IsShown(), false, "secret auras: reminder hidden, no error")
         local said2 = false
         slash("status")
         for _, line in ipairs(W.printed) do if line:find("can't be read right now", 1, true) then said2 = true end end
         check(said2, "status explains unreadable buffs")
-        W.auraReadsRefused = false; ns.RefreshReminder()
+        W.auraReadsRefused = false; refresh()
         eq(r:IsShown(), true, "back once readable")
         slash("xpreminder off")
         eq(r:IsShown(), false, "turned off with /larder xpreminder off")
@@ -983,7 +992,7 @@ local function suite(build)
         eq(r.scale, 1.9, "minus button shrinks it")
         eq(cf.size:GetText(), "190%", "label follows")
         slash("config")
-        W.player.level = 60; ns.RefreshReminder()
+        W.player.level = 60; refresh()
         eq(r:IsShown(), false, "hidden at the level cap")
     end
 
@@ -1038,13 +1047,13 @@ local function suite(build)
 
         slash("config")
         local f = ns.GetConfigFrame()
-        eq(f.checks[8].IsOn(), true, "options checkbox reflects it")
-        f.checks[8].scripts.OnClick(f.checks[8])
+        eq(f.checks[9].IsOn(), true, "options checkbox reflects it")
+        f.checks[9].scripts.OnClick(f.checks[9])
         eq(b:IsShown(), false, "options checkbox hides it")
-        f.checks[8].scripts.OnClick(f.checks[8])
+        f.checks[9].scripts.OnClick(f.checks[9])
         eq(b:IsShown(), true, "and shows it again")
         slash("minimap off")
-        eq(f.checks[8].IsOn(), false, "slash command updates the open window")
+        eq(f.checks[9].IsOn(), false, "slash command updates the open window")
         slash("minimap on")
         slash("config")
     end
@@ -1095,13 +1104,19 @@ local function suite(build)
         check(not ns.xpPending[1243], "no longer waiting")
         advance(1)
 
-        -- UNIT_AURA: duration and stack refreshes are ignored by both files.
+        -- UNIT_AURA: one handler (Larder.lua's) for Larder and its reminders;
+        -- duration and stack refreshes are ignored.
+        eq(indicator.events.UNIT_AURA, nil, "the reminder has no UNIT_AURA of its own")
         timers = #W.timers
-        indicator.scripts.OnEvent(indicator, "UNIT_AURA", "player", { updatedAuraInstanceIDs = { 7 } })
+        fire("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 7 } })
         eq(#W.timers, timers, "reminder: a refreshed aura is ignored")
-        indicator.scripts.OnEvent(indicator, "UNIT_AURA", "player", { addedAuras = { {} } })
-        eq(#W.timers, timers + 1, "reminder: an added aura refreshes")
+        local refreshes = 0
+        local realRefresh = ns.RefreshReminder
+        ns.RefreshReminder = function(...) refreshes = refreshes + 1 return realRefresh(...) end
+        fire("UNIT_AURA", "player", { addedAuras = { {} } })
         advance(1)
+        ns.RefreshReminder = realRefresh
+        check(refreshes >= 1, "reminder: an added aura refreshes")
         W.auraReads = 0
         fire("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 7 } })
         eq(W.auraReads, 0, "Larder: a refreshed aura reads nothing")
@@ -1216,6 +1231,7 @@ local function suite(build)
             end
         end
         check(#W.timers > timers, "its load result refreshes the reminder")
+        fire("UNIT_AURA", "player") -- Well Fed came with an aura event
         advance(1)
         eq(ns.FindXpBuff() and true, true, "the localised name is found")
         W.spellNames[19705], W.wellFedName, W.wellFed = nil, "Well Fed", false
@@ -1236,6 +1252,276 @@ local function suite(build)
         local _, retry = Core.Rank(Core.ScanBags(), {})
         eq(retry, true, "info gone again: waits afresh instead of giving up at once")
         W.uncached[4540] = nil
+    end
+
+    do -- R2.16: one aura walk per change, shared by Larder and its reminders
+        start()
+        W.player.level = 30
+        fire("PLAYER_ENTERING_WORLD"); fire("UPDATE_MACROS"); advance(2)
+        W.auraReads = 0
+        local walks = Core.walks
+        W.wellFed = true
+        fire("UNIT_AURA", "player", { addedAuras = { {} } })
+        advance(2) -- Larder's check, its rebuild, the No XP buff reminder
+        eq(Core.walks - walks, 1, "one walk of the player's buffs for one change")
+        eq(W.auraReads, 3, "the walk reads each buff once (two buffs and the end)")
+        eq(ns.GetReminderFrame() and ns.GetReminderFrame():IsShown() or false, false, "the reminder saw the change")
+        -- A refresh-only event walks nothing; nor does an unrelated rebuild.
+        walks = Core.walks
+        fire("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 3 } })
+        fire("BAG_UPDATE_DELAYED"); advance(2)
+        eq(Core.walks - walks, 0, "no new walk without a change")
+        -- Combat drops the list: nothing read before it is trusted after.
+        W.combat = true
+        eq(Core.PlayerBuffs(), nil, "unreadable in combat")
+        W.combat = false
+        walks = Core.walks
+        Core.PlayerBuffs()
+        eq(Core.walks - walks, 1, "walked again after combat")
+        -- A secret update payload counts as a change.
+        check(Core.AurasChanged(Secret.new({ addedAuras = {} })), "a secret payload is a change")
+        W.wellFed = false
+    end
+
+    ---------------------------------------------------------------------------
+    -- Group buff reminder (roadmap 5.6)
+    ---------------------------------------------------------------------------
+
+    -- A world for the group buff reminder: the player's class, the spells
+    -- known, a form, party members (W.units, W.auras) and visibility.
+    local known = {}
+    local function groupWorld(class, spells)
+        start()
+        W.noFortitude = true -- (the other cases' player has Fortitude)
+        W.player.class = class
+        for k in pairs(known) do known[k] = nil end
+        for _, id in ipairs(spells or {}) do known[id] = true end
+        _G.C_SpellBook = { IsSpellKnown = function(id) return known[id] == true end }
+        W.form = 0
+        _G.GetShapeshiftForm = function() return W.form end
+        _G.UnitIsVisible = function(u) local d = W.units[u] return d ~= nil and not d.far end
+        W.spellTextures = {}
+        C_Spell.GetSpellTexture = function(id) return 2000000 + id end
+        fire("PLAYER_ENTERING_WORLD"); fire("UPDATE_MACROS"); advance(2)
+    end
+    local function groupDone()
+        _G.C_SpellBook, _G.GetShapeshiftForm, _G.UnitIsVisible = nil, nil, nil
+        C_Spell.GetSpellTexture = nil
+    end
+    local function party(n)
+        W.groupSize = n + 1
+        for i = 1, n do
+            W.units["party" .. i] = { name = "Member" .. i, class = "WARRIOR", level = 60 }
+            W.auras["party" .. i] = {}
+        end
+    end
+    local function lines()
+        local f = ns.GroupBuffs.GetFrame()
+        local out = {}
+        if not (f and f:IsShown()) then return out end
+        for _, row in ipairs(f.rows) do
+            if row.text:IsShown() then out[#out + 1] = row.text:GetText() end
+        end
+        return out
+    end
+    local function has(text)
+        for _, l in ipairs(lines()) do if l == text then return true end end
+        return false
+    end
+
+    do -- off by default, events only while on
+        groupWorld("PRIEST", { 1243 })
+        W.noFortitude = false; fire("UNIT_AURA", "player") -- the player has it
+        eq(db().groupBuffs, false, "off by default")
+        eq(next(ns.GroupBuffs.events.events), nil, "no events while off")
+        party(1)
+        fire("GROUP_ROSTER_UPDATE"); advance(2)
+        eq(ns.GroupBuffs.GetFrame(), nil, "nothing built while off")
+        slash("groupbuffs on")
+        eq(db().groupBuffs, true, "/larder groupbuffs on")
+        check(ns.GroupBuffs.events.events.GROUP_ROSTER_UPDATE ~= nil, "roster events while on")
+        check(ns.GroupBuffs.events.events.READY_CHECK ~= nil, "ready checks while on")
+        check(ns.GroupBuffs.events.events.PLAYER_REGEN_ENABLED ~= nil, "leaving combat while on")
+        eq(ns.GroupBuffs.events.events.UNIT_SPELLCAST_SUCCEEDED[1], "player", "the player's casts only")
+        advance(1)
+        check(has("Power Word: Fortitude: 1 missing"), "a party member without Fortitude")
+        -- The member gets it: the player's cast refreshes the box.
+        W.auras.party1 = { { name = "Power Word: Fortitude", spellId = 10938 } }
+        fire("UNIT_SPELLCAST_SUCCEEDED", "player"); advance(1.1)
+        eq(ns.GroupBuffs.GetFrame():IsShown(), false, "hidden when nobody misses anything")
+        slash("groupbuffs off")
+        eq(next(ns.GroupBuffs.events.events), nil, "events dropped when off")
+        slash("groupbuffs maybe")
+        check(W.printed[#W.printed]:find("Usage: /larder groupbuffs on or off", 1, true), "bad value explains usage")
+        -- The options window's switch.
+        slash("config")
+        local f = ns.GetConfigFrame()
+        eq(f.checks[8].IsOn(), false, "options switch reflects it")
+        f.checks[8].scripts.OnClick(f.checks[8])
+        eq(db().groupBuffs, true, "options switch turns it on")
+        f.checks[8].scripts.OnClick(f.checks[8])
+        eq(db().groupBuffs, false, "and off")
+        slash("config")
+        groupDone()
+    end
+
+    -- Every class entry: shown when the player knows the spell and it is
+    -- missing, gone once it is there, never for a spell not known.
+    for class, entries in pairs(ns.GroupBuffs.CLASSES) do
+        for _, entry in ipairs(entries) do
+            local spell = (entry.known or entry.ids)[1]
+            local tag = class .. " " .. entry.key
+            groupWorld(class, {})
+            if entry.specs then ns.SetSpec(next(entry.specs)) end
+            party(2)
+            slash("groupbuffs on"); advance(1)
+            local label = ns.GroupBuffs.Label(entry)
+            local text = entry.kind == "group" and (label .. ": 3 missing")
+                or entry.kind == "item" and "No healthstone in your bags" or (label .. " is not on")
+            check(not has(text), tag .. ": not asked for while the spell isn't known")
+            known[spell] = true
+            fire("SPELLS_CHANGED"); advance(1.1)
+            check(has(text), tag .. ": shown when missing (" .. table.concat(lines(), "; ") .. ")")
+            if entry.kind == "group" then
+                -- The highest rank on the player, a group version on one member.
+                local top = entry.ids[#entry.ids]
+                W.extraBuff = { name = "Something else", spellId = top }
+                fire("UNIT_AURA", "player", { addedAuras = { {} } }); advance(1.1)
+                check(has(label .. ": 2 missing"), tag .. ": any rank on the player counts")
+                W.auras.party1 = { { name = "x", spellId = (entry.also or entry.ids)[1] } }
+                fire("GROUP_ROSTER_UPDATE"); advance(1.1)
+                check(has(label .. ": 1 missing"), tag .. ": the group version counts")
+                W.auras.party2 = { { name = entry.english[1], spellId = 1 } }
+                fire("READY_CHECK"); advance(1.1)
+                check(not has(label .. ": 1 missing") and not has(text), tag .. ": matched by name too")
+            elseif entry.kind == "self" then
+                W.extraBuff = { name = "x", spellId = entry.ids[#entry.ids] }
+                fire("UNIT_AURA", "player", { addedAuras = { {} } }); advance(1.1)
+                check(not has(text), tag .. ": gone once up")
+            elseif entry.kind == "form" then
+                W.form = 1
+                fire("UPDATE_SHAPESHIFT_FORM"); advance(1.1)
+                check(not has(text), tag .. ": gone in a form")
+            elseif entry.kind == "item" then
+                bag({ { 19013 } })
+                fire("BAG_UPDATE_DELAYED"); advance(1.1)
+                check(not has(text), tag .. ": gone with a healthstone in the bags")
+            end
+            W.extraBuff = nil
+            groupDone()
+        end
+    end
+
+    do -- specs: a feral druid's form, not a restoration druid's
+        groupWorld("DRUID", { 768 })
+        ns.SetSpec("restoration")
+        slash("groupbuffs on"); advance(1.1)
+        check(not has("Bear or Cat Form is not on"), "restoration: no form asked for")
+        ns.SetSpec("feral")
+        fire("PLAYER_SPECIALIZATION_CHANGED"); advance(1.1)
+        check(has("Bear or Cat Form is not on"), "feral: form asked for")
+        groupDone()
+    end
+
+    do -- a paladin aura on the stance bar counts as on
+        groupWorld("PALADIN", { 465 })
+        slash("groupbuffs on"); advance(1.1)
+        check(has("A paladin aura is not on"), "no aura")
+        W.form = 2
+        fire("UPDATE_SHAPESHIFT_FORM"); advance(1.1)
+        check(not has("A paladin aura is not on"), "an aura on the stance bar")
+        groupDone()
+    end
+
+    do -- members: dead, offline, far away and unreadable ones aren't counted
+        groupWorld("MAGE", { 1459 })
+        W.extraBuff = { name = "Arcane Intellect", spellId = 1459 }
+        fire("UNIT_AURA", "player")
+        party(4)
+        W.units.party1.dead = true
+        W.units.party2.offline = true
+        W.units.party3.far = true
+        slash("groupbuffs on"); advance(1.1)
+        check(has("Arcane Intellect: 1 missing"), "only the one that counts: " .. table.concat(lines(), "; "))
+        local f = ns.GroupBuffs.GetFrame()
+        f.scripts.OnEnter(f)
+        check(GameTooltip:Text():find("Arcane Intellect: Member4", 1, true), "the tooltip names who misses it")
+        f.scripts.OnLeave(f)
+        -- A member whose buffs come back secret is skipped, not counted.
+        W.auras.party4 = { { name = Secret.new("Mark of the Wild"), spellId = Secret.new(1126) } }
+        fire("GROUP_ROSTER_UPDATE"); advance(1.1)
+        eq(f:IsShown(), false, "a secret member is skipped")
+        -- /larder status says what is missing.
+        W.auras.party4 = {}
+        fire("GROUP_ROSTER_UPDATE"); advance(1.1)
+        slash("status")
+        local said = false
+        for _, line in ipairs(W.printed) do
+            if line:find("Group buff reminder: Arcane Intellect: 1 missing", 1, true) then said = true end
+        end
+        check(said, "status lists what is missing")
+        -- Dragging saves its own place.
+        f.GetCenter = function() return 300, 400 end
+        f.scripts.OnDragStop(f)
+        eq(db().groupBuffsPos[3], 300, "its own position saved")
+        W.extraBuff = nil
+        groupDone()
+    end
+
+    do -- combat: nothing read, the box hidden, checked again after
+        groupWorld("PRIEST", { 1243 })
+        party(2)
+        slash("groupbuffs on"); advance(1.1)
+        local f = ns.GroupBuffs.GetFrame()
+        eq(f:IsShown(), true, "shown out of combat")
+        W.combat = true
+        fire("PLAYER_REGEN_DISABLED")
+        eq(f:IsShown(), false, "hidden in combat")
+        W.auraReads = 0
+        for _ = 1, 5 do fire("GROUP_ROSTER_UPDATE"); fire("UNIT_AURA", "player"); fire("READY_CHECK") end
+        advance(5)
+        ns.GroupBuffs.Refresh()
+        eq(W.auraReads, 0, "no aura read in combat")
+        eq(f:IsShown(), false, "still hidden in combat")
+        W.combat = false
+        fire("PLAYER_REGEN_ENABLED"); advance(1.1)
+        eq(f:IsShown(), true, "back after combat")
+        -- Restricted content: C_Secrets says auras are secret.
+        W.aurasSecret = true; W.auraReads = 0
+        fire("GROUP_ROSTER_UPDATE"); advance(1.1)
+        eq(W.auraReads, 0, "no read while auras are secret")
+        eq(f:IsShown(), true, "kept as it was")
+        W.aurasSecret = false
+        -- The game refusing a read: no error, the box kept.
+        W.auraReadsRefused = true
+        fire("UNIT_AURA", "player"); advance(1.1)
+        eq(f:IsShown(), true, "a refused read keeps the box")
+        W.auraReadsRefused = false
+        groupDone()
+    end
+
+    do -- a 40-player raid's roster storm: one walk a second
+        groupWorld("DRUID", { 1126 })
+        W.raid = true; W.groupSize = 40
+        for i = 1, 40 do
+            W.units["raid" .. i] = { name = "Raider" .. i, class = "MAGE", level = 60 }
+            W.auras["raid" .. i] = { { name = "Mark of the Wild", spellId = 9885 }, { name = "Other", spellId = 5 } }
+        end
+        W.units.raid40.is = "player" -- the player's own raid unit
+        W.units.raid7.dead = true; W.auras.raid7 = {}
+        slash("groupbuffs on"); advance(1.1)
+        check(has("Mark of the Wild: 1 missing"), "the player alone misses it in the raid")
+        local refreshes = ns.GroupBuffs.refreshes
+        W.auraReads = 0
+        for _ = 1, 100 do fire("GROUP_ROSTER_UPDATE") end
+        advance(0.5)
+        for _ = 1, 100 do fire("GROUP_ROSTER_UPDATE") end
+        advance(0.6)
+        eq(ns.GroupBuffs.refreshes - refreshes, 1, "200 roster events, one refresh")
+        -- 38 members walked (not the player's raid unit, not the dead one),
+        -- each to its Mark (1 read); the player from the shared list.
+        eq(W.auraReads, 38, "each member's buffs read once, up to the match")
+        groupDone()
     end
 
     eq(#W.secureCalls, 0, "never touched macros in combat (last world)")

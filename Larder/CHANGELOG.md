@@ -4,6 +4,8 @@ All notable changes to Larder. Versions follow [Semantic Versioning](https://sem
 
 ## 0.2.2 (unreleased)
 
+- New, off until you turn it on: a group buff reminder. Out of combat, a small box lists what you can cast that you or your party or raid are missing: your class buff (Fortitude, Arcane Intellect, Mark of the Wild, a blessing and others you know), your own buff such as Inner Fire, a stance, paladin aura or feral form, and a warlock's healthstone. It checks when your group changes, when you leave combat, on a ready check and after you cast. Turn it on in the options window or with `/larder groupbuffs on`.
+- Your buffs are now read once per change and shared by the macros and both reminders, instead of up to four times.
 - A damaged or hand-edited settings file no longer stops Larder loading: a setting of the wrong kind goes back to its default, a saved window position that doesn't make sense puts the window at its default place, and one line in chat names what was reset.
 - A mistyped command now says so ("Unknown command 'xyz'. Type /larder help.") instead of listing every command.
 - The "No XP buff" reminder and buff food choice now notice Well Fed in every game language, not only English. `/larder status` lists the buff names the reminder looks for.

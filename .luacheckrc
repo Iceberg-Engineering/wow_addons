@@ -37,6 +37,10 @@ local FATHOM_API = {
 }
 files["Fathom/**"] = { globals = { "Fathom", "FathomDB", "FathomCharDB", "SlashCmdList", "SLASH_FATHOM1", "BINDING_HEADER_FATHOM", "BINDING_NAME_FATHOM_LFG_TOGGLE", "Fathom_OnAddonCompartmentClick", "Fathom_OnAddonCompartmentEnter", "Fathom_OnAddonCompartmentLeave" }, read_globals = FATHOM_API }
 files["Fathom_*/**"] = { globals = { "SlashCmdList" }, read_globals = FATHOM_API }
+-- Larder's group buff reminder (Fathom_Larder/Group.lua).
+local LARDER_API = { "GetShapeshiftForm", "UnitIsVisible" }
+for _, name in ipairs(FATHOM_API) do LARDER_API[#LARDER_API + 1] = name end
+files["Fathom_Larder/**"] = { globals = { "SlashCmdList" }, read_globals = LARDER_API }
 local LFG_API = {
         "C_LFGList", "C_ChatInfo", "C_PartyInfo", "C_Timer", "C_AddOns", "GetAddOnMetadata", "CreateFrame", "UIParent",
         "UISpecialFrames", "GameTooltip", "STANDARD_TEXT_FONT", "InCombatLockdown", "IsInGroup", "UnitIsGroupLeader",
