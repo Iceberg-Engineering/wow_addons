@@ -803,7 +803,31 @@ local function charWidth(self)
     local wide = file and T.world and T.world.fontWidths and T.world.fontWidths[file] or 1
     return size / 2 * wide
 end
-function Frame:GetStringWidth() return #(tostring(self.text or "")) * charWidth(self) end
+-- Like the client: a string given a width (SetWidth, or a left and a
+-- right anchor on its parent) measures no wider than that width;
+-- GetUnboundedStringWidth is the width it would take on one line.
+local LEFTS = { LEFT = true, TOPLEFT = true, BOTTOMLEFT = true }
+local RIGHTS = { RIGHT = true, TOPRIGHT = true, BOTTOMRIGHT = true }
+local function boundWidth(self)
+    if self.width and self.width > 0 then return self.width end
+    local l, r
+    for _, q in ipairs(self.points or {}) do
+        if LEFTS[q[1]] then l = q elseif RIGHTS[q[1]] then r = q end
+    end
+    if not (l and r) then return nil end
+    -- Only anchors on the parent: { point, x, y } or { point }.
+    if (l[2] ~= nil and type(l[2]) ~= "number") or (r[2] ~= nil and type(r[2]) ~= "number") then return nil end
+    local parent = rawget(self, "parent")
+    local pw = type(parent) == "table" and parent.GetWidth and parent:GetWidth()
+    if not pw or pw <= 0 then return nil end
+    return pw - (l[2] or 0) + (r[2] or 0)
+end
+function Frame:GetUnboundedStringWidth() return #(tostring(self.text or "")) * charWidth(self) end
+function Frame:GetStringWidth()
+    local raw, bound = self:GetUnboundedStringWidth(), boundWidth(self)
+    if bound and bound > 0 and raw > bound then return bound end
+    return raw
+end
 -- Wrapped text: about 14 px a line at the width set (6 px a character),
 -- lines = ceil(GetStringWidth / width) for each line the text breaks
 -- ("\n"). A line grows with fonts over 12.5 (the text size in windows):
