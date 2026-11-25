@@ -3,7 +3,7 @@
 -- each moved in Edit Mode, updated only on the game's XP, reputation and
 -- honor events (no polling).
 -- The game's status bars (the ones at the bottom of the screen) can be
--- Fathom's, the game's, both or hidden, one choice for both (DESIGN.md,
+-- Fathom's, the game's, both or hidden, one choice for all three (DESIGN.md,
 -- "Hiding the Blizzard frames Fathom replaces"). The micro menu and bag
 -- bar are the game's own buttons moved into bars of Fathom's (Buttons.lua,
 -- MicroBags.lua). Settings follow the active profile.
