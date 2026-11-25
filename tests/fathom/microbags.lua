@@ -577,7 +577,7 @@ for _, e in ipairs(page.options) do
     if e.type == "tab" then tabs[#tabs + 1] = e.text end
     if e.tip then T.check(e.tip:find("%.$"), "tip is a sentence: " .. e.tip) end
 end
-T.eq(table.concat(tabs, ","), "XP,Reputation,Micro menu,Bag bar", "a tab each")
+T.eq(table.concat(tabs, ","), "XP,Reputation,Honor,Micro menu,Bag bar", "a tab each")
 local mw, bw = entry("Micro menu shown"), entry("Bag bar shown")
 T.eq(mw.choices, F.Which.NO_BOTH, "the micro menu: Fathom's, the game's or hidden (no both)")
 T.eq(bw.choices, F.Which.NO_BOTH, "the bag bar too")

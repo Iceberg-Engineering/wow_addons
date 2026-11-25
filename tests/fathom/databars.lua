@@ -690,7 +690,7 @@ for _, e in ipairs(page.options) do
     if e.tip then T.check(e.tip:find("%.$"), "tip is a sentence: " .. e.tip) end
     if e.type == "text" then T.check(e.text:find("%.$"), "text is a sentence") end
 end
-T.eq(table.concat(tabs, ","), "XP,Reputation,Micro menu,Bag bar", "four tabs")
+T.eq(table.concat(tabs, ","), "XP,Reputation,Honor,Micro menu,Bag bar", "five tabs")
 -- Each tab's entries; "" holds those before the first tab, which Kit
 -- shows above every tab: only the intro.
 local inTab, current = { [""] = {} }, ""
@@ -713,6 +713,7 @@ local function tabList(name) return table.concat(inTab[name] or {}, "|") end
 T.eq(tabList(""), "text:" .. page.options[1].text, "no choice above the tabs")
 T.check(tabList("XP"):find("^XP and reputation bars shown|XP bar|") ~= nil, "the XP tab opens with the choice")
 T.check(tabList("Reputation"):find("^XP and reputation bars shown|Reputation bar|") ~= nil, "so does the Reputation tab")
+T.check(tabList("Honor"):find("^XP and reputation bars shown|Honor bar|") ~= nil, "and the Honor tab")
 for _, name in ipairs({ "Micro menu", "Bag bar" }) do
     T.check(not tabList(name):find("XP and reputation bars shown", 1, true), name .. ": no XP and reputation choice")
 end
@@ -723,7 +724,7 @@ local choices = {}
 for _, e in ipairs(page.options) do
     if e.label == "XP and reputation bars shown" then choices[#choices + 1] = e end
 end
-T.eq(#choices, 2, "the choice twice")
+T.eq(#choices, 3, "the choice on the XP, Reputation and Honor tabs")
 T.check(not choices[1].enabledWhen and not choices[2].enabledWhen, "never greyed")
 choices[2].set("game")
 T.eq(choices[1].get(), "game", "set on the Reputation tab, read on the XP tab")
