@@ -485,6 +485,8 @@ local function auraContainerChecks()
             return
         end
     end
+    -- A row hidden after an earlier in-combat run comes back for this one.
+    if handle then pcall(handle.SetShown, handle, true) end
     -- From another unit, so SetUnit really changes (the same token does nothing).
     step("SetUnit(target)", "AuraContainer:SetUnit(player then target)", function()
         container:SetUnit("player")
@@ -521,6 +523,12 @@ local function auraContainerChecks()
         InCombatLockdown() and "in combat" or "out of combat", containerMadeIn, table.concat(said, ", ")))
     if not InCombatLockdown() then
         print("|cffff8000Fathom Probe|r: now target a mob, put a DoT on it and fight: the icons near the top of the screen should update in combat (yours on the first row).")
+    elseif handle then
+        -- The in-combat run answers the question: the test row near the top
+        -- of the screen has done its job, so it goes after a short look.
+        -- (SetShown is what the in-combat step above just proved works.)
+        print("|cffff8000Fathom Probe|r: the test icons near the top of the screen hide in 30 seconds.")
+        C_Timer.After(30, function() pcall(handle.SetShown, handle, false) end)
     end
 end
 
