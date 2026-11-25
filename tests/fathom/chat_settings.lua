@@ -73,7 +73,7 @@ local function byLabel(n, label)
 end
 local pages = {
     [2] = { "Text size", "Background", "Time", "Input box", "Fade old lines after 2 minutes", "Lock windows",
-        "Show the game's chat buttons", "Reset window positions" },
+        "Show the game's chat buttons", "Chat text in Fathom's Text font", "Reset window positions" },
     [3] = { "Whispers", "Show whispers only in the whisper window", "Keep chat history between sessions", "Keep it for", "Join my channels on every character" },
     [4] = { "Own settings for this character", "Share these with all characters", "Take tabs from the game's chat" },
 }

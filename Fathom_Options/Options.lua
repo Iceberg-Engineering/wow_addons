@@ -440,6 +440,12 @@ local function textEntries()
         T.ResetFonts()
         Options.Refresh()
     end }
+    if F.GameFonts.Available() then
+        entries[#entries + 1] = { type = "toggle", label = "Use these fonts for the game's text too",
+            tip = F.L["The game's own windows, quest text, tooltips and chat, and addons that use the game's fonts, in the fonts above at their own sizes. Names over heads and damage numbers keep the game's font. Changes made in combat show when it ends."],
+            get = function() return F.GameFonts.IsOn() end,
+            set = function(on) F.GameFonts.Set(on) end }
+    end
     entries[#entries + 1] = { type = "tab", text = "Sizes" }
     entries[#entries + 1] = { type = "header", text = "Sizes" }
     entries[#entries + 1] = { type = "dropdown", label = F.L["Text on {name}'s frames (unit frames, bars, minimap)"], choices = frameTextChoices,

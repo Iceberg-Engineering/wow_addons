@@ -116,6 +116,7 @@ function Core.DefaultProfile()
         version = Core.VERSION,
         windows = Core.DefaultWindows(),
         fontSize = 13,
+        themeFont = true, -- in Fathom: lines in the Text font from Fathom's Fonts and text page (Windows.LineFont)
         bgAlpha = 0.55,
         timestamps = "none", -- "none", "%H:%M" or "%H:%M:%S"
         editBox = "below", -- where the input box goes: "below", "above" or "inside" window 1
