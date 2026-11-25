@@ -176,12 +176,22 @@ function Kit.Text(parent, which, size, token, justify)
     local fs = parent:CreateFontString(nil, "OVERLAY")
     fs:SetJustifyH(justify or "LEFT")
     fs.token = token or "text"
+    fs.kitWhich, fs.kitSize = which or "body", size
     remember(fs, function()
-        Kit.setFont(fs, which or "body", sized(size))
+        Kit.setFont(fs, fs.kitWhich, sized(fs.kitSize))
         fs:SetTextColor(c(fs.token))
     end)
     return fs
 end
+
+-- Set a kit text's font again before it is measured: restyles run in no
+-- fixed order, so a control that sizes from its text after a font change
+-- sets its texts' fonts itself first (and a text is never set or measured
+-- before its font).
+local function refont(fs)
+    if fs and fs.kitWhich then Kit.setFont(fs, fs.kitWhich, sized(fs.kitSize)) end
+end
+Kit.FontAgain = refont
 
 function Kit.Header(parent, words)
     local fs = Kit.Text(parent, "head", 15, "text")
@@ -309,6 +319,9 @@ end
 ---------------------------------------------------------------------------
 
 -- opts: width, primary (accent button), plain (no box), tooltip.
+-- Without opts.width it is as wide as its label plus room on each side
+-- (never under 24), and without opts.height at least as tall as the label;
+-- a font change measures it again (fonts change live).
 function Kit.Button(parent, label, onClick, opts)
     opts = opts or {}
     local b = CreateFrame("Button", nil, parent)
@@ -318,12 +331,21 @@ function Kit.Button(parent, label, onClick, opts)
     local border = not opts.plain and Kit.Border(b, opts.primary and "accent" or "control") or nil
     b.label = Kit.Text(b, "bodyBold", opts.plain and 16 or 12, opts.primary and "onAccent" or (opts.plain and "muted" or "text"), "CENTER")
     b.label:SetPoint("CENTER")
+    function b:Fit()
+        local fs = self.label
+        if not opts.width then self:SetWidth(math.max(24, 24 + math.ceil(fs:GetStringWidth() or 0))) end
+        if not opts.height then self:SetHeight(math.max(Kit.px(24), math.ceil(fs:GetStringHeight() or 0) + 6)) end
+    end
     function b:SetLabel(words)
         self.label:SetText(words)
-        if not opts.width then self:SetWidth(math.max(24, 24 + self.label:GetStringWidth())) end
+        self:Fit()
     end
     b:SetLabel(label)
     if opts.width then b:SetWidth(opts.width) end
+    remember(b, function()
+        refont(b.label)
+        b:Fit()
+    end)
     local function hover(on)
         if bg then
             bg:SetVertexColor(c(on and (opts.primary and "accentHi" or "line2") or (opts.primary and "accent" or "surface2")))
@@ -366,8 +388,17 @@ function Kit.Toggle(parent, label, get, set, width)
     knob:SetSize(10, 10)
     b.label = Kit.Text(b, "body", 12.5, "text")
     b.label:SetPoint("LEFT", 38, 0)
-    b.label:SetPoint("RIGHT")
+    b.label:SetWidth((width or 300) - 38)
     b.label:SetText(label)
+    -- Kit.Render: w wide, and as tall as the (wrapped) label.
+    function b:Fit(w)
+        if w then
+            self:SetWidth(w)
+            self.label:SetWidth(w - 38)
+        end
+        refont(self.label)
+        self:SetHeight(math.max(Kit.px(22), math.ceil(self.label:GetStringHeight() or 0) + 4))
+    end
     function b:Refresh()
         local on = get() and true or false
         track:SetVertexColor(c(on and "accent" or "control"))
@@ -410,8 +441,16 @@ function Kit.Swatch(parent, label, get, set, opts)
     b.chip = chip
     b.label = Kit.Text(b, "body", 12.5, "text")
     b.label:SetPoint("LEFT", 40, 0)
-    b.label:SetPoint("RIGHT")
+    b.label:SetWidth((opts.width or 300) - 40)
     b.label:SetText(label)
+    function b:Fit(w)
+        if w then
+            self:SetWidth(w)
+            self.label:SetWidth(w - 40)
+        end
+        refont(self.label)
+        self:SetHeight(math.max(Kit.px(22), math.ceil(self.label:GetStringHeight() or 0) + 4))
+    end
     function b:Refresh()
         local col = get() or { 1, 1, 1, 1 }
         chip:SetVertexColor(col[1], col[2], col[3], col[4] or 1)
@@ -506,6 +545,14 @@ function Kit.Slider(parent, label, get, set, opts)
     f.label:SetText(label)
     f.value = Kit.Text(f, "mono", 11, "muted", "RIGHT")
     f.value:SetPoint("TOPRIGHT")
+    -- Kit.Render: w wide, the bar under the label however tall it is.
+    function f:Fit(w)
+        if w then self:SetWidth(w) end
+        refont(self.label)
+        refont(self.value)
+        local top = math.max(self.label:GetStringHeight() or 0, self.value:GetStringHeight() or 0)
+        self:SetHeight(math.max(Kit.px(40), math.ceil(top) + 26))
+    end
     local s = CreateFrame("Slider", nil, f)
     s:SetOrientation("HORIZONTAL")
     s:SetPoint("BOTTOMLEFT", 0, 4)
@@ -670,6 +717,11 @@ function Kit.Field(parent, label, get, set, width, opts)
     box:SetPoint("LEFT", f.label, "RIGHT", 10, 0)
     box:SetPoint("RIGHT", f, "RIGHT")
     f.input = box
+    function f:Fit(w)
+        if w then self:SetWidth(w) end
+        refont(self.label)
+        self:SetHeight(math.max(Kit.px(24), math.ceil(self.label:GetStringHeight() or 0) + 4))
+    end
     function f:Refresh()
         if box:HasFocus() then return end
         local v = get and get()
@@ -762,7 +814,10 @@ local function ensurePopup()
 end
 Kit.DropdownPopup = function() return popup end -- (tests)
 
-function Kit.Dropdown(parent, label, choices, get, set, width)
+-- width: the button's least width; it grows to hold the longest choice,
+-- up to most (when given). A font change measures it again.
+function Kit.Dropdown(parent, label, choices, get, set, width, most)
+    local least = width or 300
     local f = CreateFrame("Frame", nil, parent)
     f:SetSize(width or 300, Kit.px(44))
     f.label = Kit.Text(f, "body", 12.5, "text")
@@ -804,8 +859,32 @@ function Kit.Dropdown(parent, label, choices, get, set, width)
     button.arrow = Kit.icon(button, ARROW, 12, "muted")
     button.arrow:SetPoint("RIGHT", -6, -1)
     f.button = button
-    function f:Refresh() button:SetLabel(textFor(get())) end
+    -- As wide as the longest choice (the arrow's room too), between least
+    -- and most; the label over the button, however tall the text.
+    function f:Fit(w, max)
+        if w then least = w end
+        if max then most = max end
+        refont(self.label)
+        local fs = button.label
+        refont(fs)
+        local now, longest = fs:GetText(), 0
+        for _, ch in ipairs(choices() or {}) do
+            fs:SetText(ch.text ~= nil and tostring(ch.text) or "")
+            longest = math.max(longest, fs:GetStringWidth() or 0)
+        end
+        fs:SetText(now or "")
+        local bw = math.max(least, math.ceil(longest) + 34)
+        if most then bw = math.min(bw, math.max(least, most)) end
+        button:SetWidth(bw)
+        button:Fit()
+        self:SetSize(bw, math.max(Kit.px(44), math.ceil(self.label:GetStringHeight() or 0) + 6 + button:GetHeight()))
+    end
+    function f:Refresh()
+        button:SetLabel(textFor(get()))
+        self:Fit()
+    end
     f:Refresh()
+    remember(f, function() f:Fit() end)
     f:SetScript("OnHide", function() if popup and popup.owner == button then popup:Hide() end end)
     return f
 end
@@ -1253,9 +1332,18 @@ end
 -- picked; height is the page's height with it. opts.nav: the caller lists
 -- the tabs itself (Fathom's settings window, in its left list), so no tab
 -- row is drawn: controls.tabs is then { labels, selected, Select(n) }.
+--
+-- Every control sizes from its text (fonts can be wide, and change live):
+-- a text or header is as tall as it wraps to, a button as wide as its
+-- label, a dropdown as wide as its longest choice (up to the page), and
+-- each control is placed under the real height of the one before.
+-- Returns the page's height, the controls and a layout:
+-- layout.Relayout() measures and places everything again (after a font,
+-- text size or page width change, or a text that changed) and returns
+-- the page's height now.
 function Kit.Render(parent, entries, db, changed, opts)
     opts = opts or {}
-    local y, width = 0, math.max(200, (parent:GetWidth() or 0) - 24)
+    local width = math.max(200, (parent:GetWidth() or 0) - 24)
     local controls = {}
     changed = protect(changed)
     -- Entries with enabledWhen() grey out while it returns false, saying
@@ -1268,18 +1356,10 @@ function Kit.Render(parent, entries, db, changed, opts)
     -- Tabs: { type = "tab", text = "..." } starts a tab; the entries after
     -- it (to the next tab) show only while it is picked. Entries before the
     -- first tab show above the tab row.
-    local target, ty = parent, nil
+    local target = parent
     local tabs, panels, heights, tabsTop
-    local function place(w, h, indent)
-        if target == parent then
-            w:SetPoint("TOPLEFT", 12 + indent, -y)
-            y = y + h
-        else
-            w:SetPoint("TOPLEFT", target, "TOPLEFT", 12 + indent, -ty)
-            ty = ty + h
-            heights[#panels] = ty
-        end
-    end
+    -- What is placed, in order: { w, e, indent } or { tab = n }.
+    local items = {}
     for i, e in ipairs(entries) do
         local get, set = protect(e.get), protect(e.set)
         if e.key and not e.get then
@@ -1298,13 +1378,11 @@ function Kit.Render(parent, entries, db, changed, opts)
             end
         end
         local indent = e.indent or 0
-        local w, h
+        local w
         if e.type == "tab" then
             if not tabs then
                 tabs = { labels = {} }
                 panels, heights = {}, {}
-                if y > 0 then y = y + 6 end
-                tabsTop = y
             end
             tabs.labels[#tabs.labels + 1] = e.text
             local panel = CreateFrame("Frame", nil, parent)
@@ -1312,46 +1390,34 @@ function Kit.Render(parent, entries, db, changed, opts)
             panel:SetHeight(1)
             panels[#panels + 1] = panel
             heights[#panels] = 0
-            target, ty = panel, 0
+            target = panel
+            items[#items + 1] = { tab = #panels }
         elseif e.type == "header" then
             w = Kit.Header(target, e.text)
-            h = Kit.px(26)
-            if (target == parent and y > 0) or (target ~= parent and ty > 0) then
-                if target == parent then y = y + 10 else ty = ty + 10 end
-            end
         elseif e.type == "text" then
             w = Kit.Text(target, "body", 12, "muted")
             w:SetWidth(width - indent)
-            -- A text that can change (refresh) may list every text it can
-            -- show in e.variants: the tallest is measured, so the space
-            -- kept for it fits whichever shows later.
-            local tallest = 0
-            for _, v in ipairs(e.variants or {}) do
-                w:SetText(v)
-                tallest = math.max(tallest, w:GetStringHeight() or 0)
-            end
             w:SetText(e.text)
             if e.refresh then Kit.Call(e.refresh, w) end
-            h = math.max(16, tallest, (w:GetStringHeight() or 16)) + 6
         elseif e.type == "toggle" then
-            w, h = Kit.Toggle(target, e.label, get, set, width - indent), Kit.px(26)
+            w = Kit.Toggle(target, e.label, get, set, width - indent)
         elseif e.type == "slider" then
-            w, h = Kit.Slider(target, e.label, get, set, { min = e.min, max = e.max, step = e.step, format = e.format, width = math.min(width - indent, 320) }), Kit.px(46)
+            w = Kit.Slider(target, e.label, get, set, { min = e.min, max = e.max, step = e.step, format = e.format, width = math.min(width - indent, 320) })
         elseif e.type == "dropdown" then
             local choices = type(e.choices) == "function" and protect(e.choices) or function() return e.choices end
             local safe = function() return choices() or {} end
-            w, h = Kit.Dropdown(target, e.label, safe, get, set, math.min(width - indent, 260)), Kit.px(50)
+            w = Kit.Dropdown(target, e.label, safe, get, set, math.min(width - indent, 260), width - indent)
         elseif e.type == "input" then
-            w, h = Kit.Field(target, e.label, get, set, math.min(width - indent, 320), { maxLetters = e.maxLetters, mono = e.mono }), Kit.px(28)
+            w = Kit.Field(target, e.label, get, set, math.min(width - indent, 320), { maxLetters = e.maxLetters, mono = e.mono })
         elseif e.type == "colour" then
-            w, h = Kit.Swatch(target, e.label, get, set, { reset = protect(e.reset), bind = e.bind, locked = e.locked,
-                alpha = e.alpha, tip = e.tip, width = math.min(width - indent, 320) }), Kit.px(24)
+            w = Kit.Swatch(target, e.label, get, set, { reset = protect(e.reset), bind = e.bind, locked = e.locked,
+                alpha = e.alpha, tip = e.tip, width = math.min(width - indent, 320) })
         elseif e.type == "button" then
-            w, h = Kit.Button(target, e.label, protect(e.onClick), { primary = e.primary }), Kit.px(30)
+            w = Kit.Button(target, e.label, protect(e.onClick), { primary = e.primary })
         end
         if w then
             controls[i] = w
-            place(w, h, indent)
+            items[#items + 1] = { w = w, e = e, indent = indent }
             local when = e.enabledWhen
             if when then
                 local function gate()
@@ -1393,7 +1459,98 @@ function Kit.Render(parent, entries, db, changed, opts)
             end
         end
     end
-    if not tabs then return y, controls end
+
+    -- How tall a control's row is, its text measured now (fonts first).
+    local function measure(it)
+        local w, e, room = it.w, it.e, width - it.indent
+        if e.type == "header" then
+            Kit.FontAgain(w)
+            w:SetWidth(room)
+            return math.max(Kit.px(26), math.ceil(w:GetStringHeight() or 0) + 9)
+        elseif e.type == "text" then
+            Kit.FontAgain(w)
+            w:SetWidth(room)
+            -- A text that can change (refresh) may list every text it can
+            -- show in e.variants: the tallest is measured, so the space
+            -- kept for it fits whichever shows later.
+            local tallest = 0
+            if e.variants then
+                local now = w:GetText()
+                for _, v in ipairs(e.variants) do
+                    w:SetText(v)
+                    tallest = math.max(tallest, w:GetStringHeight() or 0)
+                end
+                w:SetText(now or "")
+            end
+            return math.max(16, tallest, (w:GetStringHeight() or 16)) + 6
+        elseif e.type == "toggle" then
+            w:Fit(room)
+            return math.max(Kit.px(26), w:GetHeight() + 4)
+        elseif e.type == "slider" then
+            w:Fit(math.min(room, 320))
+            return math.max(Kit.px(46), w:GetHeight() + 6)
+        elseif e.type == "dropdown" then
+            w:Fit(math.min(room, 260), room)
+            return math.max(Kit.px(50), w:GetHeight() + 6)
+        elseif e.type == "input" then
+            w:Fit(math.min(room, 320))
+            return math.max(Kit.px(28), w:GetHeight() + 4)
+        elseif e.type == "colour" then
+            w:Fit(math.min(room, 320))
+            return math.max(Kit.px(24), w:GetHeight() + 2)
+        elseif e.type == "button" then
+            Kit.FontAgain(w.label)
+            w:Fit()
+            return math.max(Kit.px(30), w:GetHeight() + 6)
+        end
+        return 0
+    end
+
+    -- Each control under the one before it, at its measured height.
+    local bar, barH
+    local GAP = Kit.TAB_GAP
+    local function placePanels()
+        local top = tabsTop + (bar and barH + GAP or 0)
+        for _, panel in ipairs(panels) do
+            panel:ClearAllPoints()
+            panel:SetPoint("TOPLEFT", 0, -top)
+        end
+    end
+    local function layout()
+        width = math.max(200, (parent:GetWidth() or 0) - 24)
+        local y, ty, n = 0, 0, nil
+        for _, it in ipairs(items) do
+            if it.tab then
+                if it.tab == 1 then
+                    if y > 0 then y = y + 6 end
+                    tabsTop = y
+                end
+                n, ty = it.tab, 0
+                panels[n]:SetWidth(width + 24)
+                heights[n] = 0
+            else
+                local h = measure(it)
+                local at = n and ty or y
+                if it.e.type == "header" and at > 0 then at = at + 10 end
+                it.w:ClearAllPoints()
+                if n then
+                    it.w:SetPoint("TOPLEFT", panels[n], "TOPLEFT", 12 + it.indent, -at)
+                    ty = at + h
+                    heights[n] = ty
+                else
+                    it.w:SetPoint("TOPLEFT", 12 + it.indent, -at)
+                    y = at + h
+                end
+            end
+        end
+        return y
+    end
+    local y = layout()
+    local layoutObj = {}
+    if not tabs then
+        function layoutObj.Relayout() return layout() end
+        return y, controls, layoutObj
+    end
     local first = math.min(math.max(1, math.floor(tonumber(opts.tab) or 1)), #panels)
     if opts.nav then
         -- No row: the panels start where the row would have.
@@ -1404,32 +1561,41 @@ function Kit.Render(parent, entries, db, changed, opts)
             for j, panel in ipairs(panels) do panel:SetShown(j == n) end
             if opts.onTab then opts.onTab(n, tabsTop + heights[n]) end
         end
-        for _, panel in ipairs(panels) do panel:SetPoint("TOPLEFT", 0, -tabsTop) end
+        placePanels()
         controls.tabs = set
+        function layoutObj.Relayout()
+            layout()
+            placePanels()
+            return tabsTop + heights[set.selected or first]
+        end
         set:Select(first)
-        return tabsTop + heights[first], controls
+        return tabsTop + heights[first], controls, layoutObj
     end
-    local bar, barH
-    local GAP = Kit.TAB_GAP
     bar = Kit.Tabs(parent, tabs.labels, function(n)
         for j, panel in ipairs(panels) do panel:SetShown(j == n) end
         if opts.onTab then opts.onTab(n, tabsTop + barH + GAP + heights[n]) end
     end)
-    bar:SetPoint("TOPLEFT", 12, -tabsTop)
-    bar:SetPoint("RIGHT", parent, "RIGHT", -12, 0)
-    local function placePanels(h)
-        barH = h
-        for _, panel in ipairs(panels) do
-            panel:ClearAllPoints()
-            panel:SetPoint("TOPLEFT", 0, -(tabsTop + barH + GAP))
-        end
+    local function placeBar()
+        bar:ClearAllPoints()
+        bar:SetPoint("TOPLEFT", 12, -tabsTop)
+        bar:SetPoint("RIGHT", parent, "RIGHT", -12, 0)
     end
-    placePanels(bar:Fit(width))
+    placeBar()
+    barH = bar:Fit(width)
+    placePanels()
     bar.onRefit = function(h)
-        placePanels(h)
+        barH = h
+        placePanels()
         bar:Select(bar.selected)
     end
     controls.tabs = bar
+    function layoutObj.Relayout()
+        layout()
+        placeBar()
+        barH = bar:Fit(width)
+        placePanels()
+        return tabsTop + barH + GAP + heights[bar.selected or first]
+    end
     bar:Select(first)
-    return tabsTop + barH + GAP + heights[first], controls
+    return tabsTop + barH + GAP + heights[first], controls, layoutObj
 end
