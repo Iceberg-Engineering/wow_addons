@@ -2,7 +2,7 @@
 
 All notable changes to Huddle. Versions follow [Semantic Versioning](https://semver.org/).
 
-## 0.3.0 (unreleased)
+## 0.3.0 (2026-11-25)
 
 - A **Role Check** button, like the one on the game's own listing tab. It shows at the bottom left of Huddle's window while you're in a group, on the list and on your listing page. The group leader or an assistant presses it to ask everyone to pick their role; for anyone else it is greyed out and says why.
 - The game's popups (the role check, ready checks, group invites) now show on top of Huddle's window instead of behind it.
