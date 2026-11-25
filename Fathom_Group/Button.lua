@@ -465,8 +465,9 @@ function Button:Update()
     local known = readable(guid) and guid or nil -- secret-ok (checked)
     -- Someone else, or nobody can tell, or not drawn since it was hidden:
     -- the aura containers rebuild (the game's SetUnit does nothing for the
-    -- same token). The same person drawn again costs nothing.
-    if not (self.drawn and known ~= nil and known == self.guid) then ns.Auras.Refresh(self) end
+    -- same token). The same person drawn again costs nothing. A raid
+    -- button showing someone for the first time gets its containers.
+    ns.Auras.Update(self, not (self.drawn and known ~= nil and known == self.guid))
     -- Someone else (or nobody can tell): the last person's ready check
     -- answer, kept while it lingers, isn't theirs.
     if self.ready and not (known ~= nil and known == self.guid) then self.ready = nil end

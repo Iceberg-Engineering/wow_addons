@@ -1287,9 +1287,14 @@ local auraButtonMT = {
     __newindex = frameMT.__newindex,
 }
 
-local function newAuraButton(container, init)
+local function newAuraButton(container, init, refuse)
     local b = newObject("Button", nil, container)
     setmetatable(b, auraButtonMT)
+    -- T.world.auraSlotRefuses = { EnableMouse = true, ... }: those methods
+    -- error on slot buttons, as a client refusing them would.
+    for name in pairs(refuse or {}) do
+        T.cstate(b, name, function() error(name .. " refused on this aura button", 2) end)
+    end
     T.cstate(b, "template", "CustomAuraButtonTemplate")
     T.cstate(b, "auraButton", true)
     T.cstate(b, "shown", false)
@@ -1419,7 +1424,7 @@ function AuraContainer:AddAuraSlot(key, filter, options)
     note(self, "AddAuraSlot")
     assert(T.validAuraFilter(filter), "invalid filter string: " .. tostring(filter))
     assert(not self.slots[key], "aura slot already exists")
-    local b = newAuraButton(self, options and options.initializeFrame)
+    local b = newAuraButton(self, options and options.initializeFrame, T.world.auraSlotRefuses)
     self.slots[key] = { filter = filter, button = b, enabled = true }
     return b
 end
