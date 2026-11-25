@@ -203,13 +203,20 @@ local function applyButton(b, style)
                     made:SetUnit(b.unit)
                 end, "auras:" .. name .. ":" .. which)
             elseif h then
+                -- The look first, so a row added now draws with it. Also
+                -- for a container shown again: while it was off it took
+                -- no restyle of its own wanting, and its icons must not
+                -- keep an old look (an icon taking the pointer with
+                -- tooltips off would break @mouseover).
+                if style or h.wanted == false then h:Restyle(look(b.kind)) end
                 h:Apply(Auras.Spec(b, which))
                 if which == "debuffs" then highlight(b, h) end
                 h:SetShown(true)
-                if style then h:Restyle(look(b.kind)) end
             end
         elseif h then
             h:SetShown(false)
+            -- Off, but kept up to date: shown again, it is already right.
+            if style then h:Restyle(look(b.kind)) end
         end
     end
 end
@@ -229,12 +236,13 @@ function Auras.Attach(b)
     if AuraRow.Available() then applyButton(b, false) end
 end
 
--- Theme or text size changes: the buttons' look (waits while closed).
+-- Theme or text size changes: every container's look, shown or not
+-- (waits while the icons are closed).
 function Auras.Style()
     for b, mine in pairs(handles) do
         for _, which in ipairs(WHICH) do
             local h = mine[which]
-            if h and wants(b.kind, which) then h:Restyle(look(b.kind)) end
+            if h then h:Restyle(look(b.kind)) end
         end
     end
 end
@@ -344,7 +352,7 @@ function Auras.Entries(kind)
             tip = L["The frame's edge lights up in the debuff's colour while someone has a debuff that can be dispelled. With the game's colour-blind mode on, its letter shows too."] },
         { type = "dropdown", label = L["Debuffs that can be dispelled by"], key = p .. "dispelBy", choices = DISPEL_CHOICES,
             tip = L["For the row and the highlight. You: only what your own spells can dispel. Anyone in your group: what any of you can dispel."] },
-        { type = "toggle", label = L["Show tooltips on icons"], key = p .. "tooltips", tip = TOOLTIPS },
+        { type = "toggle", label = L["Show tooltips on icons"], key = p .. "tooltips", tip = TOOLTIPS .. " " .. LATER },
     }
     for _, e in ipairs(entries) do list[#list + 1] = e end
     return list

@@ -595,8 +595,9 @@ local function restyleNow(self)
             paint(m.btn, p, look, g.size)
             timeText(m.btn, p, look)
             m.btn:SetHideTooltipInCombat(not look.tooltipInCombat)
-            m.btn:SetMouseMotionEnabled(look.motion and true or false)
-            m.btn:SetMouseClickEnabled(false) -- clicks always reach the frame below
+            -- Each on its own: one refused leaves the other done (reported).
+            step("SetMouseMotionEnabled", m.btn.SetMouseMotionEnabled, m.btn, look.motion and true or false)
+            step("SetMouseClickEnabled", m.btn.SetMouseClickEnabled, m.btn, false) -- clicks always reach the frame below
         end
     end
     for _, s in pairs(self.slots) do
