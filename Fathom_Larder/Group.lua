@@ -326,6 +326,7 @@ end
 
 local box
 local ROW, WIDTH, MAX_ROWS = 18, 230, 6
+local LEFT, GAP, RIGHT, PAD = 9, 6, 12, 6
 local last -- the lines shown, for the tooltip and /larder status
 
 local function on()
@@ -371,13 +372,15 @@ local function Build()
     for i = 1, MAX_ROWS do
         local tex = f:CreateTexture(nil, "ARTWORK")
         tex:SetSize(ROW - 2, ROW - 2)
-        tex:SetPoint("TOPLEFT", f, "TOPLEFT", 9, -6 - (i - 1) * ROW)
-        -- A frame in the world, not a window: its own text size.
-        local text = UI.rawText(f, "body", 12, UI.INK)
-        text:SetPoint("LEFT", tex, "RIGHT", 6, 0)
-        text:SetWidth(WIDTH - ROW - 22)
+        -- A frame in the world, not a window. Plain font strings styled
+        -- here (StyleRows), so a kit refont never puts back a size the box
+        -- wasn't measured for.
+        local text = f:CreateFontString(nil, "OVERLAY")
+        text:SetJustifyH("LEFT")
+        text:SetPoint("LEFT", tex, "RIGHT", GAP, 0)
         f.rows[i] = { icon = tex, text = text }
     end
+    G.StyleRows(f) -- the font before any text
     ns.ApplyBoxPosition(f, "groupBuffsPos", 170)
     f:Hide()
     return f
@@ -385,6 +388,31 @@ end
 
 local function Hide()
     if box then box:Hide() end
+end
+
+-- The rows' font: Fathom's chosen font and frame text size (host:SetFont;
+-- the standalone's own font at 12).
+function G.StyleRows(f)
+    for _, row in ipairs(f.rows) do
+        ns.host:SetFont(row.text, "body", 12)
+        row.text:SetTextColor(ns.UI.color(ns.UI.INK))
+    end
+end
+
+-- The box fits its rows (Linus, 2026-11-25: with a wider font text ran
+-- past the right edge): as wide as the widest line (never narrower than
+-- before), each row as tall as its text.
+function G.Fit(f, n)
+    local widest, y = 0, PAD
+    for i = 1, n do
+        local row = f.rows[i]
+        local h = math.max(ROW, math.ceil((row.text:GetStringHeight() or 0) + 4))
+        row.icon:ClearAllPoints()
+        row.icon:SetPoint("TOPLEFT", f, "TOPLEFT", LEFT, -(y + math.floor((h - (ROW - 2)) / 2)))
+        widest = math.max(widest, row.text:GetStringWidth() or 0)
+        y = y + h
+    end
+    f:SetSize(math.max(WIDTH, math.ceil(LEFT + (ROW - 2) + GAP + widest + RIGHT)), y + PAD)
 end
 
 local function Show(lines)
@@ -400,8 +428,9 @@ local function Show(lines)
             row.icon:Hide(); row.text:Hide()
         end
     end
-    box:SetHeight(12 + n * ROW)
+    G.Fit(box, n)
     box:Show()
+    box.rowsShown = n
 end
 
 -- Why the box is hidden right now, or nil when the checks should run.
@@ -514,6 +543,18 @@ function G.Apply()
         Hide()
     end
 end
+
+-- Fathom's fonts or text size changed (applied with the theme; the
+-- standalone never fires this): the new font, then measured again.
+ns.host:On("THEME_CHANGED", function()
+    if not box then return end
+    G.StyleRows(box)
+    for _, row in ipairs(box.rows) do
+        local words = row.text:GetText()
+        row.text:SetText(""); row.text:SetText(words)
+    end
+    G.Fit(box, box.rowsShown or 0)
+end)
 
 function G.SetEnabled(value)
     ns.GetDB().groupBuffs = value and true or false
