@@ -240,7 +240,7 @@ end
 
 -- Info.Position, read again only when the player moved or the map changed.
 -- GetPlayerMapPosition makes a new table on every call, so five calls a
--- second standing still were garbage (MEMORY-CHURN.md, item 1: Fathom's
+-- second standing still were garbage (in game, Fathom's
 -- minimap memory 0.6 to 2.4 MB in 50 minutes). Without a readable world
 -- position, read it every time, as before.
 -- Only a read that gave a position is kept: an empty one (restricted,
