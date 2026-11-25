@@ -92,6 +92,7 @@ local mono = has(search("jetbrains"), "Numbers", "text")
 T.check(mono ~= nil, "a dropdown's choices")
 T.check(has(search("account default"), "Account default", "profiles"), "the Profiles page")
 T.check(has(search("larder"), "Larder", "Larder"), "a page drawn by its own code, by its name")
+T.check(has(search("about"), "About", "about"), "a page with only words (About), by its name")
 -- Every module's page is reachable.
 local pagesFound = {}
 for _, r in ipairs(Search.Index()) do pagesFound[r.page] = true end
@@ -160,12 +161,42 @@ local scroll = page.frame:GetVerticalScroll()
 T.check(scroll > 0, "the page scrolled down to it")
 T.check(top >= scroll and top + w:GetHeight() <= scroll + page.frame:GetHeight(), "scrolled into view")
 T.check(page.searchFlash and page.searchFlash:IsShown(), "lit up")
+T.check(page.searchFlash:GetFrameLevel() > w:GetFrameLevel(), "above the control, so its background can't hide it")
+-- The page was built just now and is measured again on the next frame:
+-- the setting is scrolled to again then.
+T.advance(0.001)
+scroll = page.frame:GetVerticalScroll()
+p = { w:GetPoint(1) }
+panel = { p[2]:GetPoint(1) }
+top = -p[#p] - panel[#panel]
+T.check(top >= scroll and top + w:GetHeight() <= scroll + page.frame:GetHeight(), "still in view after the next frame")
 T.advance(Search.FLASH + 0.5)
 T.check(not page.searchFlash:IsShown(), "only for a moment")
 -- Enter opens the first result.
 search("account default")
 box.scripts.OnEnterPressed(box)
 T.eq(Options.Current(), "profiles", "Enter opens the first result")
+
+-- Keys pressed before the pause is over: the waiting search is dropped.
+Options.Show("general")
+typeText("space between")
+box:SetFocus()
+box.scripts.OnEscapePressed(box)
+T.eq(box:GetText(), "", "Esc empties the box at once")
+T.advance(Search.DELAY + 0.01)
+T.check(not Search.IsActive(), "and no results pop up after it")
+T.eq(Options.Current(), "general", "still on the page")
+typeText("account default")
+box.scripts.OnEnterPressed(box)
+T.eq(Options.Current(), "profiles", "Enter searches at once and opens the first result")
+T.advance(Search.DELAY + 0.01)
+T.check(not Search.IsActive(), "no results pop up after Enter")
+typeText("space between")
+_G.FathomOptionsWindow:Hide()
+T.advance(Search.DELAY + 0.01)
+T.check(not Search.IsActive() and not Search.results:IsShown(), "nor after the window closed")
+T.eq(box:GetText(), "", "the box emptied with it")
+SlashCmdList.FATHOM("")
 
 -- Picking a page in the side list leaves the results.
 search("space between")

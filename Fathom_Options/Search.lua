@@ -90,9 +90,8 @@ function Search.Index()
             local ok, r = pcall(entries)
             entries = ok and r or nil
         end
-        if type(entries) ~= "table" or #entries == 0 then
-            out[#out + 1] = { page = key, title = page.title, label = page.title, words = fold(page.title) }
-        else
+        local before = #out
+        if type(entries) == "table" then
             local tab, tabTitle = nil, nil
             for i, e in ipairs(entries) do
                 if type(e) == "table" and e.type == "tab" then
@@ -107,6 +106,11 @@ function Search.Index()
                     end
                 end
             end
+        end
+        -- A page with no settings to list (drawn by its own code, as
+        -- Larder's, or only words, as About) is found by its name.
+        if #out == before then
+            out[#out + 1] = { page = key, title = page.title, label = page.title, words = fold(page.title) }
         end
     end
     return out
@@ -161,15 +165,21 @@ local function offset(content_, w)
     return y
 end
 
--- Light a setting up for a moment, on its page's own content frame.
+-- Light a setting up for a moment: an accent border and a light tint on a
+-- frame of Fathom's own just above the control, so the control's own
+-- backgrounds can't hide it (and it takes no clicks).
 local function flash(page, w)
     local content_ = page.content
     if not content_ then return end
     local lit = page.searchFlash
     if not lit then
-        lit = Kit.Fill(content_, "accent", "BACKGROUND", 0.3)
+        lit = CreateFrame("Frame", nil, content_)
+        Kit.Fill(lit, "accent", "OVERLAY", 0.12):SetAllPoints()
+        Kit.Border(lit, "accent")
+        lit:EnableMouse(false)
         page.searchFlash = lit
     end
+    lit:SetFrameLevel((w.GetFrameLevel and w:GetFrameLevel() or content_:GetFrameLevel() or 0) + 5)
     lit:ClearAllPoints()
     lit:SetPoint("TOPLEFT", w, "TOPLEFT", -6, 3)
     lit:SetPoint("BOTTOMRIGHT", w, "BOTTOMRIGHT", 6, -3)
@@ -217,15 +227,27 @@ function Search.Leave(restore)
 end
 
 -- Open a result: its page and section, scrolled to it, lit up.
+local function scrollTo(page, w)
+    local top = offset(page.content, w)
+    page.frame:ScrollIntoView(math.max(0, top - 8), top + (w:GetHeight() or 0) + 8)
+end
+
 function Search.Open(r)
     Search.Leave()
+    local fresh = not (Options.pages[r.page] and Options.pages[r.page].frame)
     Options.Show(r.page, r.tab)
     local page = Options.pages[r.page]
     local w = page and page.controls and r.index and page.controls[r.index]
     if not w then return end
-    local top = offset(page.content, w)
-    page.frame:ScrollIntoView(math.max(0, top - 8), top + (w:GetHeight() or 0) + 8)
+    scrollTo(page, w)
     flash(page, w)
+    -- A page built just now is measured once more on the next frame
+    -- (Options.Show), which can move the setting: scroll to it again then.
+    if fresh then
+        C_Timer.After(0, function()
+            if page.frame:IsShown() then scrollTo(page, w) end
+        end)
+    end
 end
 
 local function row(i)
@@ -336,15 +358,24 @@ function Search.Attach(window, nav, body, navWidth)
         self:EnableKeyboard(false)
         showHint()
     end)
+    -- Esc drops a search still waiting, empties the box and goes back.
     box:SetScript("OnEscapePressed", function(self)
-        if (self:GetText() or "") ~= "" or active then
+        typed = typed + 1
+        if active then
             Search.Leave(true)
+        elseif (self:GetText() or "") ~= "" then
+            setText("")
         end
         self:ClearFocus()
+        showHint()
     end)
-    -- Enter opens the first result.
+    -- Enter searches at once (not waiting for the pause) and opens the
+    -- first result.
     box:SetScript("OnEnterPressed", function(self)
+        typed = typed + 1
         self:ClearFocus()
+        if (self:GetText() or "") == "" then return end
+        Search.Run(self:GetText())
         local first = active and Search.found and Search.found[1]
         if first then Search.Open(first) end
     end)
@@ -388,9 +419,13 @@ function Search.Attach(window, nav, body, navWidth)
     -- Closing the window leaves the search, focus and all.
     window:HookScript("OnHide", function()
         box:ClearFocus()
+        typed = typed + 1 -- a search still waiting is dropped
+        if not active and (box:GetText() or "") ~= "" then
+            setText("")
+            showHint()
+        end
         if active then
             active = false
-            typed = typed + 1
             results:Hide()
             setText("")
             previous = nil
