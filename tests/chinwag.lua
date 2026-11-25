@@ -370,6 +370,19 @@ do -- tabs and windows
     local wanted = Core.WantedChannels(p, { "General", "Trade", "LocalDefense" })
     eq(wanted.myalts, "MyAlts", "custom channel wanted")
     eq(wanted.trade, nil, "zone channel not joined by hand")
+    p.windows[1].tabs[1].channels = {
+        myalts = "MyAlts", ["trade (services)"] = "Trade (Services)", ["community:12345:1"] = "Community:12345:1",
+        services = "Services", lookingforgroup = "LookingForGroup", ["4"] = "4", ["my raid"] = "My Raid",
+        newcomerchat = "NewcomerChat", ["general - riverglades"] = "General - Riverglades", worlddefense = "worlddefense",
+    }
+    wanted = Core.WantedChannels(p, { "General", "Trade", "LocalDefense" })
+    local keys = {}
+    for k in pairs(wanted) do keys[#keys + 1] = k end
+    table.sort(keys)
+    eq(table.concat(keys, ","), "myalts", "only a custom channel's name is joined: no community, zone, server, numbered or spaced names")
+    eq(Core.JoinableChannel("Raiders_2"), true, "a plain custom name can be joined")
+    eq(Core.JoinableChannel(("x"):rep(32)), false, "a name longer than the game takes can't")
+    eq(Core.JoinableChannel("Allgemein", { allgemein = true }), false, "the client's own channel names in its language are left to the game")
 end
 
 ---------------------------------------------------------------------------
@@ -1268,6 +1281,24 @@ do
     eq(bar.selected, 3, "the picked page stays")
     ns.Options.Open(1, 1)
     eq(bar.selected, 1, "a tab's gear opens its page")
+end
+
+-- At login, only custom channels are joined by name (the game's community
+-- and zone channels never are: "Invalid channel name").
+do
+    local joined = {}
+    JoinPermanentChannel = function(name) joined[#joined + 1] = name end
+    GetChannelName = function() return 0 end
+    EnumerateServerChannels = function() return "General", "Trade", "LocalDefense", "LookingForGroup" end
+    local p = Core.Active(ChinwagDB, ChinwagCharDB)
+    local before = p.windows[1].tabs[1].channels
+    p.autoJoin = true
+    p.windows[1].tabs[1].channels = { myalts = "MyAlts", ["community:12345:1"] = "Community:12345:1",
+        ["trade (services)"] = "Trade (Services)", general = "General", services = "Services" }
+    eventFrame.scripts.OnEvent(eventFrame, "PLAYER_ENTERING_WORLD", true, false)
+    eq(table.concat(joined, ","), "MyAlts", "login joins only the custom channel")
+    p.windows[1].tabs[1].channels = before
+    JoinPermanentChannel, GetChannelName, EnumerateServerChannels = nil, nil, nil
 end
 
 -- Slash command.

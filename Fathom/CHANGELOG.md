@@ -167,6 +167,7 @@ Fathom's first release: a complete, lightweight replacement for the game's inter
 ### Chat, group finder and Larder
 
 - Chinwag (chat), Huddle (group finder) and Larder (food and potion macros) are built in, each a part you tick.
+- Chat: "Join my channels on every character" no longer tries to join the game's own channels at login, which showed "Invalid channel name" in chat. It now joins only your own channels, and leaves community and guild channels, Trade (Services) and the zone channels to the game.
 - A whisper window that overlaps the main chat window now always draws on top of it, also after a /reload; before, its text could show underneath the main window's lines and the main window's tabs could cover it. Click a chat window's title bar or tabs to bring it to the front, and a whisper window comes to the front when it opens or a new whisper arrives in it.
 - Chat: pick Chinwag's chat, the game's, both side by side, or neither (which hides every chat message, and the page says so; you can still type and use slash commands). Going back to the game's chat window needs a /reload and switches Chat off; switch it back on under Modules on the General page. Chat's settings have tabs and fit the screen at every window size up to 125%.
 - Group finder: Huddle in place of the game's Looking For Group panel, the game's panel, both side by side, or neither (the panel's key then opens nothing). Huddle loads only when you first open it, so it costs no memory until then.

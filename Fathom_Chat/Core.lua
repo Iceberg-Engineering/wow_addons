@@ -803,8 +803,31 @@ function Core.DeleteTab(profile, wi, ti)
     return true
 end
 
--- Custom channels (not the game's zone channels) the tabs ask for, as
--- { key = display name }.
+-- The game's own channels, by key, for when the client's list
+-- (EnumerateServerChannels) leaves one out: the zone and world channels
+-- of an English client. Other languages' names come from the client list.
+local SERVER_CHANNELS = {
+    general = true, trade = true, localdefense = true, worlddefense = true,
+    lookingforgroup = true, guildrecruitment = true, services = true,
+    newcomerchat = true,
+}
+
+-- Can a tab's channel be joined by name (JoinPermanentChannel) as a
+-- custom channel? Only a name as /join takes one: a single word, so never
+-- a zone channel's "General - Zone" or "Trade (Services)", no ":" (the
+-- game's community channels, "Community:<club>:<stream>", which the game
+-- joins itself through the club), not only digits (a channel number), and
+-- not one of the game's own channels. The server answers anything else
+-- with "Invalid channel name".
+function Core.JoinableChannel(name, server)
+    if type(name) ~= "string" or name == "" or #name > 31 then return false end
+    if name:find("[%s:|]") or name:find("^%d+$") then return false end
+    local key = name:lower()
+    return not SERVER_CHANNELS[key] and not (server and server[key])
+end
+
+-- Custom channels (not the game's own channels) the tabs ask for and
+-- that can be joined by name, as { key = display name }.
 function Core.WantedChannels(profile, serverChannels)
     local server = {}
     for _, name in ipairs(serverChannels or {}) do
@@ -815,7 +838,7 @@ function Core.WantedChannels(profile, serverChannels)
     for _, w in ipairs(profile.windows) do
         for _, t in ipairs(w.tabs) do
             for key, display in pairs(t.channels) do
-                if not server[key] and type(display) == "string" then wanted[key] = display end
+                if not server[key] and Core.JoinableChannel(display, server) then wanted[key] = display end
             end
         end
     end
