@@ -59,6 +59,7 @@ Fathom's first release: a complete, lightweight replacement for the game's inter
 
 - Player and target frames: health, power, name and level, in class or reaction colours, with health as a percent, current health or both. Target-of-target, focus and pet frames too, each with its own size and texts.
 - A section per frame under Unit frames in `/fathom`.
+- "Dead" and "Offline" on a unit frame are easy to read: in the normal text colour, at the right end of the bar where the health text would be, never over the name.
 - Click-casting works on them.
 - In a vehicle, the player frame shows the vehicle and the pet frame shows you, as the game's own frames do.
 - Combo points, holy power, soul shards, chi, arcane charges and essence get their own small bar under the player frame.

@@ -106,6 +106,12 @@ T.world.units.target.dead = true
 T.fire("PLAYER_TARGET_CHANGED")
 T.eq(target.status.text, "Dead", "dead")
 T.eq(target.healthText.text, "", "no health text when dead")
+do
+    local pt = target.status.points and target.status.points[1]
+    T.eq(pt and pt[1], "RIGHT", "the word sits where the health text would, not over the name")
+    local tr = ns.host:Color("text")
+    T.eq(target.status.textColor and target.status.textColor[1], tr, "the word in the text colour, not the faint muted one")
+end
 
 -- Events for the frame's unit only.
 T.check(type(player.events.events.UNIT_HEALTH) == "table" and player.events.events.UNIT_HEALTH[1] == "player",
