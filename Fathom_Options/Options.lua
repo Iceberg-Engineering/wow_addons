@@ -536,19 +536,30 @@ local function buildPage(page)
             scroll:Update()
             scroll:ScrollTo(0)
         end }
-        local ok, h, controls = pcall(Kit.Render, content, page.entries or {}, db, changed, opts)
+        local ok, h, controls, layout = pcall(Kit.Render, content, page.entries or {}, db, changed, opts)
         if not ok then
             geterrorhandler()(h)
             local fs = Kit.Text(content, "body", 12, "bad")
             fs:SetPoint("TOPLEFT", 12, -12)
             fs:SetText("This page failed to build. Check for errors.")
-            h, controls = 40, {}
+            h, controls, layout = 40, {}, nil
         end
-        height, page.controls = h, controls
+        height, page.controls, page.layout = h, controls, layout
     end
     content:SetHeight(height + 12)
     scroll:Update()
 end
+
+-- Measure and place a page's controls again: every control sizes from its
+-- text, so new fonts or sizes (applied live), a new page width or a text
+-- that changed move what is under it.
+local function relayoutPage(page)
+    if not (page and page.layout and page.content) then return end
+    local ok, h = Kit.Call(page.layout.Relayout)
+    if not ok or type(h) ~= "number" then return end
+    page.content:SetHeight(h + 12) -- (a new height updates the scroll area)
+end
+Options.RelayoutPage = relayoutPage -- (tests)
 
 local function refreshPage(page)
     if not page or not page.controls then return end
@@ -557,6 +568,7 @@ local function refreshPage(page)
         if e and e.refresh then Kit.Call(e.refresh, w) end
         if w.Refresh then Kit.Call(w.Refresh, w) end
     end
+    relayoutPage(page)
 end
 
 -- The reload bar shows while a loaded module is switched off (it unloads
@@ -651,7 +663,8 @@ local function subButton(i)
     return s
 end
 
--- As tall as its (wrapped) label, and never under min.
+-- As tall as its (wrapped) label, and never under min. Measured on every
+-- layout, so a wide font that wraps a title onto two lines grows it.
 local function fitHeight(f, min, pad)
     local h = math.max(Kit.px(min), math.ceil(f.label:GetStringHeight() or 0) + pad)
     f:SetHeight(h)
@@ -668,7 +681,7 @@ function Options.LayoutNav(keepInView)
         b:ClearAllPoints()
         b:SetPoint("TOPLEFT", NAV_X, -y)
         b:SetLabel(page.title)
-        local h = fitHeight(b, 24, 10)
+        local h = fitHeight(b, 24, 12)
         local selected = key == current
         b.mark:SetShown(selected)
         b.borderToken = selected and "accent" or "control"
@@ -722,8 +735,10 @@ function Options.Fit()
         if page.frame then
             page.frame:SetSize(BODY_W, Options.ViewHeight())
             page.frame:Update()
+            relayoutPage(page)
         end
     end
+    if window:IsShown() and #order > 0 then Options.LayoutNav() end
 end
 
 local function createWindow()
