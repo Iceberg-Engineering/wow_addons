@@ -56,6 +56,14 @@ Core.bandageSkill = bandageSkill
 
 local FIRST_AID_LINE = 129
 
+-- First Aid's rank at one profession index, or nil.
+local function firstAidRank(profIndex)
+    if profIndex == nil then return nil end
+    local okInfo, name, _, rank, _, _, _, line = pcall(GetProfessionInfo, profIndex)
+    if okInfo and (line == FIRST_AID_LINE or name == "First Aid") and rank then return rank end
+    return nil
+end
+
 -- The player's First Aid skill, or nil when the client doesn't say (not
 -- listed, another language, a collapsed skill header): then bandages are
 -- left to IsUsableItem rather than switched off.
@@ -63,10 +71,10 @@ function Core.FirstAidSkill()
     if GetProfessions and GetProfessionInfo then
         local ok, a, b, c, d, e, f = pcall(GetProfessions)
         if ok then
-            for _, profIndex in pairs({ a, b, c, d, e, f }) do
-                local okInfo, name, _, rank, _, _, _, line = pcall(GetProfessionInfo, profIndex)
-                if okInfo and (line == FIRST_AID_LINE or name == "First Aid") and rank then return rank end
-            end
+            -- Each of the (up to six, some nil) indexes, without a table.
+            local rank = firstAidRank(a) or firstAidRank(b) or firstAidRank(c) or firstAidRank(d)
+                or firstAidRank(e) or firstAidRank(f)
+            if rank then return rank end
         end
     end
     if GetNumSkillLines and GetSkillLineInfo then
@@ -237,19 +245,38 @@ local function lastBagIndex()
     return NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4
 end
 
--- Returns { [itemID] = count }.
+-- Returns { [itemID] = count }: one table, filled again only after the
+-- bags changed (Core.BagsChanged, on BAG_UPDATE_DELAYED and loading
+-- screens). Read-only for callers. Before, every update scanned (and made a
+-- table per occupied slot): item and spell uses fire BAG_UPDATE_COOLDOWN
+-- all the time, and a cooldown changes no bag (MEMORY-CHURN.md, item 4).
+-- Empty slots are skipped with GetContainerItemID, which makes no table.
+local bagCounts = {}
+local bagsDirty = true
+Core.scans = 0 -- bag scans made (tests)
+
+function Core.BagsChanged()
+    bagsDirty = true
+end
+
 function Core.ScanBags()
-    local counts = {}
+    if not bagsDirty then return bagCounts end
+    Core.scans = Core.scans + 1
+    wipe(bagCounts)
+    local C = C_Container
     for bag = 0, lastBagIndex() do
-        local slots = C_Container.GetContainerNumSlots(bag) or 0
+        local slots = C.GetContainerNumSlots(bag) or 0
         for slot = 1, slots do
-            local info = C_Container.GetContainerItemInfo(bag, slot)
-            if info and info.itemID then
-                counts[info.itemID] = (counts[info.itemID] or 0) + (info.stackCount or 1)
+            if not C.GetContainerItemID or C.GetContainerItemID(bag, slot) then
+                local info = C.GetContainerItemInfo(bag, slot)
+                if info and info.itemID then
+                    bagCounts[info.itemID] = (bagCounts[info.itemID] or 0) + (info.stackCount or 1)
+                end
             end
         end
     end
-    return counts
+    bagsDirty = false -- only once the whole scan worked
+    return bagCounts
 end
 
 ---------------------------------------------------------------------------

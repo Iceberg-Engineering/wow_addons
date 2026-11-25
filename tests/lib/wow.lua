@@ -2602,6 +2602,10 @@ function T.reset()
             for slot = 1, bagSize(bag) do if not bagItem(bag, slot) then n = n + 1 end end
             return n, 0
         end,
+        GetContainerItemID = function(bag, slot)
+            local it = bagItem(bag, slot)
+            return it and s(it.itemID) or nil
+        end,
         GetContainerItemInfo = function(bag, slot)
             local it = bagItem(bag, slot)
             if not it then return nil end

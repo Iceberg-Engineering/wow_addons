@@ -89,6 +89,7 @@ local function suite(build)
         for _, it in ipairs(items) do
             table.insert(W.bags[0], { itemID = it[1], stackCount = it[2] or 1 })
         end
+        Core.BagsChanged() -- as BAG_UPDATE_DELAYED does in the game
     end
 
     local function body(spec, settings)
@@ -382,6 +383,36 @@ local function suite(build)
         eq(W.macros[GetMacroIndexByName("Larder HP")].body,
             "#showtooltip\n/castsequence [combat] reset=combat item:19013, item:13446, item:13446, item:13446, item:13446\n/use [nocombat] item:4541",
             "stone re-added when cooldown ends")
+
+        -- Bag scans only after the bags changed (MEMORY-CHURN.md, item 4):
+        -- cooldown events and the rebuilds they bring reuse the last scan.
+        local scans = Core.scans
+        for _ = 1, 5 do
+            W.cooldowns[19013] = { W.now, 120 }
+            fire("BAG_UPDATE_COOLDOWN"); advance(3)
+            W.cooldowns = {}
+            fire("BAG_UPDATE_COOLDOWN"); advance(3)
+        end
+        eq(Core.scans, scans, "cooldown updates scan no bag")
+        eq(W.macros[GetMacroIndexByName("Larder HP")].body,
+            "#showtooltip\n/castsequence [combat] reset=combat item:19013, item:13446, item:13446, item:13446, item:13446\n/use [nocombat] item:4541",
+            "and still follow the cooldown")
+        collectgarbage("collect")
+        collectgarbage("stop")
+        local kb = collectgarbage("count")
+        for _ = 1, 100 do Core.ScanBags() end
+        kb = collectgarbage("count") - kb
+        collectgarbage("restart")
+        check(kb < 1, ("100 reads of unchanged bags make next to no garbage (%.2f KB)"):format(kb))
+        -- A change the game reports (BAG_UPDATE_DELAYED): scanned again.
+        table.insert(W.bags[0], { itemID = 8950, stackCount = 2 })
+        fire("BAG_UPDATE_DELAYED"); advance(1)
+        eq(Core.scans, scans + 1, "a bag change: one new scan")
+        eq(W.macros[GetMacroIndexByName("Larder HP")].body,
+            "#showtooltip\n/castsequence [combat] reset=combat item:19013, item:13446, item:13446, item:13446, item:13446\n/use [nocombat] item:8950",
+            "the new food picked up")
+        table.remove(W.bags[0])
+        fire("BAG_UPDATE_DELAYED"); advance(1)
 
         -- Slash commands
         slash("order potion"); advance(1)
