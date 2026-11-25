@@ -374,6 +374,8 @@ end
 function Edit.ShowOverlay(m)
     local o = m.overlay or makeOverlay(m)
     styleOverlay(o, selected == m.key)
+    -- The font in use now (fonts or outline may have changed while hidden).
+    ns.Themes.SetFont(o.label, "bodyBold", 12)
     o.label:SetText(locked() and (m.label .. " (locked in combat)") or m.label)
     o.label:SetTextColor(unpack(ns.theme.text))
     Edit.SyncOverlay(m)

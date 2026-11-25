@@ -428,7 +428,7 @@ local function textEntries()
             set = function(file) T.SetChosenFont(role.key, file) end }
     end
     entries[#entries + 1] = { type = "dropdown", label = "Text outline", choices = T.OUTLINES,
-        tip = F.L["An outline around all of {name}'s text. Text that has its own outline, such as the counts on icons, keeps it."],
+        tip = F.L["An outline around all of {name}'s text. Text that has its own outline, such as the counts on icons, keeps it, made thick or sharp with those choices."],
         get = function() return T.OutlineSetting() end,
         set = function(v) T.SetOutline(v) end }
     entries[#entries + 1] = { type = "button", label = "Use the theme's fonts", onClick = function()
