@@ -615,7 +615,7 @@ T.check(not Info.CoordsRunning() and not Info.coords:IsShown(), "coordinates off
 db.coords.enabled = true
 ns.Apply()
 
--- The game's own coordinates under the map (its Edit Mode option): a
+-- The game's own coordinates under the map (its Options > Interface checkbox): a
 -- piece like the others, hidden while Fathom's show, so they never show
 -- twice.
 T.eq(F.Which.Get(db.coords), "fathom", "coordinates: Fathom's by default")

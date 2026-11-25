@@ -43,13 +43,14 @@ ns.PIECES = {
         game = { "MinimapCluster.InstanceDifficulty", "MiniMapInstanceDifficulty", "GuildInstanceDifficulty", "MiniMapChallengeMode" },
         tip = "{name}'s names the difficulty in words at the top left of the map while you are in an instance." },
     -- The game's own coordinates under the map (modern clients: the
-    -- Edit Mode "show coordinates" option, cvar minimapShowPlayerCoords;
+    -- map coordinates checkbox in Options > Interface, cvar
+    -- minimapShowPlayerCoords; not an Edit Mode setting;
     -- Blizzard_Minimap/Mainline/Minimap.xml, PlayerCoords in
     -- MinimapCluster.MinimapContainer, anchored under the Minimap). Its key
     -- is the coordinates' own settings (coords: enabled, decimals).
     { key = "coords", label = "Coordinates", fathom = true, noun = "coordinates", plural = true,
         game = { "MinimapCluster.MinimapContainer.PlayerCoords" },
-        tip = "Where you are on the zone map. {name}'s sit above the clock; many instances don't give a position, and then none show. The game's sit under the map while its own coordinates option is on." },
+        tip = "Where you are on the zone map. {name}'s sit above the clock; many instances don't give a position, and then none show. The game's sit under the map while the game's own option is on (Esc, Options, Interface, map coordinates)." },
     { key = "clock", label = "Clock", fathom = true, noun = "clock",
         game = { "TimeManagerClockButton" },
         tip = "{name}'s sits at the bottom of the map. Click it for the game's clock and alarm settings." },
