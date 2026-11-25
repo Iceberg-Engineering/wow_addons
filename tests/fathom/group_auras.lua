@@ -152,20 +152,21 @@ local function makeRaid(n)
     T.runStateDrivers()
 end
 makeRaid(10)
-T.eq(#T.world.auraContainers, 30, "a raid of 10: containers on its 10 raid buttons only")
+T.eq(#T.world.auraContainers, 90, "joining a raid out of combat: containers on all 40 raid buttons")
 local r1
 for _, b in ipairs(ns.kindButtons.raid) do if b.unit == "raid1" then r1 = b end end
 local rb, rd = handles(r1).buffs.container, handles(r1).debuffs.container
 T.eq(rd:GetUnit(), "raid1", "on its unit")
--- Someone joining in combat: their button's containers once it ends.
+-- Someone shown first in combat (reinforcements, a join during trash):
+-- their button already has its containers, and they follow at once.
 T.enterCombat()
 makeRaid(11)
-T.eq(#T.world.auraContainers, 30, "none made in combat")
-T.leaveCombat()
-T.eq(#T.world.auraContainers, 32, "made once combat ends")
+T.eq(#T.world.auraContainers, 90, "none made in combat")
 local r11
 for _, b in ipairs(ns.kindButtons.raid) do if b.unit == "raid11" then r11 = b end end
-T.eq(handles(r11).debuffs.container:GetUnit(), "raid11", "on the unit it has then")
+T.eq(handles(r11).debuffs.container:GetUnit(), "raid11", "the newcomer's icons follow them in combat")
+T.eq(handles(r11).buffs.container:GetUnit(), "raid11", "buffs too")
+T.leaveCombat()
 makeRaid(0)
 T.eq(rd:GetUnit(), "none", "the raid gone: no unit")
 -- The same, smaller, and no pointer on raid icons at all.
@@ -304,7 +305,7 @@ ns.SetWhich("raid", "game")
 T.check(not rd:IsEnabled() and not rb:IsEnabled(), "the game's raid frames: Fathom's containers off")
 ns.SetWhich("raid", "fathom")
 T.check(rd:IsEnabled() and rb:IsEnabled(), "back on")
-T.eq(#T.world.auraContainers, 32, "never a second container")
+T.eq(#T.world.auraContainers, 90, "never a second container")
 
 -- Theme changes reach the icons.
 F.Themes.Set("neutral")
@@ -367,8 +368,12 @@ T.saveVariables("FathomDB", "FathomCharDB")
 F, ns = boot({ sv = T.world.sv })
 host, db = ns.host, ns.host:GetDB()
 T.eq(#T.world.auraContainers, 10, "solo at login: the party's only")
+-- A raid joined in combat: made once combat ends.
+T.enterCombat()
 makeRaid(5)
-T.eq(#T.world.auraContainers, 15, "raid buffs off: only the debuffs containers on the five")
+T.eq(#T.world.auraContainers, 10, "a raid joined in combat: nothing made in it")
+T.leaveCombat()
+T.eq(#T.world.auraContainers, 50, "made when it ends; raid buffs off: only the debuffs containers")
 for _, b in ipairs(ns.kindButtons.raid) do if b.unit == "raid1" then r1 = b end end
 T.eq(handles(r1).buffs, nil, "no buffs container on a raid button")
 pd = handles(ns.kindButtons.party[1]).debuffs.container
@@ -380,11 +385,11 @@ db.party.auras.dispel = true
 db.raid.auras.buffs = true
 ns.Apply()
 T.check(pd.groups.dispel == nil, "no buttons made in combat")
-T.eq(#T.world.auraContainers, 15, "no container made in combat")
+T.eq(#T.world.auraContainers, 50, "no container made in combat")
 T.leaveCombat()
 T.runStateDrivers() -- the raid headers set up again after combat show again
 T.check(pd.groups.dispel ~= nil and #pd.groups.dispel.buttons == 10, "made after combat")
-T.eq(#T.world.auraContainers, 20, "the raid members' buffs containers too")
+T.eq(#T.world.auraContainers, 90, "the raid buttons' buffs containers too")
 T.eq(handles(r1).buffs.container:GetUnit(), "raid1", "on the button's unit")
 makeRaid(0)
 
