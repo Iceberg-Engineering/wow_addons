@@ -193,7 +193,7 @@ Fathom's first release: a complete, lightweight replacement for the game's inter
 - Your buffs and debuffs: the game's own icons in your theme, with a thin border and your theme's fonts for the stack count and time left. For buffs and for debuffs, pick your theme's look, the game's look, or hidden; hidden ones come back with no reload, and hiding one while Edit Mode is open happens when you close Edit Mode. They are still the game's icons, so they show in combat, keep their dispel colours, and right-click still cancels a buff. Where they sit and how big they are is set in the game's Edit Mode.
 - Damage meter: the game's own damage meter in your theme. Its windows, header, bars and the breakdown that opens when you click a bar take your theme's colours and fonts, with flat bars that keep the game's class colours. It is still the game's meter, so it counts in combat exactly as before, and where it sits, its size, text size, opacity and when it shows stay in Edit Mode. Untick it on the Damage meter tab of the Skins page for the game's look, with no reload.
 - Lighter skins: the world map's coordinates use much less memory while you stand still with the map open (they only check your world position, which is cheap, instead of asking the game for your map position ten times a second), and the quest tracker's theme costs about a third less on every quest update, in combat too.
-- The quest tracker's theme uses less memory: a quest update no longer leaves a little garbage behind each time.
+- The quest tracker's theme leaves less garbage behind on each quest update.
 
 ### Gear
 

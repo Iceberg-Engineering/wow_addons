@@ -489,7 +489,7 @@ T.eq(hookCount[tracker].Update, 1, "one on the tracker's Update (its header)")
 T.eq(hookCount[tracker].AddModule, 1, "one on AddModule (modules added later)")
 T.eq(hookCount[lineFont].SetFontObject, 1, "one on each font object's SetFontObject")
 T.eq(#qm.Header.AddAnim.hooks.OnFinished, 1, "one script hook on a header's animation, through every apply")
--- Churn (MEMORY-CHURN.md, item 3): the header walk runs on every tracker
+-- Churn: the header walk runs on every tracker
 -- and module update, in combat too. It hands the animations one shared
 -- handler, so an update builds no new function; and a skin refresh asked
 -- for again (in combat, each addon loading) builds nothing new.
@@ -510,6 +510,9 @@ do
     qm.Header.Background:SetAlpha(1)
     qm.Header.AddAnim.scripts.OnFinished(qm.Header.AddAnim)
     T.eq(qm.Header.Background.alpha, 0, "and it still fades the art out after the animation")
+    tracker.Header.Background:SetAlpha(1)
+    tracker.Header.HeaderOpenAnim.scripts.OnFinished(tracker.Header.HeaderOpenAnim)
+    T.eq(tracker.Header.Background.alpha, 0, "and the tracker's own header art too")
     local trackerSkin
     for _, sk in ipairs(ns.Skins.list) do if sk.id == "tracker" then trackerSkin = sk end end
     T.enterCombat()
