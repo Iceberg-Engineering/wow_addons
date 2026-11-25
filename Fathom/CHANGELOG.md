@@ -111,6 +111,7 @@ Fathom's first release: a complete, lightweight replacement for the game's inter
 - If you run Bagnon or another bag addon, Fathom leaves your bags to it and says so.
 - Opening the bags or the bank no longer shows a bright blue glow on almost every slot, empty ones included. Only new items glow now, in Fathom's own colour, and only with "Glow on new items" on.
 - Lighter bags. When something changes in one bag, only that bag is redrawn, once per frame, instead of every slot you have. Looting with your bags open, items grouped by kind, now costs about a tenth of what it did. The bank uses one set of slots for all its tabs instead of a set per tab, so looking through every tab no longer adds memory; a tab you pick in combat shows its items when combat ends. The extra layer for right-click deposits is only made once you use Fathom's bank alone.
+- Upgrade arrows (off by default; Bags settings, Items tab, "Arrow on upgrades"): a small green arrow on gear in your bags and bank that you can wear and whose item level is higher than what you wear in that slot. Rings, trinkets and one-hand weapons are compared with the lower of your two; a two-hand weapon must beat both hands. No arrow when Fathom isn't sure, such as while item data is still loading.
 
 ### Minimap
 

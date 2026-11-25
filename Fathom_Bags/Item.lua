@@ -9,7 +9,7 @@
 -- button's fields, and a value written by addon code would make that click
 -- count as the addon's, which the game refuses in combat. What Fathom
 -- draws on top (count, item level, quality border, junk coin, new-item
--- glow) are its own regions, kept in a table of its own (`parts`); the
+-- glow, upgrade arrow) are its own regions, kept in a table of its own (`parts`); the
 -- template's own new-item and store glows are hidden (hideGameGlows).
 -- Buttons are made out of combat only (Window.Layout). The bank window's
 -- slots are the same buttons under a parent per bank bag or bank tab, so
@@ -24,7 +24,7 @@ local host = ns.host
 local Item = {}
 ns.Item = Item
 
-local parts = {} -- [button] = { bag, slot, icon, count, level, border = {4}, junk, glow, cooldown, name }
+local parts = {} -- [button] = { bag, slot, icon, count, level, border = {4}, junk, glow, cooldown, name, upgrade }
 Item.parts = parts
 
 local WHITE = "Interface\\Buttons\\WHITE8X8"
@@ -275,6 +275,7 @@ function Item.Update(b, query)
         p.icon:SetTexture(nil)
         p.count:SetText("")
         p.level:SetText("")
+        if p.upgrade then p.upgrade:Hide() end
         p.junk:Hide()
         p.glow:Hide()
         showBorder(p, false)
@@ -300,6 +301,7 @@ function Item.Update(b, query)
     local border = s.showQuality and type(quality) == "number" and quality >= 2
     if border then showBorder(p, true, Item.QualityColor(quality)) else showBorder(p, false) end
     p.junk:SetShown(s.showJunk and Item.IsJunk(info) or false)
+    ns.Upgrade.Draw(p, type(link) == "string" and link or nil, s.showUpgrades)
     showNew(p, p.new)
     Item.UpdateCooldown(b)
     Item.UpdateSearch(b, query)

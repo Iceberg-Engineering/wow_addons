@@ -221,7 +221,7 @@ Linus (2026-11-25) wants to drop Enhance QoL and keep OneForAll, so nothing here
 | --- | --- | --- | --- |
 | 5.1 | Minimap: FPS, latency and durability (with an icon) on the info overlay; durability blinks below a threshold. FPS and latency on a once-a-second timer only while the map shows; durability on `UPDATE_INVENTORY_DURABILITY` | 4.1 | Merged |
 | 5.2 | Gear (new module): missing-enchant mark on enchantable character-panel slots, item level and durability per slot (a number and colour, not colour alone) | 1.8 | Merged |
-| 5.3 | Bags: upgrade arrows on wearable items whose item level beats the equipped one in that slot, cached per link, in the per-item redraw only | 3.7 | Not started |
+| 5.3 | Bags: upgrade arrows on wearable items whose item level beats the equipped one in that slot, cached per link, in the per-item redraw only | 3.7 | Merged |
 | 5.4 | QoL (new module): fill in DELETE in the delete-item popup. Check the taint log; drop it if it taints the shared popups | 1.8 | Not started |
 | 5.5 | Skins: the game's damage meter (Blizzard_DamageMeter) in Fathom's look: windows, bars, fonts and the header, restyled in place like the other skins | 4.5 | Merged |
 | 5.6 | Larder: group buff reminder out of combat (missing class buffs, a healthstone in bags, stance, paladin aura or form), in party and raid on roster changes, leaving combat and ready checks, reusing Larder's one aura walk (so it waits for that part of R2.16) | R2.16 | Not started |

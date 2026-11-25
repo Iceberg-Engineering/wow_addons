@@ -2161,6 +2161,17 @@ function T.reset()
     W.money, W.used = 0, {}
     W.bankTabNames, W.bankUnusable, W.deposits, W.sorted, W.sortRightToLeft = {}, {}, {}, {}, false
     W.bankLocked = {}
+    -- Worn gear (roadmap 5.3): W.equipped[inventory slot] = an item like a
+    -- bag item ({ itemID, name, level, equipLoc, classID, subClassID });
+    -- GetInventoryItemLink gives its link. W.dualWield for CanDualWield.
+    W.equipped, W.dualWield, W.equippedSecret = {}, false, false
+    _G.GetInventoryItemLink = function(unit, slot)
+        local it = unit == "player" and W.equipped[slot]
+        if not it then return nil end
+        local link = ("|cffffffff|Hitem:%d::::::::60:::::|h[%s]|h|r"):format(it.itemID, it.name or ("Item" .. it.itemID))
+        return Secret.maybe(W.equippedSecret, link) -- (W.equippedSecret: a secret link)
+    end
+    _G.CanDualWield = function() return W.dualWield == true end
     _G.NUM_BAG_SLOTS, _G.NUM_TOTAL_EQUIPPED_BAG_SLOTS, _G.NUM_CONTAINER_FRAMES = 4, 5, 13
     _G.Enum.BagIndex = { Backpack = 0, Bag_1 = 1, Bag_2 = 2, Bag_3 = 3, Bag_4 = 4, ReagentBag = 5,
         CharacterBankTab_1 = 6, CharacterBankTab_2 = 7, CharacterBankTab_3 = 8, CharacterBankTab_4 = 9,
@@ -2193,6 +2204,9 @@ function T.reset()
         end
         for _, it in pairs(W.equipment or {}) do
             if type(it) == "table" and it.id == id then return it end
+        end
+        for _, it in pairs(W.equipped or {}) do
+            if it.itemID == id then return it end
         end
     end
     local function s(v) return Secret.maybe(W.bagsSecret, v) end
@@ -2255,14 +2269,26 @@ function T.reset()
                 it.equipLoc, it.icon, it.sellPrice or W.prices[id] or 0, it.classID
         end,
         GetItemIconByID = function(id) return 1000000 + id end,
-        IsUsableItem = function(id) return not W.unusable[id], false end,
+        -- Not loaded yet (W.uncached): false, as the client says.
+        IsUsableItem = function(id)
+            local n = idOf(id)
+            if n and W.uncached[n] then return false, false end
+            return not W.unusable[n], false
+        end,
+        IsEquippableItem = function(item)
+            local n = idOf(item)
+            if n and W.uncached[n] then return false end
+            local it = bagEntry(n)
+            local loc = it and it.equipLoc
+            return loc ~= nil and loc ~= "" and loc ~= "INVTYPE_NON_EQUIP_IGNORE"
+        end,
         -- Items in bags always have instant info in the real client.
         -- itemID, type, subType, equipLoc, icon, classID, subClassID
         GetItemInfoInstant = function(item)
             local id = idOf(item)
             if not id then return nil end
             local it = bagEntry(id) or {}
-            local i = W.instant[id] or { it.classID or 0, 8 }
+            local i = W.instant[id] or { it.classID or 0, it.subClassID or 8 }
             return id, nil, nil, it.equipLoc, nil, i[1], i[2]
         end,
         GetDetailedItemLevelInfo = function(item)
