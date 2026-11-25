@@ -77,8 +77,10 @@ local function describe(...)
     return table.concat(parts, ",")
 end
 
+-- "|" doubled, so a filter like HARMFUL|RAID isn't read as a colour code
+-- ("|R") when the lines are shown.
 local function record(check, outcome)
-    local line = ("%s | %s | %s"):format(context(), check, outcome)
+    local line = ("%s | %s | %s"):format(context(), (check:gsub("|", "||")), (outcome:gsub("|", "||")))
     if seen[line] then return end
     seen[line] = true
     results[#results + 1] = line
@@ -330,15 +332,16 @@ local function castChecks(unit)
         bar:SetValue(GetTime() * 1000)
         return "drawn"
     end)
-    -- Cast bars (Fathom_Units/CastBar.lua) assume: UnitCastingDuration
-    -- returns a secret (SecretReturns = true), SetTimerDuration raises an
-    -- error when it refuses, and SetMinMaxValues lets go of a running timer.
+    -- Cast bars (Fathom_Units/CastBar.lua): UnitCastingDuration is
+    -- documented SecretReturns = true but was plain in combat (2026-11-25),
+    -- SetTimerDuration raises an error when it refuses, and SetMinMaxValues
+    -- lets go of a running timer.
     if UnitCastingDuration and issecretvalue then
-        try("UnitCastingDuration while casting", function()
+        try("UnitCastingDuration(" .. unit .. ") while casting", function()
             if select(10, UnitCastingInfo(unit)) == nil then return "not casting" end
-            return UnitCastingDuration(unit) -- recorded as SECRET or table
+            return UnitCastingDuration(unit) -- recorded as SECRET, table or userdata
         end)
-        try("StatusBar:SetTimerDuration(UnitCastingDuration)", function()
+        try("StatusBar:SetTimerDuration(UnitCastingDuration(" .. unit .. "))", function()
             if select(10, UnitCastingInfo(unit)) == nil then return "not casting" end
             local bar = widget("StatusBar", "castTimer")
             bar:SetTimerDuration(UnitCastingDuration(unit))
@@ -346,7 +349,7 @@ local function castChecks(unit)
         end)
     end
     if UnitChannelDuration and issecretvalue then
-        try("StatusBar:SetTimerDuration(UnitChannelDuration), then SetMinMaxValues", function()
+        try("StatusBar:SetTimerDuration(UnitChannelDuration(" .. unit .. ")), then SetMinMaxValues", function()
             if select(11, UnitChannelInfo(unit)) == nil then return "not channelling" end
             local bar = widget("StatusBar", "channelTimer")
             bar:SetTimerDuration(UnitChannelDuration(unit))
@@ -363,7 +366,9 @@ local AURA_FIELDS = { "auraInstanceID", "spellId", "name", "icon", "duration", "
     "dispelName", "sourceUnit", "isFromPlayerOrPlayerPet", "isHelpful", "isHarmful" }
 
 local function auraChecks(unit)
-    try("C_Secrets.ShouldAurasBeSecret()", C_Secrets.ShouldAurasBeSecret)
+    -- The answer itself (true or false), not only its kind.
+    local okSecret, aurasSecret = pcall(C_Secrets.ShouldAurasBeSecret)
+    record("C_Secrets.ShouldAurasBeSecret()", okSecret and ("ok: " .. shown(aurasSecret)) or "ERROR")
     try("C_Secrets.ShouldUnitAuraIndexBeSecret(" .. unit .. ",1,HELPFUL)", function()
         return C_Secrets.ShouldUnitAuraIndexBeSecret(unit, 1, "HELPFUL")
     end)

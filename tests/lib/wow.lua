@@ -2175,8 +2175,9 @@ function T.reset()
     -- secret times the object is still a plain object that says so
     -- (HasSecretValues); W.castDurationSecret hands it out as a secret
     -- itself, which SetTimerDuration then refuses. UnitCastingDuration is
-    -- documented SecretReturns = true: its object is always a secret.
-    local function castDuration(c, extraMs, alwaysSecret)
+    -- documented SecretReturns = true, but in game its object is plain, in
+    -- combat too (probe, 2026-11-25), as here.
+    local function castDuration(c, extraMs)
         if not c then return nil end
         local secret = W.castsSecret
         local startMs, endMs = c.startMs, c.endMs + (extraMs or 0)
@@ -2187,11 +2188,11 @@ function T.reset()
             GetTotalDuration = function() return Secret.maybe(secret, (endMs - startMs) / 1000) end,
             GetRemainingDuration = function() return Secret.maybe(secret, endMs / 1000 - W.now) end,
         }, __newindex = function() error("duration objects are read-only", 2) end })
-        return Secret.maybe(alwaysSecret or W.castDurationSecret, d)
+        return Secret.maybe(W.castDurationSecret, d)
     end
     _G.UnitCastingDuration = function(u)
         local d = unit(u)
-        return castDuration(d and d.cast, nil, true)
+        return castDuration(d and d.cast)
     end
     _G.UnitChannelDuration = function(u)
         local d = unit(u)
@@ -2308,15 +2309,17 @@ function T.reset()
     -- clamped; GetDamageAbsorbs() -> amount, clamped; GetHealAbsorbs() ->
     -- amount, clamped. Amounts and flags are secret like the getters; the
     -- mode getters never are. The clamp modes (Enum.Unit*Mode) are applied
-    -- as their names say. The docs give no defaults: the mock's are the
-    -- other choice from what Fathom sets (W.calculatorDefaults), so a test
-    -- shows whether it set them.
+    -- as their names say. The docs give no defaults; the mock's are the
+    -- game's (W.calculatorDefaults, probe 2026-11-25: every mode 0), which
+    -- are also what Fathom sets, so each setter call is noted
+    -- (calculator.set[field]) for a test to see it was set. The overflow
+    -- stays 1 (the game's is 1.05) for the tests' sums.
     _G.Enum.UnitDamageAbsorbClampMode = { MissingHealth = 0, MissingHealthWithoutIncomingHeals = 1, MaximumHealth = 2 }
     _G.Enum.UnitHealAbsorbClampMode = { CurrentHealth = 0, MaximumHealth = 1 }
     _G.Enum.UnitHealAbsorbMode = { ReducedByIncomingHeals = 0, Total = 1 }
     _G.Enum.UnitIncomingHealClampMode = { MissingHealth = 0, MaximumHealth = 1 }
     _G.Enum.UnitMaximumHealthMode = { Default = 0, WithAbsorbs = 1 }
-    W.calculatorDefaults = { damageAbsorbClamp = 2, healAbsorbClamp = 1, healAbsorbMode = 1, incomingHealClamp = 1,
+    W.calculatorDefaults = { damageAbsorbClamp = 0, healAbsorbClamp = 0, healAbsorbMode = 0, incomingHealClamp = 0,
         incomingHealOverflow = 1, maximumHealth = 0 }
     local Calculator = {}
     Calculator.__index = Calculator
@@ -2332,6 +2335,7 @@ function T.reset()
                 error(setter .. ": bad argument #1", 2)
             end
             self.modes[field] = v
+            self.set[field] = true
         end
         Calculator[getter] = function(self) return self.modes[field] end
     end
@@ -2388,7 +2392,7 @@ function T.reset()
     function Calculator:HasSecretValues() return predictionSecret() end
     function Calculator:Reset() self.values = nil end
     function Calculator:SetToDefaults()
-        self.modes = {}
+        self.modes, self.set = {}, {}
         for k, v in pairs(W.calculatorDefaults) do self.modes[k] = v end
     end
     _G.CreateUnitHealPredictionCalculator = function()

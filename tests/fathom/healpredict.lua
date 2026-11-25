@@ -159,9 +159,13 @@ end
 T.check(type(tank.events.events.UNIT_MAXHEALTH) == "table", "UNIT_MAXHEALTH too")
 T.eq(T.world.calculatorsMade, 1, "one calculator shared by every bar")
 T.eq(UnitBars.calculatorDropped, nil, "and in use: no reason to drop it")
--- Its modes set to draw as the game's own frames do (the mock's defaults
--- are the other choice each time).
+-- Its modes set to draw as the game's own frames do. The game's defaults
+-- (the mock's) are those same choices, so the setter calls are checked too.
 local calc = T.world.calculator
+for _, field in ipairs({ "damageAbsorbClamp", "healAbsorbClamp", "healAbsorbMode", "incomingHealClamp" }) do
+    T.check(calc.set[field], "mode set by Fathom, not left to the default: " .. field)
+end
+T.check(not calc.set.maximumHealth, "the maximum health mode not set")
 T.eq(calc:GetDamageAbsorbClampMode(), Enum.UnitDamageAbsorbClampMode.MissingHealth,
     "absorbs clamped to the health missing after incoming heals")
 T.eq(calc:GetHealAbsorbClampMode(), Enum.UnitHealAbsorbClampMode.CurrentHealth, "heal absorbs to the health there is")
