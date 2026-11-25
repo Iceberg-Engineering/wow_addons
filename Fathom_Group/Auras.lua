@@ -11,9 +11,11 @@
 -- it does nothing):
 --   buffs    your buffs on them, as the game's raid frames pick them: the
 --            ProcessAura policy with HELPFUL|PLAYER and the Buff class
---            (AuraUtil.ShouldDisplayBuff: cast by you or your pet, one you
---            can cast on others, not a self buff), so heals over time,
---            shields and long buffs like Fortitude; soonest to end first,
+--            (AuraUtil.ShouldDisplayBuff: the spell's custom visibility
+--            data when it has some (in or out of combat, as first read);
+--            else cast by you or your pet, one you can cast on others, not
+--            a self buff), so heals over time, shields and long buffs like
+--            Fortitude; soonest to end first,
 --            so heals over time and shields lead. At the health bar's top
 --            right, growing left. Not RAID_IN_COMBAT: on Forever's spells
 --            that flag is missing, and the row stayed empty (in game,
