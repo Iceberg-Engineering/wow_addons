@@ -10,6 +10,7 @@
 Setup.lua
 Colors.lua
 Frame.lua
+Range.lua
 CastBar.lua
 ClassPower.lua
 Hide.lua

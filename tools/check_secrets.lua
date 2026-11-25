@@ -51,6 +51,10 @@ local SECRET_APIS = {
     UnitPhaseReason = true, GetReadyCheckStatus = true,
     UnitHasIncomingResurrection = true, UnitDistanceSquared = true,
     ["C_IncomingSummon.HasIncomingSummon"] = true, ["C_IncomingSummon.IncomingSummonStatus"] = true,
+    -- Range to the target (5.7): not secret in the API docs; treated as
+    -- secret, like the other range answers.
+    ["C_Spell.IsSpellInRange"] = true, CheckInteractDistance = true, ["C_Spell.GetSpellInfo"] = "struct",
+    ["C_SpellBook.IsSpellKnown"] = true, IsPlayerSpell = true,
     -- The player's position can be restricted (instances).
     ["C_Map.GetPlayerMapPosition"] = true,
 }

@@ -41,6 +41,8 @@ ns.DEFAULTS = {
     -- heal absorbs.
     heals = true, splitHeals = false, absorbs = true, healAbsorbs = true,
 }
+-- Range to the target as text over the target frame (roadmap 5.7, Range.lua).
+ns.DEFAULTS.target.range = false
 
 -- Number limits: the ranges of the settings page's sliders (they take them
 -- from here), known before the first frame is drawn (roadmap R3.1).
