@@ -351,6 +351,7 @@ ns.SetWhich("party", "fathom")
 local tt = byKey["party.auras.tooltips"]
 T.eq(tt.label, "Show tooltips on icons", "the tooltips toggle")
 T.check(tt.tip:find("Off lets mouseover macros and hover-casting work over the icons", 1, true), "its tip says the trade-off")
+T.check(tt.tip:find("the change shows once that ends", 1, true), "and that a change can wait")
 T.eq(db.party.auras.tooltips, true, "party: on by default")
 T.eq(db.raid.auras.tooltips, false, "raid: off by default")
 db.party.auras.buffs, db.party.auras.debuffs, db.party.auras.dispel = false, false, false
@@ -360,11 +361,29 @@ local pdb = handles(ns.kindButtons.party[1]).debuffs
 local pIcon = pdb.container.groups.debuffs.buttons[1]
 local rIcon = rd.groups.debuffs.buttons[1]
 T.check(pIcon.mouseMotion ~= false, "party icon: takes the pointer")
+-- The raid's setting changed in the database but not applied: a party
+-- change must not apply it.
+db.raid.auras.tooltips = true
 db.party.auras.tooltips = false
 page.onChange(host, "party.auras.tooltips", false)
 T.eq(pIcon.mouseMotion, false, "off, out of combat: at once")
 T.eq(pIcon.mouseClicks, false, "clicks still pass through")
-T.eq(rIcon.mouseMotion, false, "a party setting leaves the raid icons alone")
+T.eq(rIcon.mouseMotion, false, "a party setting leaves the raid icons alone (their pending change not applied)")
+db.raid.auras.tooltips = false
+-- A row off while tooltips change: shown again, its icons have the new look.
+local pBuffs = handles(ns.kindButtons.party[1]).buffs
+local buffIcon = pBuffs.container.groups.buffs.buttons[1]
+db.party.auras.tooltips = true
+page.onChange(host, "party.auras.tooltips", true)
+T.eq(buffIcon.mouseMotion, true, "buff icons take the pointer with tooltips on")
+db.party.auras.buffs = false
+page.onChange(host, "party.auras.buffs", false)
+db.party.auras.tooltips = false
+page.onChange(host, "party.auras.tooltips", false)
+db.party.auras.buffs = true
+page.onChange(host, "party.auras.buffs", true)
+T.check(pBuffs.container:IsEnabled(), "buffs on again")
+T.eq(buffIcon.mouseMotion, false, "with tooltips off now: no pointer on them (@mouseover works)")
 -- Raid tooltips switched on in combat: waits until the game opens the icons.
 T.enterCombat()
 T.world.aurasSecret = true
@@ -384,6 +403,24 @@ T.eq(rIcon.acHideTooltipInCombat, true, "raid: still no tooltip in combat")
 db.party.auras.tooltips, db.raid.auras.tooltips = true, false
 ns.Apply()
 T.check(pIcon.mouseMotion == true and rIcon.mouseMotion == false, "back to the defaults")
+-- A profile with other choices, while the party frames are the game's
+-- (their containers off): switched back, the icons have the profile's look.
+F.DB.CreateProfile("NoTips")
+F.DB.char.override = "NoTips"
+F.SetProfileChanged()
+db = host:GetDB()
+db.party.auras.tooltips = false
+ns.SetWhich("party", "game")
+F.SetProfileChanged()
+T.check(not pdb.container:IsEnabled(), "the game's party frames: Fathom's containers off")
+T.eq(pIcon.mouseMotion, false, "an off container's icons follow the profile too")
+ns.SetWhich("party", "fathom")
+T.check(pdb.container:IsEnabled() and pIcon.mouseMotion == false, "shown again with the profile's look")
+F.DB.char.override = nil
+F.SetProfileChanged()
+db = host:GetDB()
+ns.SetWhich("party", "fathom")
+T.eq(pIcon.mouseMotion, true, "the first profile's look back")
 
 -- Rendered: each tab opens.
 SlashCmdList.FATHOM("")
