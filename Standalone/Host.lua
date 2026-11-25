@@ -291,6 +291,11 @@ function Host:SetFont(fs, which, size, flags, max) -- luacheck: ignore 212
     if not fs:SetFont(file, size, flags or "") then fs:SetFont(STANDARD_TEXT_FONT, size, flags or "") end
 end
 
+-- The font file for a role, from this build's one theme.
+function Host:FontFile(which) -- luacheck: ignore 212
+    return THEME.fonts[which or "body"] or THEME.fonts.body
+end
+
 local WHITE = { 1, 1, 1, 1 }
 function Host:Color(name) -- luacheck: ignore 212
     local c = THEME[name]

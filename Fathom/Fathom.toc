@@ -23,6 +23,7 @@ Host.lua
 Hide.lua
 Profiles.lua
 Theme.lua
+GameFonts.lua
 ColourBlind.lua
 UnitBars.lua
 AuraRow.lua

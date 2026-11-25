@@ -216,6 +216,13 @@ function Host:SetFont(fs, which, size, flags, max) -- luacheck: ignore 212
     ns.Themes.SetFont(fs, which, size, flags)
 end
 
+-- The font file in use for a role ("body", "bodyBold", "head", "mono"):
+-- the font chosen on the Fonts and text page, else the theme's. For text
+-- a module sizes itself (chat lines at the player's chat size).
+function Host:FontFile(which) -- luacheck: ignore 212
+    return ns.Themes.Font(which)
+end
+
 -- The account's text size for frames in the world, as a factor.
 function Host:FrameTextScale() -- luacheck: ignore 212
     return ns.Themes.FrameText()

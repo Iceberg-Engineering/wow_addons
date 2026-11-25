@@ -12,6 +12,10 @@ _G.NUM_CHAT_WINDOWS = 1
 _G.ChatTypeInfo = { SAY = { r = 1, g = 1, b = 1 } }
 _G.ChatTypeGroup = { SAY = { "CHAT_MSG_SAY" } }
 _G.ChatFrameMixin = {}
+-- The game's chat font object, with an outline (another addon's, or the
+-- game's own outline setting).
+_G.ChatFontNormal = T.newObject("Font", "ChatFontNormal")
+_G.ChatFontNormal.font = { "Fonts\\ARIALN.TTF", 14, "OUTLINE" }
 T.addon("Fathom_Chat")
 local F = T.loadAddon("Fathom", { modulesOn = true })
 T.login()
@@ -34,6 +38,37 @@ ns.Windows.Build = function(...) builds = builds + 1 return realBuild(...) end
 F.Themes.Set("neutral")
 T.check(builds > 0, "theme change redraws the chat windows")
 ns.Windows.Build = realBuild
+
+-- Chat lines in Fathom's Text font (the Fonts and text page), at the
+-- player's chat text size, keeping the game chat font's outline.
+local profile = ns.Options.profile()
+local view = ns.Windows.Frame(1).views[1]
+T.eq(profile.themeFont, true, "on by default")
+T.eq(view.font[1], F.Themes.Font("body"), "chat lines in the Text font in use")
+T.eq(view.font[2], profile.fontSize, "at the chat text size")
+T.eq(view.font[3], "OUTLINE", "keeping the chat font's outline")
+F.Themes.SetChosenFont("body", F.Themes.FONTS.mono)
+T.eq(view.font[1], F.Themes.FONTS.mono, "a font picked on Fonts and text reaches chat")
+T.eq(view.font[2], profile.fontSize, "the size unchanged")
+profile.fontSize = 17
+ns.Options.lookChanged()
+T.eq(view.font[1], F.Themes.FONTS.mono, "a new chat text size keeps the font")
+T.eq(view.font[2], 17, "at the new size")
+-- A file the client refuses: the game's chat font.
+T.world.refusedFonts[F.Themes.FONTS.mono] = true
+ns.Options.lookChanged()
+T.eq(view.font[1], "Fonts\\ARIALN.TTF", "a refused file falls back to the game's chat font")
+T.world.refusedFonts[F.Themes.FONTS.mono] = nil
+-- Off: the game's chat font, with every alphabet.
+profile.themeFont = false
+ns.Options.lookChanged()
+T.eq(view.font[1], "Fonts\\ARIALN.TTF", "off: the game's chat font")
+T.eq(view.font[2], 17, "at the chat text size")
+profile.themeFont, profile.fontSize = true, 13
+F.Themes.SetChosenFont("body", "")
+ns.Options.lookChanged()
+-- A damaged value is repaired to the default.
+T.eq(ns.Core.Sanitize({ themeFont = "yes" }).themeFont, true, "a damaged value back to on")
 
 -- /chinwag off switches the module off (Fathom's switch), not a flag of its own.
 SlashCmdList.FATHOM_CHAT("off")

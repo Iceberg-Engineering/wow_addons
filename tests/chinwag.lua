@@ -406,6 +406,9 @@ eq(capture.events.CHAT_MSG_WHISPER, nil, "capture frame leaves whispers to the g
 local general = Windows.Frame(1).views[1]
 local loot = Windows.Frame(1).views[2]
 local function last(view) return view.lines[#view.lines] and view.lines[#view.lines].text end
+-- A standalone Chinwag keeps the game's chat font: Fathom's Text font is
+-- only inside Fathom.
+eq((Windows.LineFont({ themeFont = true })), STANDARD_TEXT_FONT, "standalone: lines in the game's font")
 
 eq(general.lines[1] and general.lines[1].text, "Welcome to the game", "lines from before Chinwag loaded")
 
@@ -1198,6 +1201,9 @@ do
     for _, label in ipairs({ "Whispers", "Show whispers only in the whisper window",
         "Keep chat history between sessions", "Keep it for", "Join my channels on every character" }) do
         eq(found[label], 3, label .. " on the Whispers and history page")
+    end
+    for label in pairs(found) do
+        check(not label:find("Text font", 1, true), "standalone: no Text font switch (" .. label .. ")")
     end
     -- Greyed out while whispers stay in tabs; clicks do nothing then.
     do

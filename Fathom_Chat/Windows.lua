@@ -560,12 +560,30 @@ local function setInset(f)
     f.toEnd:SetPoint("BOTTOMRIGHT", -16, inset - 2)
 end
 
+-- The font for chat lines: the game's chat font (it has every alphabet
+-- players type in), or inside Fathom with themeFont on the Text font from
+-- Fathom's Fonts and text page. Only the face changes: the size is the
+-- player's chat text size, and an outline the game's chat font has stays.
+-- Returns file, fallback file, flags.
+function Windows.LineFont(p)
+    local gameFile, _, flags
+    if ChatFontNormal then gameFile, _, flags = ChatFontNormal:GetFont() end
+    gameFile = gameFile or STANDARD_TEXT_FONT
+    flags = type(flags) == "string" and flags or ""
+    local file = gameFile
+    if p and p.themeFont and ns.host.isFathom and ns.host.FontFile then
+        file = ns.host:FontFile("body") or gameFile
+    end
+    return file, gameFile, flags
+end
+
 local function applyLook(f)
     setInset(f)
-    -- Lines use the game's chat font: it has every alphabet players type in.
-    local fontPath = (ChatFontNormal and ChatFontNormal:GetFont()) or STANDARD_TEXT_FONT
+    local file, gameFile, flags = Windows.LineFont(profile)
     for _, v in ipairs(f.views) do
-        pcall(v.SetFont, v, fontPath, profile.fontSize, "")
+        local ok, set = pcall(v.SetFont, v, file, profile.fontSize, flags)
+        -- A file the client refuses (not loaded yet): the game's chat font.
+        if not (ok and set ~= false) and file ~= gameFile then pcall(v.SetFont, v, gameFile, profile.fontSize, flags) end
         v:SetShadowColor(0, 0, 0, 0.9)
         v:SetShadowOffset(1, -1)
         v:SetFading(profile.fade)

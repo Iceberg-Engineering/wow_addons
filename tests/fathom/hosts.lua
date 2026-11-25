@@ -68,7 +68,7 @@ for _, kind in ipairs(HOSTS) do
     T.check(type(host.title) == "string", name("title"))
     T.eq(host.isFathom, kind.name:find("Fathom", 1, true) == 1, name("isFathom"))
     for _, method in ipairs({ "GetDB", "GetCharDB", "Theme", "SetFont", "Color", "AddSettingsPage", "AddMovable",
-        "FrameTextScale", "On", "Off", "OnReady", "OnLogout", "RunOutOfCombat", "Print", "SetLimits" }) do
+        "FrameTextScale", "FontFile", "On", "Off", "OnReady", "OnLogout", "RunOutOfCombat", "Print", "SetLimits" }) do
         T.check(type(host[method]) == "function", name("has " .. method))
     end
     T.eq(host.L["Some text"], "Some text", name("L gives the English until a translation exists"))
@@ -236,6 +236,8 @@ for _, kind in ipairs(HOSTS) do
     T.eq(size, theme.fontSize, name("SetFont defaults to the theme size"))
     -- max only caps growth from the text size: at 100% the size asked for
     -- stands even above max, on every host.
+    T.eq(host:FontFile("head"), theme.fonts.head, name("FontFile gives the font in use for a role"))
+    T.eq(host:FontFile(), theme.fonts.body, name("FontFile defaults to body"))
     T.eq(host:FrameTextScale(), 1, name("frame text size starts at 100%"))
     host:SetFont(fs, "body", 12, nil, 8)
     file, size = fs:GetFont()
