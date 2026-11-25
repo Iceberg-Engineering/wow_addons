@@ -121,7 +121,11 @@ local HEALTH_TEXT = {
 local L = host.L
 local CARRIES = {
     player = L["The game's player frame also carries your totem bar, death knight runes and stagger, which {name} doesn't have yet. Its pet frame and class power bar have their own choices on their tabs. If you keep either of those, the totem bar, runes and stagger stay too."],
-    target = L["The game's target frame also carries its target of target. Its cast bar has its own choice on the Target cast bar tab. {name}'s target frame shows the target's buffs and debuffs itself (the Target buffs and debuffs tab)."],
+    -- Without the game's aura container for addons (Fathom.AuraRow) Fathom's
+    -- frame has no buffs and debuffs: the old note.
+    target = Fathom.AuraRow.Available()
+        and L["The game's target frame also carries its target of target. Its cast bar has its own choice on the Target cast bar tab. {name}'s target frame shows the target's buffs and debuffs itself (the Target buffs and debuffs tab)."]
+        or L["The game's target frame also carries the target's buffs and debuffs, which {name} doesn't have yet, and its target of target. Its cast bar has its own choice on the Target cast bar tab."],
     focus = L["The game's focus frame also carries its target of target. Its cast bar has its own choice on the Focus cast bar tab."],
     pet = L["The game's pet frame stays when you hide the game's player frame."],
 }

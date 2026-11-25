@@ -19,9 +19,8 @@
 --   AuraRow.Look(opts)         a copy of what the theme gives a button
 --   AuraRow.StyleButton(btn, look, group)   draws one button (the
 --                              initializeFrame every group shares)
---   AuraRow.DispelSlot(handle, key, filter, cover, look)   one button over
---                              a whole frame that shows while a matching
---                              aura is up, edged in its dispel colour (3.4)
+--   AuraRow.Problems()         what the game refused (said once in chat;
+--                              /probe lists them)
 --
 -- spec (plain data, copied; never read from the database later):
 --   unit        "target", "focus", "party1", ... ("none": no unit)
@@ -55,8 +54,11 @@
 --                     text): only while the game lets addon code touch
 --                     them (C_Secrets.ShouldAurasBeSecret() false, never in
 --                     combat); otherwise kept and done once it can
---   :SetShown(on)     off: every group disabled, the container disabled
---                     (its events dropped) and hidden
+--   :SetShown(on)     off: every group and slot disabled, the container
+--                     disabled (its events dropped) and hidden
+--   :AddDispelSlot(key, filter, cover)   one button over a whole frame
+--                     that shows while a matching aura is up, edged in its
+--                     dispel colour (3.4's highlight); out of combat
 --
 -- Buttons (the container's, CustomAuraButtonTemplate) get no Lua fields:
 -- what Fathom made on each is kept in a table of its own here. The
@@ -123,6 +125,34 @@ end
 AuraRow.CanTouch = canTouch
 
 ---------------------------------------------------------------------------
+-- Problems, said once
+---------------------------------------------------------------------------
+
+-- A step the game refused: [what] = the first error. initializeFrame runs
+-- through securecallfunction, which would swallow an error, so every step
+-- runs under pcall and lands here; the first problem is said in chat once
+-- per session, and /probe lists them all (AuraRow.Problems).
+local problems, said = {}, false
+local function report(what, err)
+    if problems[what] then return end
+    problems[what] = tostring(err or "refused"):gsub("^.-:%d+: ", ""):sub(1, 160)
+    if not said then
+        said = true
+        ns.Print(ns.L["Buffs and debuffs: the game refused %s (%s). /probe says more."]:format(what, problems[what]))
+    end
+end
+AuraRow.Report = report
+function AuraRow.Problems() return problems end
+
+-- Runs one call on a button or region, reporting a refusal. True when it
+-- worked.
+local function step(what, fn, ...)
+    local ok, err = pcall(fn, ...)
+    if not ok then report(what, err) end
+    return ok
+end
+
+---------------------------------------------------------------------------
 -- The look
 ---------------------------------------------------------------------------
 
@@ -151,19 +181,34 @@ local function font(fs, look, which, size)
     ns.Themes.SetFont(fs, which, math.max(6, math.floor(size * (look.scale or 1) + 0.5)), "OUTLINE")
 end
 
--- What Fathom made on each button: [button] = { icon, back, edge, cd,
--- over, count, time, letter, timeShown }. Weak keys: the container owns its
--- buttons.
+-- What Fathom made on each button: [button] = { back, edge, icon, cd,
+-- count, time, letter, timeShown, slot }. Weak keys: the container owns
+-- its buttons.
 local parts = setmetatable({}, { __mode = "k" })
 AuraRow.parts = parts -- tests
 
-local DispelStyle = function(name)
+local function DispelStyle(name)
     local e = Enum and Enum.CustomAuraButtonDispelTypeTextureStyle
     return e and e[name]
 end
 
--- Size, fonts and colours (again on Restyle). Never sets text: the
--- container sets it.
+-- The time left's colour, through the duration text binding's options:
+-- once handed over, the font string's colour is a secret aspect
+-- (CustomAuraButton.lua: SetDurationText), so addon code never sets it
+-- again. A one-point colour curve over the remaining time; nil (the
+-- colour it had when handed over) where the client can't make one.
+local function timeOptions(look)
+    local ok, opts = pcall(function()
+        local curve = C_CurveUtil.CreateColorCurve()
+        curve:AddPoint(0, CreateColor(look.text[1], look.text[2], look.text[3], 1))
+        return { textColor = { curve = curve, property = Enum.DurationTextBindingProperty.RemainingDuration } }
+    end)
+    return ok and opts or nil
+end
+
+-- Size, fonts and the line colour (again on Restyle). Never sets text:
+-- the container does. The time left's colour goes with its binding
+-- (timeText), never SetTextColor after hand-over.
 local function paint(btn, p, look, size)
     btn:SetSize(size, size)
     local edge = look.edge
@@ -172,22 +217,42 @@ local function paint(btn, p, look, size)
     p.icon:SetPoint("TOPLEFT", edge, -edge)
     p.icon:SetPoint("BOTTOMRIGHT", -edge, edge)
     font(p.count, look, "bodyBold", math.max(8, size * 0.45))
-    font(p.time, look, "body", math.max(8, size * 0.4))
-    font(p.letter, look, "bodyBold", math.max(8, size * 0.4))
-    p.count:SetTextColor(look.text[1], look.text[2], look.text[3])
-    p.time:SetTextColor(look.text[1], look.text[2], look.text[3])
+    p.count:SetTextColor(look.text[1], look.text[2], look.text[3]) -- count: Text and Shown aspects only
+    if p.time then font(p.time, look, "body", math.max(7, size * 0.36)) end
+    if p.letter then font(p.letter, look, "bodyBold", math.max(8, size * 0.4)) end
 end
 
--- The time left on or off (the container's duration text binding).
-local function timeText(btn, p, on)
-    if on == p.timeShown then return end
-    if on then btn:SetDurationText(p.time) else btn:ClearDurationText() end
+-- The time left on or off. On: made the first time (inside the icon, at
+-- its bottom, so it never reaches the next row), coloured and handed to
+-- the container's duration text binding. Off: the binding let go
+-- (ClearDurationText leaves the last text behind) and the text hidden
+-- (Shown is not one of its secret aspects).
+local function newTime(btn, p, look)
+    p.time = p.cd:CreateFontString(nil, "OVERLAY")
+    p.time:SetPoint("BOTTOM", p.icon, "BOTTOM", 0, 1)
+    font(p.time, look, "body", math.max(7, (btn:GetWidth() or 18) * 0.36))
+    p.time:SetTextColor(look.text[1], look.text[2], look.text[3]) -- before the hand-over only
+end
+
+local function timeText(btn, p, look)
+    local on = look.time
+    if on and not p.time then newTime(btn, p, look) end
+    if not p.time then return end
+    if on then
+        p.time:Show()
+        step("SetDurationText", btn.SetDurationText, btn, p.time, timeOptions(look))
+    elseif p.timeShown then
+        step("ClearDurationText", btn.ClearDurationText, btn)
+        p.time:Hide()
+    end
     p.timeShown = on
 end
 
 -- One button, drawn once. group: { size, kind = "harmful" | "helpful",
 -- stealable }. Mouse clicks go through (click-casting and targeting on the
 -- frame under it still work); hovering shows the game's aura tooltip.
+-- Each hand-over runs on its own, so one refusal leaves the rest working,
+-- and is reported (securecallfunction would hide it).
 function AuraRow.StyleButton(btn, look, group)
     local p = {}
     -- The theme line: a square behind the icon, showing around it.
@@ -208,21 +273,22 @@ function AuraRow.StyleButton(btn, look, group)
     p.cd:SetReverse(true)
     p.cd:SetDrawEdge(false)
     p.cd:SetHideCountdownNumbers(true)
-    -- Texts above the swipe.
-    p.over = CreateFrame("Frame", nil, btn)
-    p.over:SetAllPoints()
-    p.over:SetFrameLevel(p.cd:GetFrameLevel() + 1)
-    p.count = p.over:CreateFontString(nil, "OVERLAY")
-    p.count:SetPoint("BOTTOMRIGHT", 1, 0)
-    p.time = p.over:CreateFontString(nil, "OVERLAY")
-    p.time:SetPoint("TOP", btn, "BOTTOM", 0, -1)
-    p.letter = p.over:CreateFontString(nil, "OVERLAY")
-    p.letter:SetPoint("TOPLEFT", 1, -1)
+    -- Texts on the cooldown, above its swipe (no frame of their own).
+    p.count = p.cd:CreateFontString(nil, "OVERLAY")
+    p.count:SetPoint("BOTTOMRIGHT", p.icon, "BOTTOMRIGHT", 1, 0)
+    if group.kind == "harmful" then
+        p.letter = p.cd:CreateFontString(nil, "OVERLAY")
+        p.letter:SetPoint("TOPLEFT", p.icon, "TOPLEFT", 1, -1)
+    end
     paint(btn, p, look, group.size)
+    -- The time text now, while the cooldown is still Fathom's alone; with
+    -- time left off it is made later, only if switched on.
+    if look.time then newTime(btn, p, look) end
+    parts[btn] = p
 
-    btn:SetIcon(p.icon)
-    btn:SetDurationCooldown(p.cd)
-    btn:SetApplicationCount(p.count)
+    step("SetIcon", btn.SetIcon, btn, p.icon)
+    step("SetDurationCooldown", btn.SetDurationCooldown, btn, p.cd)
+    step("SetApplicationCount", btn.SetApplicationCount, btn, p.count)
     local style = DispelStyle("PreserveAsset")
     if style ~= nil then
         local opts = { style = style }
@@ -233,17 +299,16 @@ function AuraRow.StyleButton(btn, look, group)
                 opts.stealableFilter = f and f.Stealable
             end
         end
-        if opts then btn:AddDispelTypeTexture(p.edge, opts) end
+        if opts then step("AddDispelTypeTexture", btn.AddDispelTypeTexture, btn, p.edge, opts) end
     end
     -- The dispel type's letter while the game's colour-blind mode is on
     -- (the game's AuraUtil.SetAuraSymbol, as ColourBlind.DispelSymbol).
-    if group.kind == "harmful" then btn:SetDispelTypeText(p.letter) end
+    if p.letter then step("SetDispelTypeText", btn.SetDispelTypeText, btn, p.letter) end
     p.timeShown = false
-    timeText(btn, p, look.time)
-    if not look.tooltipInCombat then btn:SetHideTooltipInCombat(true) end
+    timeText(btn, p, look)
+    if not look.tooltipInCombat then step("SetHideTooltipInCombat", btn.SetHideTooltipInCombat, btn, true) end
     -- Clicks pass through to the frame below; the tooltip stays (motion).
-    pcall(btn.SetMouseClickEnabled, btn, false)
-    parts[btn] = p
+    step("SetMouseClickEnabled", btn.SetMouseClickEnabled, btn, false)
     return p
 end
 
@@ -290,20 +355,25 @@ local function sortOf(g)
     return m and m[g.sort or "Default"], d and d[g.direction or "Normal"]
 end
 
+local function groupOn(g) return g.enabled ~= false and clampMax(g.max) > 0 end
+
 -- parent: a frame of Fathom's (the container is its child, so it hides
--- with it and then costs nothing). Out of combat.
+-- with it and then costs nothing). Out of combat. The handle comes back
+-- even when configuring failed (reported), so a caller keeps it and never
+-- makes a second container.
 function AuraRow.New(parent, spec)
-    local self = setmetatable({ parent = parent, groups = {}, made = {}, look = spec.look or AuraRow.Look() }, Row)
+    local self = setmetatable({ parent = parent, groups = {}, slots = {}, made = {}, look = spec.look or AuraRow.Look() }, Row)
     local c = CreateFrame("AuraContainer", nil, parent, TEMPLATE)
     self.container = c
     c:SetFrameLevel(parent:GetFrameLevel() + 5)
     if spec.processAura then
         local policy = _G.CustomAuraContainerAuraProcessingPolicy
         if policy then
-            c:SetAuraProcessingPolicy(policy.ProcessAura, type(spec.processAura) == "table" and copy(spec.processAura) or nil)
+            step("SetAuraProcessingPolicy", c.SetAuraProcessingPolicy, c, policy.ProcessAura,
+                type(spec.processAura) == "table" and copy(spec.processAura) or nil)
         end
     end
-    self:Apply(spec)
+    step("Apply", self.Apply, self, spec)
     return self
 end
 
@@ -312,8 +382,8 @@ end
 function Row:InitFor(key)
     return function(btn)
         local g = self.groups[key]
-        AuraRow.StyleButton(btn, self.look, g)
         self.made[#self.made + 1] = { btn = btn, key = key }
+        AuraRow.StyleButton(btn, self.look, g)
     end
 end
 
@@ -331,7 +401,13 @@ function Row:AddGroup(g)
     self:Show() -- added on: off again if the row is off now
 end
 
-local function groupOn(g) return g.enabled ~= false and clampMax(g.max) > 0 end
+-- Is anything on: a group, or a slot (a slot-only container, a raid
+-- frame's dispel highlight, stays on)?
+function Row:AnyOn()
+    for _, g in pairs(self.groups) do if groupOn(g) then return true end end
+    for _, s in pairs(self.slots) do if s.enabled ~= false then return true end end
+    return false
+end
 
 -- Everything but the buttons' look: container calls only.
 function Row:Apply(spec)
@@ -353,11 +429,8 @@ function Row:Apply(spec)
             c:SetPoint(pt[1], pt[2], pt[3], pt[4] or 0, pt[5] or 0)
         end, "aurarow:point:" .. tostring(self))
     end
-    local anyOn = false
     for i, g in ipairs(spec.groups or {}) do
         g.index = i
-        local on = groupOn(g)
-        anyOn = anyOn or on
         local old = self.groups[g.key]
         g.added = old and old.added
         self.groups[g.key] = g
@@ -368,14 +441,13 @@ function Row:Apply(spec)
             local m, d = sortOf(g)
             if m ~= nil and d ~= nil then c:SetAuraGroupSortMethod(g.key, m, d) end
             c:SetAuraGroupLayout(g.key, layoutFor(spec, g))
-        elseif on then
+        elseif groupOn(g) then
             -- First time on: its 10 buttons are made now, out of combat.
             ns.combat.Run(function()
                 if not g.added and self.groups[g.key] == g then self:AddGroup(g) end
             end, "aurarow:add:" .. g.key .. ":" .. tostring(self))
         end
     end
-    self.on = anyOn
     self:Show()
     local unit = spec.unit or "none"
     if c:GetUnit() ~= unit then c:SetUnit(unit) end
@@ -392,8 +464,8 @@ function Row:Refresh()
     self.container:UpdateAllAuras()
 end
 
--- Shown and enabled only while some group is on and the module wants it
--- (SetShown; wanted until it says otherwise).
+-- Shown and enabled only while a group or slot is on and the module wants
+-- it (SetShown; wanted until it says otherwise).
 function Row:SetShown(on)
     self.wanted = on and true or false
     self:Show()
@@ -401,20 +473,82 @@ end
 
 function Row:Show()
     local c = self.container
-    local on = self.wanted ~= false and self.on
+    local on = self.wanted ~= false and self:AnyOn()
     for key, g in pairs(self.groups) do
         if g.added then c:SetAuraGroupEnabled(key, (on and groupOn(g)) and true or false) end
+    end
+    for key, s in pairs(self.slots) do
+        if s.added then c:SetAuraSlotEnabled(key, (on and s.enabled ~= false) and true or false) end
     end
     c:SetEnabled(on and true or false)
     ns.combat.Run(function() c:SetShown(on and true or false) end, "aurarow:shown:" .. tostring(self))
 end
 
 ---------------------------------------------------------------------------
+-- A dispel highlight over a whole frame (3.4)
+---------------------------------------------------------------------------
+
+local SIDES = { { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" }, { "TOPLEFT", "BOTTOMLEFT" }, { "TOPRIGHT", "BOTTOMRIGHT" } }
+
+-- Edge thickness and the letter's font (again on Restyle).
+local function paintSlot(p, look)
+    for i = 1, 4 do
+        if i <= 2 then p[i]:SetHeight(look.edge * 2) else p[i]:SetWidth(look.edge * 2) end
+    end
+    font(p.letter, look, "bodyBold", 10)
+end
+
+-- One aura slot: a button over cover (a frame of Fathom's) that shows
+-- only while an aura matching filter is up ("HARMFUL|RAID": one you can
+-- dispel), edged in its dispel colour, with its letter in colour-blind
+-- mode. No mouse: clicks and the unit tooltip stay the frame's (a refusal
+-- is reported). Made out of combat (queued); a key used twice is ignored.
+-- Counts as on (Show keeps a slot-only container enabled).
+function Row:AddDispelSlot(key, filter, cover)
+    if self.slots[key] then return end
+    local s = { key = key, filter = filter, cover = cover, enabled = true }
+    self.slots[key] = s
+    ns.combat.Run(function()
+        local c = self.container
+        if c:HasAuraSlot(key) then s.added = true return end
+        c:AddAuraSlot(key, filter, {
+            initializeFrame = function(btn)
+                local look = self.look
+                btn:ClearAllPoints()
+                btn:SetAllPoints(cover)
+                step("EnableMouse(false) on a dispel slot", btn.EnableMouse, btn, false)
+                local p = { slot = key }
+                local style = DispelStyle("PreserveAsset")
+                for i, side in ipairs(SIDES) do
+                    local t = btn:CreateTexture(nil, "OVERLAY")
+                    t:SetTexture(WHITE)
+                    t:SetPoint(side[1])
+                    t:SetPoint(side[2])
+                    p[i] = t
+                end
+                p.letter = btn:CreateFontString(nil, "OVERLAY")
+                p.letter:SetPoint("TOPRIGHT", -2, -2)
+                paintSlot(p, look)
+                parts[btn] = p
+                s.btn = btn
+                for i = 1, 4 do
+                    if style ~= nil then step("AddDispelTypeTexture", btn.AddDispelTypeTexture, btn, p[i], { style = style }) end
+                end
+                step("SetDispelTypeText", btn.SetDispelTypeText, btn, p.letter)
+            end,
+        })
+        s.added = true
+        self:Show()
+    end, "aurarow:slot:" .. key .. ":" .. tostring(self))
+end
+
+---------------------------------------------------------------------------
 -- Restyling, only while the buttons are open to addon code
 ---------------------------------------------------------------------------
 
-local waiting = {} -- [handle] = true: a restyle the game didn't allow yet
+local waiting = {} -- [handle] = failed tries: a restyle the game didn't allow yet
 local waiter      -- the frame that listens for it, made at the first wait
+local TRIES = 3   -- a restyle that errors this often is given up (reported)
 
 local function restyleNow(self)
     local look = self.look
@@ -422,18 +556,32 @@ local function restyleNow(self)
         local p, g = parts[m.btn], self.groups[m.key]
         if p and g then
             paint(m.btn, p, look, g.size)
-            timeText(m.btn, p, look.time)
+            timeText(m.btn, p, look)
             m.btn:SetHideTooltipInCombat(not look.tooltipInCombat)
         end
     end
+    for _, s in pairs(self.slots) do
+        local p = s.btn and parts[s.btn]
+        if p then paintSlot(p, look) end
+    end
+end
+
+-- One try: true when done (or given up).
+local function try(h)
+    local ok, err = pcall(restyleNow, h)
+    if ok then return true end
+    waiting[h] = (waiting[h] or 0) + 1
+    if waiting[h] >= TRIES then
+        report("a new look for the buff and debuff icons", err)
+        return true
+    end
+    return false
 end
 
 local function tryWaiting()
     if not canTouch() then return end
     for h in pairs(waiting) do
-        waiting[h] = nil
-        local ok = pcall(restyleNow, h)
-        if not ok then waiting[h] = true end -- refused after all: next time
+        if try(h) then waiting[h] = nil end
     end
     if not next(waiting) and waiter then waiter:UnregisterAllEvents() end
 end
@@ -445,11 +593,11 @@ local WAIT_EVENTS = { "PLAYER_REGEN_ENABLED", "ADDON_RESTRICTION_STATE_CHANGED",
 
 function Row:Restyle(look)
     if look then self.look = look end
-    if canTouch() and pcall(restyleNow, self) then
+    if canTouch() and try(self) then
         waiting[self] = nil
         return true
     end
-    waiting[self] = true
+    waiting[self] = waiting[self] or 0
     if not waiter then
         waiter = CreateFrame("Frame")
         waiter:SetScript("OnEvent", tryWaiting)
@@ -458,41 +606,4 @@ function Row:Restyle(look)
     return false
 end
 
-function AuraRow.Waiting(h) return waiting[h] == true end
-
----------------------------------------------------------------------------
--- A dispel highlight over a whole frame (3.4)
----------------------------------------------------------------------------
-
--- One aura slot: a button over cover (a frame of Fathom's) that shows
--- only while an aura matching filter is up ("HARMFUL|RAID": one you can
--- dispel), edged in its dispel colour. No mouse: clicks and the unit
--- tooltip stay the frame's. Out of combat.
-function AuraRow.DispelSlot(self, key, filter, cover, look)
-    look = look or self.look
-    local edge = look.edge
-    self.container:AddAuraSlot(key, filter, {
-        initializeFrame = function(btn)
-            btn:ClearAllPoints()
-            btn:SetAllPoints(cover)
-            btn:EnableMouse(false)
-            local p = {}
-            for i, side in ipairs({ { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" },
-                { "TOPLEFT", "BOTTOMLEFT" }, { "TOPRIGHT", "BOTTOMRIGHT" } }) do
-                local t = btn:CreateTexture(nil, "OVERLAY")
-                t:SetTexture(WHITE)
-                t:SetPoint(side[1])
-                t:SetPoint(side[2])
-                if i <= 2 then t:SetHeight(edge * 2) else t:SetWidth(edge * 2) end
-                local style = DispelStyle("PreserveAsset")
-                if style ~= nil then btn:AddDispelTypeTexture(t, { style = style }) end
-                p[i] = t
-            end
-            p.letter = btn:CreateFontString(nil, "OVERLAY")
-            font(p.letter, look, "bodyBold", 10)
-            p.letter:SetPoint("TOPRIGHT", -2, -2)
-            btn:SetDispelTypeText(p.letter)
-            parts[btn] = p
-        end,
-    })
-end
+function AuraRow.Waiting(h) return waiting[h] ~= nil end

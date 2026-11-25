@@ -127,4 +127,64 @@ T.check(FathomProbeWindow and FathomProbeWindow.edit.text:find("Fathom Probe rep
 local f = io.open("tools/build.lua"); local src = f:read("*a"); f:close()
 T.check(src:find("Fathom_Probe = true", 1, true), "build excludes the probe")
 
+
+-- With Fathom loaded, the probe makes its container the way Fathom does
+-- (Fathom.AuraRow.New) and lists the steps the game refused inside its
+-- initializeFrame (which securecallfunction would otherwise hide).
+T.reset()
+T.world.units.player = { name = "Tester", class = "PRIEST", isPlayer = true, health = 80, maxHealth = 100, power = 50, maxPower = 100 }
+T.world.units.target = { name = "Boar", isPlayer = false, reaction = 2, health = 10, maxHealth = 10, level = 10 }
+local F = T.loadAddon("Fathom")
+ns = T.loadAddon("Fathom_Probe")
+T.login()
+FathomProbeDB.results = {}
+-- A client whose button refuses SetDispelTypeText.
+local realNew = CreateFrame
+local refused = 0
+_G.CreateFrame = function(kind, ...)
+    local f = realNew(kind, ...)
+    if kind == "AuraContainer" then
+        local add = f.AddAuraGroup
+        f.AddAuraGroup = function(c, key, filter, o)
+            local init = o.initializeFrame
+            o.initializeFrame = function(b)
+                b.SetDispelTypeText = function() refused = refused + 1 error("refused") end
+                return init(b)
+            end
+            return add(c, key, filter, o)
+        end
+    end
+    return f
+end
+SlashCmdList.FATHOMPROBE("")
+_G.CreateFrame = realNew
+text = ""
+for line in pairs(FathomProbeDB.results) do text = text .. line .. "\n" end
+T.check(text:find("nocombat/none | Fathom.AuraRow.New(target, 3 rows) | ok", 1, true), "made through Fathom.AuraRow")
+T.eq(#T.world.auraContainers, 1, "one container, Fathom's way")
+local pc = T.world.auraContainers[1]
+T.check(pc.groups.d and pc.groups.o and pc.groups.b, "mine, others' and buffs rows")
+T.eq(pc.groups.o.candidateFilters and pc.groups.o.candidateFilters.isFromPlayerOrPlayerPet, false, "others' row: creatures' debuffs only")
+T.check(refused > 0, "the refusing step ran")
+T.check(text:find("Fathom.AuraRow refused steps | SetDispelTypeText: ", 1, true),
+    "the refused step listed: " .. (text:match("[^\n]*refused steps[^\n]*") or "none"))
+T.check(T.said("button steps FAILED: SetDispelTypeText"), "and said in chat")
+T.check(T.said("put a DoT on it and fight"), "the DoT hint printed out of combat")
+-- In combat: Fathom's Apply, SetShown and Refresh, without errors.
+T.world.aurasSecret = true
+T.enterCombat()
+SlashCmdList.FATHOMPROBE("")
+text = ""
+for line in pairs(FathomProbeDB.results) do text = text .. line .. "\n" end
+T.check(text:find("combat/none | AuraRow handle:Apply (group setters) in combat | ok", 1, true), "Apply in combat")
+T.check(text:find("combat/none | AuraRow handle:SetShown(false then true) in combat | ok", 1, true), "SetShown in combat")
+T.check(text:find("combat/none | AuraRow handle:Refresh() in combat | ok", 1, true), "Refresh in combat")
+T.check(T.said("Apply ok, SetShown ok, Refresh ok"), "said in combat")
+T.check(not text:find("PROBE BUG", 1, true), "no probe bugs with Fathom: " .. (text:match("[^\n]*PROBE BUG[^\n]*") or ""))
+T.eq(#T.world.auraContainers, 1, "still one container")
+T.leaveCombat()
+T.world.aurasSecret = false
+_G.Fathom = nil
+F = nil
+
 T.done("probe")
