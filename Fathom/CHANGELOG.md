@@ -148,6 +148,7 @@ Fathom's first release: a complete, lightweight replacement for the game's inter
 - With Fathom's bag bar (or the bag bar hidden), Edit Mode no longer shows the game's empty "Bags" box as well: while Edit Mode is open, the game's bag bar is put out of sight, and it is back when Edit Mode closes. Pick the game's bag bar again and it comes back at once, no /reload.
 - Hiding the game's XP and reputation bars no longer gives errors when the bars change or when Edit Mode opens. Fathom now hides the game's whole status bar frame instead of each bar on its own, so the game's code still finds what it needs.
 - On the Data bars settings page, the "XP and reputation bars shown" choice now sits at the top of the XP and Reputation tabs only, instead of above every tab, so the Micro menu and Bag bar tabs show just their own choice.
+- An honor bar, off until you tick it on the Data bars page (Honor tab): on WoW Forever your PvP rank by its title ("Knight 25%") and the rank points to the next one, with a note when you reach the highest rank this week allows; where the game has honor levels instead, your honor level. Point at it for the details. It sits right of the reputation bar; move it in Edit Mode.
 - With the bag or micro menu buttons in Fathom's bars or hidden, the game's bag bar and micro menu no longer leave their empty borders (and the gold lines between the bags) behind.
 
 ### Chat, group finder and Larder

@@ -3340,6 +3340,7 @@ end
 -- it a friendship faction: C_GossipInfo.GetFriendshipReputation gives a
 -- FriendshipReputationInfo (live GossipInfoDocumentation.lua) with its
 -- friendshipFactionID, and one with friendshipFactionID 0 for any other.
+-- Honor: see installDataBars.
 -- opts.classic: no C_Reputation, only GetWatchedFactionInfo (older
 -- clients); opts.bare: none of the XP or reputation calls (not even
 -- IsXPUserDisabled or the level cap).
@@ -3348,6 +3349,13 @@ function T.installDataBars(opts)
     local W = T.world
     W.xp = { cur = 1200, max = 4000, rested = nil, maxLevel = 60 }
     W.paragon, W.renown, W.friendship = {}, {}, {}
+    -- Honor (5.9): W.progression[2800] is WoW Forever's PvP rank
+    -- (MajorFactionProgressionInfo: renownLevel, renownReputationEarned,
+    -- renownLevelThreshold, maxLevel, currentWeekProgressiveMaxLevel,
+    -- previousWeekProgressiveMaxLevel, weekNumber); W.honorLevel = { level,
+    -- cur, max } the live honor level; W.faction ("Alliance" or "Horde")
+    -- and W.sex (2 male, 3 female) for the rank's title.
+    W.progression, W.honorLevel, W.faction, W.sex = {}, nil, "Alliance", 2
     if opts.bare then
         _G.IsXPUserDisabled, _G.GetMaxLevelForPlayerExpansion, _G.IsResting = nil, nil, nil
         return
@@ -3429,7 +3437,27 @@ function T.installDataBars(opts)
     _G.C_MajorFactions = {
         GetMajorFactionData = function(id) return W.renown[id] end,
         HasMaximumRenown = function(id) return W.renown[id] ~= nil and W.renown[id].maxed == true end,
+        -- MajorFactionProgressionInfo (forever MajorFactionsDocumentation.lua).
+        GetMajorFactionProgressionInfo = function(id)
+            assert(type(id) == "number", "GetMajorFactionProgressionInfo needs a faction ID")
+            return W.progression[id]
+        end,
     }
+    _G.UnitHonor = function(u) assert(u == "player") return W.honorLevel and W.honorLevel.cur end
+    _G.UnitHonorMax = function(u) assert(u == "player") return W.honorLevel and W.honorLevel.max end
+    _G.UnitHonorLevel = function(u) assert(u == "player") return W.honorLevel and W.honorLevel.level end
+    _G.UnitFactionGroup = function(u) assert(u == "player") return W.faction, W.faction end
+    _G.UnitSex = function(u) assert(u == "player") return W.sex end
+    _G.Enum = _G.Enum or {}
+    _G.Enum.PvPRanks = { RankNone = 0, Rank_1 = 5, Rank_14 = 18 }
+    _G.PVP_RANK_0_NAME = "No Rank"
+    -- GetText(token, gender): the gendered string where there is one
+    -- (token .. "_FEMALE" for gender 3), else the token's own; nil for a
+    -- token with none.
+    _G.GetText = function(token, gender)
+        if gender == 3 and _G[token .. "_FEMALE"] then return _G[token .. "_FEMALE"] end
+        return _G[token]
+    end
 end
 
 -- The game's quest tracker (Fathom_Skins), built as the game's templates

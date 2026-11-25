@@ -1,4 +1,4 @@
--- Fathom_DataBars: reading XP and the watched faction. Every game call is
+-- Fathom_DataBars: reading XP, the watched faction and honor. Every game call is
 -- looked up when used and run through ns.call (missing on some clients, or
 -- erroring: nothing), and every value through ns.number or ns.readable
 -- (never compared or used in maths while secret). Each reader fills one
@@ -247,6 +247,80 @@ function Data.Rep()
         end
     end
     return rep
+end
+
+---------------------------------------------------------------------------
+-- Honor (roadmap 5.9)
+---------------------------------------------------------------------------
+
+-- WoW Forever's PvP rank is a renown faction of its own (forever
+-- Blizzard_UIPanels_Game/Camelot/PVPRankFrame.lua: PVP_RANK_POINTS_FACTION_ID
+-- 2800, read with C_MajorFactions.GetMajorFactionProgressionInfo). The
+-- vanilla rank calls (GetPVPRankInfo, GetPVPThisWeekStats) are not in its
+-- API. Elsewhere (live) the honor level: UnitHonor, UnitHonorMax and
+-- UnitHonorLevel, as the game's HonorBar reads them.
+local RANK_FACTION = 2800
+Data.RANK_FACTION = RANK_FACTION
+
+-- A rank's title ("Knight"), as the game's rank panel builds it:
+-- PVP_RANK_<Rank_1 + rank - 1>_<1 Alliance, 0 Horde> through GetText with
+-- the player's sex; "" when it can't be read. Rank 0 is PVP_RANK_0_NAME.
+function Data.RankTitle(rank)
+    rank = number(rank)
+    if not rank or rank <= 0 then
+        local none = _G.PVP_RANK_0_NAME
+        return type(none) == "string" and none or ""
+    end
+    local enum = _G.Enum and _G.Enum.PvPRanks
+    local first = number(enum and enum.Rank_1) or 5
+    local faction = call(_G.UnitFactionGroup, "player")
+    local key = ("PVP_RANK_%d_%d"):format(first + rank - 1, (readable(faction) and faction == "Alliance") and 1 or 0)
+    local title = call(_G.GetText, key, number(call(_G.UnitSex, "player")))
+    if readable(title) and type(title) == "string" and title ~= "" and title ~= key then return title end
+    title = _G[key]
+    return type(title) == "string" and title or ""
+end
+
+local honor = {}
+Data.honor = honor
+
+--   kind ("rank" or "level"), level (the rank or honor level), title
+--   (words: "Knight", "Rank 6", "Honor level 12"), value and max (the
+--   bar: 0 to max), full (the top reached), weekCap (the highest rank
+--   this week allows, 0 when unknown; ranks only), capped (that cap is
+--   reached), maxLevel (the season's top rank; ranks only)
+-- Returns nil when neither can be read.
+function Data.Honor()
+    local M = _G.C_MajorFactions
+    local d = M and call(M.GetMajorFactionProgressionInfo, RANK_FACTION)
+    if type(d) == "table" and number(d.renownLevel) then
+        local level = number(d.renownLevel)
+        local earned, threshold = number(d.renownReputationEarned), number(d.renownLevelThreshold)
+        local top, cap = number(d.maxLevel) or 0, number(d.currentWeekProgressiveMaxLevel) or 0
+        honor.kind, honor.level, honor.maxLevel, honor.weekCap = "rank", level, top, cap
+        local title = Data.RankTitle(level)
+        if level > 0 then
+            honor.title = title ~= "" and title or L["Rank %d"]:format(level)
+        else
+            honor.title = title ~= "" and title or L["No rank"]
+        end
+        honor.full = (top > 0 and level >= top) or not (earned and threshold and threshold > 0)
+        honor.capped = not honor.full and cap > 0 and level >= cap
+        if honor.full then
+            honor.value, honor.max = 1, 1
+        else
+            honor.value, honor.max = math.max(0, math.min(earned, threshold)), threshold
+        end
+        return honor
+    end
+    local level = number(call(_G.UnitHonorLevel, "player"))
+    local cur, max = number(call(_G.UnitHonor, "player")), number(call(_G.UnitHonorMax, "player"))
+    if not (level and cur and max and max > 0) then return nil end
+    honor.kind, honor.level, honor.maxLevel, honor.weekCap = "level", level, 0, 0
+    honor.title = L["Honor level %d"]:format(level)
+    honor.full, honor.capped = false, false
+    honor.value, honor.max = math.max(0, math.min(cur, max)), max
+    return honor
 end
 
 ---------------------------------------------------------------------------

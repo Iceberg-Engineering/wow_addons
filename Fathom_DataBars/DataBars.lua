@@ -1,5 +1,6 @@
--- Fathom_DataBars: puts it together. The XP and reputation bars, their
--- events (only the game's XP and reputation events; no polling), the
+-- Fathom_DataBars: puts it together. The XP, reputation and honor bars,
+-- their events (only the game's XP, reputation and honor events, each
+-- only while its bar is on; no polling), the
 -- tooltips, Edit Mode movers with the wizard's presets, hiding the game's
 -- status bars, and the settings page (with tabs for the micro menu and
 -- bag bar from MicroBags.lua).
@@ -26,7 +27,8 @@ local QUEST_COLOUR, QUEST_ALL_SHARE = "good", 0.6
 
 local xpBar = ns.NewBar("xp")
 local repBar = ns.NewBar("rep")
-ns.xpBar, ns.repBar = xpBar, repBar
+local honorBar = ns.NewBar("honor")
+ns.xpBar, ns.repBar, ns.honorBar = xpBar, repBar, honorBar
 
 ---------------------------------------------------------------------------
 -- XP
@@ -259,6 +261,65 @@ repBar.Tip = function(tip)
 end
 
 ---------------------------------------------------------------------------
+-- Honor (roadmap 5.9)
+---------------------------------------------------------------------------
+
+-- WoW Forever's rank points come with the reputation events (its rank
+-- panel listens to these two); the honor level (live) with its own.
+local HONOR_EVENTS = {
+    { "UPDATE_FACTION" }, { "MAJOR_FACTION_RENOWN_LEVEL_CHANGED" }, { "PLAYER_ENTERING_WORLD" },
+    { "HONOR_XP_UPDATE", "player" }, { "HONOR_LEVEL_UPDATE" },
+}
+-- The game's honor orange, fixed (the words say the rank too).
+local HONOR_COLOUR = { 0.90, 0.45, 0.10 }
+
+function ns.UpdateHonor()
+    if not honorBar.on then return end
+    local s = host:GetDB().honor
+    local d = Data.Honor()
+    if not d then
+        honorBar:SetShown(false)
+        return
+    end
+    local text = ""
+    if s.text ~= "none" then
+        -- The rank in words before the numbers ("Knight 27%").
+        text = d.full and d.title or L["%s %s"]:format(d.title, Data.Text(s.text, d.value, d.max))
+        if d.capped then text = L["%s (this week's cap)"]:format(text) end
+    end
+    honorBar:SetColour(d.full and DONE_COLOUR or HONOR_COLOUR)
+    honorBar:Set(d.value, d.max, text)
+    honorBar:SetShown(true)
+    honorBar:RefreshTip()
+end
+
+function honorBar.OnEvent()
+    ns.UpdateHonor()
+end
+
+honorBar.Tip = function(tip)
+    local d = Data.Honor()
+    if not d then return end
+    if d.kind == "rank" then
+        tip:SetText(L["PvP rank"])
+        tip:AddLine(d.level > 0 and L["Rank %d: %s"]:format(d.level, d.title) or d.title, 1, 1, 1)
+    else
+        tip:SetText(L["Honor"])
+        tip:AddLine(d.title, 1, 1, 1)
+    end
+    if d.full then
+        line(tip, L["You are at the highest rank this season."], "muted")
+    else
+        tip:AddLine(L["%s / %s (%d%%)"]:format(Data.Number(d.value), Data.Number(d.max), Data.Percent(d.value, d.max)), 1, 1, 1)
+        tip:AddLine(L["%s to go"]:format(Data.Number(d.max - d.value)), 1, 1, 1)
+    end
+    if d.kind == "rank" and d.weekCap > 0 and not d.full then
+        line(tip, d.capped and L["You have reached the highest rank this week allows (rank %d)."]:format(d.weekCap)
+            or L["This week you can reach rank %d."]:format(d.weekCap), "muted")
+    end
+end
+
+---------------------------------------------------------------------------
 -- Applying the settings
 ---------------------------------------------------------------------------
 
@@ -266,10 +327,13 @@ local function apply()
     local db = host:GetDB()
     xpBar:Layout(db.xp)
     repBar:Layout(db.rep)
+    honorBar:Layout(db.honor)
     xpBar:Enable(db.enabled and db.xp.show, XP_EVENTS)
     repBar:Enable(db.enabled and db.rep.show, REP_EVENTS)
+    honorBar:Enable(db.enabled and db.honor.show, HONOR_EVENTS)
     ns.UpdateXP()
     ns.UpdateRep()
+    ns.UpdateHonor()
     -- The game's bars hide with or without Fathom's.
     Hide.Apply(db.hideGame)
     -- The micro menu and bag bar (MicroBags.lua).
@@ -288,13 +352,15 @@ ns.Apply = apply
 -- (UIWidgetTopCenterContainerFrame: TOP, y -15, growing down; live
 -- Blizzard_UIWidgetTopCenterFrame.xml) show in delves, battlegrounds,
 -- arenas, scenarios and zone events, so the bars end above it, at y -12.
-ns.PLACES = { xp = { "TOP", -120, -2 }, rep = { "TOP", 120, -2 } }
+-- Honor goes right of reputation, past the widgets' 600 px (5.9).
+ns.PLACES = { xp = { "TOP", -120, -2 }, rep = { "TOP", 120, -2 }, honor = { "TOP", 360, -2 } }
 local function movable(bar, key, label)
     local p = ns.PLACES[key]
     host:AddMovable(bar.frame, key, { label = label, point = p[1], x = p[2], y = p[3] })
 end
 movable(xpBar, "xp", L["XP bar"])
 movable(repBar, "rep", L["Reputation bar"])
+movable(honorBar, "honor", L["Honor bar"])
 
 apply()
 host:On("PROFILE_CHANGED", apply)
@@ -302,6 +368,7 @@ host:On("LIMITS_CHANGED", apply) -- a limit clamped a setting (Host:SetLimits)
 host:On("THEME_CHANGED", function()
     xpBar:Style()
     repBar:Style()
+    honorBar:Style()
 end)
 
 ---------------------------------------------------------------------------
@@ -311,7 +378,7 @@ end)
 local Which = Fathom.Which
 local WHICH = {
     label = L["XP and reputation bars shown"], host = host, apply = apply, noun = L["status bars"], plural = true,
-    tip = L["{name}'s: its own XP and reputation bars, which move in Edit Mode. The game's: its status bars at the bottom of the screen, which also carry honor and other bars {name} doesn't have. Both, or neither."],
+    tip = L["{name}'s: its own XP, reputation and honor bars, which move in Edit Mode. The game's: its status bars at the bottom of the screen, which also carry artifact and other bars {name} doesn't have. Both, or neither."],
     settings = function() return host:GetDB() end,
     -- Fathom puts the game's bars back without a reload.
     wasHidden = function() return false end,
@@ -368,15 +435,25 @@ local rep = {
 }
 for _, e in ipairs(size("rep")) do rep[#rep + 1] = e end
 rep[#rep + 1] = { type = "toggle", label = L["Faction name in the text"], key = "rep.showName" }
+local HONOR_CHOICE = Which.Entry(WHICH)
+local honor = {
+    { type = "tab", text = L["Honor"] },
+    HONOR_CHOICE,
+    { type = "toggle", label = L["Honor bar"], key = "honor.show",
+        tip = L["Your PvP rank and the rank points to the next one, with the rank's title in the text. Where the game has honor levels instead, your honor level. Off until you tick it."] },
+}
+for _, e in ipairs(size("honor")) do honor[#honor + 1] = e end
 -- The XP and reputation settings change only Fathom's bars: greyed out,
 -- saying so, with the game's bars or hidden (Which.Needs).
 Which.NeedsAfter(WHICH, xp, CHOICE)
 Which.NeedsAfter(WHICH, rep, REP_CHOICE)
+Which.NeedsAfter(WHICH, honor, HONOR_CHOICE)
 local options = {
-    { type = "text", text = L["This page sets up the XP and reputation bars, the micro menu and the bag bar. Move them in Edit Mode. Settings follow your profile."] },
+    { type = "text", text = L["This page sets up the XP, reputation and honor bars, the micro menu and the bag bar. Move them in Edit Mode. Settings follow your profile."] },
 }
 for _, e in ipairs(xp) do options[#options + 1] = e end
 for _, e in ipairs(rep) do options[#options + 1] = e end
+for _, e in ipairs(honor) do options[#options + 1] = e end
 for _, e in ipairs(ns.ButtonOptions()) do options[#options + 1] = e end
 
 host:AddSettingsPage({

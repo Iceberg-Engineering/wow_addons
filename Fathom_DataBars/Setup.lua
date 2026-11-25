@@ -1,5 +1,5 @@
 -- Fathom_DataBars: XP and reputation bars (roadmap 4.3), the micro menu
--- and the bag bar (4.4). Two bars of Fathom's own, each moved in Edit
+-- and the bag bar (4.4), an honor bar (5.9). Two bars of Fathom's own, each moved in Edit
 -- Mode, updated only on the game's XP and reputation events (no polling).
 -- The game's status bars (the ones at the bottom of the screen) can be
 -- Fathom's, the game's, both or hidden, one choice for both (DESIGN.md,
@@ -21,19 +21,24 @@ end
 
 -- enabled (Fathom's bars show) and hideGame (the game's status bars are
 -- hidden): the four-way choice (Fathom/Which.lua). With the module on,
--- both show by default (roadmap R4.3): the game's bars also carry honor,
--- artifact, azerite and house favor, which Fathom doesn't draw, so hiding
--- them is the player's choice. A saved "hidden" from before keeps hiding
+-- both show by default (roadmap R4.3): the game's bars also carry
+-- artifact, azerite and house favor, which Fathom doesn't draw (and honor,
+-- Fathom's off by default), so hiding them is the player's choice. A saved "hidden" from before keeps hiding
 -- them (Fathom/DB.lua, migration 3).
 ns.DEFAULTS = {
     enabled = true, hideGame = false,
     xp = bar(236, "percent"),
     rep = bar(236, "percent"),
+    honor = bar(236, "percent"),
 }
 ns.DEFAULTS.xp.rested = true     -- rested XP as a lighter part past the fill
 ns.DEFAULTS.xp.hideAtMax = true  -- no bar at the highest level, or while XP gain is off
 ns.DEFAULTS.xp.quest = "off"     -- quest XP past the fill (5.10): "off", "done" (ready to turn in) or "all"
 ns.DEFAULTS.rep.showName = true  -- the faction's name before the text
+-- Honor (roadmap 5.9): off until ticked. The game shows its honor bar only
+-- in battlegrounds and world PvP (or with honor watched), so a new bar of
+-- Fathom's is the player's pick, not a default.
+ns.DEFAULTS.honor.show = false
 
 -- The micro menu and the bag bar: the game's own buttons, moved into a bar
 -- of Fathom's (enabled), left to the game, or hidden (hideGame without
@@ -50,7 +55,7 @@ ns.DEFAULTS.bags = buttons(8, 4)
 -- from here), known before the first bar is drawn (roadmap R3.1). The
 -- micro menu has 9 to 13 buttons on a client, the bag bar up to 8.
 ns.LIMITS = {}
-for _, key in ipairs({ "xp", "rep" }) do
+for _, key in ipairs({ "xp", "rep", "honor" }) do
     ns.LIMITS[key .. ".width"] = { 80, 1200 }
     ns.LIMITS[key .. ".height"] = { 4, 30 }
 end
