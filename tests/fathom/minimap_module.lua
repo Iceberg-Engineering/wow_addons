@@ -541,6 +541,57 @@ W.mapPos = { 0.2, 0.2 }
 T.advance(0.21)
 T.eq(sets, 1, "a new one is")
 Info.coords.SetText = nil
+-- Standing still with a world position (UnitPosition, plain numbers): the
+-- map position, a new table on every call in the game, isn't asked for
+-- again (MEMORY-CHURN.md, item 1).
+do
+    local realPos = C_Map.GetPlayerMapPosition
+    local asks = 0
+    C_Map.GetPlayerMapPosition = function(...) asks = asks + 1 return realPos(...) end
+    W.worldPos = { -9000.5, 120.25 }
+    T.advance(0.21)
+    local before = asks
+    T.eq(Info.coords.text, "20.0, 20.0", "the same text with a world position")
+    T.advance(10)
+    T.eq(asks, before, "standing still: the map position isn't read again")
+    collectgarbage("collect")
+    collectgarbage("stop")
+    local kb = collectgarbage("count")
+    T.advance(10)
+    kb = collectgarbage("count") - kb
+    collectgarbage("restart")
+    T.check(kb < 1, ("standing still for 10 s makes next to no garbage (%.2f KB)"):format(kb))
+    W.mapPos, W.worldPos = { 0.3, 0.4 }, { -9001, 120.25 }
+    T.advance(0.21)
+    T.eq(Info.coords.text, "30.0, 40.0", "moving: read again")
+    T.eq(asks, before + 1, "once")
+    db.coords.decimals = 2
+    T.advance(0.21)
+    T.eq(Info.coords.text, "30.00, 40.00", "a new decimals setting shows standing still too")
+    db.coords.decimals = 1
+    -- The same world spot on another map (a floor, a subzone map).
+    W.mapID, W.mapPos = 1453, { 0.6, 0.7 }
+    T.advance(0.21)
+    T.eq(Info.coords.text, "60.0, 70.0", "another map at the same spot: read again")
+    W.mapID, W.mapPos = 1429, { 0.3, 0.4 }
+    -- No world position (many instances) or a secret one: every time, as before.
+    W.worldPos = nil
+    before = asks
+    T.advance(1)
+    T.check(asks >= before + 4, "no world position: the map position read on every tick")
+    W.worldPos, W.worldPosSecret = { -9001, 120.25 }, true
+    before = asks
+    T.advance(1)
+    T.check(asks >= before + 4, "a secret world position: the same")
+    W.worldPosSecret = nil
+    -- Hidden and shown again: read afresh.
+    Info.overlay:Hide()
+    W.mapPos = { 0.5, 0.5 }
+    Info.overlay:Show()
+    T.eq(Info.coords.text, "50.0, 50.0", "shown again: read afresh, even without moving")
+    W.worldPos = nil
+    C_Map.GetPlayerMapPosition = realPos
+end
 db.coords.enabled = false
 ns.Apply()
 T.check(not Info.CoordsRunning() and not Info.coords:IsShown(), "coordinates off: no timer")

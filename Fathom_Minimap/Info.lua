@@ -228,10 +228,42 @@ function Info.Position()
     return x, y
 end
 
+-- The player's world position (UnitPosition: plain numbers, no table), or
+-- nil when the game gives none (instances) or keeps it from addons.
+local function worldPosition()
+    if not UnitPosition then return nil end
+    local ok, wy, wx = pcall(UnitPosition, "player")
+    if not ok or not readable(wx) or not readable(wy) then return nil end
+    if type(wx) ~= "number" or type(wy) ~= "number" then return nil end
+    return wx, wy
+end
+
+-- Info.Position, read again only when the player moved or the map changed.
+-- GetPlayerMapPosition makes a new table on every call, so five calls a
+-- second standing still were garbage (MEMORY-CHURN.md, item 1: Fathom's
+-- minimap memory 0.6 to 2.4 MB in 50 minutes). Without a readable world
+-- position, read it every time, as before.
+local last = {} -- mapID, wx, wy, x, y
+local function position()
+    local wx, wy = worldPosition()
+    local mapID
+    if wx and C_Map and C_Map.GetBestMapForUnit then
+        local okMap
+        okMap, mapID = pcall(C_Map.GetBestMapForUnit, "player")
+        if not okMap or not readable(mapID) then wx = nil end
+    end
+    if wx and last.wx == wx and last.wy == wy and last.mapID == mapID then
+        return last.x, last.y
+    end
+    local x, y = Info.Position()
+    last.mapID, last.wx, last.wy, last.x, last.y = mapID, wx, wy, x, y
+    return x, y
+end
+
 local FORMATS = { [0] = "%.0f, %.0f", "%.1f, %.1f", "%.2f, %.2f" }
 
 function Info.UpdateCoords()
-    local x, y = Info.Position()
+    local x, y = position()
     local words = ""
     if x then
         local fmt = FORMATS[host:GetDB().coords.decimals] or FORMATS[1]
@@ -253,6 +285,7 @@ function Info.StartCoords()
     local want = host:GetDB().coords.enabled and overlay:IsVisible()
     Info.coords:SetShown(host:GetDB().coords.enabled)
     if not want then return stopCoords() end
+    wipe(last) -- read afresh when the map shows again
     Info.UpdateCoords()
     if not coordTicker then coordTicker = C_Timer.NewTicker(0.2, Info.UpdateCoords) end
 end

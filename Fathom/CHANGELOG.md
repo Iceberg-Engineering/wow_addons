@@ -123,6 +123,7 @@ Fathom's first release: a complete, lightweight replacement for the game's inter
 - The minimap in Fathom's frame, square or round, any size. It gets a clock, coordinates, the zone name, the dungeon difficulty, a calendar button that lights up for invitations, tracking, a letter when mail is waiting, expansion and world map buttons, and zoom with the mouse wheel. Each of those can be Fathom's, the game's, both or hidden.
 - Other addons' minimap buttons gather in a drawer that opens from a small button on the map. Pick any of them to keep on the minimap instead.
 - `/fathom minimap` opens the Minimap settings.
+- The minimap's coordinates use much less memory: while you stand still they no longer ask the game for your position five times a second.
 - The minimap can show your frame rate, your latency and how worn your gear is, each switched on by itself on the Minimap page's Status tab (all off to start). Latency can be the world number, the home number or both. Durability shows the percent of your most worn piece next to a repair icon, and below a level you pick (20% to start) it turns red and blinks. They cost nothing while they are off or the minimap is hidden.
 - The minimap's text (zone, clock, coordinates, difficulty, calendar date and the drawer button) now grows all the way with the frame text size. The drawer button grows with it and the calendar button widens to fit the date. It used to stop growing early.
 - A calendar invitation now puts a "!" after the date, so you don't need to see the colour to notice it.

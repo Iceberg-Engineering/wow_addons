@@ -17,7 +17,7 @@ files["Huddle/**"] = { globals = { "HuddleDB" } }
 -- more; module-specific globals go in that module's own files[] entry.
 local FATHOM_API = {
     "Fathom", "CreateFrame", "UIParent", "WorldFrame", "C_Timer", "C_AddOns", "C_AddOnProfiler", "C_Secrets",
-    "C_EncodingUtil", "C_EditMode", "C_UnitAuras", "C_Spell", "C_Item", "C_Container", "C_ActionBar", "C_Map",
+    "C_EncodingUtil", "C_EditMode", "C_UnitAuras", "C_Spell", "C_Item", "C_Container", "C_ActionBar", "C_Map", "UnitPosition",
     "EventRegistry", "EditModeManagerFrame", "Enum", "Mixin", "CreateFromMixins", "hooksecurefunc",
     "issecretvalue", "InCombatLockdown", "IsLoggedIn", "GetTime", "GetBuildInfo", "GetLocale", "ReloadUI",
     "GetAddOnMemoryUsage", "UpdateAddOnMemoryUsage", "UISpecialFrames", "STANDARD_TEXT_FONT",
