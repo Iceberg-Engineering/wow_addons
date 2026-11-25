@@ -30,7 +30,8 @@ Every frame Fathom can replace gives you one choice: **Fathom's**, **the game's*
 ### Make it yours
 
 - **Two looks, and your own.** RaidSage and Neutral, or copy one in the theme editor and change its colours and fonts.
-- **Fonts and text sizes** for all of Fathom, and a window size from small to large, so everything stays readable.
+- **Fonts and text sizes** for all of Fathom: the bundled fonts, the game's own and any fonts your other addons share, with an optional outline. Chat follows your font too, and with one switch the game's own windows, quests and tooltips do as well. A window size from small to large keeps everything readable.
+- **Search** every setting from the box at the top of `/fathom`.
 - **Profiles** per character, per spec and per role, picked for you as you swap. Share one as a string; importing shows what it holds first and never overwrites yours.
 - **Edit Mode.** Move Fathom's frames in the game's own Edit Mode. Positions follow your Edit Mode layouts, and Revert undoes Fathom's moves too.
 
