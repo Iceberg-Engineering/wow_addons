@@ -50,7 +50,7 @@ Modules.list = {
     { key = "DataBars", addon = "Fathom_DataBars", title = "Data bars", scope = "profile",
         optIn = L["adds XP and reputation bars beside the game's status bars (which keep honor and other bars until you choose), and moves the game's micro menu and bag buttons into bars you place in Edit Mode"] },
     { key = "Skins", addon = "Fathom_Skins", title = "Skins", scope = "profile",
-        optIn = L["gives your theme to the game's quest tracker, world map, character panel, talent window, spellbook, loot window and your buffs and debuffs, and to the error text, raid warnings and toasts. The quest tracker, your buffs and debuffs and those three can also be hidden, and the error text moved up or down"] },
+        optIn = L["gives your theme to the game's quest tracker, world map, character panel, talent window, spellbook, loot window, damage meter and your buffs and debuffs, and to the error text, raid warnings and toasts. The quest tracker, your buffs and debuffs and those three can also be hidden, and the error text moved up or down"] },
 }
 -- What a part changes, as one plain sentence (the wizard, the welcome
 -- prompt and the General page show it under the part's switch).

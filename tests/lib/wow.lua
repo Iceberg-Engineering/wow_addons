@@ -871,6 +871,13 @@ function Frame:SetVertexColor(r, g, b, a)
     self.color = { r, g, b, a }
     if rawget(self, "kind") == "FontString" then self.textColor = { r, g, b, a } end
 end
+function Frame:GetVertexColor()
+    local c = self.color or { 1, 1, 1, 1 }
+    return c[1], c[2], c[3], c[4] or 1
+end
+-- A font string's text scale (on top of its font's size), as the client.
+function Frame:SetTextScale(s) self.textScale = s end
+function Frame:GetTextScale() return self.textScale or 1 end
 function Frame:SetDesaturated(on) self.desaturated = on end
 function Frame:SetTexture(t, wrapH, wrapV) self.texture, self.wrapH, self.wrapV = t, wrapH, wrapV end
 function Frame:SetHorizTile(on) self.horizTile = on end

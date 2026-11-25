@@ -38,6 +38,7 @@ return {
     GameFontNormalSmall2 = { FRIZ, 11, "", NORMAL },    -- SystemFont_Shadow_Small2
     GameFontHighlightSmall2 = { FRIZ, 11, "", WHITE },  -- SystemFont_Small2
     GameFontNormalMed3 = { FRIZ, 14, "", NORMAL },      -- SystemFont_Shadow_Med3
+    GameFontNormalMed1 = { FRIZ, 13, "", NORMAL },      -- SystemFont_Med2 (the damage meter's header)
     GameFontHighlightMedium = { FRIZ, 14, "", WHITE },
     GameFontNormalLarge = { FRIZ, 16, "", NORMAL },     -- SystemFont_Shadow_Large
     GameFontNormalHuge = { FRIZ, 20, "", NORMAL },      -- SystemFont_Shadow_Huge1

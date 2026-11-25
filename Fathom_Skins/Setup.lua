@@ -21,6 +21,7 @@
 --   Loot.lua     the loot window and roll frames skin (4.10)
 --   Alerts.lua   the error and alert text skin (4.11)
 --   Auras.lua    your buffs and debuffs: the game's icons restyled (2.9)
+--   DamageMeter.lua the game's damage meter: windows, header and bars (5.5)
 --   Page.lua     the settings page and the first refresh
 
 local _, ns = ...
@@ -50,6 +51,7 @@ ns.DEFAULTS = {
         buffs = { enabled = true, hideGame = false },
         debuffs = { enabled = true, hideGame = false },
     },
+    damagemeter = { enabled = true },
 }
 
 -- Number limits: the ranges of the settings page's sliders (they take them
