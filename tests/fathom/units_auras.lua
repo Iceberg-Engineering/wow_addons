@@ -317,7 +317,8 @@ do
         unit = "party1", point = { "TOPRIGHT", holder, "TOPRIGHT", -2, -2 }, growth = { h = "LEFT", v = "DOWN" },
         spacing = 1, processAura = true,
         groups = {
-            { key = "buffs", filter = "HELPFUL|PLAYER|RAID_IN_COMBAT", kind = "helpful", max = 3, size = 14, sort = "Expiration" },
+            { key = "buffs", filter = "HELPFUL|PLAYER", kind = "helpful", max = 3, size = 14, sort = "Expiration",
+                candidateFilters = { processedAuraType = 3 } },
             { key = "debuffs", filter = "HARMFUL", kind = "harmful", max = 3, size = 16, sort = "UnitFrameDebuff",
                 candidateFilters = { processedAuraType = 2 } },
         },
