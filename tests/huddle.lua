@@ -454,6 +454,10 @@ local function suite(build)
         end
         W.inGroup, W.leader = false, false
 
+        -- The window stays under the game's popups (the role check popup is
+        -- DIALOG).
+        eq(f:GetFrameStrata(), "HIGH", "Huddle's window sits under the game's popups")
+
         -- Role Check: shown in a group, usable by the leader or an assistant.
         ns.Refresh()
         eq(f.roleCheck:IsShown(), false, "no Role Check when solo")

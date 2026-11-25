@@ -598,6 +598,9 @@ Browser.kit = {
 local function build()
     local f = UI.window("HuddleFrame", WIDTH, HEIGHT)
     frame = f
+    -- Under the game's popups (role check, ready check, group invites; all
+    -- DIALOG), which you answer while Huddle is open, but over its panels.
+    f:SetFrameStrata("HIGH")
     f.chips = {}
 
     -- Title
