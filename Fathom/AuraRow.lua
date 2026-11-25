@@ -275,7 +275,7 @@ function AuraRow.StyleButton(btn, look, group)
     p.cd:SetHideCountdownNumbers(true)
     -- Texts on the cooldown, above its swipe (no frame of their own).
     p.count = p.cd:CreateFontString(nil, "OVERLAY")
-    p.count:SetPoint("BOTTOMRIGHT", p.icon, "BOTTOMRIGHT", 1, 0)
+    p.count:SetPoint("TOPRIGHT", p.icon, "TOPRIGHT", 1, 0)
     if group.kind == "harmful" then
         p.letter = p.cd:CreateFontString(nil, "OVERLAY")
         p.letter:SetPoint("TOPLEFT", p.icon, "TOPLEFT", 1, -1)
