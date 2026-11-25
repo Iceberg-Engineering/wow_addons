@@ -12,9 +12,10 @@
 -- module settings are checked against the module's defaults and clamped to
 -- its limits when it is loaded (and otherwise kept only as plain data,
 -- checked when the module loads), theme colours must be colours and fonts
--- one of the offered files, theme names follow the theme editor's rules,
--- positions anchor points and numbers. Nothing is written until Import is
--- called with what Decode returned.
+-- one of the offered files (under Fonts\ or Interface\AddOns\), theme
+-- names follow the theme editor's rules, positions anchor points and
+-- numbers. Nothing is written until Import is called with what Decode
+-- returned.
 
 local _, ns = ...
 
@@ -407,12 +408,18 @@ local function cleanTheme(t)
             out[token] = { c[1], c[2], c[3], c[4] or 1 }
         end
     end
+    -- A font travels only when it is a game or addon file (under Fonts\ or
+    -- Interface\AddOns\) that this client offers now (Themes.Offered: the
+    -- game's fonts, Fathom's, and those other addons share here). Any
+    -- other file, or a shared font this player doesn't have, is dropped:
+    -- the role keeps the base theme's font.
     if type(t.fonts) == "table" then
-        local allowed = {}
-        for _, ch in ipairs(Themes.FONT_CHOICES or {}) do allowed[ch.value] = true end
         local fonts = {}
         for which in pairs(Themes.FONTS) do
-            if allowed[t.fonts[which]] then fonts[which] = t.fonts[which] end
+            local file = t.fonts[which]
+            local key = type(file) == "string" and file:gsub("/", "\\"):lower() or ""
+            local place = key:sub(1, 6) == "fonts\\" or key:sub(1, 17) == "interface\\addons\\"
+            if place and not key:find("..", 1, true) then fonts[which] = Themes.Offered(file) end
         end
         if next(fonts) then out.fonts = fonts end
     end

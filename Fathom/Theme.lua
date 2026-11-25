@@ -36,6 +36,53 @@ if NON_LATIN[GetLocale()] then
 end
 Themes.FONTS = FONTS
 
+-- The game's own fonts, which every client ships (Blizzard_Fonts_Shared
+-- names each of them in its font families, for every alphabet). Friz
+-- Quadrata, Morpheus and Skurri have Latin letters only; the Russian
+-- client has Cyrillic versions, and Arial Narrow has both. Korean and
+-- Chinese clients get none of these: the game's font is theirs.
+local GAME_FONTS = {
+    { value = "Fonts\\FRIZQT__.TTF", text = "Friz Quadrata" },
+    { value = "Fonts\\ARIALN.TTF", text = "Arial Narrow" },
+    { value = "Fonts\\MORPHEUS.ttf", text = "Morpheus" },
+    { value = "Fonts\\skurri.ttf", text = "Skurri" },
+}
+if GetLocale() == "ruRU" then
+    GAME_FONTS = {
+        { value = "Fonts\\ARIALN.TTF", text = "Arial Narrow" },
+        { value = "Fonts\\MORPHEUS_CYR.TTF", text = "Morpheus" },
+        { value = "Fonts\\SKURRI_CYR.TTF", text = "Skurri" },
+    }
+elseif NON_LATIN[GetLocale()] then
+    GAME_FONTS = {}
+end
+
+-- A font file as a key: the client ignores case and takes / for \.
+local function fontKey(file)
+    return (file:gsub("/", "\\"):lower())
+end
+-- Latin-only files (Fathom's own and the game's Latin fonts): saved on a
+-- Latin client, they show as the game's font on a non-Latin one.
+local LATIN_ONLY_GAME = {
+    [fontKey("Fonts\\FRIZQT__.TTF")] = true, [fontKey("Fonts\\ARIALN.TTF")] = true,
+    [fontKey("Fonts\\MORPHEUS.ttf")] = true, [fontKey("Fonts\\skurri.ttf")] = true,
+}
+local function latinOnly(file)
+    return file:sub(1, #MEDIA) == MEDIA or LATIN_ONLY_GAME[fontKey(file)] == true
+end
+
+-- Font files offered in the font menus (Themes.FONT_CHOICES, kept as the
+-- same table): the game's font, Fathom's bundled fonts, the game's other
+-- fonts, then fonts other addons share through LibSharedMedia-3.0 (by
+-- name). Each file once. offeredFile maps a file's key to the file.
+Themes.FONT_CHOICES = {}
+local offeredFile = {}
+-- The offered file for a saved one (nil when it isn't offered now).
+local function offered(file)
+    return type(file) == "string" and offeredFile[fontKey(file)] or nil
+end
+Themes.Offered = offered
+
 -- Token names every theme defines. Modules may rely on all of them.
 -- line and line2 are decorative rules; control is the edge of something you
 -- can click or type in (at least 3:1 against bg, surface and surface2).
@@ -192,12 +239,15 @@ function Themes.Resolve(name)
                 if k == "fonts" then
                     for which, file in pairs(v) do
                         if validFont(base, which, file) then
-                            -- A bundled font saved on a Latin client is the
-                            -- game's font here when this client needs it.
-                            if NON_LATIN[GetLocale()] and file:sub(1, #MEDIA) == MEDIA then
+                            -- A Latin-only font saved on a Latin client is
+                            -- the game's font here when this client needs it.
+                            if NON_LATIN[GetLocale()] and not offered(file) and latinOnly(file) then
                                 file = STANDARD_TEXT_FONT
                             end
-                            t.fonts[which] = file
+                            -- A file not offered now (a shared font whose
+                            -- addon is off) leaves the base's; it stays
+                            -- saved, and comes back with that addon.
+                            t.fonts[which] = offered(file) or t.fonts[which]
                         end
                     end
                 else
@@ -362,25 +412,102 @@ function Themes.ResetValue(name, key, which)
     return true
 end
 
--- Font files offered in the theme editor.
--- On clients where every bundled font is the game's (non-Latin), only
--- that one is offered.
-Themes.FONT_CHOICES = {}
-do
-    local seen = {}
-    for _, ch in ipairs({
-        { value = STANDARD_TEXT_FONT, text = "The game's font" },
-        { value = FONTS.body, text = "Figtree" },
-        { value = FONTS.bodyBold, text = "Figtree SemiBold" },
-        { value = FONTS.head, text = "Familjen Grotesk" },
-        { value = FONTS.mono, text = "JetBrains Mono" },
-    }) do
-        if not seen[ch.value] then
-            seen[ch.value] = true
-            Themes.FONT_CHOICES[#Themes.FONT_CHOICES + 1] = ch
+-- Fonts other addons share through LibSharedMedia-3.0, when one of them
+-- has loaded it. Optional: Fathom carries no copy of the library.
+local function sharedMedia()
+    local stub = _G.LibStub
+    if stub == nil then return nil end
+    local ok, lib = pcall(stub, "LibSharedMedia-3.0", true)
+    return ok and type(lib) == "table" and lib or nil
+end
+
+-- Fill Themes.FONT_CHOICES (see offered, above). Each choice names its
+-- file as its font too, so a menu can show it in itself. The game's font
+-- comes first, so on non-Latin clients, where every bundled font is the
+-- game's, that one entry stands for them.
+local function buildChoices()
+    local list = Themes.FONT_CHOICES
+    wipe(list)
+    wipe(offeredFile)
+    local function add(file, text, shared)
+        if type(file) ~= "string" or file == "" or type(text) ~= "string" then return end
+        local key = fontKey(file)
+        if offeredFile[key] then return end
+        offeredFile[key] = file
+        list[#list + 1] = { value = file, text = text, font = file, shared = shared or nil }
+    end
+    add(STANDARD_TEXT_FONT, "The game's font")
+    add(FONTS.body, "Figtree")
+    add(FONTS.bodyBold, "Figtree SemiBold")
+    add(FONTS.head, "Familjen Grotesk")
+    add(FONTS.mono, "JetBrains Mono")
+    for _, ch in ipairs(GAME_FONTS) do add(ch.value, ch.text) end
+    local media = sharedMedia()
+    if not (media and type(media.List) == "function" and type(media.Fetch) == "function") then return end
+    local ok, names = pcall(media.List, media, "font")
+    if not ok or type(names) ~= "table" then return end
+    local shared = {}
+    for _, name in ipairs(names) do
+        local got, file = pcall(media.Fetch, media, "font", name, true)
+        if got and type(name) == "string" and type(file) == "string" then
+            shared[#shared + 1] = { name = name, file = file }
         end
     end
+    table.sort(shared, function(a, b)
+        local x, y = a.name:lower(), b.name:lower()
+        if x ~= y then return x < y end
+        return a.name < b.name
+    end)
+    -- (| starts an escape in game text: shown as itself.)
+    for _, s in ipairs(shared) do add(s.file, (s.name:gsub("|", "||")), true) end
 end
+buildChoices()
+
+-- The font file in use for each role, from a theme as applied.
+local function inUse(t)
+    local out = {}
+    for _, which in ipairs({ "body", "bodyBold", "head", "mono" }) do
+        out[which] = fontKey((t.chosenFonts and t.chosenFonts[which]) or t.fonts[which] or t.fonts.body)
+    end
+    return out
+end
+
+-- Offer the fonts shared now. A saved font that is offered only now (its
+-- addon shared it after Fathom loaded), or no longer, is put in use: the
+-- theme is applied again (after combat).
+function Themes.RefreshFonts()
+    buildChoices()
+    if not (ns.theme and ns.DB.account) then return end
+    local now = inUse(Themes.Snapshot(Themes.Resolve(ns.theme.key)))
+    local was = inUse(ns.theme)
+    for which, key in pairs(now) do
+        if was[which] ~= key then return Themes.Apply(true) end
+    end
+end
+
+-- Listen to the library once it is there: at load when an addon before
+-- this one carried it, else when the addon carrying it loads. Fathom's
+-- own fonts are shared too (on Latin clients, where they are its own),
+-- named "<addon>: <font>".
+local hooked
+local function hookSharedMedia()
+    if hooked then return end
+    local media = sharedMedia()
+    if not (media and type(media.RegisterCallback) == "function") then return end
+    hooked = true
+    if not NON_LATIN[GetLocale()] and type(media.Register) == "function" then
+        for _, f in ipairs({ { "body", "Figtree" }, { "bodyBold", "Figtree SemiBold" },
+            { "head", "Familjen Grotesk" }, { "mono", "JetBrains Mono" } }) do
+            pcall(media.Register, media, "font", ns.NAME .. ": " .. f[2], FONTS[f[1]])
+        end
+    end
+    pcall(media.RegisterCallback, Themes, "LibSharedMedia_Registered", function(_, mediatype)
+        if mediatype == "font" then Themes.RefreshFonts() end
+    end)
+    Themes.RefreshFonts()
+end
+hookSharedMedia()
+ns.On("ADDON_LOADED", function() if not hooked then hookSharedMedia() end end)
 
 function Themes.Delete(name)
     if not rawget(ns.DB.account.themes, name) then return false end
@@ -392,15 +519,18 @@ function Themes.Delete(name)
     return true
 end
 
--- Set a font string's font from the theme, falling back to the game's font
--- when the file is refused (missing or not loaded yet).
+-- Set a font string's font from the theme. A refused file (missing, or not
+-- loaded yet) falls back to the theme's own font for the role, then to the
+-- game's font.
 function Themes.SetFont(fs, which, size, flags)
     local t = ns.theme or Themes.builtin.raidsage
     local file = Themes.Font(which)
     size = size or t.fontSize
-    if not fs:SetFont(file, size, flags or "") then
-        fs:SetFont(STANDARD_TEXT_FONT, size, flags or "")
-    end
+    flags = flags or ""
+    if fs:SetFont(file, size, flags) then return end
+    local own = t.fonts and (t.fonts[which] or t.fonts.body)
+    if own and own ~= file and fs:SetFont(own, size, flags) then return end
+    fs:SetFont(STANDARD_TEXT_FONT, size, flags)
 end
 
 local warmed
@@ -507,14 +637,11 @@ ns.bus.On("SIZES_CHANGED", function() if ns.Kit then ns.Kit.Resize() end end)
 
 -- Fonts and text size for all of Fathom (roadmap 2.23), account-wide like
 -- the window size. A font chosen here is used over every theme's; one left
--- unset follows the theme. Only the files Fathom offers are taken.
+-- unset follows the theme. Only the files Fathom offers are taken; a saved
+-- file not offered this session (a shared font whose addon is off) is
+-- kept but not used, so the role follows the theme until it is back.
 Themes.FONT_ROLES = { "body", "bodyBold", "head", "mono" }
 local ROLE = { body = true, bodyBold = true, head = true, mono = true }
-local function offered(file)
-    for _, ch in ipairs(Themes.FONT_CHOICES) do
-        if ch.value == file then return true end
-    end
-end
 
 -- The account's chosen fonts (offered files only), by role.
 local function chosenNow()
@@ -523,7 +650,7 @@ local function chosenNow()
     if type(chosen) ~= "table" then return out end
     for which in pairs(ROLE) do
         local file = chosen[which]
-        if type(file) == "string" and offered(file) then out[which] = file end
+        out[which] = offered(file)
     end
     return out
 end
@@ -553,7 +680,10 @@ end
 function Themes.SetChosenFont(which, file)
     if not ROLE[which] then return false end
     if file == "" then file = nil end
-    if file ~= nil and not offered(file) then return false end
+    if file ~= nil then
+        file = offered(file)
+        if not file then return false end
+    end
     ns.DB.account.fonts[which] = file
     Themes.Apply(true)
     return true
