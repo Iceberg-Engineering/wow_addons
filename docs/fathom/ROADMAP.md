@@ -219,7 +219,7 @@ Linus (2026-11-25) wants to drop Enhance QoL and keep OneForAll, so nothing here
 
 | # | Item | Depends on | Status |
 | --- | --- | --- | --- |
-| 5.1 | Minimap: FPS, latency and durability (with an icon) on the info overlay; durability blinks below a threshold. FPS and latency on a once-a-second timer only while the map shows; durability on `UPDATE_INVENTORY_DURABILITY` | 4.1 | Not started |
+| 5.1 | Minimap: FPS, latency and durability (with an icon) on the info overlay; durability blinks below a threshold. FPS and latency on a once-a-second timer only while the map shows; durability on `UPDATE_INVENTORY_DURABILITY` | 4.1 | Merged |
 | 5.2 | Gear (new module): missing-enchant mark on enchantable character-panel slots, item level and durability per slot (a number and colour, not colour alone) | 1.8 | Not started |
 | 5.3 | Bags: upgrade arrows on wearable items whose item level beats the equipped one in that slot, cached per link, in the per-item redraw only | 3.7 | Not started |
 | 5.4 | QoL (new module): fill in DELETE in the delete-item popup. Check the taint log; drop it if it taints the shared popups | 1.8 | Not started |

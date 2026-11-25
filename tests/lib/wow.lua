@@ -876,7 +876,13 @@ function Frame:SetTexture(t, wrapH, wrapV) self.texture, self.wrapH, self.wrapV 
 function Frame:SetHorizTile(on) self.horizTile = on end
 function Frame:SetVertTile(on) self.vertTile = on end
 function Frame:GetTexture() return self.texture end
-function Frame:SetAtlas(a, _, _, _, wrapH, wrapV) self.atlas, self.wrapH, self.wrapV = a, wrapH, wrapV end
+-- As the client, an atlas sets the texture coordinates to its region of
+-- the sheet (here a made-up one, never the whole sheet), so a SetTexCoord
+-- after it, which would show the whole sheet, shows in the coordinates.
+function Frame:SetAtlas(a, _, _, _, wrapH, wrapV)
+    self.atlas, self.wrapH, self.wrapV = a, wrapH, wrapV
+    self.texCoord = { 0.25, 0.5, 0.125, 0.375 }
+end
 function Frame:GetAtlas() return self.atlas end
 function Frame:SetTexCoord(...) self.texCoord = { ... } end
 -- As the client: the eight corners (ULx, ULy, LLx, LLy, URx, URy, LRx,
@@ -1037,6 +1043,20 @@ end
 function Frame:SetDrawLayer(layer, sublevel) self.layer, self.sublevel = layer, sublevel end
 function Frame:CreateMaskTexture(name) return newObject("MaskTexture", name, self) end
 function Frame:CreateAnimationGroup() return newObject("AnimationGroup", nil, self) end
+-- Animation groups and their animations keep what they were given;
+-- playing is a flag (the mock draws no animation): T.advance doesn't run
+-- them, as the client runs them in C with no Lua.
+function Frame:CreateAnimation(kind, name) return newObject(kind or "Animation", name, self) end
+function Frame:SetLooping(how) self.looping = how end
+function Frame:GetLooping() return self.looping or "NONE" end
+function Frame:Play() self.playing = true end
+function Frame:Stop() self.playing = false end
+function Frame:IsPlaying() return self.playing == true end
+function Frame:SetFromAlpha(v) self.fromAlpha = v end
+function Frame:SetToAlpha(v) self.toAlpha = v end
+function Frame:SetDuration(v) self.duration = v end
+function Frame:SetOrder(v) self.order = v end
+function Frame:SetSmoothing(v) self.smoothing = v end
 function Frame:EnableMouse(on) guarded(self, "EnableMouse") self.mouse = on end
 function Frame:IsMouseEnabled() return self.mouse ~= false and self.mouse ~= nil end
 -- Clicks and motion apart, as the client: SetMouseClickEnabled and
@@ -2320,6 +2340,27 @@ function T.reset()
         end,
     }
     _G.GetRealZoneText = function() return W.zone or "Elwynn Forest" end
+    -- Performance and gear: W.framerate (GetFramerate), W.latency { home,
+    -- world } in ms (GetNetStats: bandwidth in, out, then the two),
+    -- W.durability[slot] = { current, max } for equipped items that have
+    -- durability (GetInventoryItemDurability; nil for the rest). W.statsSecret
+    -- makes all three return secret numbers.
+    _G.GetFramerate = function()
+        local v = W.framerate or 60
+        if W.statsSecret then return Secret.new(v) end
+        return v
+    end
+    _G.GetNetStats = function()
+        local l = W.latency or { 20, 40 }
+        if W.statsSecret then return 0, 0, Secret.new(l[1]), Secret.new(l[2]) end
+        return 0, 0, l[1], l[2]
+    end
+    _G.GetInventoryItemDurability = function(slot)
+        local d = W.durability and W.durability[slot]
+        if not d then return nil end
+        if W.statsSecret then return Secret.new(d[1]), Secret.new(d[2]) end
+        return d[1], d[2]
+    end
     _G.IsXPUserDisabled = function() return W.xpDisabled == true end
     _G.GetMaxLevelForPlayerExpansion = function() return 80 end -- retail's value; Forever's cap is 60
 

@@ -1,6 +1,6 @@
 ## Interface: 16001, 120105
 ## Title: Fathom Minimap
-## Notes: Minimap for Fathom: shape, clock, coordinates, indicators and a drawer for addon buttons.
+## Notes: Minimap for Fathom: shape, clock, coordinates, frame rate, latency, durability, indicators and a drawer for addon buttons.
 ## Author: lisberg
 ## Version: 0.1.0
 ## Dependencies: Fathom

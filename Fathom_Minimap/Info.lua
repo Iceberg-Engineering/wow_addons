@@ -5,9 +5,9 @@
 -- bottom. Each part is Fathom's version of a game piece and shows only
 -- while that piece is Fathom's (or both).
 --
--- Cost: event-driven, except two timers that run only while the map shows:
--- the clock wakes once a minute, the coordinates five times a second (and
--- only while they are on).
+-- Cost: event-driven, except three timers that run only while the map shows:
+-- the clock wakes once a minute, the coordinates five times a second, and
+-- frame rate and latency once a second (each only while it is on).
 
 local _, ns = ...
 local host = ns.host
@@ -259,6 +259,225 @@ end
 Info.CoordsRunning = function() return coordTicker ~= nil end
 
 ---------------------------------------------------------------------------
+-- Frame rate, latency and durability (roadmap 5.1)
+---------------------------------------------------------------------------
+
+-- Three lines down the left of the map, each its own setting (all off by
+-- default), stacked with no gap for one that is off.
+-- Frame rate and latency have no events: one ticker reads both once a
+-- second, only while the map shows and one of them is on. Durability is
+-- read on UPDATE_INVENTORY_DURABILITY (and when gear changes), only while
+-- it is on and the map shows; below the warning percent it turns the "bad" colour and
+-- blinks with an animation group (the client runs it, no Lua per frame),
+-- and the number is always there, so it never says it by colour alone.
+-- This is a display on Fathom's map, not a warning: the game's own
+-- durability figure (and OneForAll's warning) are untouched.
+Info.fps = text("TOPLEFT", 4, -36, "LEFT")
+Info.latency = text("TOPLEFT", 4, -48, "LEFT")
+Info.durability = CreateFrame("Frame", nil, overlay)
+Info.durability:SetSize(40, 12)
+Info.durability.icon = Info.durability:CreateTexture(nil, "ARTWORK")
+Info.durability.icon:SetPoint("LEFT")
+Info.durability.text = Info.durability:CreateFontString(nil, "OVERLAY")
+Info.durability.text:SetPoint("LEFT", Info.durability.icon, "RIGHT", 2, 0)
+Info.durability.text:SetJustifyH("LEFT")
+
+-- The game's repair icon: the atlas the forever client's merchant frame
+-- uses (Blizzard_UIPanels_Game/Mainline/MerchantFrame.xml,
+-- "SpellIcon-256x256-Repair"), else the file its vanilla merchant frame
+-- uses, the single-item half of the sheet (Vanilla/MerchantFrame.xml).
+Info.REPAIR_ATLAS = "SpellIcon-256x256-Repair"
+Info.REPAIR_FILE = "Interface\\MerchantFrame\\UI-Merchant-RepairIcons"
+function Info.SetRepairIcon()
+    local icon, C = Info.durability.icon, _G.C_Texture
+    if C and C.GetAtlasInfo and C.GetAtlasInfo(Info.REPAIR_ATLAS) then
+        -- The atlas sets its own region of the sheet: nothing after it.
+        icon:SetTexCoord(0, 1, 0, 1)
+        icon:SetAtlas(Info.REPAIR_ATLAS)
+    else
+        icon:SetTexture(Info.REPAIR_FILE)
+        icon:SetTexCoord(0, 0.28125, 0, 0.5625)
+    end
+end
+Info.SetRepairIcon()
+
+-- The blink: alpha down and back, looping, played only below the warning.
+local blink = Info.durability:CreateAnimationGroup()
+blink:SetLooping("BOUNCE")
+local fade = blink:CreateAnimation("Alpha")
+fade:SetFromAlpha(1)
+fade:SetToAlpha(0.25)
+fade:SetDuration(0.6)
+fade:SetSmoothing("IN_OUT")
+Info.blink = blink
+
+local statsTicker
+
+local function stats() return host:GetDB().stats end
+
+-- A number the game gave, or nil (secret, missing or not a number).
+local function number(v)
+    if v ~= nil and readable(v) and type(v) == "number" then return v end
+end
+
+-- Set a font string's text only when it changed (once a second, mostly
+-- the same).
+local function setText(fs, words)
+    if fs.shownText ~= words then
+        fs.shownText = words
+        fs:SetText(words)
+    end
+end
+
+function Info.FpsText()
+    local ok, fps = pcall(GetFramerate)
+    fps = ok and number(fps)
+    return fps and L["%d fps"]:format(math.floor(fps + 0.5)) or ""
+end
+
+function Info.LatencyText()
+    local ok, _, _, home, world = pcall(GetNetStats)
+    if not ok then return "" end
+    home, world = number(home), number(world)
+    local show = stats().latencyShow
+    if show == "both" then
+        if not (home and world) then return "" end
+        return L["%d / %d ms"]:format(home, world)
+    end
+    local ms = (show == "home") and home or world
+    return ms and L["%d ms"]:format(ms) or ""
+end
+
+-- The lowest durability of the equipped items that have one, as a whole
+-- percent, or nil when none has.
+function Info.LowestDurability()
+    local lowest
+    for slot = 1, 19 do
+        local ok, cur, max = pcall(GetInventoryItemDurability, slot)
+        cur, max = ok and number(cur), ok and number(max)
+        if cur and max and max > 0 then
+            local pct = cur / max * 100
+            if not lowest or pct < lowest then lowest = pct end
+        end
+    end
+    return lowest and math.floor(lowest)
+end
+
+-- What the map keeps for the bottom left corner: the drawer button (shown,
+-- or holding Fathom's addon menu) and the addon menu 4 px above it
+-- (Drawer.lua), in the overlay's units. Read only.
+function Info.BottomReserved()
+    local Drawer, db = ns.Drawer, host:GetDB()
+    if not Drawer then return 0 end
+    local toggle = Drawer.toggle
+    local menu = db.compartment.enabled and ns.Resolve("AddonCompartmentFrame")
+    if menu and not menu:IsShown() then menu = nil end
+    if not (toggle:IsShown() or menu) then return 0 end
+    local top = 4 + (toggle:GetHeight() or 0)
+    if menu then top = top + 4 + (menu:GetHeight() or 0) end
+    return top
+end
+
+-- Which lines are wanted: frame rate and latency while on, durability
+-- while on and some gear has durability (Info.durabilityPct).
+local function wanted(f)
+    local s = stats()
+    if f == Info.fps then return s.fps end
+    if f == Info.latency then return s.latency end
+    return s.durability and Info.durabilityPct ~= nil
+end
+
+-- Stack the wanted lines down the left side, under the difficulty line
+-- (which keeps its place even when it is empty, so the lines don't jump
+-- on entering an instance), with no gap for one that is off. A line that
+-- would reach the drawer button or addon menu in the bottom left corner
+-- (a small map with big text) is left out, the lowest first: they are
+-- the player's own buttons. Durability blinks only while it shows.
+local function layoutStats()
+    local scale = host:FrameTextScale()
+    local step = math.ceil(12 * scale)
+    local y = -(13 + math.floor(11 * scale + 0.5) + math.ceil(10 * scale))
+    local height = overlay:GetHeight() or 0
+    local floor = height - Info.BottomReserved() - 2
+    for _, f in ipairs({ Info.fps, Info.latency, Info.durability }) do
+        local fits = height <= 0 or -y + step <= floor -- (no size yet: no limit)
+        local show = wanted(f) and fits
+        f:SetShown(show)
+        if show then
+            f:ClearAllPoints()
+            f:SetPoint("TOPLEFT", overlay, "TOPLEFT", 4, y)
+            y = y - step
+        end
+    end
+    local low = Info.durability:IsShown() and Info.durabilityPct < stats().warn
+    if low and not blink:IsPlaying() then
+        blink:Play()
+    elseif not low and blink:IsPlaying() then
+        blink:Stop()
+    end
+end
+Info.LayoutStats = layoutStats
+
+function Info.UpdateStats()
+    local s = stats()
+    if s.fps then setText(Info.fps, Info.FpsText()) end
+    if s.latency then setText(Info.latency, Info.LatencyText()) end
+end
+
+function Info.UpdateDurability()
+    local s, d = stats(), Info.durability
+    local pct = s.durability and Info.LowestDurability() or nil
+    Info.durabilityPct = pct
+    if pct then
+        local low = pct < s.warn
+        setText(d.text, L["%d%%"]:format(pct))
+        d.text:SetTextColor(host:Color(low and "bad" or "text"))
+        if low then d.icon:SetVertexColor(host:Color("bad")) else d.icon:SetVertexColor(1, 1, 1) end
+        d:SetWidth(math.ceil(d.icon:GetWidth() + 2 + (d.text:GetStringWidth() or 0)))
+    end
+    layoutStats()
+end
+Info.Blinking = function() return blink:IsPlaying() end
+
+local function stopStats()
+    if statsTicker then statsTicker:Cancel() end
+    statsTicker = nil
+end
+
+-- The durability events: registered only while durability is on and the
+-- map shows (showing it reads durability again).
+local gear = CreateFrame("Frame")
+gear:SetScript("OnEvent", function() Info.UpdateDurability() end)
+local GEAR_EVENTS = { "UPDATE_INVENTORY_DURABILITY", "PLAYER_EQUIPMENT_CHANGED" }
+local function watchGear(want)
+    for _, e in ipairs(GEAR_EVENTS) do
+        if want then pcall(gear.RegisterEvent, gear, e) else gear:UnregisterEvent(e) end
+    end
+end
+Info.gearEvents = gear
+
+-- Show the lines that are on and run the once-a-second ticker only while
+-- the map shows and frame rate or latency is on.
+function Info.StartStats()
+    local s = stats()
+    local visible = overlay:IsVisible()
+    if not s.fps then setText(Info.fps, "") end
+    if not s.latency then setText(Info.latency, "") end
+    watchGear(s.durability and visible)
+    Info.UpdateDurability()
+    if not ((s.fps or s.latency) and visible) then return stopStats() end
+    Info.UpdateStats()
+    if not statsTicker then statsTicker = C_Timer.NewTicker(1, Info.UpdateStats) end
+end
+Info.StatsRunning = function() return statsTicker ~= nil end
+
+-- Everything off while the map is hidden.
+function Info.StopStats()
+    stopStats()
+    watchGear(false)
+end
+
+---------------------------------------------------------------------------
 -- Calendar
 ---------------------------------------------------------------------------
 
@@ -497,6 +716,14 @@ function Info.Style()
     host:SetFont(Info.clock.text, "mono", 11, "OUTLINE")
     host:SetFont(Info.coords, "mono", 10, "OUTLINE")
     host:SetFont(Info.calendar.text, "bodyBold", 9, "")
+    host:SetFont(Info.fps, "mono", 10, "OUTLINE")
+    host:SetFont(Info.latency, "mono", 10, "OUTLINE")
+    host:SetFont(Info.durability.text, "mono", 10, "OUTLINE")
+    Info.fps:SetTextColor(host:Color("muted"))
+    Info.latency:SetTextColor(host:Color("muted"))
+    local icon = math.ceil(11 * scale)
+    Info.durability.icon:SetSize(icon, icon)
+    Info.durability:SetHeight(icon)
     Info.difficulty:SetTextColor(host:Color("warn"))
     Info.clock.text:SetTextColor(host:Color("text"))
     Info.coords:SetTextColor(host:Color("muted"))
@@ -517,6 +744,7 @@ function Info.UpdateAll()
     Info.UpdateDifficulty()
     Info.UpdateClock()
     Info.StartCoords()
+    Info.StartStats()
     Info.UpdateCalendar()
     Info.UpdateTracking()
     Info.UpdateMail()
@@ -533,10 +761,12 @@ end
 overlay:SetScript("OnShow", function()
     Info.UpdateClock()
     Info.StartCoords()
+    Info.StartStats()
 end)
 overlay:SetScript("OnHide", function()
     stopClock()
     stopCoords()
+    Info.StopStats()
 end)
 
 local events = CreateFrame("Frame")

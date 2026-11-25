@@ -793,7 +793,7 @@ for _, e in ipairs(page.options) do
     if e.type == "tab" then tabs = tabs + 1 end
     if e.type == "dropdown" and e.choices == F.Which.CHOICES then choices[#choices + 1] = e.label end
 end
-T.eq(tabs, 4, "four tabs")
+T.eq(tabs, 5, "five tabs (Status, 5.1)")
 T.eq(table.concat(choices, ","), "Border,Zoom,Zone name,Instance difficulty,Clock,Calendar,Tracking,New mail,Expansion button",
     "every piece but the map and the addon menu has the four choices")
 T.eq(entry("Minimap shown").choices, F.Which.NO_BOTH, "the map: Fathom's, the game's or hidden")
