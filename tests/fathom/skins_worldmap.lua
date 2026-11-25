@@ -280,6 +280,19 @@ do
     map:SetMapID(1415)
     tick()
     T.eq(readout(), "Player 50.0, 25.0 (Elwynn Forest)", "and back")
+    -- Restricted while moving, then lifted standing still: the readout
+    -- comes back without moving (an empty read is never kept).
+    W.mapRestricted, W.worldPos = true, { -9002, 120.25 }
+    tick()
+    T.eq(readout(), "", "restricted while moving: nothing shown")
+    W.mapRestricted = false
+    tick()
+    T.eq(readout(), "Player 50.0, 25.0 (Elwynn Forest)", "lifted, standing still: back at once")
+    -- Restricted while standing still: the last good position stays.
+    W.mapRestricted = true
+    tick()
+    T.eq(readout(), "Player 50.0, 25.0 (Elwynn Forest)", "turned restricted standing still: the last good one stays")
+    W.mapRestricted = false
     -- No world position, or a secret one: every tick, as before.
     W.worldPos = nil
     before = reads
