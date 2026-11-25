@@ -11,7 +11,7 @@ _G.GameTooltip = T.newObject("GameTooltip", "GameTooltip")
 -- names), Fetch, and the registration callback (CallbackHandler calls a
 -- function as fn(event, ...)).
 local function newLSM()
-    local lsm = { fonts = {}, callbacks = {} }
+    local lsm = { fonts = {}, callbacks = {}, lists = 0 }
     function lsm:Register(kind, name, file)
         if kind ~= "font" or self.fonts[name] then return false end
         self.fonts[name] = file
@@ -20,6 +20,7 @@ local function newLSM()
     end
     function lsm:List(kind)
         assert(kind == "font")
+        self.lists = self.lists + 1
         local out = {}
         for name in pairs(self.fonts) do out[#out + 1] = name end
         table.sort(out)
@@ -45,7 +46,7 @@ local OMEGA = "Interface\\AddOns\\SharedMedia\\fonts\\omega.ttf"
 
 local function texts(Th)
     local out = {}
-    for _, ch in ipairs(Th.FONT_CHOICES) do out[#out + 1] = ch.text end
+    for _, ch in ipairs(Th.FontChoices()) do out[#out + 1] = ch.text end
     return table.concat(out, ", ")
 end
 
@@ -87,6 +88,24 @@ T.eq(Th.Font("body"), ZETA, "and is used")
 lsm:Register("font", "Omega", OMEGA)
 T.check(texts(Th):find("Skurri, alpha, Omega, Zeta", 1, true) ~= nil, "a late font joins the list in order")
 
+-- A pack of many fonts is one rebuild, on the next frame or when the list
+-- is next read.
+do
+    local before = lsm.lists
+    for i = 1, 300 do lsm:Register("font", ("Pack %03d"):format(i), ("Interface\\AddOns\\Pack\\%d.ttf"):format(i)) end
+    T.eq(lsm.lists, before, "nothing rebuilt while the fonts are shared")
+    T.advance(0)
+    T.eq(lsm.lists, before + 1, "300 fonts shared: one rebuild")
+    T.eq(#Th.FontChoices(), 11 + 300, "all of them offered")
+    T.eq(lsm.lists, before + 1, "and not rebuilt again when read")
+    lsm:Register("font", "Pack extra", "Interface\\AddOns\\Pack\\extra.ttf")
+    T.eq(Th.Offered("Interface\\AddOns\\Pack\\extra.ttf"), "Interface\\AddOns\\Pack\\extra.ttf", "a font is offered as soon as it is read")
+    T.advance(0)
+    for k in pairs(lsm.fonts) do if k:find("^Pack") then lsm.fonts[k] = nil end end
+    lsm:Register("font", "Trigger", OMEGA) -- (a file already shared: changes nothing but the pack's removal)
+    T.advance(0)
+end
+
 -- The menu shows a long list ten rows at a time, with a scroll bar, each
 -- font in itself.
 Th.SetChosenFont("body", "")
@@ -111,6 +130,8 @@ T.eq(popup.rows[1].label.font[1], Th.Font("bodyBold"), "From the theme in the wi
 popup:GetScript("OnMouseWheel")(popup, -5)
 T.eq(popup.rows[10].label.text, "Zeta", "the wheel scrolls to the end")
 T.eq(popup.rows[10].label.font[1], ZETA, "in its own font")
+F.Kit.Restyle()
+T.eq(popup.rows[10].label.font[1], ZETA, "a restyle while open keeps each font in itself")
 popup.rows[10]:Click()
 T.eq(Th.ChosenFont("body"), ZETA, "picked from the list")
 dd.button:Click()
@@ -133,6 +154,19 @@ T.eq(d.theme.fonts.bodyBold, nil, "nor a path out of the fonts folder")
 d = assert(S.Decode(make({ v = 1, kind = "profile", name = "T", profile = { theme = "Mine" }, theme = { base = "neutral", fonts = {
     body = "C:\\Windows\\Fonts\\arial.ttf", head = "Interface\\x.ttf" } } })))
 T.eq(d.theme.fonts, nil, "files outside the game's and addons' folders are dropped")
+-- Even when another addon shares such a file here.
+lsm:Register("font", "Outside", "C:\\Fonts\\outside.ttf")
+lsm:Register("font", "Climbing", "Interface\\AddOns\\..\\..\\up.ttf")
+T.advance(0)
+T.check(Th.Offered("C:\\Fonts\\outside.ttf") ~= nil and Th.Offered("Interface\\AddOns\\..\\..\\up.ttf") ~= nil, "(both offered in the menus here)")
+d = assert(S.Decode(make({ v = 1, kind = "profile", name = "T", profile = { theme = "Mine" }, theme = { base = "neutral", fonts = {
+    body = "C:\\Fonts\\outside.ttf", head = "Interface\\AddOns\\..\\..\\up.ttf" } } })))
+T.eq(d.theme.fonts, nil, "a shared file outside those folders, or climbing out, is not imported")
+-- The game's font of another client language reads as this client's.
+d = assert(S.Decode(make({ v = 1, kind = "profile", name = "T", profile = { theme = "Mine" }, theme = { base = "neutral", fonts = {
+    body = "Fonts\\2002.TTF", head = "Fonts\\FRIZQT___CYR.TTF" } } })))
+T.eq(d.theme.fonts.body, STANDARD_TEXT_FONT, "the Korean game font imports as the game's font")
+T.eq(d.theme.fonts.head, STANDARD_TEXT_FONT, "the Russian one too")
 
 -- Next session, the addon sharing Zeta is off: the role follows the theme,
 -- nothing else is lost, and the choice comes back with the addon.
@@ -174,6 +208,7 @@ T.eq(Th.Font("head"), ZETA, "the theme's too")
 T.eq(changed, 1, "one restyle")
 changed = 0
 lsm:Register("font", "Omega", OMEGA)
+T.advance(0)
 T.eq(changed, 0, "a font nobody chose restyles nothing")
 
 -- In combat, a shared font that turns up waits for combat to end.
@@ -183,10 +218,20 @@ Th.Apply(true)
 changed = 0
 T.enterCombat()
 lsm:Register("font", "Late", "Interface\\AddOns\\Later\\late.ttf")
+T.advance(0)
 T.eq(changed, 0, "nothing restyles in combat")
 T.leaveCombat()
 T.eq(changed, 1, "after combat it does")
 T.eq(Th.Font("mono"), "Interface\\AddOns\\Later\\late.ttf", "with the late font")
+
+-- A theme or choice saved on another client language with its game font
+-- keeps the game's font here.
+F.DB.account.themes.Kor = { base = "raidsage", fonts = { head = "Fonts\\ARKai_T.ttf", body = "fonts/blei00d.ttf" } }
+T.eq(Th.Resolve("Kor").fonts.head, STANDARD_TEXT_FONT, "zhCN's game font: the game's font here")
+T.eq(Th.Resolve("Kor").fonts.body, STANDARD_TEXT_FONT, "zhTW's too")
+F.DB.account.fonts.bodyBold = "Fonts\\2002.TTF"
+T.eq(Th.ChosenFont("bodyBold"), STANDARD_TEXT_FONT, "a chosen koKR game font: the game's font here")
+F.DB.account.fonts.bodyBold = nil
 
 -- A file the client refuses falls back to the theme's font, then the game's.
 T.world.refusedFonts["Interface\\AddOns\\Later\\late.ttf"] = true

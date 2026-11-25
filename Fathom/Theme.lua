@@ -71,17 +71,45 @@ local function latinOnly(file)
     return file:sub(1, #MEDIA) == MEDIA or LATIN_ONLY_GAME[fontKey(file)] == true
 end
 
+-- The game's font on each client language (STANDARD_TEXT_FONT, set in
+-- Blizzard_Fonts_Shared's Fonts.xml): a theme or choice saved with one of
+-- these on another client keeps "the game's font" here, unless this client
+-- offers that file as a font of its own.
+local GAME_FONT_ALIAS = {
+    [fontKey("Fonts\\FRIZQT__.TTF")] = true,      -- Latin clients
+    [fontKey("Fonts\\FRIZQT___CYR.TTF")] = true,  -- ruRU
+    [fontKey("Fonts\\2002.TTF")] = true,          -- koKR
+    [fontKey("Fonts\\ARKai_T.ttf")] = true,       -- zhCN
+    [fontKey("Fonts\\blei00d.TTF")] = true,       -- zhTW
+}
+
 -- Font files offered in the font menus (Themes.FONT_CHOICES, kept as the
--- same table): the game's font, Fathom's bundled fonts, the game's other
--- fonts, then fonts other addons share through LibSharedMedia-3.0 (by
--- name). Each file once. offeredFile maps a file's key to the file.
+-- same table; Themes.FontChoices() brings it up to date first): the game's
+-- font, Fathom's bundled fonts, the game's other fonts, then fonts other
+-- addons share through LibSharedMedia-3.0 (by name). Each file once.
+-- offeredFile maps a file's key to the file. When another addon shares a
+-- font, the list is only marked out of date (dirty) and built again when
+-- next read, or on the next frame: a pack of hundreds of fonts is one
+-- rebuild, not one per font.
 Themes.FONT_CHOICES = {}
 local offeredFile = {}
+local dirty = true
+local buildChoices -- below
+local function current()
+    if dirty then buildChoices() end
+end
 -- The offered file for a saved one (nil when it isn't offered now).
 local function offered(file)
-    return type(file) == "string" and offeredFile[fontKey(file)] or nil
+    if type(file) ~= "string" then return nil end
+    current()
+    local key = fontKey(file)
+    return offeredFile[key] or (GAME_FONT_ALIAS[key] and STANDARD_TEXT_FONT) or nil
 end
 Themes.Offered = offered
+function Themes.FontChoices()
+    current()
+    return Themes.FONT_CHOICES
+end
 
 -- Token names every theme defines. Modules may rely on all of them.
 -- line and line2 are decorative rules; control is the edge of something you
@@ -425,7 +453,8 @@ end
 -- file as its font too, so a menu can show it in itself. The game's font
 -- comes first, so on non-Latin clients, where every bundled font is the
 -- game's, that one entry stands for them.
-local function buildChoices()
+function buildChoices()
+    dirty = false
     local list = Themes.FONT_CHOICES
     wipe(list)
     wipe(offeredFile)
@@ -450,12 +479,11 @@ local function buildChoices()
     for _, name in ipairs(names) do
         local got, file = pcall(media.Fetch, media, "font", name, true)
         if got and type(name) == "string" and type(file) == "string" then
-            shared[#shared + 1] = { name = name, file = file }
+            shared[#shared + 1] = { name = name, file = file, lower = name:lower() }
         end
     end
     table.sort(shared, function(a, b)
-        local x, y = a.name:lower(), b.name:lower()
-        if x ~= y then return x < y end
+        if a.lower ~= b.lower then return a.lower < b.lower end
         return a.name < b.name
     end)
     -- (| starts an escape in game text: shown as itself.)
@@ -498,11 +526,19 @@ local function hookSharedMedia()
     if not NON_LATIN[GetLocale()] and type(media.Register) == "function" then
         for _, f in ipairs({ { "body", "Figtree" }, { "bodyBold", "Figtree SemiBold" },
             { "head", "Familjen Grotesk" }, { "mono", "JetBrains Mono" } }) do
-            pcall(media.Register, media, "font", ns.NAME .. ": " .. f[2], FONTS[f[1]])
+            pcall(media.Register, media, "font", ns.NAME .. ": " .. f[2], FONTS[f[1]], media.LOCALE_BIT_western)
         end
     end
+    local pending
     pcall(media.RegisterCallback, Themes, "LibSharedMedia_Registered", function(_, mediatype)
-        if mediatype == "font" then Themes.RefreshFonts() end
+        if mediatype ~= "font" then return end
+        dirty = true
+        if pending then return end
+        pending = true
+        C_Timer.After(0, function()
+            pending = false
+            Themes.RefreshFonts()
+        end)
     end)
     Themes.RefreshFonts()
 end

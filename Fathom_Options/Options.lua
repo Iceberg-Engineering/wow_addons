@@ -382,7 +382,7 @@ local function themesEntries()
         w:SetText(F.Themes.AnyChosenFont() and "Fonts chosen on the Fonts and text page are used over these." or F.L["Fonts and text sizes for all of {name}: on the Fonts and text page."])
     end }
     for _, role in ipairs(FONT_ROLES) do
-        entries[#entries + 1] = { type = "dropdown", label = role.label, choices = T.FONT_CHOICES,
+        entries[#entries + 1] = { type = "dropdown", label = role.label, choices = T.FontChoices,
             get = function() return T.Resolve(edited()).fonts[role.key] end,
             set = function(file) change(function(key) T.SetValue(key, "fonts", { [role.key] = file }) end) end }
     end
@@ -393,7 +393,7 @@ end
 -- sizes of all of Fathom, for every character.
 local function fontChoices()
     local out = { { value = "", text = "From the theme" } }
-    for _, ch in ipairs(F.Themes.FONT_CHOICES) do out[#out + 1] = ch end
+    for _, ch in ipairs(F.Themes.FontChoices()) do out[#out + 1] = ch end
     return out
 end
 

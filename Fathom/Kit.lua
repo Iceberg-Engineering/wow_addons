@@ -832,17 +832,22 @@ local function ensurePopup()
             if not row then
                 row = Kit.Button(self, "", nil, { height = ROW })
                 self.rows[i] = row
+                -- A restyle (theme change) keeps the row's font preview.
+                local plain = styled[row.label]
+                styled[row.label] = function()
+                    plain()
+                    if row.previewFont then
+                        local _, size = row.label:GetFont()
+                        if not row.label:SetFont(row.previewFont, size or 12, "") then plain() end
+                    end
+                end
             end
             row:ClearAllPoints()
             row:SetPoint("TOPLEFT", 1, -1 - (i - 1) * Kit.px(ROW))
             row:SetPoint("TOPRIGHT", -right, -1 - (i - 1) * Kit.px(ROW))
             row:SetLabel(ch.text)
-            -- The theme's font first (a row may have shown another font).
+            row.previewFont = type(ch.font) == "string" and ch.font or nil
             styled[row.label]()
-            if type(ch.font) == "string" then
-                local _, size = row.label:GetFont()
-                if not row.label:SetFont(ch.font, size or 12, "") then styled[row.label]() end
-            end
             row:SetScript("OnClick", function()
                 self:Hide()
                 self.pick(ch.value)
