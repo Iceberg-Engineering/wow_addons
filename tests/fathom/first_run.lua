@@ -236,7 +236,7 @@ list = {}
 for _, m in ipairs(F.Modules.list) do
     if m.optIn then list[#list + 1] = m end
 end
-T.eq(#list, 12, "twelve parts")
+T.eq(#list, 13, "thirteen parts")
 F.ShowWelcome(list)
 ww = _G.FathomWelcomeWindow
 local screen = UIParent:GetHeight()
