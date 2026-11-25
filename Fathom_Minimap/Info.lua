@@ -303,8 +303,9 @@ Info.CoordsRunning = function() return coordTicker ~= nil end
 -- Frame rate, latency and durability (roadmap 5.1)
 ---------------------------------------------------------------------------
 
--- Three lines down the left of the map, each its own setting (all off by
--- default), stacked with no gap for one that is off.
+-- Three lines down the top left of the map (or another corner, or under
+-- it: stats.position), each its own setting (all off by default),
+-- stacked with no gap for one that is off.
 -- Frame rate and latency have no events: one ticker reads both once a
 -- second, only while the map shows and one of them is on. Durability is
 -- read on UPDATE_INVENTORY_DURABILITY (and when gear changes), only while
@@ -428,26 +429,122 @@ local function wanted(f)
     return s.durability and Info.durabilityPct ~= nil
 end
 
--- Stack the wanted lines down the left side, under the difficulty line
--- (which keeps its place even when it is empty, so the lines don't jump
--- on entering an instance), with no gap for one that is off. A line that
--- would reach the drawer button or addon menu in the bottom left corner
--- (a small map with big text) is left out, the lowest first: they are
--- the player's own buttons. Durability blinks only while it shows.
+-- Where the lines go (stats.position): a corner of the map or under it.
+-- Lines run down from a top corner and up from a bottom one, in the same
+-- order (frame rate on top); on the right they are right-justified, the
+-- durability icon after its number.
+--   topleft      the default: down the left, under the difficulty line
+--                (which keeps its place even when it is empty, so the
+--                lines don't jump on entering an instance).
+--   topright     beside the calendar and tracking buttons, under the
+--                difficulty line (a wide line runs left across the map).
+--   bottomleft   beside the drawer button and addon menu, above the
+--                clock and coordinates (centred, they would meet a wide
+--                line on a small map), clear of Fathom's minimap button on
+--                the left edge.
+--   bottomright  beside the mail and expansion buttons, above the clock
+--                and coordinates and the drawer button and addon menu.
+--   below        centred under the map, outside it.
+-- Each place keeps its offsets whether or not the things it clears show,
+-- so the lines don't jump when one of them comes or goes.
+Info.STAT_POSITIONS = { topleft = true, topright = true, bottomleft = true, bottomright = true, below = true }
+local function statsPosition()
+    local p = stats().position
+    return Info.STAT_POSITIONS[p] and p or "topleft"
+end
+Info.StatsPosition = statsPosition
+
+-- The width of the column of buttons in a corner, in the overlay's units.
+-- Left: the drawer button, and the addon menu above it while shown.
+-- Right: the calendar (it widens with the date), tracking, mail and the
+-- expansion button, 18 wide.
+local function leftColumn()
+    local Drawer, w = ns.Drawer, 18
+    if Drawer then w = math.max(w, Drawer.toggle:GetWidth() or 0) end
+    local menu = host:GetDB().compartment.enabled and ns.Resolve("AddonCompartmentFrame")
+    if menu and menu:IsShown() then w = math.max(w, menu:GetWidth() or 0) end
+    return w
+end
+local function rightColumn() return math.max(18, Info.calendar:GetWidth() or 0) end
+
+-- The places, each as: the anchor point (on the overlay), x, the first
+-- line's distance in from the map's top or bottom edge (or below it), the
+-- room the lines have from there (nil: no limit), whether they grow up,
+-- and the side they are justified to.
+local function place(where, scale, height)
+    -- Under the zone name and the difficulty line, as Info.Style places it.
+    local underDifficulty = 13 + math.floor(11 * scale + 0.5) + math.ceil(10 * scale)
+    local clockBand = 4 + math.ceil(16 * scale) + math.ceil(12 * scale) -- clock and coordinates
+    if where == "topright" then
+        return "TOPRIGHT", -(8 + rightColumn()), underDifficulty, height - clockBand - underDifficulty, false, "RIGHT"
+    elseif where == "bottomleft" then
+        return "BOTTOMLEFT", 8 + leftColumn(), clockBand, height - underDifficulty - clockBand, true, "LEFT"
+    elseif where == "bottomright" then
+        -- A wide line runs left across the map: above the drawer button
+        -- and addon menu too.
+        local from = math.max(clockBand, Info.BottomReserved() + 2)
+        return "BOTTOMRIGHT", -(8 + 18), from, height - underDifficulty - from, true, "RIGHT"
+    elseif where == "below" then
+        return "TOP", 0, 4, nil, false, "CENTER"
+    end
+    -- Top left: down to the drawer button and addon menu in the corner.
+    return "TOPLEFT", 4, underDifficulty, height - Info.BottomReserved() - 2 - underDifficulty, false, "LEFT"
+end
+
+-- The durability icon on the side the line reads from: before the number
+-- on the left and in the middle, after it on the right.
+local durabilitySide
+local function sideDurability(justify)
+    local side = justify == "RIGHT" and "RIGHT" or "LEFT"
+    if side == durabilitySide then return end
+    durabilitySide = side
+    local d = Info.durability
+    d.icon:ClearAllPoints()
+    d.text:ClearAllPoints()
+    d.icon:SetPoint(side)
+    if side == "RIGHT" then
+        d.text:SetPoint("RIGHT", d.icon, "LEFT", -2, 0)
+    else
+        d.text:SetPoint("LEFT", d.icon, "RIGHT", 2, 0)
+    end
+    d.text:SetJustifyH(side)
+end
+
+-- Stack the wanted lines at the chosen place with no gap for one that is
+-- off. Lines that don't fit the room there (a small map with big text:
+-- at the top left, the drawer button or addon menu in the bottom left
+-- corner) are left out, the last first (durability, then latency): the
+-- buttons are the player's own. Durability blinks only while it shows.
+-- Runs on a change (settings, size, text size, durability), never on the
+-- once-a-second ticker.
+local LINES = { Info.fps, Info.latency, Info.durability }
 local function layoutStats()
     local scale = host:FrameTextScale()
     local step = math.ceil(12 * scale)
-    local y = -(13 + math.floor(11 * scale + 0.5) + math.ceil(10 * scale))
     local height = overlay:GetHeight() or 0
-    local floor = height - Info.BottomReserved() - 2
-    for _, f in ipairs({ Info.fps, Info.latency, Info.durability }) do
-        local fits = height <= 0 or -y + step <= floor -- (no size yet: no limit)
-        local show = wanted(f) and fits
+    local point, x, from, room, up, justify = place(statsPosition(), scale, height)
+    if height <= 0 then room = nil end -- (no size yet: no limit)
+    local n = 0
+    for _, f in ipairs(LINES) do
+        local show = wanted(f) and (not room or (n + 1) * step <= room)
         f:SetShown(show)
-        if show then
+        if show then n = n + 1 end
+    end
+    sideDurability(justify)
+    Info.fps:SetJustifyH(justify)
+    Info.latency:SetJustifyH(justify)
+    local i = 0
+    for _, f in ipairs(LINES) do
+        if f:IsShown() then
             f:ClearAllPoints()
-            f:SetPoint("TOPLEFT", overlay, "TOPLEFT", 4, y)
-            y = y - step
+            if point == "TOP" then
+                f:SetPoint("TOP", overlay, "BOTTOM", x, -(from + i * step))
+            elseif up then
+                f:SetPoint(point, overlay, point, x, from + (n - 1 - i) * step)
+            else
+                f:SetPoint(point, overlay, point, x, -(from + i * step))
+            end
+            i = i + 1
         end
     end
     local low = Info.durability:IsShown() and Info.durabilityPct < stats().warn
@@ -541,8 +638,12 @@ function Info.UpdateCalendar()
     -- As wide as the date at the frame text size; it grows to the left,
     -- away from the map's edge, and keeps its height (the tracking button
     -- sits under it).
-    b:SetWidth(math.max(18, math.ceil((b.text:GetStringWidth() or 0) + 6)))
+    local w = math.max(18, math.ceil((b.text:GetStringWidth() or 0) + 6))
+    local was = b:GetWidth()
+    b:SetWidth(w)
     b:Show()
+    -- Lines beside it (top right) move over when it widens or narrows.
+    if w ~= was and statsPosition() == "topright" then Info.LayoutStats() end
 end
 
 Info.calendar:SetScript("OnClick", function()

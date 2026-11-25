@@ -334,6 +334,194 @@ local warn = entry("Blink below this durability (%)")
 T.check(warn.enabledWhen(), "threshold usable with durability on")
 T.eq(ns.LIMITS["stats.warn"][1] .. "-" .. ns.LIMITS["stats.warn"][2], "5-50", "threshold range")
 
+---------------------------------------------------------------------------
+-- Position (stats.position): a corner of the map or under it, applied at
+-- once; each place clear of what already sits there.
+---------------------------------------------------------------------------
+do
+    local overlay = Info.overlay
+    local LINES = { Info.fps, Info.latency, Info.durability }
+    local function set(v)
+        db.stats.position = v
+        page.onChange(host, "stats.position", v) -- as the settings page does
+    end
+    local function snapshot()
+        local out = {}
+        for _, f in ipairs(LINES) do out[#out + 1] = f:IsShown() and table.concat({ unpack(f.points[1], 1, 1) }, "") .. ","
+            .. tostring(f.points[1][2] == overlay) .. "," .. f.points[1][3] .. "," .. f.points[1][4] .. "," .. f.points[1][5] or "-" end
+        return table.concat(out, " ")
+    end
+    db.stats.fps, db.stats.latency, db.stats.durability = true, true, true
+    db.stats.latencyShow = "both" -- the widest line
+    W.durability = { [5] = { 8, 80 } }
+    T.eq(db.stats.position, "topleft", "top left by default")
+    ns.Apply()
+    local topleft = snapshot()
+    T.eq(Info.fps.points[1][1] .. "," .. Info.fps.points[1][4] .. "," .. Info.fps.points[1][5], "TOPLEFT,4,-34",
+        "top left: as before, 4 in, under the difficulty line")
+    -- Saved settings from before the choice: the same as ever.
+    db.stats.position = nil
+    ns.Apply()
+    T.eq(Info.StatsPosition(), "topleft", "no position saved: top left")
+    T.eq(snapshot(), topleft, "and exactly where the lines were")
+    db.stats.position = "middle"
+    ns.Apply()
+    T.eq(snapshot(), topleft, "an unknown position: top left")
+
+    -- Rectangles from the map's centre: { left, bottom, right, top }.
+    local function xy(pt, w, h)
+        return (pt:find("LEFT") and -w / 2) or (pt:find("RIGHT") and w / 2) or 0,
+            (pt:find("TOP") and h / 2) or (pt:find("BOTTOM") and -h / 2) or 0
+    end
+    local function rect(f, fw, fh)
+        local p = f.points[1]
+        local W_, H_ = overlay:GetWidth(), overlay:GetHeight()
+        local ax, ay = xy(p[3], W_, H_)
+        local ox, oy = xy(p[1], fw, fh)
+        local cx, cy = ax + p[4] - ox, ay + p[5] - oy
+        return { cx - fw / 2, cy - fh / 2, cx + fw / 2, cy + fh / 2 }
+    end
+    local function meet(a, b) return a[1] < b[3] and b[1] < a[3] and a[2] < b[4] and b[2] < a[4] end
+    local function lineRect(f, step)
+        local fw = f == Info.durability and f:GetWidth() or f:GetStringWidth()
+        return rect(f, math.max(fw, 1), step)
+    end
+    -- What sits on the map: the zone and difficulty lines, the button
+    -- columns on the right, the drawer button and addon menu, the clock and
+    -- coordinates, and Fathom's minimap button on the left edge.
+    local function others(scale)
+        local w = overlay:GetWidth()
+        local out = {
+            zone = rect(Info.zone, w - 56, math.ceil(12 * scale)),
+            difficulty = rect(Info.difficulty, 60, math.ceil(12 * scale)),
+            calendar = rect(Info.calendar, Info.calendar:GetWidth(), 18),
+            tracking = rect(Info.tracking, 18, 18),
+            mail = rect(Info.mail, 18, 18),
+            clock = rect(Info.clock, Info.clock:GetWidth(), Info.clock:GetHeight()),
+            coords = rect(Info.coords, math.max(Info.coords:GetStringWidth(), 50), math.ceil(12 * scale)),
+        }
+        for key, p in pairs(Info.proxies) do out[key] = rect(p.button, 18, 18) end
+        local toggle = ns.Drawer.toggle
+        out.drawer = rect(toggle, toggle:GetWidth(), toggle:GetHeight())
+        if menu:IsShown() then
+            local d = out.drawer
+            out.menu = { d[1], d[4] + 4, d[1] + menu:GetWidth(), d[4] + 4 + menu:GetHeight() }
+        end
+        local button = _G.FathomMinimapButton
+        local p = button.points[1]
+        out.button = { p[4] - 15.5, p[5] - 15.5, p[4] + 15.5, p[5] + 15.5 }
+        return out
+    end
+
+    local CHECK = {
+        topright = { point = "TOPRIGHT", justify = "RIGHT", icon = "RIGHT", down = true },
+        bottomleft = { point = "BOTTOMLEFT", justify = "LEFT", icon = "LEFT" },
+        bottomright = { point = "BOTTOMRIGHT", justify = "RIGHT", icon = "RIGHT" },
+        below = { point = "TOP", justify = "CENTER", icon = "LEFT", down = true },
+        topleft = { point = "TOPLEFT", justify = "LEFT", icon = "LEFT", down = true },
+    }
+    for _, where in ipairs({ "topright", "bottomleft", "bottomright", "below", "topleft" }) do
+        local c = CHECK[where]
+        set(where)
+        T.eq(Info.StatsPosition(), where, where .. ": applied at once, no reload")
+        local ys = {}
+        for i, f in ipairs(LINES) do
+            T.check(f:IsShown(), where .. ": line " .. i .. " shows on the default map")
+            local p = f.points[1]
+            T.eq(p[1], c.point, where .. ": line " .. i .. " anchored " .. c.point)
+            T.check(p[2] == overlay, where .. ": on Fathom's overlay")
+            T.eq(p[3], where == "below" and "BOTTOM" or c.point, where .. ": to the overlay's " .. p[3])
+            ys[i] = p[5]
+        end
+        T.check(ys[1] > ys[2] and ys[2] > ys[3], where .. ": frame rate on top, then latency, then durability")
+        T.eq(ys[1] - ys[2], 12, where .. ": no gap")
+        T.eq(Info.fps:GetJustifyH() .. "," .. Info.latency:GetJustifyH(), c.justify .. "," .. c.justify,
+            where .. ": justified " .. c.justify)
+        T.eq(Info.durability.icon.points[1][1], c.icon, where .. ": the repair icon on the " .. c.icon)
+        local tp = Info.durability.text.points[1]
+        if c.icon == "RIGHT" then
+            T.check(tp[1] == "RIGHT" and tp[2] == Info.durability.icon and tp[3] == "LEFT", where .. ": the number before the icon")
+        else
+            T.check(tp[1] == "LEFT" and tp[2] == Info.durability.icon and tp[3] == "RIGHT", where .. ": the icon before the number")
+        end
+        T.check(Info.Blinking(), where .. ": a low durability still blinks")
+        if where == "below" then
+            T.eq(ys[1], -4, "below: 4 under the map's edge")
+            local r = lineRect(Info.durability, 12)
+            T.check(r[4] < -overlay:GetHeight() / 2, "below: outside the map")
+        end
+        -- Clear of everything else on the map, at the default size and the
+        -- smallest and largest, at 100% and 150% text.
+        -- (The top left is as it always was: clear at the default size and
+        -- text, the button check above covers the rest.)
+        for _, size in ipairs(where == "topleft" and { 180 } or { 120, 180, 300 }) do
+            for _, scale in ipairs(where == "topleft" and { 1 } or { 1, 1.5 }) do
+                db.size = size
+                ns.Apply()
+                F.Themes.SetFrameText(scale)
+                local step = math.ceil(12 * scale)
+                local them = others(scale)
+                local h = overlay:GetHeight()
+                for i, f in ipairs(LINES) do
+                    if f:IsShown() then
+                        local r = lineRect(f, step)
+                        for name, o in pairs(them) do
+                            T.check(not meet(r, o), ("%s %d at %d%%: line %d clear of the %s"):format(where, size,
+                                scale * 100, i, name))
+                        end
+                        if where ~= "below" then
+                            T.check(r[2] >= -h / 2 and r[4] <= h / 2, ("%s %d at %d%%: line %d on the map"):format(where, size,
+                                scale * 100, i))
+                        end
+                    end
+                end
+                if size >= 180 and scale == 1 then
+                    T.check(Info.durability:IsShown(), ("%s %d: all three lines fit"):format(where, size))
+                end
+                if size == 120 then T.check(Info.fps:IsShown(), ("%s 120 at %d%%: frame rate still fits"):format(where, scale * 100)) end
+            end
+        end
+        F.Themes.SetFrameText(1)
+        db.size = 180
+        ns.Apply()
+    end
+    T.eq(snapshot(), topleft, "back to the top left: where it started")
+
+    -- The top right follows the calendar button's width (a "!" for an
+    -- invitation widens it).
+    set("topright")
+    local x = Info.fps.points[1][4]
+    local realDate = _G.date
+    _G.date = function(f, ...) if f == "%d" then return "25" end return realDate(f, ...) end
+    Info.UpdateCalendar()
+    x = Info.fps.points[1][4]
+    _G.C_Calendar = { GetNumPendingInvites = function() return 1 end }
+    Info.UpdateCalendar()
+    T.check(Info.calendar:GetWidth() > 18, "the calendar widened")
+    T.eq(Info.fps.points[1][4], -(8 + Info.calendar:GetWidth()), "the lines moved over with it")
+    T.check(Info.fps.points[1][4] < x, "to the left")
+    _G.C_Calendar = nil
+    _G.date = realDate
+    Info.UpdateCalendar()
+    set("topleft")
+    db.stats.latencyShow = "world"
+    ns.Apply()
+
+    -- The choice is on the Status tab, greyed while all three are off.
+    local pos = entry("Position")
+    T.check(pos and pos.key == "stats.position", "a Position choice")
+    local values = {}
+    for _, ch in ipairs(pos.choices) do values[#values + 1] = ch.value end
+    T.eq(table.concat(values, ","), "topleft,topright,bottomleft,bottomright,below", "the five places, top left first")
+    T.check(pos.enabledWhen(), "usable with a line on")
+    db.stats.fps, db.stats.latency, db.stats.durability = false, false, false
+    T.check(not pos.enabledWhen(), "greyed with all three off")
+    T.check(pos.whyNot:find("durability", 1, true), "and says why")
+    db.stats.durability = true
+    T.check(pos.enabledWhen(), "any one of them is enough")
+    ns.Apply()
+end
+
 T.eq(T.fieldsWritten(GAME, before, hooked), "", "no field written on the game's frames")
 
 T.done("minimap_stats")

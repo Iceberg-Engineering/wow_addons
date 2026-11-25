@@ -85,13 +85,17 @@ ns.DEFAULTS = {
     realmTime = false, -- the server's time rather than your computer's
     coords = { enabled = true, decimals = 1 },
     -- Frame rate, latency and the lowest durability of your gear, down the
-    -- left of the map. Each off until the player turns it on.
+    -- top left of the map (or where position says). Each off until the
+    -- player turns it on.
     stats = {
         fps = false,
         latency = false,
         latencyShow = "world", -- "world", "home" or "both"
         durability = false,
         warn = 20, -- durability blinks below this percent
+        -- "topleft", "topright", "bottomleft", "bottomright" or "below"
+        -- (under the map); anything else is the top left (Info.lua).
+        position = "topleft",
     },
     drawer = {
         enabled = true, -- gather addon buttons into Fathom's drawer
