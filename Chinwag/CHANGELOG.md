@@ -4,6 +4,7 @@ All notable changes to Chinwag. Versions follow [Semantic Versioning](https://se
 
 ## 0.1.0 (unreleased)
 
+- A whisper window that overlaps the main chat window now always draws on top of it, also after a /reload; before, its text could show underneath the main window's lines and the main window's tabs could cover it. Click a chat window to bring it to the front, and a whisper window comes to the front when it opens or a new whisper arrives in it.
 - A new setting, "Show whispers only in the whisper window", keeps whispers, your replies and away/busy replies out of your other tabs while whispers have their own window(s). Untick it to see them in those tabs again. A whisper with no whisper window open for that person still shows in your other tabs.
 - Whisper windows: "One window" now has a tab per person. Switching between it and "Own windows" keeps your open conversations, and both remember their size and place. Turning whisper windows on opens your latest conversations: up to 4 windows, or up to 10 tabs in one window.
 - A chat window is never drawn bigger than your screen, and its resize grip stops at the screen's edges. A big window you made on a large screen keeps its size there. A damaged or hand-edited settings file with a window size, text size or fade time that makes no sense goes back to the default.
