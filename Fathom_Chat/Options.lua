@@ -212,7 +212,8 @@ local refreshRight
 local function knownChannels(tab)
     local list, seen = {}, {}
     local function add(key, display)
-        if key and not seen[key] then
+        -- Not retail's server channels that Forever doesn't have (Core.HiddenChannel).
+        if key and not seen[key] and not Core.HiddenChannel(key) then
             seen[key] = true
             list[#list + 1] = { key = key, display = display }
         end
@@ -277,6 +278,7 @@ refreshRight = function()
     list[#list + 1] = f.channelsTitle
     list[#list + 1] = f.allChannels
     local chans = knownChannels(tab)
+    f.channelRows = channelPool -- (the tests read them)
     for i, c in ipairs(chans) do
         local chip = channelPool[i]
         if not chip then
@@ -292,6 +294,8 @@ refreshRight = function()
         chip.toggle = function()
             if tab.allChannels then return end
             if tab.channels[c.key] then tab.channels[c.key] = nil else tab.channels[c.key] = c.display end
+            -- Picked again: a name the server turned down is tried again.
+            if p.badChannels then p.badChannels[c.key] = nil end
             Options.tabChanged(state.wi, state.ti)
         end
         chip:SetAlpha(tab.allChannels and 0.5 or 1)

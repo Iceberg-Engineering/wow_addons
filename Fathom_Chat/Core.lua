@@ -129,6 +129,7 @@ function Core.DefaultProfile()
         fadeAfter = 120,
         locked = false,
         autoJoin = true,
+        badChannels = {}, -- [channel key] = true: names the server turned down; never tried again
         colors = {}, -- [chat type] = { r, g, b }, applied on every character
         needsImport = true, -- take the tabs from the game's chat on first login
     }
@@ -196,6 +197,9 @@ function Core.Sanitize(p)
                     if type(t.name) ~= "string" or t.name == "" then t.name = "Tab" end
                     if type(t.types) ~= "table" then t.types = {} end
                     if type(t.channels) ~= "table" then t.channels = {} end
+                    for key in pairs(t.channels) do
+                        if type(key) ~= "string" or Core.HiddenChannel(key) then t.channels[key] = nil end
+                    end
                     t.allChannels = t.allChannels and true or false
                     if type(t.whisper) ~= "string" then t.whisper = nil end
                     tabs[#tabs + 1] = t
@@ -378,7 +382,7 @@ function Core.Matches(tab, rec, profile)
         return false
     end
     if rec.channel ~= nil then
-        if tab.allChannels then return true end
+        if tab.allChannels then return not (rec.channel and Core.HiddenChannel(rec.channel)) end
         if rec.channel == false then return next(tab.channels) ~= nil end
         return tab.channels[rec.channel] ~= nil
     end
@@ -434,7 +438,7 @@ function Core.ImportFromGame(api)
                     if i == 1 then tab.types.ADDON = true end
                     for c = 1, #chans, 2 do
                         local key, display = Core.ChannelKey(chans[c])
-                        if key then tab.channels[key] = display end
+                        if key and not Core.HiddenChannel(key) then tab.channels[key] = display end
                     end
                     tabs[#tabs + 1] = tab
                     if i == 1 and size and size > 0 then fontSize = size end
@@ -811,16 +815,44 @@ end
 local SERVER_CHANNELS = {
     general = true, trade = true, localdefense = true, worlddefense = true,
     lookingforgroup = true, guildrecruitment = true, services = true,
-    newcomerchat = true,
+    newcomerchat = true, tradelocal = true,
 }
+
+-- The game channels Forever has, the only ones a tab offers (Linus,
+-- 2026-11-25: "only general, localdefense, services, trade, Tradelocal
+-- should be available"). The client's channel lists on Forever still carry
+-- retail's other server channels (ChromieTime, OOC, NewcomerChat, the beta
+-- and PTR discussion channels...): Core.HiddenChannel names those, and they
+-- are never shown, never shown by "All channels", taken out of saved tabs
+-- (Core.Sanitize) and never joined.
+Core.GAME_CHANNELS = { general = true, localdefense = true, services = true, trade = true, tradelocal = true }
+
+local RETAIL_CHANNELS = {
+    worlddefense = true, lookingforgroup = true, guildrecruitment = true, newcomerchat = true,
+    chromietime = true, ooc = true, ["trade (services)"] = true,
+}
+
+-- Is this channel key (lower case, Core.ChannelKey) a retail server
+-- channel that Forever doesn't have?
+function Core.HiddenChannel(key)
+    if type(key) ~= "string" then return false end
+    if RETAIL_CHANNELS[key] then return true end
+    -- The beta, PTR and test discussion channels (ShadowlandsBetaDiscussion,
+    -- ShadowlandsPTRDiscussion, WarWithinTestDiscussion, ...).
+    return (key:find("^%a+betadiscussion$") or key:find("^%a+ptrdiscussion$")
+        or key:find("^%a+testdiscussion$") or key:find("^%a+alphadiscussion$")) and true or false
+end
 
 -- Can a tab's channel be joined by name (JoinPermanentChannel) as a
 -- custom channel? Only a name as /join takes one: a single word, so never
 -- a zone channel's "General - Zone" or "Trade (Services)", no ":" (the
 -- game's community channels, "Community:<club>:<stream>", which the game
 -- joins itself through the club), not only digits (a channel number), and
--- not one of the game's own channels. The server answers anything else
--- with "Invalid channel name".
+-- not one of the game's own channels (Forever's or retail's). The server
+-- answers anything else with "Invalid channel name". The game's /join and
+-- Create Channel box check nothing more than this on the client side (the
+-- box only holds 31 letters), so the rest is left to the server's notice
+-- (Chinwag.lua remembers a name it turns down).
 -- The 31 is the game's own Create Channel box (letters="31"), which counts
 -- letters, not bytes: a Cyrillic letter is two bytes, a Chinese one three.
 local function letters(s)
@@ -831,7 +863,7 @@ function Core.JoinableChannel(name, server)
     if type(name) ~= "string" or name == "" or letters(name) > 31 then return false end
     if name:find("[%s:|]") or name:find("^%d+$") then return false end
     local key = name:lower()
-    return not SERVER_CHANNELS[key] and not (server and server[key])
+    return not SERVER_CHANNELS[key] and not Core.HiddenChannel(key) and not (server and server[key])
 end
 
 -- Custom channels (not the game's own channels) the tabs ask for and
@@ -846,7 +878,10 @@ function Core.WantedChannels(profile, serverChannels)
     for _, w in ipairs(profile.windows) do
         for _, t in ipairs(w.tabs) do
             for key, display in pairs(t.channels) do
-                if not server[key] and Core.JoinableChannel(display, server) then wanted[key] = display end
+                if not server[key] and not (profile.badChannels and profile.badChannels[key])
+                    and Core.JoinableChannel(display, server) then
+                    wanted[key] = display
+                end
             end
         end
     end

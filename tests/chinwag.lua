@@ -333,14 +333,16 @@ do -- import
             if i == 2 then return "COMBAT_XP_GAIN" end
         end,
         channels = function(i)
-            if i == 3 then return "Trade - City", 2, "LookingForGroup", 26 end
+            if i == 3 then return "Trade - City", 2, "RaidTeam", 26, "LookingForGroup", 27, "ChromieTime", 28 end
         end,
     })
     eq(#windows[1].tabs, 2, "combat log and unused windows skipped")
     eq(windows[1].tabs[1].name, "General", "tab name kept")
     check(windows[1].tabs[1].types.GUILD and windows[1].tabs[1].types.ADDON, "types kept, addon lines in the first tab")
     eq(windows[1].tabs[2].channels.trade, "Trade", "channel kept by plain name")
-    eq(windows[1].tabs[2].channels.lookingforgroup, "LookingForGroup", "custom channel kept")
+    eq(windows[1].tabs[2].channels.raidteam, "RaidTeam", "custom channel kept")
+    eq(windows[1].tabs[2].channels.lookingforgroup, nil, "retail's server channels Forever lacks are left out")
+    eq(windows[1].tabs[2].channels.chromietime, nil, "ChromieTime too")
     eq(size, 14, "font size from the first window")
     eq(Core.ImportFromGame({ count = 1, windowInfo = function() return nil end,
         messages = function() end, channels = function() end }), nil, "nothing to import")
@@ -387,6 +389,28 @@ do -- tabs and windows
     eq(Core.JoinableChannel(("\208\175"):rep(32)), false, "a 32-letter Cyrillic name can't")
     eq(Core.JoinableChannel(("\228\184\173"):rep(12)), true, "a 12-character Chinese name joins")
     eq(Core.JoinableChannel("Allgemein", { allgemein = true }), false, "the client's own channel names in its language are left to the game")
+    -- Forever has only General, LocalDefense, Services, Trade and TradeLocal
+    -- of the game's channels; retail's others are dropped from saved tabs.
+    for _, k in ipairs({ "general", "localdefense", "services", "trade", "tradelocal", "myalts", "bookdiscussion" }) do
+        eq(Core.HiddenChannel(k), false, k .. " is offered")
+    end
+    for _, k in ipairs({ "chromietime", "ooc", "newcomerchat", "shadowlandsbetadiscussion", "shadowlandsptrdiscussion",
+        "warwithintestdiscussion", "lookingforgroup", "trade (services)" }) do
+        eq(Core.HiddenChannel(k), true, k .. " is hidden")
+    end
+    local saved = Core.DefaultProfile()
+    saved.windows[1].tabs[1].channels = { general = "General", tradelocal = "TradeLocal", ooc = "OOC",
+        chromietime = "ChromieTime", warwithintestdiscussion = "WarWithinTestDiscussion", myalts = "MyAlts" }
+    saved = Core.Sanitize(saved)
+    local kept = {}
+    for k in pairs(saved.windows[1].tabs[1].channels) do kept[#kept + 1] = k end
+    table.sort(kept)
+    eq(table.concat(kept, ","), "general,myalts,tradelocal", "saved tabs lose retail's server channels on load")
+    eq(Core.JoinableChannel("TradeLocal"), false, "TradeLocal is the game's, never joined by name")
+    eq(Core.JoinableChannel("ChromieTime"), false, "nor ChromieTime")
+    local all = Core.NewTab("All", {}, true)
+    eq(Core.Matches(all, { channel = "chromietime" }, saved), false, "All channels doesn't show ChromieTime")
+    eq(Core.Matches(all, { channel = "tradelocal" }, saved), true, "but does show TradeLocal")
 end
 
 ---------------------------------------------------------------------------
@@ -1302,6 +1326,91 @@ do
     eventFrame.scripts.OnEvent(eventFrame, "PLAYER_ENTERING_WORLD", true, false)
     eq(table.concat(joined, ","), "MyAlts", "login joins only the custom channel")
     p.windows[1].tabs[1].channels = before
+    JoinPermanentChannel, GetChannelName, EnumerateServerChannels = nil, nil, nil
+end
+
+-- A name the server turns down ("Invalid channel name", CHAT_MSG_CHANNEL_NOTICE
+-- INVALID_NAME) is remembered and never tried again. Joins go one at a time.
+do
+    local joined, timers, said = {}, {}, {}
+    now = now + 10 -- well after the joins above
+    local oldAfter, oldChat = C_Timer.After, DEFAULT_CHAT_FRAME
+    C_Timer.After = function(_, fn) timers[#timers + 1] = fn end
+    local function runTimers()
+        local list = timers
+        timers = {}
+        for _, fn in ipairs(list) do fn() end
+    end
+    DEFAULT_CHAT_FRAME = { AddMessage = function(_, text) said[#said + 1] = text end }
+    JoinPermanentChannel = function(name) joined[#joined + 1] = name end
+    GetChannelName = function() return 0 end
+    EnumerateServerChannels = function() return "General", "Trade" end
+    local p = Core.Active(ChinwagDB, ChinwagCharDB)
+    local before = p.windows[1].tabs[1].channels
+    p.autoJoin = true
+    p.badChannels = {}
+    p.windows[1].tabs[1].channels = { myalts = "MyAlts", ["bad-name"] = "Bad-Name", chromietime = "ChromieTime",
+        ooc = "OOC", shadowlandsbetadiscussion = "ShadowlandsBetaDiscussion" }
+    local function notice(kind, channelName, baseName)
+        eventFrame.scripts.OnEvent(eventFrame, "CHAT_MSG_CHANNEL_NOTICE", kind, "", "", channelName or "", "", "", 0, 0,
+            baseName or "")
+    end
+    -- Outside any join of ours: ignored.
+    notice("INVALID_NAME")
+    eq(next(p.badChannels), nil, "a notice with no join of ours pending is ignored")
+    eventFrame.scripts.OnEvent(eventFrame, "PLAYER_ENTERING_WORLD", true, false)
+    runTimers() -- the 5 s login timer: the first join only
+    eq(table.concat(joined, ","), "Bad-Name", "one channel at a time, and never retail's server channels")
+    -- A secret notice text is never read.
+    notice(SECRET)
+    eq(next(p.badChannels), nil, "a secret notice is left alone")
+    -- A notice naming another channel (the player's own /join) is not ours.
+    notice("INVALID_NAME", "Other")
+    eq(next(p.badChannels), nil, "a notice about another channel is left alone")
+    notice("INVALID_NAME", SECRET, SECRET)
+    eq(p.badChannels["bad-name"], true, "the name just tried is marked as turned down")
+    eq(#said, 1, "one line in chat")
+    check(said[1] and said[1]:find("won't let you join the channel \"Bad%-Name\"", 1) ~= nil, "naming the channel: " .. tostring(said[1]))
+    notice("INVALID_NAME")
+    eq(#said, 1, "a second notice says nothing more")
+    runTimers()
+    eq(table.concat(joined, ","), "Bad-Name,MyAlts", "then the next channel")
+    -- Too late for the join just made: ignored.
+    now = now + 10
+    notice("INVALID_NAME")
+    eq(p.badChannels.myalts, nil, "a notice after the join's window is ignored")
+    runTimers()
+    eq(#timers, 0, "the chain ends")
+    local wanted = Core.WantedChannels(p, { "General" })
+    eq(wanted["bad-name"], nil, "a turned-down name is no longer wanted")
+    eq(wanted.myalts, "MyAlts", "the others still are")
+    joined = {}
+    eventFrame.scripts.OnEvent(eventFrame, "PLAYER_ENTERING_WORLD", false, true)
+    runTimers()
+    runTimers()
+    eq(table.concat(joined, ","), "MyAlts", "the next login doesn't try it again")
+    -- Picking the channel again for a tab tries it again.
+    local tab = p.windows[1].tabs[1]
+    local all = tab.allChannels
+    tab.allChannels = false
+    ns.Options.Open(1, 1)
+    local o, shown = ns.Options.Frame(), {}
+    for _, row in ipairs(o.channelRows) do
+        if row:IsShown() then
+            local text = row.label:GetText()
+            shown[#shown + 1] = text
+            if text == "Bad-Name" then row.toggle() row.toggle() end
+        end
+    end
+    local listed = table.concat(shown, ",")
+    check(listed:find("Bad-Name", 1, true) and not listed:find("ChromieTime", 1, true) and not listed:find("OOC", 1, true)
+        and not listed:find("Discussion", 1, true), "the tab's channels leave out retail's server channels: " .. listed)
+    eq(p.badChannels["bad-name"], nil, "picking a turned-down channel again clears it")
+    eq(tab.channels["bad-name"], "Bad-Name", "and keeps it on the tab")
+    tab.allChannels = all
+    p.windows[1].tabs[1].channels = before
+    p.badChannels = {}
+    C_Timer.After, DEFAULT_CHAT_FRAME = oldAfter, oldChat
     JoinPermanentChannel, GetChannelName, EnumerateServerChannels = nil, nil, nil
 end
 

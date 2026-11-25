@@ -665,6 +665,10 @@ Each module lists **own** (Fathom builds its own frames) or **skin** (Fathom res
 
 \* Chat's budget excludes saved chat history, which grows with the history setting (up to 1000 lines per character).
 
+### Chat channels
+
+"Join my channels on every character" (`autoJoin`) joins the custom channels the tabs ask for (`Core.WantedChannels`) 5 s after login or reload, one at a time, 2 s apart (`JoinPermanentChannel`). The server answers a name it won't take with `CHAT_MSG_CHANNEL_NOTICE` and `arg1 == "INVALID_NAME"`; the game prints its `CHAT_INVALID_NAME_NOTICE` ("Invalid channel name"), which names no channel, and the channel name arguments (arg4, arg9, never secret) are not known to carry the name tried, so a notice within 2 s of a join is put down to the name just tried unless arg4 or arg9 plainly names another channel. `arg1` can be secret in chat lockdown and is checked with `Secret.Readable` first. A turned-down name goes in the profile's `badChannels` (by key), is never tried again, and gets one line in chat; ticking it again on a tab clears it. The game's /join and Create Channel box check nothing on the client but the length (31 letters), so `Core.JoinableChannel` rejects only what is known to fail (spaces, `:`, numbers, the game's own channels). Forever's game channels are General, LocalDefense, Services, Trade and TradeLocal (Linus, 2026-11-25); the client's lists still carry retail's others (ChromieTime, OOC, NewcomerChat, LookingForGroup, the beta and PTR discussion channels), which `Core.HiddenChannel` names: never offered in a tab, never shown by "All channels", taken out of saved tabs at load (`Core.Sanitize`) and on import, and never joined.
+
 ### Larder
 
 `Fathom_Larder`, also shipped as the standalone Larder (`tools/standalones.lua`; `Larder/Larder.toc` lists the same files and `tests/larder.lua` runs every case against both builds). Its macros, buff food and No XP buff reminder are described in `Larder/README.md`; this section holds what the code relies on.
