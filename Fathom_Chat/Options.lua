@@ -293,9 +293,14 @@ refreshRight = function()
         chip.isOn = function() return tab.allChannels or tab.channels[c.key] ~= nil end
         chip.toggle = function()
             if tab.allChannels then return end
-            if tab.channels[c.key] then tab.channels[c.key] = nil else tab.channels[c.key] = c.display end
-            -- Picked again: a name the server turned down is tried again.
-            if p.badChannels then p.badChannels[c.key] = nil end
+            if tab.channels[c.key] then
+                tab.channels[c.key] = nil
+            else
+                tab.channels[c.key] = c.display
+                -- Ticked again: a name the server turned down is tried again.
+                p.badChannels[c.key] = nil
+                p.channelStrikes[c.key] = nil
+            end
             Options.tabChanged(state.wi, state.ti)
         end
         chip:SetAlpha(tab.allChannels and 0.5 or 1)

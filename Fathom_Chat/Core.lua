@@ -130,6 +130,7 @@ function Core.DefaultProfile()
         locked = false,
         autoJoin = true,
         badChannels = {}, -- [channel key] = true: names the server turned down; never tried again
+        channelStrikes = {}, -- [channel key] = logins on which a nameless "Invalid channel name" followed its join
         colors = {}, -- [chat type] = { r, g, b }, applied on every character
         needsImport = true, -- take the tabs from the game's chat on first login
     }
@@ -187,6 +188,12 @@ function Core.Sanitize(p)
     local d = Core.DefaultProfile()
     for k, v in pairs(d) do
         if p[k] == nil or type(p[k]) ~= type(v) or (type(v) == "number" and not finite(p[k])) then p[k] = v end
+    end
+    for key, v in pairs(p.badChannels) do
+        if type(key) ~= "string" or v ~= true then p.badChannels[key] = nil end
+    end
+    for key, v in pairs(p.channelStrikes) do
+        if type(key) ~= "string" or not finite(v) or v < 1 then p.channelStrikes[key] = nil end
     end
     local windows = {}
     for _, w in ipairs(p.windows) do
@@ -820,22 +827,33 @@ local SERVER_CHANNELS = {
 
 -- The game channels Forever has, the only ones a tab offers (Linus,
 -- 2026-11-25: "only general, localdefense, services, trade, Tradelocal
--- should be available"). The client's channel lists on Forever still carry
--- retail's other server channels (ChromieTime, OOC, NewcomerChat, the beta
--- and PTR discussion channels...): Core.HiddenChannel names those, and they
--- are never shown, never shown by "All channels", taken out of saved tabs
--- (Core.Sanitize) and never joined.
-Core.GAME_CHANNELS = { general = true, localdefense = true, services = true, trade = true, tradelocal = true }
+-- should be available"). "trade (services)" is the Services channel under
+-- the name the game uses for it in chat lines (Capture keys lines by the
+-- channel's base name), so it counts as Services. The client's channel
+-- lists on Forever still carry retail's other server channels (ChromieTime,
+-- OOC, NewcomerChat, the beta and PTR discussion channels...):
+-- Core.HiddenChannel names those, and they are never offered, never shown
+-- by "All channels", taken out of saved tabs (Core.Sanitize) and never
+-- joined. The client gives no language-independent way to tell the game's
+-- channels apart (only names; zone channel IDs aren't documented), so that
+-- list is English names: on other clients retail's channels keep their
+-- own names and still show. The five below are never hidden, and their
+-- names in other languages are on no list, so they never are either.
+Core.GAME_CHANNELS = {
+    general = true, localdefense = true, services = true, ["trade (services)"] = true,
+    trade = true, tradelocal = true,
+}
 
 local RETAIL_CHANNELS = {
     worlddefense = true, lookingforgroup = true, guildrecruitment = true, newcomerchat = true,
-    chromietime = true, ooc = true, ["trade (services)"] = true,
+    chromietime = true, ooc = true,
 }
 
 -- Is this channel key (lower case, Core.ChannelKey) a retail server
--- channel that Forever doesn't have?
+-- channel that Forever doesn't have? (English names; see above.) A
+-- channel of the player's own with one of these names is hidden too.
 function Core.HiddenChannel(key)
-    if type(key) ~= "string" then return false end
+    if type(key) ~= "string" or Core.GAME_CHANNELS[key] then return false end
     if RETAIL_CHANNELS[key] then return true end
     -- The beta, PTR and test discussion channels (ShadowlandsBetaDiscussion,
     -- ShadowlandsPTRDiscussion, WarWithinTestDiscussion, ...).

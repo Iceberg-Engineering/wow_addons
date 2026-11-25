@@ -66,14 +66,25 @@ end
 
 -- Your channels are joined one at a time, JOIN_GAP seconds apart. The
 -- server answers a name it won't take with CHAT_MSG_CHANNEL_NOTICE
--- "INVALID_NAME"; the game's own text for it ("Invalid channel name")
--- names no channel, and the notice's channel name argument is not
--- documented to carry the name tried, so a notice within JOIN_GAP of a join
--- is put down to the name just tried (unless the notice plainly names
--- another channel). That name goes in p.badChannels and is not tried again
--- until the player picks it again for a tab (Options).
-local JOIN_GAP = 2
+-- "INVALID_NAME". The game's own text for it ("Invalid channel name")
+-- names no channel, and nothing documents that the notice's channel name
+-- (arg4, or its base name, arg9) is the name tried. So:
+-- * A notice that names a channel (read only when Secret.Readable says it
+--   can be) is trusted for that name alone: one we tried in the last
+--   NAMED_WINDOW seconds is turned down at once; any other is not ours.
+-- * A nameless notice within NAMELESS_WINDOW of a join (well inside the
+--   gap, so a late answer to one join isn't put on the next) is a strike
+--   against the name just tried, at most one per session. Two sessions
+--   with a strike turn it down. A join that worked clears its strikes.
+-- A turned-down name goes in p.badChannels, gets one line in chat and is
+-- not tried again until the player ticks it again on a tab (Options).
+local JOIN_GAP, NAMELESS_WINDOW, NAMED_WINDOW = 3, 1.5, 10
+local STRIKES = 2
 local joinQueue, joining, pending
+local tried, struck = {}, {} -- this session: [key] = { display, at }; [key] = true
+
+local readable = ns.host:Secret().Readable
+local NAME = ns.host.isFathom and "Chat" or "Chinwag"
 
 local function joinNext()
     joining = false
@@ -81,12 +92,18 @@ local function joinNext()
         local entry = table.remove(joinQueue, 1)
         local p = active()
         local id = GetChannelName(entry.display)
-        if not p.badChannels[entry.key] and (not id or id == 0) then
-            pending = { key = entry.key, display = entry.display, at = GetTime() }
-            JoinPermanentChannel(entry.display)
-            joining = true
-            C_Timer.After(JOIN_GAP, joinNext)
-            return
+        -- An id we can't read: leave the channel alone this time.
+        if readable(id) and not p.badChannels[entry.key] then
+            if type(id) == "number" and id > 0 then
+                p.channelStrikes[entry.key] = nil -- in it: the name works
+            elseif not id or id == 0 then
+                pending = { key = entry.key, display = entry.display, at = GetTime() }
+                tried[entry.key] = pending
+                JoinPermanentChannel(entry.display)
+                joining = true
+                C_Timer.After(JOIN_GAP, joinNext)
+                return
+            end
         end
     end
 end
@@ -97,7 +114,8 @@ local function joinChannels()
     local server = EnumerateServerChannels and { EnumerateServerChannels() } or {}
     local queue = {}
     for key, display in pairs(Core.WantedChannels(p, server)) do
-        queue[#queue + 1] = { key = key, display = display }
+        -- Each name at most once a session.
+        if not tried[key] then queue[#queue + 1] = { key = key, display = display } end
     end
     table.sort(queue, function(a, b) return a.key < b.key end)
     joinQueue = queue
@@ -105,29 +123,45 @@ local function joinChannels()
     if not joining then joinNext() end
 end
 
--- The server turned a channel name down (CHAT_MSG_CHANNEL_NOTICE). The
--- notice's text can be secret while chat is locked down: read nothing then.
-local function onChannelNotice(kind, channelName, baseName)
-    local readable = ns.host:Secret().Readable
-    if not (pending and readable(kind) and kind == "INVALID_NAME") then return end
-    if GetTime() - pending.at > JOIN_GAP then pending = nil return end
-    local named = false
-    for _, n in ipairs({ channelName, baseName }) do
-        if readable(n) and type(n) == "string" then
-            local key = Core.ChannelKey(n)
-            if key == pending.key then named = false break end
-            if key then named = true end
-        end
-    end
-    if named then return end -- about another channel (the player's own /join)
+local function turnDown(key, display)
     local p = active()
-    local display = pending.display
-    if p.badChannels[pending.key] then pending = nil return end
-    p.badChannels[pending.key] = true
+    p.channelStrikes[key] = nil
+    if p.badChannels[key] then return end
+    p.badChannels[key] = true
+    DEFAULT_CHAT_FRAME:AddMessage("|cff" .. UI.hex(UI.ACCENT) .. NAME .. "|r: "
+        .. ns.host.L["The server won't let you join the channel \"%s\", so %s has stopped trying. Take it off your tab or pick another name; to try it again, tick it again on a tab."]:format(display, NAME))
+end
+
+-- The name a notice carries, as a channel key, or nil.
+local function namedKey(n)
+    if readable(n) and type(n) == "string" and n ~= "" then return Core.ChannelKey(n) end
+end
+
+-- CHAT_MSG_CHANNEL_NOTICE. Its text can be secret while chat is locked
+-- down: then nothing is read.
+local function onChannelNotice(kind, channelName, baseName)
+    if not (readable(kind) and kind == "INVALID_NAME") then return end
+    local now = GetTime()
+    local named = namedKey(channelName) or namedKey(baseName)
+    if named then
+        local t = tried[named] or tried[namedKey(baseName) or ""]
+        if t and now - t.at <= NAMED_WINDOW then
+            if pending == t then pending = nil end
+            turnDown(t.key, t.display)
+        end
+        return
+    end
+    if not pending or now - pending.at > NAMELESS_WINDOW then return end
+    local t = pending
     pending = nil
-    say(ns.host.L["the server won't let you join the channel \"%s\", so Chinwag will stop trying. Remove it from your tab's channels or pick another name."]:format(display))
+    if struck[t.key] then return end -- one strike a session
+    struck[t.key] = true
+    local p = active()
+    p.channelStrikes[t.key] = (p.channelStrikes[t.key] or 0) + 1
+    if p.channelStrikes[t.key] >= STRIKES then turnDown(t.key, t.display) end
 end
 ns.OnChannelNotice = onChannelNotice -- (the tests call it)
+ns.ResetJoinSession = function() tried, struck, pending, joinQueue, joining = {}, {}, nil, nil, false end -- (tests: a new login)
 
 ---------------------------------------------------------------------------
 -- Wiring
@@ -333,7 +367,8 @@ events:SetScript("OnEvent", function(_, event, arg1, arg2, ...)
     elseif not started then
         return
     elseif event == "CHAT_MSG_CHANNEL_NOTICE" then
-        -- arg4 is the channel name, arg9 its base name (never secret).
+        -- arg4 is the channel name, arg9 its base name (checked with
+        -- Secret.Readable before they are read).
         local _, _, channelName, _, _, _, _, baseName = arg2, ...
         onChannelNotice(arg1, channelName, baseName)
     elseif event == "PLAYER_LOGIN" then
