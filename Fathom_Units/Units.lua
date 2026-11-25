@@ -64,6 +64,9 @@ local function apply()
     shown.classPower = db.classPower.hideGame
     if ns.range then ns.range:Enable() end
     ns.Hide.Apply(shown)
+    -- The personal resource bar (5.8): made only once switched on; the
+    -- game's display is a CVar, not a frame (Personal.lua).
+    ns.Personal.Apply()
 end
 ns.Apply = apply
 
@@ -94,6 +97,7 @@ host:On("THEME_CHANGED", function()
     for _, cb in pairs(casts) do cb:Style() end
     ns.classPower:Style()
     ns.range:Style()
+    ns.Personal.Style()
 end)
 
 ---------------------------------------------------------------------------
@@ -144,6 +148,7 @@ end
 local NOUN = {
     player = L["player frame"], target = L["target frame"], targettarget = L["target of target frame"],
     focus = L["focus frame"], pet = L["pet frame"], classPower = L["class power bar"],
+    personal = L["personal resource display"],
     ["cast.player"] = L["player cast bar"], ["cast.target"] = L["target cast bar"], ["cast.focus"] = L["focus cast bar"],
 }
 local function which(path, label, tip, canHide)
@@ -221,6 +226,32 @@ for _, e in ipairs({
         tip = L["Shields that soak up damage show after the health and incoming heals. A shield bigger than the missing health lights up the end of the bar."] },
     { type = "toggle", label = L["Heal absorbs"], key = "healAbsorbs",
         tip = L["Effects that soak up healing show over the end of the health, so you can see how much healing they will take."] },
+}) do options[#options + 1] = e end
+
+-- The personal resource bar (roadmap 5.8). Its "which shows" choice: the
+-- game's display is hidden by turning off its own setting, which comes back
+-- at once (no reload), so wasHidden stays false. On a client without the
+-- game's display, only on or off.
+local SHOW_WHEN = {
+    { value = "always", text = L["Always"] },
+    { value = "combat", text = L["In combat only"] },
+    { value = "target", text = L["With a target or in combat"] },
+}
+local hasGameDisplay = ns.Personal.GameHasDisplay()
+local PERSONAL = which("personal", L["Resource bar shown"],
+    L["A small bar of your own health and power, apart from the player frame, below the middle of the screen. The game's own is the Personal Resource Display (Options > Combat). To hide it, {name} turns that option off, and turns it back on when you pick the game's or Both again."],
+    hasGameDisplay)
+if not hasGameDisplay then PERSONAL.tip = L["A small bar of your own health and power, apart from the player frame, below the middle of the screen."] end
+for _, e in ipairs({
+    { type = "tab", text = L["Personal resource bar"] },
+    { type = "text", text = L["Your health and power in a small bar of their own. Move it in Edit Mode."] },
+    Which.Entry(PERSONAL),
+    Which.Needs(PERSONAL, { type = "dropdown", label = L["Show"], key = "personal.show", choices = SHOW_WHEN,
+        tip = L["\"With a target or in combat\" hides it when you are out of combat with nothing targeted."] }),
+    Which.Needs(PERSONAL, { type = "slider", label = L["Width"], key = "personal.width", step = 2 }),
+    Which.Needs(PERSONAL, { type = "slider", label = L["Health bar height"], key = "personal.height", step = 1 }),
+    Which.Needs(PERSONAL, { type = "toggle", label = L["Power bar"], key = "personal.showPower" }),
+    Which.Needs(PERSONAL, { type = "slider", label = L["Power bar height"], key = "personal.powerHeight", step = 1 }),
 }) do options[#options + 1] = e end
 
 host:AddSettingsPage({

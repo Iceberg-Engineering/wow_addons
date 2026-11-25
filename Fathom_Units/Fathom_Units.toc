@@ -14,4 +14,5 @@ Range.lua
 CastBar.lua
 ClassPower.lua
 Hide.lua
+Personal.lua
 Units.lua

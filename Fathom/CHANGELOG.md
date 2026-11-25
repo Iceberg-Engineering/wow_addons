@@ -65,6 +65,7 @@ Fathom's first release: a complete, lightweight replacement for the game's inter
 - The target and focus frames are drawn once when they appear, not twice.
 - How far away your target is, as text over the target frame ("8-28 yd"), from your spells and the game's interact distances. Off by default: "Distance to your target" on the Target tab. In combat it can be less exact (only your spells answer), and it shows nothing when the game keeps the answer hidden.
 - New starting places so nothing of Fathom's overlaps at a 768-tall widescreen UI, and none of it covers the game's own player and target frames: in the Damage and Tank layouts the unit frames, cast bars and class power sit together in the middle, between the game's two frames, with focus above the game's target frame; in the Healer layout they sit above the game's frames, and the party and raid frames start just above the pet and stance bars. The raid frames start higher, near the top left. Frames you have moved in Edit Mode stay where you put them.
+- A personal resource bar: your own health and power in a small bar below the middle of the screen, apart from the player frame. Off until you pick it on the Unit frames page (Personal resource bar tab); show it always, in combat only, or with a target or in combat; set its width and bar heights, and move it in Edit Mode. You can also hide the game's Personal Resource Display there: Fathom turns the game's own option for it off, and back on when you pick the game's or Both again.
 
 ### Party and raid frames
 
