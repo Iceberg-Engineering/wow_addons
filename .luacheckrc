@@ -75,6 +75,7 @@ local MINIMAP_API = {
     "Minimap", "MinimapCluster", "HybridMinimap", "LibStub", "issecurevariable", "GetMinimapZoneText", "GetInstanceInfo",
     "HasNewMail", "GetLatestThreeSenders", "C_PvP", "GetZonePVPInfo", "GetGameTime", "TimeManager_Toggle",
     "ToggleCalendar", "C_Calendar", "C_Minimap", "GetNumTrackingTypes", "GetTrackingInfo", "SetTracking", "MenuUtil",
+    "GetFramerate", "GetNetStats", "GetInventoryItemDurability",
 }
 for _, name in ipairs(FATHOM_API) do MINIMAP_API[#MINIMAP_API + 1] = name end
 -- GetMinimapShape: the global other addons read for the minimap's shape.

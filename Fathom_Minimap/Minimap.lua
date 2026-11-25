@@ -29,6 +29,7 @@ local function apply()
     Map.SetWheel(db.zoom.enabled)
     Info.Apply(db)
     Drawer.Apply(db)
+    Info.LayoutStats() -- after the drawer button takes its size
     hidePieces(db)
 end
 ns.Apply = apply
@@ -42,6 +43,7 @@ host:On("THEME_CHANGED", function()
     Info.Style()
     Info.UpdateAll()
     Drawer.Style()
+    Info.LayoutStats()
 end)
 -- The game's colour-blind mode adds the zone's state in words.
 host:On("COLOURBLIND_CHANGED", function() Info.UpdateZone() end)
@@ -113,6 +115,14 @@ end
 
 local PICK = { value = "", text = L["Pick a button"] }
 
+-- A setting that matters only while one of the stats lines is on: greyed
+-- out, saying so, while it is off.
+local function statNeeds(key, label, e)
+    e.enabledWhen = function() return host:GetDB().stats[key] == true end
+    e.whyNot = L["Only while \"%s\" is on."]:format(label)
+    return e
+end
+
 -- The sliders' ranges are ns.LIMITS (Setup.lua).
 local options = {
     { type = "text", text = L["Move the minimap in Edit Mode (Esc, then Edit Mode). The minimap itself and the addon menu can be {name}'s, the game's or hidden: there is only one of each, so not both. Every other piece can be {name}'s, the game's, both or hidden. Settings follow your profile."] },
@@ -136,6 +146,24 @@ local options = {
     -- Greyed out while coordinates are off.
     Which.Needs({ label = L["Coordinates"], toggle = true, settings = function() return host:GetDB().coords end },
         { type = "slider", label = L["Coordinate decimals"], key = "coords.decimals", step = 1 }),
+    -- Frame rate, latency and durability (roadmap 5.1), down the left of
+    -- the map; each off until turned on.
+    { type = "tab", text = L["Status"] },
+    { type = "toggle", label = L["Frame rate"], key = "stats.fps",
+        tip = L["Frames per second, on the left of the map. It updates once a second while the map shows."] },
+    { type = "toggle", label = L["Latency"], key = "stats.latency",
+        tip = L["How long the game server takes to answer you, in milliseconds (ms). It updates once a second while the map shows."] },
+    statNeeds("latency", L["Latency"], { type = "dropdown", label = L["Latency shown"], key = "stats.latencyShow",
+        choices = {
+            { value = "world", text = L["World (fighting, other players)"] },
+            { value = "home", text = L["Home (chat, auction house, friends)"] },
+            { value = "both", text = L["Both: home / world"] },
+        },
+        tip = L["The game keeps two connections. World is the one that matters in a fight."] }),
+    { type = "toggle", label = L["Durability"], key = "stats.durability",
+        tip = L["How worn your most damaged piece of gear is, as a percent, with a repair icon. Nothing shows when none of your gear can wear out."] },
+    statNeeds("durability", L["Durability"], { type = "slider", label = L["Blink below this durability (%)"], key = "stats.warn", step = 1,
+        tip = L["Below this, the durability turns red and blinks, so you know to repair soon."] }),
     { type = "tab", text = L["Icons"] },
     which("calendar"),
     which("tracking"),

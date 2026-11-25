@@ -84,6 +84,15 @@ ns.DEFAULTS = {
     clock24 = true,   -- 14:05 rather than 2:05 PM
     realmTime = false, -- the server's time rather than your computer's
     coords = { enabled = true, decimals = 1 },
+    -- Frame rate, latency and the lowest durability of your gear, down the
+    -- left of the map. Each off until the player turns it on.
+    stats = {
+        fps = false,
+        latency = false,
+        latencyShow = "world", -- "world", "home" or "both"
+        durability = false,
+        warn = 20, -- durability blinks below this percent
+    },
     drawer = {
         enabled = true, -- gather addon buttons into Fathom's drawer
         perRow = 4,
@@ -94,7 +103,8 @@ ns.DEFAULTS = {
 -- Number limits: the ranges of the settings page's sliders (they take them
 -- from here), known before the map is first drawn (roadmap R3.1).
 -- A third value true: a count, held to whole numbers.
-ns.LIMITS = { size = { 120, 300 }, ["coords.decimals"] = { 0, 2, true }, ["drawer.perRow"] = { 1, 8, true } }
+ns.LIMITS = { size = { 120, 300 }, ["coords.decimals"] = { 0, 2, true }, ["drawer.perRow"] = { 1, 8, true },
+    ["stats.warn"] = { 5, 50, true } }
 
 ns.host = Fathom.NewHost("Minimap", { defaults = ns.DEFAULTS, limits = ns.LIMITS })
 ns.L = ns.host.L
