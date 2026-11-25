@@ -247,9 +247,10 @@ do
     T.eq(formats, 0, "standing still formats no words")
 end
 -- Standing still with a world position (UnitPosition, plain numbers):
--- the map positions, a new table each in the game, aren't asked for again
--- (MEMORY-CHURN.md, item 2). Here the player is on another map than the
--- one shown: two reads a tick before.
+-- the map positions aren't asked for again. GetPlayerMapPosition makes a
+-- new table on every call, ten times a second while the map is open, so
+-- standing still with the map open made garbage all the time. Here the
+-- player is on another map than the one shown: two reads a tick before.
 do
     local realPos = C_Map.GetPlayerMapPosition
     local reads = 0
@@ -306,6 +307,62 @@ do
     W.mapPos = { 0.4231, 0.6512 }
     tick()
     C_Map.GetPlayerMapPosition = realPos
+end
+-- Each part of the cache's key, changed alone with the player standing
+-- still (the map positions moved underneath, where the test needs them
+-- to): the readout follows at once, never the kept position.
+do
+    W.worldPos, W.mapPos = { -9000.5, 120.25 }, { 0.4231, 0.6512 }
+    tick()
+    T.eq(readout(), "Player 42.3, 65.1 (Elwynn Forest)", "kept: on the best map, named")
+    -- The best map changes (into Duskwood across a border, say).
+    W.mapID, W.mapNames[1431] = 1431, "Duskwood"
+    tick()
+    T.eq(readout(), "Player 42.3, 65.1 (Duskwood)", "the best map changed standing still: read again")
+    W.mapID = 1429
+    tick()
+    T.eq(readout(), "Player 42.3, 65.1 (Elwynn Forest)", "and back")
+    -- Another instance at the same x and y (a portal to a phase or a
+    -- continent with the same world coordinates).
+    W.worldInstance, W.mapPos = 1, { 0.3, 0.2 }
+    tick()
+    T.eq(readout(), "Player 30.0, 20.0 (Elwynn Forest)", "another instance, same x and y: read again")
+    -- Only y changes.
+    W.worldPos, W.mapPos = { -9000.5, 130.25 }, { 0.31, 0.2 }
+    tick()
+    T.eq(readout(), "Player 31.0, 20.0 (Elwynn Forest)", "only y changed: read again")
+    -- The world position turns unreadable, the player moves, and it reads
+    -- the same again: the kept position is not trusted after a gap.
+    W.worldPos, W.mapPos = nil, { 0.6, 0.7 }
+    tick()
+    T.eq(readout(), "Player 60.0, 70.0 (Elwynn Forest)", "unreadable: read every tick")
+    W.worldPos = { -9000.5, 130.25 }
+    tick()
+    T.eq(readout(), "Player 60.0, 70.0 (Elwynn Forest)", "readable again at the same spot: still the new position")
+    -- Forgotten when the map closes and when it opens, standing still on
+    -- the map it opens on (the key is the same each time). A read with the
+    -- map closed (Coords has no other caller, but nothing stops one) is
+    -- fresh.
+    map:SetMapID(1429)
+    tick()
+    T.eq(readout(), "Player 60.0, 70.0", "kept on the player's map")
+    ToggleWorldMap()
+    T.check(not Coords.Running(), "the map closed")
+    W.mapPos = { 0.65, 0.7 }
+    T.eq(map:GetMapID(), 1429, "still on the player's map")
+    T.eq(Coords.Player(), 0.65, "the map closed: forgotten")
+    -- And when it opens: what was kept while it was closed isn't used.
+    W.mapPos = { 0.66, 0.7 }
+    ToggleWorldMap()
+    T.check(Coords.Running(), "the map open again")
+    T.eq(map:GetMapID(), 1429, "on the player's map")
+    T.eq(readout(), "Player 66.0, 70.0", "the map opens: read afresh")
+    W.worldPos, W.worldInstance = nil, nil
+    W.mapNames[1431] = nil
+    map:SetMapID(1415)
+    W.mapPos = { 0.4231, 0.6512 }
+    tick()
+    T.eq(readout(), "Player 42.3, 65.1 (Elwynn Forest)", "where the tests below start")
 end
 -- A name that can't be read (on another best map; a name read once is
 -- kept until the map closes).
