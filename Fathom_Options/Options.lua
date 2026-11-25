@@ -26,6 +26,11 @@ local SUB_X, SUB_W = NAV_X + 12, NAV_W - 12 -- a page's sections, indented
 local window, nav, navScroll, navContent, body
 local pages, order = {}, {}   -- [key] = { title, build, frame, controls }
 Options.pages = pages -- for tests
+Options.order = order -- the pages in side list order (Search.lua)
+Options.BODY_W = BODY_W
+-- The search box's room over the side list (Search.lua).
+local function searchRoom() return Kit.px(22) + 12 end
+Options.SearchRoom = searchRoom
 local navButtons, subButtons = {}, {}
 Options.navButtons, Options.subButtons = navButtons, subButtons -- (tests)
 local current
@@ -493,6 +498,8 @@ local function collectModulePages()
     table.insert(order, 1, "general")
     order[#order + 1] = "about"
 end
+Options.Collect = collectModulePages
+function Options.Current() return current end
 
 -- The window's height: 85% of the screen's, in the window's own units (so
 -- a bigger window size still fits), at most 720. Never under 550 while 95%
@@ -507,7 +514,7 @@ function Options.WindowHeight()
 end
 -- What a page shows without scrolling, and the side list.
 function Options.ViewHeight() return Options.HEIGHT - TITLE - GAP - BAR end
-function Options.NavHeight() return Options.HEIGHT - TITLE - 1 end
+function Options.NavHeight() return Options.HEIGHT - TITLE - 1 - searchRoom() end
 
 local relayoutPage -- (below)
 local function buildPage(page)
@@ -611,6 +618,8 @@ end
 
 -- Show a page (by key), and optionally one of its sections (tab number).
 function Options.Show(key, tab)
+    -- Picking a page leaves search results (Search.lua).
+    if ns.Search then ns.Search.Leave() end
     -- A question belongs to the page it was asked on.
     if window and window.prompt and key ~= current then window.prompt:Hide() end
     if key ~= current then Kit.ClosePicker() end
@@ -757,6 +766,7 @@ function Options.Fit()
         end
     end
     if window:IsShown() and #order > 0 then Options.LayoutNav() end
+    if ns.Search then ns.Search.Fit() end
 end
 
 local function createWindow()
@@ -769,10 +779,12 @@ local function createWindow()
     -- The side list scrolls (the wheel, or its bar) when its pages and
     -- sections are taller than the window.
     navScroll, navContent = Kit.Scroll(nav)
-    navScroll:SetPoint("TOPLEFT")
+    navScroll:SetPoint("TOPLEFT", 0, -searchRoom())
     navContent:SetWidth(NAV - 12)
     body = CreateFrame("Frame", nil, window)
     body:SetPoint("TOPLEFT", nav, "TOPRIGHT", 0, -GAP)
+    -- The search box over the side list; its results take the page's place.
+    if ns.Search then ns.Search.Attach(window, nav, body, NAV) end
 
     local bar = CreateFrame("Frame", nil, window)
     bar:SetPoint("BOTTOMLEFT", nav, "BOTTOMRIGHT", 0, 0)

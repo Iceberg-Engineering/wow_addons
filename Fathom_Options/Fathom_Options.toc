@@ -8,6 +8,7 @@
 ## Category: User Interface
 
 Options.lua
+Search.lua
 EditPanel.lua
 Takeover.lua
 Welcome.lua
