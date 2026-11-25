@@ -13,7 +13,12 @@ local _, ns = ...
 -- reputation bars (StatusTrackingBarManager, its two bars at y 0 and 17),
 -- which stay by default (Fathom_DataBars; its own bars are at the top of
 -- the screen). Each bar 42 px above the last; the pet and stance bars
--- side by side over bar 3, apart from each other (R4.10).
+-- side by side over bar 3, apart from each other (R4.10). Bars 4 and 5
+-- are the game's right-edge columns, in the gap between the bag bar
+-- (Fathom_DataBars, BOTTOMRIGHT -4, 46, 40 tall: up to y 86) and the
+-- minimap (Fathom_Minimap, TOPRIGHT -24, -24, 180 tall: down to 204 from
+-- the top), with smaller buttons so the 12 fit (428 tall, y 114 to 542 of
+-- 768): at 36 they were 476 tall and ran 58 into the minimap.
 -- Bar 1 pages (bar 1 to 6 with Shift+wheel, stance, form, possess); the
 -- others always show their own slots, as the game's do.
 -- Bars 9 and 10 (Linus, 2026-11-24) are Fathom's only: action pages 9 and
@@ -31,9 +36,9 @@ ns.BARS = {
         game = { "MultiBarBottomLeft" }, gameButton = "MultiBarBottomLeftButton" },
     { key = "bar3", point = "BOTTOM", x = 0, y = 129, label = "Action bar 3", slot = 49, binding = "MULTIACTIONBAR2BUTTON",
         game = { "MultiBarBottomRight" }, gameButton = "MultiBarBottomRightButton" },
-    { key = "bar4", point = "RIGHT", x = -8, y = 0, label = "Action bar 4", slot = 25, binding = "MULTIACTIONBAR3BUTTON",
+    { key = "bar4", point = "RIGHT", x = -8, y = -56, label = "Action bar 4", slot = 25, binding = "MULTIACTIONBAR3BUTTON",
         game = { "MultiBarRight" }, gameButton = "MultiBarRightButton" },
-    { key = "bar5", point = "RIGHT", x = -50, y = 0, label = "Action bar 5", slot = 37, binding = "MULTIACTIONBAR4BUTTON",
+    { key = "bar5", point = "RIGHT", x = -46, y = -56, label = "Action bar 5", slot = 37, binding = "MULTIACTIONBAR4BUTTON",
         game = { "MultiBarLeft" }, gameButton = "MultiBarLeftButton" },
     { key = "bar6", point = "BOTTOM", x = 0, y = 207, label = "Action bar 6", slot = 145, binding = "MULTIACTIONBAR5BUTTON",
         game = { "MultiBar5" }, gameButton = "MultiBar5Button" },
@@ -73,7 +78,7 @@ end
 
 ns.DEFAULTS = {
     bar1 = bar(true, 12), bar2 = bar(true, 12), bar3 = bar(true, 12),
-    bar4 = bar(true, 1), bar5 = bar(true, 1),
+    bar4 = bar(true, 1, nil, 32), bar5 = bar(true, 1, nil, 32), -- the side columns: under the minimap (above)
     bar6 = bar(false, 12), bar7 = bar(false, 12), bar8 = bar(false, 12),
     bar9 = bar(false, 12), bar10 = bar(false, 12),
     pet = bar(true, 10, 10, 30), stance = bar(true, 10, 10, 30),
