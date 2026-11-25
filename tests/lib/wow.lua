@@ -3363,8 +3363,8 @@ function T.installDataBars(opts)
     end
     if opts.classic then return end
     -- The quest log (forever QuestLogDocumentation.lua): W.quests holds
-    -- entries { header = true } or { id, xp, complete, ready, hidden,
-    -- task, bounty }; GetInfo gives a QuestInfo for each, GetQuestLogRewardXP
+    -- entries { header = true } or { id, xp, complete, ready, failed,
+    -- hidden, task, bounty }; GetInfo gives a QuestInfo for each, GetQuestLogRewardXP
     -- the total XP (and the base XP) for a quest in the log, else 0.
     -- W.questCalls counts GetInfo calls.
     W.quests, W.questCalls = {}, 0
@@ -3388,6 +3388,10 @@ function T.installDataBars(opts)
         IsComplete = function(id)
             local q = byID(id)
             return q ~= nil and q.complete == true
+        end,
+        IsFailed = function(id)
+            local q = byID(id)
+            return q ~= nil and q.failed == true
         end,
         ReadyForTurnIn = function(id)
             local q = byID(id)

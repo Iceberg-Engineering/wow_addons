@@ -16,10 +16,13 @@ local Data, Hide = ns.Data, ns.Hide
 local XP_COLOUR, RESTED_COLOUR, DONE_COLOUR = "accent", "mana", "dim"
 local RESTED_ALPHA = 1
 -- Quest XP (5.10) in the theme's good colour (green in both built-in
--- themes, apart from the accent and mana): solid for the quests ready to
--- turn in, fainter for the rest of the log. Each at least 3:1 against
--- the empty bar (tests/fathom/databars_questxp.lua, every built-in theme).
-local QUEST_COLOUR, QUEST_ALL_ALPHA = "good", 0.6
+-- themes, apart from the accent and mana): for the quests ready to turn
+-- in as it is, for the rest of the log 60% of it over the empty bar's
+-- colour, pre-blended and drawn solid, so rested XP under it never shows
+-- through. Each at least 3:1 against the empty bar, and each part's end
+-- tick (the empty bar's colour) at least 3:1 against every part
+-- (tests/fathom/databars_questxp.lua, every built-in theme).
+local QUEST_COLOUR, QUEST_ALL_SHARE = "good", 0.6
 
 local xpBar = ns.NewBar("xp")
 local repBar = ns.NewBar("rep")
@@ -62,11 +65,13 @@ local function questFlush()
     quest.dirty = true
     ns.UpdateXP()
 end
-questEvents:SetScript("OnEvent", function()
+-- One read QUEST_DELAY seconds from the first ask, however many follow.
+local function questSoon()
     if quest.pending then return end
     quest.pending = true
     C_Timer.After(QUEST_DELAY, questFlush)
-end)
+end
+questEvents:SetScript("OnEvent", questSoon)
 
 -- Listen for quest log changes only while wanted; when listening starts,
 -- what was read before may be old.
@@ -99,7 +104,8 @@ function ns.UpdateXP(levelHint)
         return
     end
     local d = Data.XP(levelHint)
-    questListen(mode ~= nil and d.earning)
+    -- Not in a pet battle (the frame hides; Bar.lua).
+    questListen(mode ~= nil and d.earning and xpBar.frame:IsShown())
     if not d.earning then
         -- Nothing to earn (the highest level, or XP gain turned off), or
         -- nothing known (no readable numbers): a full bar only for the
@@ -144,14 +150,21 @@ function ns.UpdateXP(levelHint)
     end
     xpBar:SetColour(XP_COLOUR)
     xpBar:Set(d.cur, d.max, text)
-    xpBar:SetQuest(done, all, d.max, QUEST_COLOUR, QUEST_ALL_ALPHA)
+    xpBar:SetQuest(done, all, d.max, QUEST_COLOUR, QUEST_ALL_SHARE)
     xpBar:SetRested(rested and math.min(d.cur + ahead + d.rested, d.max) or nil, d.max, RESTED_COLOUR, RESTED_ALPHA)
     xpBar:SetShown(true)
     xpBar:RefreshTip()
 end
 
+-- A pet battle hides the bar: stop (and on its end start) listening.
+function xpBar.OnPetBattle()
+    ns.UpdateXP()
+end
+
 function xpBar.OnEvent(_, event, ...)
     if event == "PLAYER_LEVEL_UP" or event == "PLAYER_ENTERING_WORLD" then quest.dirty = true end
+    -- The new level's rewards may not be in yet: read again once it settles.
+    if event == "PLAYER_LEVEL_UP" and quest.listening then questSoon() end
     if event == "PLAYER_LEVEL_UP" then
         ns.UpdateXP((...))
     else
@@ -343,7 +356,7 @@ xp[#xp + 1] = { type = "dropdown", label = L["Quest XP"], key = "xp.quest", choi
         { value = "done", text = L["Quests ready to turn in"] },
         { value = "all", text = L["All quests in your log"] },
     },
-    tip = L["The XP your quests will give, as a green part past your XP: quests ready to turn in, or all quests in your log (the ones not ready yet fainter). Only on {name}'s XP bar, not the game's."] }
+    tip = L["The XP your quests will give, as a green part past your XP: quests ready to turn in, or all quests in your log (the ones not ready yet darker). Only on {name}'s XP bar, not the game's."] }
 xp[#xp + 1] = { type = "toggle", label = L["Hide at the highest level"], key = "xp.hideAtMax",
     tip = L["The XP bar goes away at the level cap and while you have turned XP gain off. Untick it to keep a full bar there."] }
 local REP_CHOICE = Which.Entry(WHICH)
