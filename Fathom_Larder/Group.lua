@@ -347,6 +347,9 @@ local function Build()
     f:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
         ns.SaveBoxPosition(self, "groupBuffsPos")
+        -- Anchored by its centre again (StartMoving leaves a corner), so a
+        -- box that resizes to its text later grows around where it was put.
+        ns.ApplyBoxPosition(self, "groupBuffsPos")
     end)
     f:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
@@ -429,8 +432,20 @@ local function Show(lines)
         end
     end
     G.Fit(box, n)
-    box:Show()
     box.rowsShown = n
+    if not box:IsShown() then
+        box:Show()
+        -- The words again, and measured, in case the font was still
+        -- loading (as the No XP buff reminder does).
+        C_Timer.After(0.3, function()
+            for i = 1, box.rowsShown or 0 do
+                local text = box.rows[i].text
+                local words = text:GetText()
+                text:SetText(""); text:SetText(words)
+            end
+            G.Fit(box, box.rowsShown or 0)
+        end)
+    end
 end
 
 -- Why the box is hidden right now, or nil when the checks should run.
