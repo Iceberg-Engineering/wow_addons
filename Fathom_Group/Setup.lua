@@ -1,8 +1,9 @@
 -- Fathom_Group: party frames (roadmap 3.1) and raid frames (3.2) on the
 -- game's secure group headers, with heal prediction and absorbs (3.3)
 -- click-casting (3.6, the core's ClickCast), and range fading and status
--- icons (3.5). Debuffs and dispel highlights (3.4) come later. Settings follow the active profile; the frames' places
--- follow the Edit Mode layout (core bridge).
+-- icons (3.5), and buffs, debuffs and the dispel highlight (3.4, through
+-- the game's aura container for addons). Settings follow the active
+-- profile; the frames' places follow the Edit Mode layout (core bridge).
 
 local _, ns = ...
 
@@ -40,6 +41,16 @@ local _, ns = ...
 --   statusIcons        summon, resurrection and phasing icons there too
 -- party.showLeader, raid.showLeader: the leader's crown (and a raid
 -- assistant's flag).
+-- party.auras, raid.auras: buffs, debuffs and the dispel highlight (3.4,
+-- Auras.lua; AURAS-PLAN.md's defaults):
+--   buffs, buffCount                  your heals over time and shields
+--   debuffs, debuffCount              the debuffs the game's raid frames
+--                                     would show
+--   dispel, dispelCount               debuffs that can be dispelled
+--   size                              the debuff icons (buffs about 85%)
+--   highlight                         the frame edged in the dispel colour
+--   dispelBy                          "me" (your spells) or "anyone" in the
+--                                     group, for the dispel row and highlight
 -- raidTools: the game's raid tools panel (CompactRaidFrameManager: raid
 -- markers, ready check, role check). Fathom has no panel of its own, so it
 -- stays the game's unless the player hides it.
@@ -50,12 +61,16 @@ ns.DEFAULTS = {
         growth = "down", spacing = 4,
         width = 120, height = 44, showPower = true, powerHeight = 6,
         showName = true, showRole = true, showRaidIcon = true, showLeader = true,
+        auras = { buffs = true, buffCount = 3, debuffs = true, debuffCount = 3, dispel = true, dispelCount = 2,
+            size = 20, highlight = true, dispelBy = "me" },
     },
     raid = {
         enabled = true, hideGame = true,
         sortBy = "group", growth = "down", groupsPerLine = 4, spacing = 2, groupSpacing = 6,
         width = 72, height = 36, showPower = false, powerHeight = 4,
         showName = true, nameLength = 6, showRole = true, showRaidIcon = true, showLeader = true,
+        auras = { buffs = true, buffCount = 2, debuffs = true, debuffCount = 2, dispel = true, dispelCount = 1,
+            size = 14, highlight = true, dispelBy = "me" },
     },
     raidTools = { enabled = false, hideGame = false },
     classColours = true, -- health in class colour
@@ -73,6 +88,15 @@ ns.LIMITS = {
     ["raid.width"] = { 30, 200 }, ["raid.height"] = { 16, 80 }, ["raid.powerHeight"] = { 2, 12 },
     ["raid.nameLength"] = { 0, 12, true },
     rangeAlpha = { 10, 90, true },
+    -- Buffs and debuffs (3.4): at most 10 a row, as the game's container
+    -- makes its buttons 10 at a time, so none is ever made in combat
+    -- (Fathom/AuraRow.lua).
+    ["party.auras.size"] = { 10, 36 }, ["raid.auras.size"] = { 8, 28 },
 }
+for _, kind in ipairs({ "party", "raid" }) do
+    for _, k in ipairs({ "buffCount", "debuffCount", "dispelCount" }) do
+        ns.LIMITS[kind .. ".auras." .. k] = { 1, 10, true }
+    end
+end
 
 ns.host = Fathom.NewHost("Group", { defaults = ns.DEFAULTS, limits = ns.LIMITS })

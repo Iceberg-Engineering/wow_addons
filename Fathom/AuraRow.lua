@@ -59,6 +59,8 @@
 --   :AddDispelSlot(key, filter, cover)   one button over a whole frame
 --                     that shows while a matching aura is up, edged in its
 --                     dispel colour (3.4's highlight); out of combat
+--   :SetSlot(key, on, filter)   a slot on or off and its filter (container
+--                     calls: in combat too)
 --
 -- Buttons (the container's, CustomAuraButtonTemplate) get no Lua fields:
 -- what Fathom made on each is kept in a table of its own here. The
@@ -511,7 +513,7 @@ function Row:AddDispelSlot(key, filter, cover)
     ns.combat.Run(function()
         local c = self.container
         if c:HasAuraSlot(key) then s.added = true return end
-        c:AddAuraSlot(key, filter, {
+        c:AddAuraSlot(key, s.filter, {
             initializeFrame = function(btn)
                 local look = self.look
                 btn:ClearAllPoints()
@@ -540,6 +542,20 @@ function Row:AddDispelSlot(key, filter, cover)
         s.added = true
         self:Show()
     end, "aurarow:slot:" .. key .. ":" .. tostring(self))
+end
+
+-- A slot on or off, and what it shows (3.4: dispellable by you or by
+-- anyone). Container calls only; a slot not made yet (queued) is made
+-- with them.
+function Row:SetSlot(key, on, filter)
+    local s = self.slots[key]
+    if not s then return end
+    s.enabled = on ~= false
+    if filter and filter ~= s.filter then
+        s.filter = filter
+        if s.added then self.container:SetAuraSlotFilterString(key, filter) end
+    end
+    self:Show()
 end
 
 ---------------------------------------------------------------------------
