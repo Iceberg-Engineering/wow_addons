@@ -187,7 +187,7 @@ local function noop() return nil end
 -- Real widget methods the mock has no behaviour for (no-ops in strict mode).
 local KNOWN_NOOPS = {}
 for name in ([[
-    RegisterForClicks RegisterForDrag RegisterForMouse SetAutoFocus SetClampedToScreen SetJustifyH SetJustifyV
+    RegisterForClicks RegisterForDrag RegisterForMouse SetAutoFocus SetClampedToScreen SetJustifyV
     SetMask SetMaxLetters SetTexCoord SetTextInsets EnableMouseWheel SetObeyStepOnDrag SetOrientation
     SetThumbTexture SetValueStep SetNonSpaceWrap SetSpacing SetFontObject
     SetHighlightTexture SetNormalTexture SetPushedTexture SetDisabledTexture SetDrawLayer
@@ -792,6 +792,9 @@ function Frame:SetFormattedText(fmt, ...)
     self.text = fmt:format(unpack(args, 1, select("#", ...)))
 end
 -- About half the font size a character (6 px at 12).
+-- Kept, as the client does, so a test can read which side text is set to.
+function Frame:SetJustifyH(j) T.cstate(self, "justifyH", j) end
+function Frame:GetJustifyH() return self.justifyH or "CENTER" end
 function Frame:GetStringWidth() return #(tostring(self.text or "")) * ((self.font and self.font[2] or 12) / 2) end
 -- Wrapped text: about 14 px a line at the width set (6 px a character),
 -- lines = ceil(GetStringWidth / width) for each line the text breaks

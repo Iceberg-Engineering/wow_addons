@@ -122,6 +122,15 @@ local function statNeeds(key, label, e)
     e.whyNot = L["Only while \"%s\" is on."]:format(label)
     return e
 end
+-- One that matters while any of them is on.
+local function anyStat(e)
+    e.enabledWhen = function()
+        local s = host:GetDB().stats
+        return s.fps == true or s.latency == true or s.durability == true
+    end
+    e.whyNot = L["Only while frame rate, latency or durability is on."]
+    return e
+end
 
 -- The sliders' ranges are ns.LIMITS (Setup.lua).
 local options = {
@@ -146,11 +155,11 @@ local options = {
     -- Greyed out while coordinates are off.
     Which.Needs({ label = L["Coordinates"], toggle = true, settings = function() return host:GetDB().coords end },
         { type = "slider", label = L["Coordinate decimals"], key = "coords.decimals", step = 1 }),
-    -- Frame rate, latency and durability (roadmap 5.1), down the left of
-    -- the map; each off until turned on.
+    -- Frame rate, latency and durability (roadmap 5.1), down the top left
+    -- of the map or where Position puts them; each off until turned on.
     { type = "tab", text = L["Status"] },
     { type = "toggle", label = L["Frame rate"], key = "stats.fps",
-        tip = L["Frames per second, on the left of the map. It updates once a second while the map shows."] },
+        tip = L["Frames per second, on the map (Position below says where). It updates once a second while the map shows."] },
     { type = "toggle", label = L["Latency"], key = "stats.latency",
         tip = L["How long the game server takes to answer you, in milliseconds (ms). It updates once a second while the map shows."] },
     statNeeds("latency", L["Latency"], { type = "dropdown", label = L["Latency shown"], key = "stats.latencyShow",
@@ -164,6 +173,15 @@ local options = {
         tip = L["How worn your most damaged piece of gear is, as a percent, with a repair icon. Nothing shows when none of your gear can wear out."] },
     statNeeds("durability", L["Durability"], { type = "slider", label = L["Blink below this durability (%)"], key = "stats.warn", step = 1,
         tip = L["Below this, the durability turns red and blinks, so you know to repair soon."] }),
+    anyStat({ type = "dropdown", label = L["Position"], key = "stats.position",
+        choices = {
+            { value = "topleft", text = L["Top left"] },
+            { value = "topright", text = L["Top right"] },
+            { value = "bottomleft", text = L["Bottom left"] },
+            { value = "bottomright", text = L["Bottom right"] },
+            { value = "below", text = L["Below the minimap"] },
+        },
+        tip = L["Where frame rate, latency and durability show: a corner of the map, beside the buttons there, or in a row under the map."] }),
     { type = "tab", text = L["Icons"] },
     which("calendar"),
     which("tracking"),
