@@ -13,7 +13,7 @@ To install one, download its zip from the repository's [Releases](../../releases
 | [SealBark](SealBark/README.md) | Paladins: an alert, and a seal's bark, when you fight without a Seal or an Aura. |
 | [Chinwag](Chinwag/README.md) | A chat window whose tabs, channels, colours and positions are the same on every character of your account. |
 
-**New:** [Fathom](Fathom/DESCRIPTION.md) 0.1.0 (Beta), a complete, lightweight UI replacement made of load-on-demand parts. A part you switch off is never loaded and costs nothing. Chinwag, Huddle and Larder are built into it, and their separate downloads are built from the same code.
+**New:** [Fathom](Fathom/DESCRIPTION.md) 0.1.1 (Beta), a complete, lightweight UI replacement made of load-on-demand parts. A part you switch off is never loaded and costs nothing. Chinwag, Huddle and Larder are built into it, and their separate downloads are built from the same code.
 
 | Part of Fathom | What it does |
 | --- | --- |

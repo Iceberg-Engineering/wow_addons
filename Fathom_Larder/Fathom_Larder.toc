@@ -3,7 +3,7 @@
 ## IconTexture: Interface\AddOns\Fathom_Larder\media\logo
 ## Notes: Keeps macros (Larder HP, Larder MP, Larder Buff) on your best food, water, buff food, healthstone, mana gem and potion.
 ## Author: lisberg
-## Version: 0.1.0
+## Version: 0.1.1
 ## Dependencies: Fathom
 ## LoadOnDemand: 1
 ## Category: Inventory
