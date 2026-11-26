@@ -212,14 +212,15 @@ local function showHint()
 end
 
 -- Leave the results (a page was picked, the search cleared or the window
--- closed). restore: open the page that was open before.
-function Search.Leave(restore)
+-- closed). restore: open the page that was open before. keepFocus: the
+-- box keeps the keys (the player emptied it and may type again).
+function Search.Leave(restore, keepFocus)
     if not active then return end
     active = false
     typed = typed + 1 -- a search still waiting is dropped
     results:Hide()
     setText("")
-    box:ClearFocus()
+    if not keepFocus then box:ClearFocus() end
     showHint()
     local back = previous
     previous = nil
@@ -270,7 +271,7 @@ end
 -- Show the results for the words in the box.
 function Search.Run(query)
     local found = Search.Find(query)
-    if not found then return Search.Leave(true) end
+    if not found then return Search.Leave(true, true) end
     if not active then
         previous = Options.Current()
         active = true
@@ -385,7 +386,9 @@ function Search.Attach(window, nav, body, navWidth)
         typed = typed + 1
         local mine = typed
         if (self:GetText() or "") == "" then
-            Search.Leave(true)
+            -- Emptied by typing: back to the page, but the box keeps
+            -- focus so the next letter starts a new search.
+            Search.Leave(true, true)
             return
         end
         C_Timer.After(Search.DELAY, function()

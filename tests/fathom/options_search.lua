@@ -137,9 +137,18 @@ T.check(not box:HasFocus(), "and unfocused")
 
 -- Clearing the text goes back too.
 search("space between")
+box.scripts.OnMouseDown(box)
 typeText("")
 T.check(not Search.IsActive(), "emptied: back to the page")
 T.check(Options.pages.general.frame:IsShown(), "General shows again")
+T.check(box:HasFocus(), "emptying the box keeps its focus")
+search("space between")
+T.check(Search.IsActive(), "typing again searches again")
+search("   ")
+T.check(not Search.IsActive(), "only spaces: back to the page")
+T.check(box:HasFocus(), "and the box keeps its focus")
+box:ClearFocus()
+Search.Leave(true)
 
 -- A result opens its page and section, scrolls to it and flashes it.
 UIParent.height = 300 -- a short window, so the page scrolls
