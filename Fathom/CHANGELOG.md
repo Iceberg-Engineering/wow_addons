@@ -2,6 +2,12 @@
 
 All notable changes to Fathom. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.1.2 (unreleased)
+
+### Settings, looks and profiles
+
+- Deleting all the text in the settings search box no longer takes you out of the box: you go back to the page you were on and can type a new search straight away.
+
 ## 0.1.1 (2026-11-26)
 
 ### Settings, looks and profiles
