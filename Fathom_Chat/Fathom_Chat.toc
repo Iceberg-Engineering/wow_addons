@@ -2,7 +2,7 @@
 ## Title: Fathom Chat (Chinwag)
 ## Notes: Replaces the chat window with tabs and settings shared by every character on your account (Chinwag).
 ## Author: lisberg
-## Version: 0.1.0
+## Version: 0.1.1
 ## Dependencies: Fathom
 ## LoadOnDemand: 1
 ## Category: Chat

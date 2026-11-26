@@ -2,7 +2,7 @@
 ## Title: Fathom Probe
 ## Notes: Test tool, not shipped. Records which game calls error or return secret values, for the Fathom design. /probe
 ## Author: lisberg
-## Version: 0.1.0
+## Version: 0.1.1
 ## SavedVariables: FathomProbeDB
 ## OptionalDeps: Fathom
 

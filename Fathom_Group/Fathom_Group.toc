@@ -2,7 +2,7 @@
 ## Title: Fathom Group
 ## Notes: Party and raid frames for Fathom.
 ## Author: lisberg
-## Version: 0.1.0
+## Version: 0.1.1
 ## Dependencies: Fathom
 ## LoadOnDemand: 1
 ## Category: Unit Frames
