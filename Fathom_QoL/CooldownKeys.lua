@@ -135,21 +135,41 @@ end
 
 -- The page Fathom's bar 1 shows: its header's page attribute, set by its
 -- secure page driver (Fathom_ActionBars/Bar.lua). The driver may run after
--- this module's redraw in the same frame, so the attribute changing queues
--- a redraw too (a hook on Fathom's own header, out of combat).
+-- this module's redraw in the same frame, and changes the page with no
+-- event of its own, so the attribute changing forgets the kept text and
+-- queues a redraw (a hook on Fathom's own header, made out of combat).
+-- Started in combat (ticked, or a /reload), the hook waits for combat to
+-- end (PLAYER_REGEN_ENABLED, once), and no text is kept until then.
+local function hookHeader()
+    local header = _G.FathomActionBars_bar1
+    if headerHooked or type(header) ~= "table" or type(header.HookScript) ~= "function" then return end
+    if InCombatLockdown() then
+        if events and not events.regenWait then
+            events.regenWait = true
+            events:RegisterEvent("PLAYER_REGEN_ENABLED")
+        end
+        return
+    end
+    headerHooked = true
+    header:HookScript("OnAttributeChanged", function(_, name)
+        if name == "page" and isOn() then
+            Keys.Forget()
+            Keys.Queue()
+        end
+    end)
+end
+
 local function fathomPage()
     local header = _G.FathomActionBars_bar1
     if type(header) ~= "table" then return 1 end
-    if not headerHooked and not InCombatLockdown() and type(header.HookScript) == "function" then
-        headerHooked = true
-        header:HookScript("OnAttributeChanged", function(_, name)
-            if name == "page" and isOn() then
-                Keys.Forget()
-                Keys.Queue()
-            end
-        end)
-    end
+    hookHeader()
     return number(header:GetAttribute("page")) or 1
+end
+
+-- Can a spell's text be kept? Not while Fathom's bar 1 pages with no hook
+-- on its header to say so.
+local function canKeep()
+    return headerHooked or not fathomBarOn("bar1")
 end
 
 -- The page the game's bar 1 shows, as its ActionBarController works it out
@@ -309,7 +329,7 @@ function Keys.TextFor(spell)
         if name then key = firstKey(s.name[name]) end
     end
     local text = key and Fathom.ShortKey(key) or ""
-    if drawing then texts[spell] = text end
+    if drawing and canKeep() then texts[spell] = text end
     return text
 end
 
@@ -431,6 +451,11 @@ function Keys.Listen()
     if on and not events then
         events = CreateFrame("Frame")
         events:SetScript("OnEvent", function(_, event, name)
+            if event == "PLAYER_REGEN_ENABLED" then
+                events.regenWait = false
+                events:UnregisterEvent("PLAYER_REGEN_ENABLED")
+                hookHeader()
+            end
             if event == "ADDON_LOADED" then
                 if name == "Blizzard_CooldownViewer" and Keys.Hook() then
                     events.addonWait = false

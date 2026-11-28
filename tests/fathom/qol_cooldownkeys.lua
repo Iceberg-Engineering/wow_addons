@@ -12,7 +12,7 @@ dofile("tests/lib/cooldownviewer.lua")(T)
 local W, F, V, ns, hooked, hookCount, Keys
 
 -- A fresh world. qol: the saved QoL settings; bars: Fathom's action bars on.
-local function world(qol, bars)
+local function world(qol, bars, combat)
     T.reset()
     T.settingsStub()
     T.installTooltip()
@@ -27,6 +27,7 @@ local function world(qol, bars)
     T.addon("Fathom_QoL")
     if bars then T.addon("Fathom_ActionBars") end
     F = T.loadAddon("Fathom")
+    if combat then W.combat = true end -- a /reload in combat
     T.login()
     ns = W.loaded.Fathom_QoL and W.addons.Fathom_QoL.ns or nil
     Keys = ns and ns.CooldownKeys
@@ -488,5 +489,39 @@ T.nextFrame()
 T.eq(key("Essential", 3), "", "bar 10 off again: no text")
 noWrites("with Fathom's bars")
 T.eq(#W.secureCalls, 0, "no protected call from addon code")
+
+-- Started in combat (a /reload, or ticked): the hook on Fathom's bar 1
+-- header waits for combat to end, and nothing is kept until then.
+world({ cooldownKeys = true }, true, true)
+spells()
+AB = W.addons.Fathom_ActionBars.ns
+header = AB.bars.bar1.header
+W.actions[15] = { spell = 120 }
+W.bindings.ACTIONBUTTON3 = { "3" }
+V.set("Essential", { { id = 4, spell = 120 } })
+T.nextFrame()
+T.eq(key("Essential", 1), "", "in combat, page 1: slot 15 isn't shown")
+T.eq(rawget(header, "hooks").OnAttributeChanged, nil, "the header isn't hooked in combat")
+T.secure(function() header:SetAttribute("page", 2) end)
+T.check(not Keys.Pending(), "a page change with no hook queues nothing")
+T.secure(function() V.viewers.Essential:RefreshLayout() end)
+T.nextFrame()
+T.eq(key("Essential", 1), "3", "but no text was kept: the next layout shows the new page's key")
+T.leaveCombat()
+T.check(rawget(header, "hooks").OnAttributeChanged ~= nil, "combat over: the header is hooked")
+T.check(Keys.Pending(), "and a redraw queued")
+T.nextFrame()
+T.eq(key("Essential", 1), "3", "drawn")
+T.secure(function() header:SetAttribute("page", 1) end)
+T.check(Keys.Pending(), "now a page change queues a redraw")
+T.nextFrame()
+T.eq(key("Essential", 1), "", "and the key follows the page")
+local finds = V.findCalls
+T.secure(function() V.viewers.Essential:RefreshLayout() end)
+T.nextFrame()
+T.eq(V.findCalls, finds, "with the header hooked, the text is kept again")
+T.enterCombat()
+T.leaveCombat()
+T.eq(#rawget(header, "hooks").OnAttributeChanged, 1, "hooked once")
 
 T.done("qol_cooldownkeys")
