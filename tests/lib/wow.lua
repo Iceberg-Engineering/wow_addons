@@ -1470,7 +1470,6 @@ function AuraContainer:AddAuraSlot(key, filter, options)
     self.slots[key] = { filter = filter, button = b, enabled = true }
     return b
 end
-function AuraContainer:HasAuraSlot(key) return self.slots[key] ~= nil end
 function AuraContainer:GetAuraSlotFrame(key) local s = self.slots[key] return s and s.button end
 function AuraContainer:SetAuraSlotEnabled(key, on)
     note(self, "SetAuraSlotEnabled")

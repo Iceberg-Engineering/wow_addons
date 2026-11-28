@@ -525,7 +525,9 @@ function Row:AddDispelSlot(key, filter, cover)
     self.slots[key] = s
     ns.combat.Run(function()
         local c = self.container
-        if c:HasAuraSlot(key) then s.added = true return end
+        -- The container has no public HasAuraSlot: a slot that exists
+        -- has a frame.
+        if c:GetAuraSlotFrame(key) then s.added = true return end
         c:AddAuraSlot(key, s.filter, {
             initializeFrame = function(btn)
                 local look = self.look
