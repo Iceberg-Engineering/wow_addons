@@ -2,7 +2,7 @@
 ## Title: Fathom
 ## Notes: A lightweight, modular replacement for the whole game UI. Modules you switch off are never loaded.
 ## Author: lisberg
-## Version: 0.1.1
+## Version: 0.2.0
 ## OptionalDeps: Clique, LibSharedMedia-3.0, SharedMedia
 ## SavedVariables: FathomDB
 ## SavedVariablesPerCharacter: FathomCharDB

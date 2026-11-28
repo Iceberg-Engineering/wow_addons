@@ -2,7 +2,7 @@
 ## Title: Fathom QoL
 ## Notes: Small helpers you switch on one by one, such as typing the word the game asks for when you destroy a good item.
 ## Author: lisberg
-## Version: 0.1.1
+## Version: 0.2.0
 ## Dependencies: Fathom
 ## LoadOnDemand: 1
 ## Category: User Interface
