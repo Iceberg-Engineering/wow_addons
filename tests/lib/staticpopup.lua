@@ -45,9 +45,27 @@
 -- P.frames, P.keys: every popup frame and the fields each had at install
 --   (for T.fieldsWritten); P.defKeys: each definition's fields at install,
 --   P.defsWritten() the ones changed since.
+--
+-- For the dialogue key (roadmap 5.12), also from the forever source:
+-- each dialog has its ID (GameDialog.xml, id 1 to 4) and its Text font
+-- string (GetTextFontString), set from the definition's text formatted
+-- with text1 and text2 (GameDialogMixin:SetupText); Button1 shows only
+-- when the definition has button1 (ShouldHideButtonFromDialogData; CAMP
+-- has only button2) and is greyed while acceptDelay counts down
+-- (GameDialogMixin:SetupStartDelay). StaticPopup_ForEachShownDialog walks
+-- the shown dialogs top first (shownDialogFrames, sorted by ID in
+-- StaticPopup_SetUpPosition). Each button's OnClick is the game's
+-- (StaticPopup_OnClick): Button1 runs OnAccept and hides the popup, and
+-- records { which, index, secure } into P.clicked. A few more
+-- definitions with the game's names (CONFIRM_BINDER, CONFIRM_SUMMON,
+-- DUEL_REQUESTED, RESURRECT, PARTY_INVITE, ADDON_ACTION_FORBIDDEN,
+-- SHARD_TRANSFER_IMMEDIATE, CONFIRM_LOOT_ROLL, CAMP, BATTLEFIELD_DELAYED
+-- for a popup with an acceptDelay) accept into P.clicked only.
+-- P.setText(dialog, text): the game filling in a popup's text later (as
+-- a summon's OnUpdate does). P.endDelay(dialog): an acceptDelay runs out.
 return function(T)
     function T.installStaticPopup()
-        local P = { frames = {}, deleted = {}, textChanged = {} }
+        local P = { frames = {}, deleted = {}, textChanged = {}, clicked = {} }
         T.staticPopup = P
         _G.DELETE_ITEM_CONFIRM_STRING = "DELETE"
         local function upper(s) return tostring(s or ""):upper() end
@@ -113,6 +131,23 @@ return function(T)
                 OnHide = function(dialog) dialog:GetEditBox():SetText("") end,
                 OnAccept = function() end },
         }
+        -- Popups the dialogue key (5.12) presses or skips: Yes accepts.
+        local function plain(text, extra)
+            local def = { text = text, button1 = "Accept", button2 = "Cancel", timeout = 0, OnAccept = function() end }
+            for k, v in pairs(extra or {}) do def[k] = v end
+            return def
+        end
+        local defs = _G.StaticPopupDialogs
+        defs.CONFIRM_BINDER = plain("Do you want to make %s your new home?")
+        defs.CONFIRM_SUMMON = plain("%s")
+        defs.DUEL_REQUESTED = plain("%s has challenged you to a duel.")
+        defs.RESURRECT = plain("%s wants to resurrect you.")
+        defs.PARTY_INVITE = plain("%s has invited you to join a group.")
+        defs.ADDON_ACTION_FORBIDDEN = plain("%s has been blocked from an action only available to the Blizzard UI.")
+        defs.SHARD_TRANSFER_IMMEDIATE = plain("You are being moved to another shard.")
+        defs.CONFIRM_LOOT_ROLL = plain("Rolling on %s will bind it to you.")
+        defs.CAMP = { text = "%d seconds until logout.", button2 = "Cancel", timeout = 20, OnAccept = function() end }
+        defs.BATTLEFIELD_DELAYED = plain("Enter the battle?", { acceptDelay = 5 })
         P.defKeys = {}
         for which, def in pairs(_G.StaticPopupDialogs) do
             local keys = {}
@@ -131,10 +166,24 @@ return function(T)
             local yes = _G.CreateFrame("Button", "StaticPopup" .. i .. "Button1", d)
             local no = _G.CreateFrame("Button", "StaticPopup" .. i .. "Button2", d)
             d.EditBox, d.Button1, d.Button2 = box, yes, no
+            d:SetID(i)
+            d.Text = d:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
             -- GameDialogMixin (Lua, not the client's).
             d.GetEditBox = function(self) return self.EditBox end
             d.GetButton1 = function(self) return self.Button1 end
             d.GetButton2 = function(self) return self.Button2 end
+            d.GetTextFontString = function(self) return self.Text end
+            -- StaticPopup_OnClick: button 1 accepts, button 2 cancels.
+            for index, button in ipairs({ yes, no }) do
+                T.gameScript(button, "OnClick", function(self)
+                    local dialog = self:GetParent()
+                    P.clicked[#P.clicked + 1] = { which = dialog.which, index = index, secure = T.isSecure() }
+                    local def = _G.StaticPopupDialogs[dialog.which]
+                    local fn = def and (index == 1 and def.OnAccept or def.OnCancel)
+                    if fn then fn(dialog, dialog.data) end
+                    dialog:Hide()
+                end)
+            end
             -- The client's SetText runs OnTextChanged in the caller's security.
             local setText = box.SetText
             box.SetText = function(self, text)
@@ -188,10 +237,25 @@ return function(T)
             if not dialog then return nil end
             dialog.which, dialog.dialogInfo, dialog.data = which, def, data
             dialog.text1, dialog.text2 = text1, text2
+            local ok, text = pcall(string.format, def.text or "%s", text1 or "", text2 or "")
+            dialog.Text:SetText(ok and text or (text1 or ""))
             dialog.EditBox:SetShown(def.hasEditBox and true or false)
+            dialog.Button1:SetShown(def.button1 ~= nil)
+            dialog.Button2:SetShown(def.button2 ~= nil)
+            if def.acceptDelay then dialog.Button1:Disable() else dialog.Button1:Enable() end
             shown[#shown + 1] = dialog
+            table.sort(shown, function(a, b) return a:GetID() < b:GetID() end)
             dialog:Show()
             return dialog
+        end
+        function _G.StaticPopup_ForEachShownDialog(func)
+            for _, d in ipairs(shown) do func(d) end
+        end
+        function P.setText(dialog, text)
+            T.secure(function() dialog.Text:SetText(text) end)
+        end
+        function P.endDelay(dialog)
+            T.secure(function() dialog.Button1:Enable() end)
         end
 
         -- DELETE_ITEM_CONFIRM, as GameEvent.HandleDeleteItemConfirm (Camelot).

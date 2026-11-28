@@ -8,8 +8,9 @@
 -- Taint (docs/fathom/DESIGN.md, "QoL"): the popups are shared with
 -- protected confirmations, so this file only reads the game's tables and
 -- calls methods on the popup's edit box. One secure post-hook on the
--- global StaticPopup_Show; nothing written to StaticPopupDialogs or to
--- any field of a popup frame; no script replaced or hooked on them.
+-- global StaticPopup_Show (shared with DialogKey.lua, ns.OnPopupShow);
+-- nothing written to StaticPopupDialogs or to any field of a popup frame;
+-- no script replaced or hooked on them.
 -- Setting the text runs the game's OnTextChanged as addon code, which only
 -- calls Button1:SetEnabled (a widget method, no Lua write). The Yes click
 -- (or Enter) that destroys the item is the player's own and runs the
@@ -53,13 +54,13 @@ function Delete.Fill(which)
     return true
 end
 
--- Hook once: the post-hook runs after the game has shown the popup (its
--- OnShow has greyed Yes and focused the box) and reads only `which`.
+-- Listen once: the shared post-hook (Setup.lua, ns.OnPopupShow) runs
+-- after the game has shown the popup (its OnShow has greyed Yes and
+-- focused the box); this reads only `which`.
 function Delete.Setup()
-    if Delete.hooked or type(StaticPopup_Show) ~= "function" then return Delete.hooked end
-    Delete.hooked = true
-    hooksecurefunc("StaticPopup_Show", function(which)
-        if Delete.WHICH[which] then ns.safe(Delete.Fill, which) end
+    if Delete.hooked then return true end
+    Delete.hooked = ns.OnPopupShow(function(which)
+        if Delete.WHICH[which] then Delete.Fill(which) end
     end)
-    return true
+    return Delete.hooked
 end

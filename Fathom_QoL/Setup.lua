@@ -11,6 +11,9 @@
 --               and the same said in chat (5.11)
 --   CooldownKeys.lua  the key of each spell's action button on the game's
 --               cooldown manager (5.14)
+--   DialogKey.lua  one key for dialogues: Space presses the popup's first
+--               button, the quest button or the first gossip line, and 1
+--               to 9 pick a line or a reward (5.12)
 --   Page.lua    the settings page
 
 local _, ns = ...
@@ -19,6 +22,13 @@ local _, ns = ...
 -- list, so the core can tell whether any is on before this module loads.
 ns.DEFAULTS = {}
 for key, on in pairs(Fathom.Modules.byKey.QoL.helpers) do ns.DEFAULTS[key] = on end
+-- Settings within a helper (not helpers: they don't make the module load).
+-- One key for dialogues: the key, the number keys, and the groups of
+-- popups the key leaves alone (DialogKey.lua, SKIP).
+ns.DEFAULTS.dialogKeyBind = "SPACE"
+ns.DEFAULTS.dialogNumbers = true
+ns.DEFAULTS.dialogSkip = { summons = true, duels = true, death = true, invites = true, votes = true, loot = true,
+    travel = true }
 
 ns.host = Fathom.NewHost("QoL", { defaults = ns.DEFAULTS })
 ns.L = ns.host.L
@@ -33,4 +43,22 @@ function ns.safe(fn, ...)
         if handler then handler(err) end
     end
     return ok
+end
+
+-- One secure post-hook on the game's StaticPopup_Show, shared by the
+-- helpers that need to know a popup has just shown (Delete.lua types the
+-- word; DialogKey.lua notes the time, for its 0.3 s rule). Each listener
+-- gets the hook's arguments (which, text1, text2, data) and runs
+-- protected. Returns false when the client has no StaticPopup_Show.
+local popupListeners = {}
+local popupHooked = false
+function ns.OnPopupShow(fn)
+    if type(StaticPopup_Show) ~= "function" then return false end
+    popupListeners[#popupListeners + 1] = fn
+    if popupHooked then return true end
+    popupHooked = true
+    hooksecurefunc("StaticPopup_Show", function(...)
+        for i = 1, #popupListeners do ns.safe(popupListeners[i], ...) end
+    end)
+    return true
 end

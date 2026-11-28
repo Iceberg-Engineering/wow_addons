@@ -106,7 +106,14 @@ local QOL_API = { "StaticPopup_Show", "StaticPopup_FindVisible", "DELETE_ITEM_CO
     "QuestInfoRewardsFrame", "DUIQuestFrame",
     -- Keys on the cooldown manager (5.14).
     "EssentialCooldownViewer", "UtilityCooldownViewer", "GetActionInfo", "GetBindingKey", "GetMacroSpell",
-    "FindBaseSpellByID", "NUM_ACTIONBAR_PAGES" }
+    "FindBaseSpellByID", "NUM_ACTIONBAR_PAGES",
+    -- One key for dialogues (Fathom_QoL/DialogKey.lua, roadmap 5.12).
+    "StaticPopup_ForEachShownDialog", "QuestFrame", "QuestFrameRewardPanel", "QuestFrameProgressPanel",
+    "QuestFrameDetailPanel", "QuestFrameGreetingPanel", "QuestFrameCompleteQuestButton", "QuestFrameCompleteButton",
+    "QuestFrameAcceptButton", "GetActiveTitle", "GossipFrame", "ScrollUtil", "ScrollBoxListMixin",
+    "SecureActionButton_ShouldUseOnKeyDown", "SetOverrideBindingClick", "ClearOverrideBindings",
+    "GetCurrentKeyBoardFocus", "IsModifierKeyDown", "GOSSIP_BUTTON_TYPE_OPTION", "GOSSIP_BUTTON_TYPE_ACTIVE_QUEST",
+    "GOSSIP_BUTTON_TYPE_AVAILABLE_QUEST" }
 for _, name in ipairs(FATHOM_API) do QOL_API[#QOL_API + 1] = name end
 files["Fathom_QoL/**"] = { read_globals = QOL_API }
 files["Fathom_Probe/**"] = { globals = { "FathomProbeDB", "SLASH_FATHOMPROBE1", "SlashCmdList" }, read_globals = FATHOM_API }
