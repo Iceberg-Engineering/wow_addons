@@ -1,7 +1,7 @@
--- Chinwag's settings window inside Fathom (roadmap R2.3): split into tabs,
+-- Hubbub's settings window inside Fathom (roadmap R2.3): split into tabs,
 -- each fitting the window, and the window fitting a 768-high screen at the
 -- largest window size (125%) with room for bigger text. The standalone
--- build's window is the same code (tests/chinwag.lua).
+-- build's window is the same code (tests/hubbub.lua).
 local T = dofile("tests/lib/wow.lua")
 _G.GameTooltip = T.newObject("GameTooltip", "GameTooltip")
 _G.DEFAULT_CHAT_FRAME = T.newObject("Frame", "ChatFrame1", UIParent)
@@ -17,7 +17,7 @@ local F = T.loadAddon("Fathom", { modulesOn = true })
 T.login()
 local ns = T.world.addons.Fathom_Chat.ns
 local Core = ns.Core
-local rows = dofile("tests/lib/chinwag_settings.lua")
+local rows = dofile("tests/lib/hubbub_settings.lua")
 
 ns.Options.Open(1, 1)
 local f = ns.Options.Frame()

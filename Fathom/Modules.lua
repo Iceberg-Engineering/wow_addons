@@ -24,9 +24,9 @@ ns.Modules = Modules
 -- player picks them.
 Modules.list = {
     -- charVar: the standalone's character table, copied whole into the
-    -- module's character data (Chinwag keeps it at the top of ChinwagCharDB).
-    { key = "Chat", addon = "Fathom_Chat", title = "Chat (Chinwag)", scope = "global", standalone = "Chinwag", savedVar = "ChinwagDB",
-        charVar = "ChinwagCharDB", notSuggested = true, optIn = L["replaces the game's chat window with Chinwag's tabs and windows"] },
+    -- module's character data (Hubbub keeps it at the top of HubbubCharDB).
+    { key = "Chat", addon = "Fathom_Chat", title = "Chat (Hubbub)", scope = "global", standalone = "Hubbub", savedVar = "HubbubDB",
+        charVar = "HubbubCharDB", notSuggested = true, optIn = L["replaces the game's chat window with Hubbub's tabs and windows"] },
     -- onOpen: loads the first time you open it, not at login (see Modules.Arm).
     { key = "LFG", addon = "Fathom_LFG", title = "Huddle (Looking For Group)", scope = "global", standalone = "Huddle", savedVar = "HuddleDB",
         onOpen = { slash = "/huddle", slashKey = "FATHOM_LFG", toggle = "Fathom_LFG_Toggle",

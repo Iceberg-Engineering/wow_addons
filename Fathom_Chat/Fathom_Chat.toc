@@ -1,6 +1,6 @@
 ## Interface: 16001, 120105
-## Title: Fathom Chat (Chinwag)
-## Notes: Replaces the chat window with tabs and settings shared by every character on your account (Chinwag).
+## Title: Fathom Chat (Hubbub)
+## Notes: Replaces the chat window with tabs and settings shared by every character on your account (Hubbub).
 ## Author: lisberg
 ## Version: 0.2.0
 ## Dependencies: Fathom
@@ -15,4 +15,4 @@ Copy.lua
 Capture.lua
 Windows.lua
 Options.lua
-Chinwag.lua
+Hubbub.lua

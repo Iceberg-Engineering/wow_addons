@@ -14,7 +14,7 @@
 -- media/ too, so media lives once in the repo; the standalone folder keeps
 -- only its listing art (never shipped).
 return {
-    { name = "Chinwag", module = "Fathom_Chat", fathomOnly = { "FathomSetup.lua" }, shared = { "Fathom/Kit.lua", "Fathom/Secret.lua", "Standalone/Host.lua" }, fonts = "Fathom/media/fonts" },
+    { name = "Hubbub", module = "Fathom_Chat", fathomOnly = { "FathomSetup.lua" }, shared = { "Fathom/Kit.lua", "Fathom/Secret.lua", "Standalone/Host.lua" }, fonts = "Fathom/media/fonts" },
     { name = "Huddle", module = "Fathom_LFG", fathomOnly = { "FathomSetup.lua" }, shared = { "Fathom/Kit.lua", "Fathom/Secret.lua", "Standalone/Host.lua" }, fonts = "Fathom/media/fonts" },
     { name = "Larder", module = "Fathom_Larder", fathomOnly = { "FathomSetup.lua" }, shared = { "Fathom/Kit.lua", "Fathom/Secret.lua", "Standalone/Host.lua" }, fonts = "Fathom/media/fonts" },
     -- Not part of Fathom (Linus, 2026-11-23): ships its own folder as it is.

@@ -1,6 +1,6 @@
 -- The standalone host: the same calls Fathom's core gives a module
 -- (docs/fathom/DESIGN.md, "Host interface"), for the standalone builds of
--- Fathom modules (Larder, Huddle, Chinwag). The build copies this file into
+-- Fathom modules (Larder, Huddle, Hubbub). The build copies this file into
 -- each standalone as Shared/Host.lua; the addon's Setup.lua calls
 -- ns.NewStandaloneHost once.
 --
@@ -252,7 +252,7 @@ end
 -- Per-character data (history, caches): the sub-table "data" of the
 -- character table when there is one, else of the account table. So no
 -- setting may be called "data". opts.charRoot: the character table itself
--- (Chinwag, whose ChinwagCharDB always held its data at the top).
+-- (Hubbub, whose HubbubCharDB always held its data at the top).
 function Host:GetCharDB()
     local o = self.opts
     if o.charRoot then return fill(self:Checked(savedTable(o.charVar), o.dataDefaults), o.dataDefaults) end

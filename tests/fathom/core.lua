@@ -113,9 +113,9 @@ T.eq(FathomCharDB.modules.Units, true, "character override stored")
 T.check(ns.Modules.IsEnabled("Units"), "character override wins")
 
 -- A standalone that does the same job keeps its module off.
-ns = boot({ modules = { { "Chat", "global" } }, standalones = { "Chinwag" } })
-T.eq(ns.Modules.state.Chat.status, "standalone", "Chinwag enabled keeps Chat off")
-T.check(not FathomTestLoaded, "Chat module not loaded alongside Chinwag")
+ns = boot({ modules = { { "Chat", "global" } }, standalones = { "Hubbub" } })
+T.eq(ns.Modules.state.Chat.status, "standalone", "Hubbub enabled keeps Chat off")
+T.check(not FathomTestLoaded, "Chat module not loaded alongside Hubbub")
 
 -- Load failures are reported in words, never as errors.
 ns = boot({ modules = { { "Chat", "global", enabled = false } } })
@@ -217,22 +217,22 @@ _G.UnitGroupRolesAssigned = function() return T.world.player.groupRole end
 T.eq(ns.DB.ActiveProfileName(), "Tanky", "assigned group role used when opted in")
 
 -- A standalone that is enabled but cannot load doesn't block the module.
-ns = boot({ modules = { { "Chat", "global" } }, standalones = { "Chinwag" } })
-T.world.addons.Chinwag.loadable = false
+ns = boot({ modules = { { "Chat", "global" } }, standalones = { "Hubbub" } })
+T.world.addons.Hubbub.loadable = false
 ns.Modules.state.Chat = nil
 T.check(not ns.Modules.IsStandaloneEnabled(ns.Modules.byKey.Chat), "unloadable standalone doesn't count")
 T.eq(ns.Modules.SetEnabled("Chat", true), "loaded", "module loads instead")
 
 -- A standalone switched off on this character only (on for the others)
 -- doesn't count here.
-ns = boot({ modules = { { "Chat", "global" } }, standalones = { "Chinwag" } })
-C_AddOns.EnableAddOn("Chinwag")
-C_AddOns.DisableAddOn("Chinwag", "Player-1-Tester")
+ns = boot({ modules = { { "Chat", "global" } }, standalones = { "Hubbub" } })
+C_AddOns.EnableAddOn("Hubbub")
+C_AddOns.DisableAddOn("Hubbub", "Player-1-Tester")
 T.check(not ns.Modules.IsStandaloneEnabled(ns.Modules.byKey.Chat), "standalone off on this character doesn't count")
-C_AddOns.EnableAddOn("Chinwag", "Player-1-Tester")
-C_AddOns.DisableAddOn("Chinwag", "Player-1-Other")
+C_AddOns.EnableAddOn("Hubbub", "Player-1-Tester")
+C_AddOns.DisableAddOn("Hubbub", "Player-1-Other")
 T.check(ns.Modules.IsStandaloneEnabled(ns.Modules.byKey.Chat), "on here but off elsewhere counts")
-ns = boot({ modules = { { "Chat", "global" } }, standalones = { "Chinwag" } })
+ns = boot({ modules = { { "Chat", "global" } }, standalones = { "Hubbub" } })
 T.eq(ns.Modules.SetEnabled("Chat", true), "standalone", "SetEnabled says why it didn't load")
 
 os.execute("rm -rf '" .. tmp .. "'")

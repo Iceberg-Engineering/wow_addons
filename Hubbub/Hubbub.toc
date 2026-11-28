@@ -1,11 +1,11 @@
 ## Interface: 16001, 120105
-## Title: Chinwag
-## IconTexture: Interface\AddOns\Chinwag\media\logo
+## Title: Hubbub
+## IconTexture: Interface\AddOns\Hubbub\media\logo
 ## Notes: Replaces the chat window with tabs and settings shared by every character on your account.
 ## Author: lisberg
 ## Version: 0.1.0
-## SavedVariables: ChinwagDB
-## SavedVariablesPerCharacter: ChinwagCharDB
+## SavedVariables: HubbubDB
+## SavedVariablesPerCharacter: HubbubCharDB
 ## Category: Chat
 
 Shared\Kit.lua
@@ -19,4 +19,4 @@ Copy.lua
 Capture.lua
 Windows.lua
 Options.lua
-Chinwag.lua
+Hubbub.lua

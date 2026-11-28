@@ -1,7 +1,7 @@
 -- Fathom core: taking over from the standalone addons (docs/fathom/DESIGN.md,
 -- "Migration from the standalones").
 --
--- While standalone Chinwag, Huddle or Larder is enabled, Fathom keeps its matching
+-- While standalone Hubbub, Huddle or Larder is enabled, Fathom keeps its matching
 -- module off (Modules.lua). WoW only loads a standalone's saved variables
 -- while it is enabled, so the takeover runs then: at login Fathom offers it
 -- (the prompt is in Fathom_Options, loaded only when there is something to
@@ -96,7 +96,7 @@ function Takeover.Copy(m)
     if m.scope == "character" and type(source.data) == "table" then
         rawset(ns.DB.char.data, m.key, copy(source.data))
     end
-    -- The character table, copied whole (Chinwag keeps its history at the
+    -- The character table, copied whole (Hubbub keeps its history at the
     -- top of it); like the account copy, what Fathom already has stays.
     if m.charVar and type(_G[m.charVar]) == "table" then
         local have = rawget(ns.DB.char.data, m.key)
@@ -121,7 +121,7 @@ function Takeover.Run(list)
             -- Never without a character: that would switch it off for all.
             local who = playerName()
             if who then C_AddOns.DisableAddOn(m.standalone, who) end
-            -- A standalone the player had switched off in itself (/chinwag
+            -- A standalone the player had switched off in itself (/hubbub
             -- off) stays off: its settings come along, the module isn't on.
             local source = _G[m.savedVar]
             local wasOff = type(source) == "table" and source.enabled == false
@@ -173,8 +173,8 @@ ns.On("PLAYER_LOGIN", function()
     C_Timer.After(3, function() Takeover.Offer(false) end)
 end)
 
-ns.AddCommand("takeover", "/fathom takeover", "offer again to move standalone Chinwag, Huddle and Larder into {name}", function()
+ns.AddCommand("takeover", "/fathom takeover", "offer again to move standalone Hubbub, Huddle and Larder into {name}", function()
     if not Takeover.Offer(true) then
-        ns.Print("nothing to take over: standalone Chinwag, Huddle and Larder aren't running on this character.")
+        ns.Print("nothing to take over: standalone Hubbub, Huddle and Larder aren't running on this character.")
     end
 end)

@@ -58,7 +58,7 @@ T.eq(readyCount, 2, "OnReady after login runs at once")
 
 -- Settings pages are collected for Fathom_Options.
 chat:AddSettingsPage({ build = function() end })
-T.eq(ns.settingsPages.Chat.title, "Chat (Chinwag)", "page title defaults to the module title")
+T.eq(ns.settingsPages.Chat.title, "Chat (Hubbub)", "page title defaults to the module title")
 
 -- /fathom profile switches this character and tells modules (after combat).
 ns.DB.CreateProfile("Raid")
@@ -86,7 +86,7 @@ end
 local before = #T.world.printed
 SlashCmdList.FATHOM("modules")
 T.eq(#T.world.printed - before, installed + 1, "one line per installed module and one for the rest")
-T.check(T.world.printed[#T.world.printed]:find("Coming in a later version: Chat (Chinwag),", 1, true), "modules to come named on one line")
+T.check(T.world.printed[#T.world.printed]:find("Coming in a later version: Chat (Hubbub),", 1, true), "modules to come named on one line")
 SlashCmdList.FATHOM("")
 T.check(T.world.printed[#T.world.printed]:find("isn't installed", 1, true), "missing options window reported")
 

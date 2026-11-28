@@ -1,4 +1,4 @@
--- Chinwag settings window: what each chat tab shows, the look, whispers and
+-- Hubbub settings window: what each chat tab shows, the look, whispers and
 -- history, and shared or per-character settings. One tab each (R2.3), so
 -- the window stays short enough for the largest window size and UI scale.
 
@@ -9,7 +9,7 @@ local L = ns.host.L
 local Options = {}
 ns.Options = Options
 
--- Set by Chinwag.lua.
+-- Set by Hubbub.lua.
 Options.profile = function() end -- the active settings
 Options.charState = function() end -- returns useOwn
 Options.setUseOwn = function() end
@@ -368,7 +368,7 @@ local function pick(n)
 end
 
 local function build()
-    f = UI.window("ChinwagOptions", WIDTH, 480)
+    f = UI.window("HubbubOptions", WIDTH, 480)
     f:SetFrameStrata("DIALOG")
 
     local logo = f:CreateTexture(nil, "ARTWORK")
@@ -376,7 +376,7 @@ local function build()
     logo:SetSize(26, 26)
     logo:SetPoint("TOPLEFT", 14, -12)
     local title = UI.text(f, "head", 20, UI.INK)
-    title:SetText("Chinwag")
+    title:SetText("Hubbub")
     title:SetPoint("LEFT", logo, "RIGHT", 8, 0)
     local sub = UI.text(f, "body", 12, UI.MUTED)
     sub:SetText(L["Settings"])
@@ -504,12 +504,12 @@ local function build()
     toggle(L["Fade old lines after 2 minutes"], "fade")
     toggle(L["Lock windows"], "locked")
     toggle(L["Show the game's chat buttons"], "gameButtons")
-    -- Inside Fathom only: a standalone Chinwag has no Fonts and text page.
+    -- Inside Fathom only: a standalone Hubbub has no Fonts and text page.
     if ns.host.isFathom then
         local t = toggle(L["Chat text in {name}'s Text font"], "themeFont")
         UI.SetTip(t, L["The font picked for Text on the Fonts and text page of /fathom, at your chat text size. Letters it doesn't have (Cyrillic, Korean, Chinese) show in the game's chat font. Untick it for the game's chat font."])
     end
-    f.timestampTip = note(L["Turn off the game's own chat timestamps (Options > Social) if you use Chinwag's, or lines show the time twice."], nil, nil, 44)
+    f.timestampTip = note(L["Turn off the game's own chat timestamps (Options > Social) if you use Hubbub's, or lines show the time twice."], nil, nil, 44)
     place(UI.button(page, L["Reset window positions"], function() ns.Windows.ResetPositions() end))
 
     -- Whispers and history.
@@ -677,7 +677,7 @@ local function build()
     f.bar:Select(1) -- the window is kept, so later it opens on the last page picked
 end
 
-Options.tabChanged = function() end -- (wi, ti), set by Chinwag.lua
+Options.tabChanged = function() end -- (wi, ti), set by Hubbub.lua
 Options.tabRenamed = function() end -- (wi)
 
 -- Opens the settings; from a chat tab's gear, on the Chat tabs page with

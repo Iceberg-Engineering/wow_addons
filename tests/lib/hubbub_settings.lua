@@ -1,8 +1,8 @@
--- Shared by tests/chinwag.lua and tests/fathom/chat_settings.lua (R2.3):
--- measures where the rows of Chinwag's settings pages really sit, from
+-- Shared by tests/hubbub.lua and tests/fathom/chat_settings.lua (R2.3):
+-- measures where the rows of Hubbub's settings pages really sit, from
 -- their anchors and sizes, without using the window's own sums.
 --
---   local rows = dofile("tests/lib/chinwag_settings.lua")
+--   local rows = dofile("tests/lib/hubbub_settings.lua")
 --   rows.check(f, n, check)  -- page n: rows in order, gaps kept, inside the window
 
 local M = {}

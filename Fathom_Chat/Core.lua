@@ -1,4 +1,4 @@
--- Chinwag core: settings (account-wide, or this character's own), the list of
+-- Hubbub core: settings (account-wide, or this character's own), the list of
 -- message types, and which tab shows which message. No frames here, so it can
 -- be tested on its own.
 
@@ -15,7 +15,7 @@ Core.VERSION = 1 -- settings layout version
 
 -- What a tab can show, in the order the settings list them. `key` is the
 -- game's chat type group (ChatTypeGroup), so a tab filter means the same as
--- the game's own chat settings. ADDON is Chinwag's: lines that addons and
+-- the game's own chat settings. ADDON is Hubbub's: lines that addons and
 -- slash commands print straight to the chat window.
 Core.SECTIONS = {
     { title = "Chat", types = {
@@ -276,12 +276,12 @@ end
 -- Profiles: account-wide by default, or this character's own
 ---------------------------------------------------------------------------
 
--- db = ChinwagDB (account), char = ChinwagCharDB (this character).
+-- db = HubbubDB (account), char = HubbubCharDB (this character).
 function Core.InitDB(db, char)
     db = type(db) == "table" and db or {}
     char = type(char) == "table" and char or {}
     if db.enabled == nil then db.enabled = true end
-    -- Which chat shows inside Fathom (Chinwag.lua, ns.ApplyShow): nil is on.
+    -- Which chat shows inside Fathom (Hubbub.lua, ns.ApplyShow): nil is on.
     for _, k in ipairs({ "showWindows", "hideGame" }) do
         if db[k] ~= nil and type(db[k]) ~= "boolean" then db[k] = nil end
     end
@@ -404,7 +404,7 @@ end
 ---------------------------------------------------------------------------
 
 -- The game prints some lines (level-up, guild message of the day, /played) in
--- every chat window that is set to show them. Chinwag listens to all of them,
+-- every chat window that is set to show them. Hubbub listens to all of them,
 -- so it keeps the first copy and drops copies from other windows that arrive
 -- at the same moment. Lines that repeat in the same window are kept.
 function Core.NewDeduper()
@@ -870,7 +870,7 @@ end
 -- answers anything else with "Invalid channel name". The game's /join and
 -- Create Channel box check nothing more than this on the client side (the
 -- box only holds 31 letters), so the rest is left to the server's notice
--- (Chinwag.lua remembers a name it turns down).
+-- (Hubbub.lua remembers a name it turns down).
 -- The 31 is the game's own Create Channel box (letters="31"), which counts
 -- letters, not bytes: a Cyrillic letter is two bytes, a Chinese one three.
 local function letters(s)
@@ -910,8 +910,8 @@ end
 -- Web addresses and plain text
 ---------------------------------------------------------------------------
 
-Core.URL_LINK = "addon:chinwag:url:"
-Core.LINE_LINK = "addon:chinwag:line:"
+Core.URL_LINK = "addon:hubbub:url:"
+Core.LINE_LINK = "addon:hubbub:line:"
 
 local function wrapUrl(before, url)
     local trail = url:match("[%.,;:!%?%)]+$") or ""
@@ -921,7 +921,7 @@ local function wrapUrl(before, url)
 end
 
 -- Turns web addresses typed in chat (http://, https://, www.) into links
--- Chinwag can open in a copy box (the game can't open a browser).
+-- Hubbub can open in a copy box (the game can't open a browser).
 function Core.Linkify(text)
     if type(text) ~= "string" or not (text:find("://", 1, true) or text:find("www.", 1, true)) then return text end
     local out = (" " .. text):gsub("(%s)(https?://[^%s|]+)", wrapUrl)

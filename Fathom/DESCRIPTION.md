@@ -1,4 +1,4 @@
-**Fathom** is a complete, lightweight replacement for the game's interface, in parts you switch on one by one: unit frames, party and raid frames, action bars, bags, minimap, tooltips, XP and reputation bars, skins for the game's own windows, and Chinwag's chat, Huddle's group finder and Larder's macros built in. A part you switch off is never loaded, so it costs no memory and no CPU.
+**Fathom** is a complete, lightweight replacement for the game's interface, in parts you switch on one by one: unit frames, party and raid frames, action bars, bags, minimap, tooltips, XP and reputation bars, skins for the game's own windows, and Hubbub's chat, Huddle's group finder and Larder's macros built in. A part you switch off is never loaded, so it costs no memory and no CPU.
 
 Made for **WoW Forever** (not Classic Era). This is a beta: the first release, so tell us what breaks, in the comments here or as an issue on [GitHub](https://github.com/Iceberg-Engineering/wow_addons/issues).
 
@@ -21,7 +21,7 @@ Every frame Fathom can replace gives you one choice: **Fathom's**, **the game's*
 - **Tooltips.** In your theme, with class colours, guild, target and a health bar, and other players' item level and spec (asked politely, never in combat).
 - **Data bars.** XP with rested XP, reputation with renown and paragon, and the game's own micro menu and bag buttons in bars you can size and fade.
 - **Skins.** The game's quest tracker (Questie-safe, or hidden), world map (with coordinates and an always-windowed option), character panel, talent window, spellbook, loot window and roll frames, and your buffs and debuffs (the game's own icons, so they work in combat and right-click still cancels a buff) in your theme, and error messages, raid warnings and toasts in your theme's font, moved or hidden. Each window is a tick, and unticking it gives the game's look back with no reload; the quest tracker, your buffs and debuffs and the alert text have a choice instead (your theme, the game's look or hidden).
-- **Chat, group finder and macros.** Chinwag's account-wide chat, Huddle's filterable Looking For Group list and Larder's three food and potion macros, built in. Already use the separate addons? Fathom offers to move your settings over.
+- **Chat, group finder and macros.** Hubbub's account-wide chat, Huddle's filterable Looking For Group list and Larder's three food and potion macros, built in. Already use the separate addons? Fathom offers to move your settings over.
 
 ![Raid frames with incoming heals and absorb shields](IMAGE_FATHOM_RAID_URL)
 
@@ -69,7 +69,7 @@ Each part loads only when it is switched on (the group finder only when you firs
 | `/fathom bind` | Keybind mode: point at an action button and press a key |
 | `/fathom minimap on` / `off` | Show or hide the minimap button |
 | `/fathom perf` | Memory and CPU per part |
-| `/fathom takeover` | Offer again to move standalone Chinwag, Huddle and Larder into Fathom |
+| `/fathom takeover` | Offer again to move standalone Hubbub, Huddle and Larder into Fathom |
 
 ### Credits
 

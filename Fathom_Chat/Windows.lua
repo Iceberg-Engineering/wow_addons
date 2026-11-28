@@ -1,4 +1,4 @@
--- Chinwag windows: one or more chat windows, each with tabs. Every tab is a
+-- Hubbub windows: one or more chat windows, each with tabs. Every tab is a
 -- ScrollingMessageFrame (the game's own chat widget), so links, scrolling,
 -- fading and text selection behave like the game's chat.
 
@@ -37,11 +37,11 @@ local function raise(wi)
         topWi = wi
     end
 end
-local ownViews = {} -- [view] = true, every Chinwag message view
+local ownViews = {} -- [view] = true, every Hubbub message view
 local profile -- the active settings (set by Windows.Build)
 
-Windows.onSettings = function() end -- (wi, ti) set by Chinwag.lua
--- True when Chinwag's windows are kept hidden ("neither" in Fathom's Chat
+Windows.onSettings = function() end -- (wi, ti) set by Hubbub.lua
+-- True when Hubbub's windows are kept hidden ("neither" in Fathom's Chat
 -- choice, roadmap R2.4): they are still built and fed, so lines and tabs
 -- are there when they show again, and the game's input box still works,
 -- in the same place, on its own.
@@ -53,7 +53,7 @@ Windows.hideAll = false
 
 -- True for text that would show as nothing: empty, spaces, or only colour
 -- codes (some addons and game notices print those). Secret text counts as
--- something; Chinwag can't look inside it.
+-- something; Hubbub can't look inside it.
 local function blank(text)
     if type(text) ~= "string" or ns.Capture.IsSecret(text) then return false end
     local bare = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cn[^:|]*:", ""):gsub("|r", "")
@@ -81,7 +81,7 @@ function Windows.ClearHistory()
 end
 
 -- Lines to save for next time: no older than maxAge seconds, never secret
--- text (the game won't let that be saved, and Chinwag never reads it).
+-- text (the game won't let that be saved, and Hubbub never reads it).
 function Windows.ExportHistory(maxAge, now)
     local out, cutoff = {}, (now or time()) - maxAge
     local secret = ns.Capture.IsSecret
@@ -170,7 +170,7 @@ function Windows.TabText(wi, ti)
     return table.concat(lines, "\n")
 end
 
--- "Move to whisper window" from a name's menu in Chinwag: a Chinwag
+-- "Move to whisper window" from a name's menu in Hubbub: a Hubbub
 -- window for that person (the game's own one is hidden).
 function Windows.PopOutWhisper(chatType, target, source)
     if not (profile and ownViews[source]) then return end
@@ -193,7 +193,7 @@ function Windows.CopyTab(wi, ti)
     if tab then ns.Copy.Show("Copy: " .. tab.name, Windows.TabText(wi, ti), true) end
 end
 
--- Chinwag's own links: web addresses and timestamps. True when handled.
+-- Hubbub's own links: web addresses and timestamps. True when handled.
 local function ownLink(link)
     if type(link) ~= "string" or ns.Capture.IsSecret(link) then return false end
     local url = link:sub(1, #Core.URL_LINK) == Core.URL_LINK and link:sub(#Core.URL_LINK + 1)
@@ -296,11 +296,11 @@ local function makeView(f)
         -- As if the link had been clicked in the game's main chat window. A
         -- right-click opens a menu on the frame it's given, and the game's
         -- window is hidden, so the menu goes on this view; the view lends the
-        -- game's input box for "Whisper" (a field on Chinwag's own frame).
+        -- game's input box for "Whisper" (a field on Hubbub's own frame).
         local frame = DEFAULT_CHAT_FRAME
         if button == "RightButton" then
             -- The game's channel menu only offers to move the channel into
-            -- new game windows, which Chinwag hides: nothing to show.
+            -- new game windows, which Hubbub hides: nothing to show.
             if type(link) == "string" and not ns.Capture.IsSecret(link) and link:sub(1, 8) == "channel:" then return end
             self.editBox = DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.editBox
             frame = self
@@ -309,7 +309,7 @@ local function makeView(f)
     end)
     -- The player menu's "Move to whisper window" treats this view as a game
     -- chat window: give it window 1's id and the one method it calls
-    -- (Chinwag opens its own whisper window, see Windows.PopOutWhisper).
+    -- (Hubbub opens its own whisper window, see Windows.PopOutWhisper).
     v:SetID(1)
     ownViews[v] = true
     v.ExcludePrivateMessageTarget = function() end
@@ -435,7 +435,7 @@ function Windows.FitScreen(f)
 end
 
 local function makeWindow(i)
-    local f = CreateFrame("Frame", "ChinwagWindow" .. i, UIParent)
+    local f = CreateFrame("Frame", "HubbubWindow" .. i, UIParent)
     f.index = i
     f.views, f.tabs, f.unread = {}, {}, {}
     f:SetFrameStrata("LOW")
@@ -446,7 +446,7 @@ local function makeWindow(i)
     f:SetMovable(true)
     f:SetResizable(true)
     f:SetClampedToScreen(true)
-    -- Positions are Chinwag's (account-wide), not the game's per-character layout cache.
+    -- Positions are Hubbub's (account-wide), not the game's per-character layout cache.
     if f.SetDontSavePosition then f:SetDontSavePosition(true) end
     Windows.FitScreen(f)
     f.bg = UI.fill(f, "BACKGROUND", UI.BG, 0.55)
@@ -584,7 +584,7 @@ local function layoutTabs(f, w)
     f.add:SetPoint("LEFT", f.bar, "BOTTOMLEFT", x + 2, UI.px(22) / 2)
 end
 
-local boxes = {} -- [game input box] = Chinwag's background frame behind it
+local boxes = {} -- [game input box] = Hubbub's background frame behind it
 
 local function boxShown()
     for box in pairs(boxes) do
@@ -649,7 +649,7 @@ local function otherFile(alphabet, fallback)
 end
 
 -- A font file the client refuses (not loaded yet) can't be a member: tried
--- first on a hidden font string of Chinwag's own.
+-- first on a hidden font string of Hubbub's own.
 local probe
 function Windows.Usable(file, size, flags)
     if not probe then
@@ -832,15 +832,15 @@ local function boxSpot(f)
 end
 Windows.BoxSpot = boxSpot
 
-local placing = false -- true while Chinwag itself anchors a box
-local placedAt = {} -- [box] = first anchor Chinwag gave it
+local placing = false -- true while Hubbub itself anchors a box
+local placedAt = {} -- [box] = first anchor Hubbub gave it
 
 local function placeBox(box)
     local f = frames[1]
     if not f then return end
     placing = true
     local spot = boxSpot(f)
-    -- With Chinwag's windows hidden the box hangs from UIParent, still
+    -- With Hubbub's windows hidden the box hangs from UIParent, still
     -- anchored where window 1 is (a hidden frame keeps its place).
     local parent = Windows.hideAll and UIParent or f
     box:SetParent(parent)
@@ -880,7 +880,7 @@ local function placeBox(box)
     end
     if not boxes[box] then
         -- In the game's "IM" chat style an idle box stays on screen, faded.
-        -- Chinwag hides it whenever the game closes it; Enter (or any way
+        -- Hubbub hides it whenever the game closes it; Enter (or any way
         -- of starting to type) shows it again, as the game does.
         if type(box.Deactivate) == "function" then
             hooksecurefunc(box, "Deactivate", function(self) self:Hide() end)
@@ -903,11 +903,11 @@ local function placeBox(box)
             setInset(frames[1])
         end)
         -- If anything else anchors the box (the game's layout after a
-        -- reload, another addon), put it back where Chinwag keeps it.
+        -- reload, another addon), put it back where Hubbub keeps it.
         hooksecurefunc(box, "SetPoint", function()
             if placing then return end
             C_Timer.After(0, function()
-                -- Already where Chinwag keeps it: leave it be, so Chinwag never
+                -- Already where Hubbub keeps it: leave it be, so Hubbub never
                 -- trades moves back and forth with another addon every frame.
                 local point, rel = box:GetPoint(1)
                 if box:GetNumPoints() == 2 and rel == frames[1] and point == placedAt[box]
@@ -941,5 +941,5 @@ function Windows.PlaceEditBoxes()
     for box in pairs(boxes) do placeBox(box) end
 end
 
--- Test hook: Chinwag's background frame behind a game input box.
+-- Test hook: Hubbub's background frame behind a game input box.
 function Windows._boxBackground(box) return boxes[box] end
