@@ -12,6 +12,9 @@ Made for **WoW Forever** (not Classic Era).
 - **Several windows.** Right-click a tab to give it its own window, or move it back.
 - **Chat colours for every character.** Change a colour once in Hubbub's settings.
 - **Your custom channels** are joined on every character.
+- **Whisper windows.** Whispers can pop out into a window per person, or one window with a tab per person. Your open conversations come back after a /reload.
+- **Chat history kept.** Your chat is still there after a /reload or the next login, for 1 hour to 7 days (your pick).
+- **Copy anything.** Click a line's timestamp to copy that line, copy a whole tab from its menu, and click a web address to copy it.
 - **Per-character when you want it.** Give one character its own settings, or share them with all.
 - **Feels like the game's chat.** The game's own input box, its own formatting (links, class colours, flags), unread tabs light up, item tooltips on hover, select and copy text.
 - **Plays by the rules.** Uses the game's own formatter and input box, never writes to the game's chat code, and never reads hidden (secret) chat text.
