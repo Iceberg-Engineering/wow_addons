@@ -12,4 +12,7 @@ Delete.lua
 Coin.lua
 CooldownKeys.lua
 DialogKey.lua
+FishingSessions.lua
+Fishing.lua
+FishingList.lua
 Page.lua

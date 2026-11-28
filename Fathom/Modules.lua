@@ -62,7 +62,8 @@ Modules.list = {
     -- them is on; with all off it waits (state "ready") and loads when the
     -- settings window opens, so they can be ticked again.
     { key = "QoL", addon = "Fathom_QoL", title = "Quality of life", scope = "global",
-        helpers = { deleteWord = true, sellCoin = false, sellChat = false, cooldownKeys = false, dialogKey = false },
+        helpers = { deleteWord = true, sellCoin = false, sellChat = false, cooldownKeys = false, dialogKey = false,
+            fishing = false },
         notSuggested = true, optIn = L["adds small helpers, each with its own switch, such as typing the word the game asks for before you destroy a good item or marking the quest reward that sells for the most"] },
 }
 -- What a part changes, as one plain sentence (the wizard, the welcome
