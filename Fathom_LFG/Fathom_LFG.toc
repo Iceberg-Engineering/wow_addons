@@ -1,5 +1,5 @@
 ## Interface: 16001, 120105
-## Title: Fathom Huddle (Looking For Group)
+## Title: Fathom Looking For Group (Huddle)
 ## Notes: A better Looking For Group list (Huddle): filter by level, role, dungeon, mood and class, and sort by any column.
 ## Author: lisberg
 ## Version: 0.2.0
