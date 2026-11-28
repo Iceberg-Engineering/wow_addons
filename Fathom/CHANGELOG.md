@@ -4,6 +4,10 @@ All notable changes to Fathom. Versions follow [Semantic Versioning](https://sem
 
 ## 0.1.2 (unreleased)
 
+### Party and raid frames
+
+- Fixed an error at login with the party and raid frames on (AuraRow.lua:528, "attempt to call a nil value"), which stopped the dispel highlight being set up.
+
 ### Settings, looks and profiles
 
 - Deleting all the text in the settings search box no longer takes you out of the box: you go back to the page you were on and can type a new search straight away.

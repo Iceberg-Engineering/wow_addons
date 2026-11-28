@@ -478,6 +478,24 @@ T.eq(#T.world.auraContainers, 90, "the raid buttons' buffs containers too")
 T.eq(handles(r1).buffs.container:GetUnit(), "raid1", "on the button's unit")
 makeRaid(0)
 
+-- Only the container's public methods: the game's has no HasAuraSlot
+-- (AuraRow.lua:528 called it and errored at login, 2026-11-28).
+do
+    T.strictFrames = true
+    local holder = CreateFrame("Button", nil, UIParent, "SecureUnitButtonTemplate")
+    local h = AuraRow.New(holder, { unit = "party1", groups = {} })
+    local ok, err = pcall(h.AddDispelSlot, h, "highlight", "HARMFUL|RAID", holder)
+    T.check(ok, "a dispel slot is added with public methods only: " .. tostring(err))
+    T.check(h.container.slots.highlight ~= nil, "and the container has it")
+    -- A slot the container already has (made outside the handle) is taken
+    -- as added, not made again.
+    local h2 = AuraRow.New(holder, { unit = "party1", groups = {} })
+    h2.container:AddAuraSlot("highlight", "HARMFUL|RAID", {})
+    T.check(pcall(h2.AddDispelSlot, h2, "highlight", "HARMFUL|RAID", holder), "a slot the container has already: no error")
+    T.check(h2.slots.highlight.added, "and counted as added")
+    T.strictFrames = false
+end
+
 -- The game refusing to take the mouse off the highlight: it never covers
 -- the frame (it would block clicks and click-casting on it) and stays off.
 T.world.auraSlotRefuses = { EnableMouse = true }
