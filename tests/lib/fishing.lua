@@ -273,6 +273,7 @@ return function(T)
         _G.Enum.ItemClass = { Weapon = 2 }
         _G.Enum.ItemWeaponSubclass = { Fishingpole = 20 }
         _G.Enum.WeaponSlot = { MainHand = 0, OffHand = 1, Ranged = 2 }
+        _G.Enum.ItemEnchantType = { None = 0, Permanent = 1, Temporary = 2, Imbue = 3 }
         _G.Enum.LootSlotType = { None = 0, Item = 1, Money = 2, Currency = 3 }
         _G.C_Item.GetItemSubClassInfo = function(class, sub)
             if class == 2 and sub == 20 then return W.poleName or "Fishing Poles", false end
@@ -291,7 +292,13 @@ return function(T)
             return n
         end
         _G.C_Item.GetWeaponEnchantInfo = function(slot)
-            if slot == 0 then return { { hasEnchant = W.lureOn == true } } end
+            -- W.lureOn: a temporary enchant (a lure); W.permanentEnchant:
+            -- a permanent one (Enum.ItemEnchantType Permanent 1, Temporary 2).
+            if slot == 0 then
+                if W.lureOn then return { { hasEnchant = true, enchantType = 2 } } end
+                if W.permanentEnchant then return { { hasEnchant = true, enchantType = 1 } } end
+                return { { hasEnchant = false, enchantType = 0 } }
+            end
             return {}
         end
         local fromBags = function(id)

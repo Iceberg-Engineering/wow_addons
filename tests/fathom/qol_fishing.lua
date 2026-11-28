@@ -261,6 +261,19 @@ T.eq(W.cvars.SoftTargetInteract, "1", "pole off: the reach back")
 T.eq(W.cvars.SoftTargetInteractRange, "10", "each of them")
 T.eq(W.cvars.SoftTargetInteractArc, "1", "but a value the player changed since stays theirs")
 T.eq(F.KeepCVar.Kept("SoftTargetInteractArc"), nil, "and is forgotten")
+-- Changed by the player, then set again by the next cast: the player's
+-- value is the one kept.
+R.pole()
+R.cast()
+W.cvars.SoftTargetInteractRange = "30"
+R.stopCast()
+T.advance(0.6)
+R.cast()
+T.eq(W.cvars.SoftTargetInteractRange, "40", "the next cast sets the reach again")
+T.eq(F.KeepCVar.Kept("SoftTargetInteractRange"), "30", "keeping the player's new value")
+R.unequip()
+T.eq(W.cvars.SoftTargetInteractRange, "30", "which is what goes back")
+W.cvars.SoftTargetInteractRange = "10"
 -- Ten idle minutes.
 R.pole()
 R.cast()
@@ -338,6 +351,16 @@ T.eq(W.cvars.Sound_EnableMusic .. "/" .. W.cvars.Sound_EnableAmbience, "0/0", "m
 R.unequip()
 T.eq(W.cvars.Sound_SFXVolume .. "/" .. W.cvars.Sound_EnableMusic .. "/" .. W.cvars.Sound_EnableAmbience, "0.3/1/1",
     "all put back")
+-- Unticked while fishing: back at once.
+R.pole()
+R.cast()
+T.eq(W.cvars.Sound_EnableMusic, "0", "music off while fishing")
+change("fishingSound", false)
+T.eq(W.cvars.Sound_SFXVolume .. "/" .. W.cvars.Sound_EnableMusic .. "/" .. W.cvars.Sound_EnableAmbience, "0.3/1/1",
+    "the splash unticked mid-fishing: sound put back at once")
+T.eq(W.cvars.SoftTargetInteractRange, "40", "the reach stays")
+R.unequip()
+change("fishingSound", true)
 W.cvars.Sound_MasterVolume = "0.2"
 R.pole()
 R.cast()
@@ -419,6 +442,17 @@ combatEnds()
 T.eq(boundTo(), "FathomFishingCast", "after combat: casting")
 W.cvars.ActionButtonUseKeyDown = "1"
 D.closeGossip()
+-- A yield is given back even when the fishing key changed meanwhile.
+FI.sharer.yield("SPACE")
+T.eq(owner():GetAttribute("yield"), true, "yielded")
+db().fishingBind = "G"
+FI.sharer.reclaim("SPACE")
+T.eq(owner():GetAttribute("yield"), nil, "reclaim clears it whatever the key is now")
+db().fishingBind = "SPACE"
+FI.sharer.yield("SPACE")
+change("fishingBind", "SPACE")
+T.eq(owner():GetAttribute("yield"), nil, "and binding again from the settings clears it too")
+T.eq(boundTo(), "FathomFishingCast", "casting")
 -- Other keys: fishing doesn't yield.
 change("fishingBind", "F")
 T.eq(boundTo("F"), "FathomFishingCast", "a new fishing key")
@@ -448,6 +482,10 @@ T.check(not bar:IsShown(), "hidden in combat, by the driver")
 combatEnds()
 T.check(bar:IsShown(), "back after")
 T.check(not bar.lure.icon.desaturated, "not greyed with no lure on")
+W.permanentEnchant = true
+T.fire("UNIT_INVENTORY_CHANGED", "player")
+T.check(not bar.lure.icon.desaturated, "a permanent enchant on the pole isn't a lure")
+W.permanentEnchant = nil
 W.lureOn = true
 T.fire("UNIT_INVENTORY_CHANGED", "player")
 T.check(bar.lure.icon.desaturated, "greyed while a lure is on")
@@ -509,6 +547,20 @@ T.eq(#s.catches, 1, "coins and currency skipped")
 R.closeLoot()
 T.eq(s.catches[1][5] .. "," .. s.catches[1][6], "0.412,0.655", "the map position, rounded to 3 decimals")
 T.eq(s.places[s.catches[1][4]][3], "Crystal Lake", "the place, with its subzone")
+-- A slot read at LOOT_READY and cleared before LOOT_OPENED (auto loot),
+-- with the client still listing it then: counted once.
+R.cast()
+R.stopCast()
+W.loot, W.fishingLoot = { { id = FISH } }, true
+T.fire("LOOT_READY", true)
+R.take(1)
+W.loot[1].gone = false
+T.fire("LOOT_OPENED", true, false)
+R.take(1)
+R.closeLoot()
+T.eq(#s.catches, 2, "a slot is read once per loot window")
+table.remove(s.catches)
+s.casts = s.casts - 1
 -- An item left behind (full bags) isn't counted.
 R.cast()
 R.stopCast()
@@ -674,6 +726,19 @@ SlashCmdList.FATHOM("fishing")
 T.check(not win:IsShown(), "/fathom fishing again closes it")
 SlashCmdList.FATHOM("fishing nonsense")
 T.check(T.said("Usage: /fathom fishing [pole]"), "a bad word: its usage")
+-- A session with thousands of catches: only the rows in view exist.
+world({ deleteWord = true, fishLog = { ["Tester-Realm"] = preset(1, 5000) } })
+ns.FishingList.Open()
+R.clickButton(ns.FishingList.Rows()[2], false)
+rows = ns.FishingList.Rows()
+T.check(#rows > 5 and #rows <= 20, "a 5,000-catch session makes few rows (" .. #rows .. ")")
+local frames = #T.frames
+ns.FishingList.Scroll(4000)
+T.eq(#T.frames, frames, "scrolling makes no new frames")
+T.eq(rows[1].cols[1]:GetText(), date("%H:%M", 101), "the rows show the catches at the offset")
+T.check(rows[1].del == nil, "no delete button on a catch row")
+ns.FishingList.Scroll(100000)
+T.check(rows[#rows]:IsShown(), "scrolled to the end: the last row holds the last catch")
 -- With QoL not loaded yet (every helper off), the command loads it.
 world({ deleteWord = false })
 T.eq(F.Modules.state.QoL.status, "ready", "QoL waiting")
@@ -706,6 +771,16 @@ end
 T.eq(evFrames, 0, "no loot, channel or equipment event left registered")
 R.mouse("RightButton", "BUTTON2")
 T.eq(R.mouse("RightButton", "BUTTON2"), "game", "the WorldFrame hook does nothing")
+-- Switched off in combat: the key and the bar go when it ends.
+world({ fishing = true })
+R.pole()
+combatStarts()
+change("fishing", false)
+combatEnds()
+T.eq(boundTo(), "nothing", "switched off in combat: nothing bound after it")
+T.eq(owner().stateDrivers.fishing, nil, "the key's driver unregistered after combat")
+T.check(not FI.Bar():IsShown() and FI.Bar().stateDrivers.visibility == nil, "the bar gone after combat")
+T.eq(#W.secureCalls, 0, "no protected call from addon code")
 -- Switched on in combat: made after it.
 world({ deleteWord = true })
 W.combat = true

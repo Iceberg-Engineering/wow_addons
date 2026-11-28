@@ -120,8 +120,18 @@ local function dropOldest()
     return true
 end
 
+-- How many sessions the account keeps (no tables built).
+local function sessionCount()
+    local n = 0
+    for _, list in pairs(Log.Store()) do
+        if type(list) == "table" then n = n + #list end
+    end
+    return n
+end
+
+-- The list of every session is built only when one has to go.
 local function enforceCaps()
-    while #every() > Log.MAX_SESSIONS do
+    while sessionCount() > Log.MAX_SESSIONS do
         if not dropOldest() then break end
     end
     while Log.Total() > Log.MAX_CATCHES do
