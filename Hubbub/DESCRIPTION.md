@@ -2,7 +2,7 @@
 
 Made for **WoW Forever** (not Classic Era).
 
-![Hubbub's chat window with General, Loot and Guild tabs](IMAGE_WINDOW_URL)
+![Hubbub's settings: what each chat tab shows, with channels and message types](IMAGE_SETTINGS_URL)
 
 ### What it does
 
@@ -19,7 +19,7 @@ Made for **WoW Forever** (not Classic Era).
 - **Feels like the game's chat.** The game's own input box, its own formatting (links, class colours, flags), unread tabs light up, item tooltips on hover, select and copy text.
 - **Plays by the rules.** Uses the game's own formatter and input box, never writes to the game's chat code, and never reads hidden (secret) chat text.
 
-![Hubbub's settings: shared settings, look, and what each tab shows](IMAGE_SETTINGS_URL)
+![Hubbub's whisper windows and chat history settings](IMAGE_WHISPERS_URL)
 
 ### Getting started
 
