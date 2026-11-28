@@ -2,7 +2,7 @@
 ## Title: Fathom Data Bars
 ## Notes: XP, reputation and honor bars, the micro menu and the bag bar for Fathom.
 ## Author: lisberg
-## Version: 0.1.1
+## Version: 0.2.0
 ## Dependencies: Fathom
 ## LoadOnDemand: 1
 ## Category: User Interface

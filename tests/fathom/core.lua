@@ -42,7 +42,7 @@ end
 -- (Units is opt-in, so it is switched on here.)
 local ns = boot({ modules = { { "Chat", "global" }, { "Units", "profile" } }, sv = { FathomDB = { modules = { Units = true } } } })
 T.check(Fathom == ns, "Fathom global is the namespace")
-T.eq(ns.VERSION, "0.1.1", "version from the TOC")
+T.eq(ns.VERSION, "0.2.0", "version from the TOC")
 T.eq(FathomDB.assign.account, "Default", "account profile defaults to Default")
 T.check(rawget(FathomDB.profiles, "Default") ~= nil, "Default profile exists")
 T.eq(ns.Modules.state.Chat.status, "loaded", "Chat loaded")

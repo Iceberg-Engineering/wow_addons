@@ -1107,7 +1107,7 @@ On 2026-11-24 the proof was run with `Zzname` (`--force`, since this paragraph n
 
 ## Build status
 
-One row per part of Fathom, kept as each part's items merge. Item-by-item status lives in [ROADMAP.md](ROADMAP.md), which wins if the two ever disagree. The first release, [0.1.0 (Beta)](ROADMAP.md#release-010-beta), came out on 2026-11-25 and 0.1.1 on 2026-11-26; anything Merged here after that ships in the next release. Building means some of the part's items are still open.
+One row per part of Fathom, kept as each part's items merge. Item-by-item status lives in [ROADMAP.md](ROADMAP.md), which wins if the two ever disagree. The first release, [0.1.0 (Beta)](ROADMAP.md#release-010-beta), came out on 2026-11-25, 0.1.1 on 2026-11-26 and 0.2.0 on 2026-11-28; anything Merged here after that ships in the next release. Building means some of the part's items are still open.
 
 | Item | Status |
 | --- | --- |
@@ -1134,4 +1134,4 @@ One row per part of Fathom, kept as each part's items merge. Item-by-item status
 | DataBars | Merged (4.3: XP and reputation bars; 4.4: micro menu and bag bar; 5.10: quest XP) |
 | Skins | Merged (4.5 merged: the skin framework and the quest tracker skin; 4.6 merged: the world map skin, coordinates and windowed map; 4.7 merged: the character panel; 4.8 merged: the talent panel's outer chrome; 4.9 merged: the spellbook, inside its page; 4.10 merged: the loot window and roll frames; 4.11 merged: error and alert text; 2.9 merged: the player's buffs and debuffs) |
 | Gear | Merged (5.2: item level, durability and missing-enchant marks on the character panel) |
-| QoL | Merged (5.4: Type DELETE for me in the delete-item popup); in review (5.11: a coin on the quest reward that sells for the most) |
+| QoL | Merged (5.4: Type DELETE for me in the delete-item popup; 5.11: a coin on the quest reward that sells for the most, seen working in game with DialogueUI) |

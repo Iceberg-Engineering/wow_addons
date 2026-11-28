@@ -2,7 +2,7 @@
 ## Title: Fathom Tooltip
 ## Notes: Tooltips for Fathom: your theme, a spot you choose or the mouse pointer, class colours, guild, target, and other players' item level and specialization.
 ## Author: lisberg
-## Version: 0.1.1
+## Version: 0.2.0
 ## Dependencies: Fathom
 ## LoadOnDemand: 1
 ## Category: User Interface

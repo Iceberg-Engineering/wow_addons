@@ -2,7 +2,7 @@
 ## Title: Fathom Skins
 ## Notes: Gives the game's own panels Fathom's theme, starting with the quest tracker.
 ## Author: lisberg
-## Version: 0.1.1
+## Version: 0.2.0
 ## Dependencies: Fathom
 ## LoadOnDemand: 1
 ## Category: User Interface

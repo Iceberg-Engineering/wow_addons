@@ -2,7 +2,7 @@
 ## Title: Fathom Gear
 ## Notes: Item level, durability and a missing-enchant mark on the item slots of your character panel.
 ## Author: lisberg
-## Version: 0.1.1
+## Version: 0.2.0
 ## Dependencies: Fathom
 ## LoadOnDemand: 1
 ## Category: User Interface

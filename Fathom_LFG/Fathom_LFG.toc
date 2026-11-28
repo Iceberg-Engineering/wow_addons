@@ -2,7 +2,7 @@
 ## Title: Fathom Huddle (Looking For Group)
 ## Notes: A better Looking For Group list (Huddle): filter by level, role, dungeon, mood and class, and sort by any column.
 ## Author: lisberg
-## Version: 0.1.1
+## Version: 0.2.0
 ## Dependencies: Fathom
 ## LoadOnDemand: 1
 ## Category: Social

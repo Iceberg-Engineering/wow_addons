@@ -2,7 +2,7 @@
 ## Title: Fathom Minimap
 ## Notes: Minimap for Fathom: shape, clock, coordinates, frame rate, latency, durability, indicators and a drawer for addon buttons.
 ## Author: lisberg
-## Version: 0.1.1
+## Version: 0.2.0
 ## Dependencies: Fathom
 ## LoadOnDemand: 1
 ## Category: Map & Minimap
