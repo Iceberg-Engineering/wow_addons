@@ -25,7 +25,7 @@ Search.DELAY = 0.15   -- seconds after the last key before searching
 Search.FLASH = 1.2    -- seconds a found setting is lit
 
 -- What a result can be: an entry that changes something.
-local SETTING = { toggle = true, slider = true, dropdown = true, input = true, colour = true, button = true }
+local SETTING = { toggle = true, slider = true, dropdown = true, input = true, key = true, colour = true, button = true }
 local SEP = " > "
 
 ---------------------------------------------------------------------------

@@ -764,6 +764,72 @@ function Kit.Field(parent, label, get, set, width, opts)
     return f
 end
 
+-- A labelled key picker for settings pages (Kit.Render's "key"): the
+-- label on the left, as a toggle's, and a button showing the key set now
+-- (get() -> "SPACE"; opts.none when there is none). Clicking it asks for
+-- a key (opts.prompt); the next key pressed is set(key), as the game names
+-- it ("SPACE", "F", "NUMPAD1"). Shift, Ctrl, Alt and Meta alone are
+-- waited past; Escape gives up. Keys only out of combat: the game lets
+-- addons keep a key from the game only then, so a click in combat does
+-- nothing, and combat start gives up. Greyed (Kit.SetEnabled), it asks
+-- for nothing.
+local MODIFIER_KEYS = { LSHIFT = true, RSHIFT = true, LCTRL = true, RCTRL = true, LALT = true, RALT = true,
+    LMETA = true, RMETA = true }
+function Kit.KeyField(parent, label, get, set, width, opts)
+    opts = opts or {}
+    width = width or 300
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetSize(width, Kit.px(24))
+    f.label = Kit.Text(f, "body", 12.5, "text")
+    f.label:SetPoint("LEFT")
+    f.label:SetText(label)
+    local listening = false
+    local b
+    local function stop()
+        if not listening then return end
+        listening = false
+        b:UnregisterEvent("PLAYER_REGEN_DISABLED")
+        -- (Combat start runs this just before lockdown, so the key can
+        -- still be let go.)
+        b:EnableKeyboard(false)
+        f:Refresh()
+    end
+    b = Kit.Button(f, "", function()
+        if listening then stop() return end
+        if InCombatLockdown() then return end
+        listening = true
+        b:SetLabel(opts.prompt or "...")
+        b:EnableKeyboard(true)
+        b:SetPropagateKeyboardInput(false)
+        b:RegisterEvent("PLAYER_REGEN_DISABLED")
+    end)
+    b:SetPoint("LEFT", f.label, "RIGHT", 10, 0)
+    b:SetScript("OnKeyDown", function(_, key)
+        if not listening or MODIFIER_KEYS[key] then return end
+        if key ~= "ESCAPE" and set then set(key) end
+        stop()
+    end)
+    b:SetScript("OnEvent", stop)
+    b:HookScript("OnHide", stop)
+    f.button = b
+    function f:Fit(w)
+        if w then self:SetWidth(w) end
+        local now = self:GetWidth() or 300
+        refont(self.label)
+        local most = math.max(40, now - 80 - 10)
+        self.label:SetWidth(math.min(math.ceil(lineWidth(self.label)) + 1, most))
+        b:Fit()
+        self:SetHeight(math.max(Kit.px(24), math.ceil(self.label:GetStringHeight() or 0) + 4))
+    end
+    function f:Refresh()
+        if listening then return end
+        local v = get and get()
+        b:SetLabel((type(v) == "string" and v ~= "") and v or (opts.none or "-"))
+    end
+    f:Refresh()
+    return f
+end
+
 -- A picker: a button with an arrow showing the current choice; clicking
 -- lists the choices. choices() -> { { value = v, text = "..." }, ... }.
 -- Esc closes the list only; a long list shows ten rows and scrolls (the
@@ -1518,6 +1584,8 @@ function Kit.Render(parent, entries, db, changed, opts)
             w.laidOut = true
         elseif e.type == "input" then
             w = Kit.Field(target, e.label, get, set, math.min(width - indent, 320), { maxLetters = e.maxLetters, mono = e.mono })
+        elseif e.type == "key" then
+            w = Kit.KeyField(target, e.label, get, set, math.min(width - indent, 320), { prompt = e.prompt, none = e.none })
         elseif e.type == "colour" then
             w = Kit.Swatch(target, e.label, get, set, { reset = protect(e.reset), bind = e.bind, locked = e.locked,
                 alpha = e.alpha, tip = e.tip, width = math.min(width - indent, 320) })
@@ -1601,7 +1669,7 @@ function Kit.Render(parent, entries, db, changed, opts)
         elseif e.type == "dropdown" then
             w:Fit(math.min(room, 260), room)
             return math.max(Kit.px(50), w:GetHeight() + 6)
-        elseif e.type == "input" then
+        elseif e.type == "input" or e.type == "key" then
             w:Fit(math.min(room, 320))
             return math.max(Kit.px(28), w:GetHeight() + 4)
         elseif e.type == "colour" then

@@ -4,6 +4,15 @@ local _, ns = ...
 local host = ns.host
 local L = ns.L
 
+local function dialogOn() return host:GetDB().dialogKey and true or false end
+
+-- The popup groups the dialogue key skips, one switch each (on: skipped).
+local skipToggles = {}
+for _, g in ipairs(ns.DialogKey.SKIP) do
+    skipToggles[#skipToggles + 1] = { type = "toggle", label = g.label, key = "dialogSkip." .. g.key, indent = 32,
+        enabledWhen = dialogOn, whyNot = L["Tick One key for dialogues first."] }
+end
+
 host:AddSettingsPage({
     title = L["Quality of life"],
     options = {
@@ -16,13 +25,26 @@ host:AddSettingsPage({
             tip = L["On the same page, {name} says once in chat which reward sells for the most and for how much. Handy with a quest window that gets no coin."] },
         { type = "toggle", label = L["Show keys on the cooldown manager"], key = "cooldownKeys",
             tip = L["The game's cooldown manager (its Essential and Utility rows of spell icons) shows, in the corner of each icon, the key you press for that spell: the key of the action button it is on, or of a macro that casts it, on {name}'s bars or the game's. A spell on no button with a key shows nothing."] },
+        { type = "toggle", label = L["One key for dialogues"], key = "dialogKey",
+            tip = L["Space (or the key you pick below) presses the first button of a popup, accepts, continues or hands in a quest, and picks the first line when you talk to someone (quests you haven't finished are passed over). It never picks a reward for you when there is a choice. Nothing happens in combat, while you type, with Shift, Ctrl or Alt held, or while DialogueUI's window is open; with nothing to press, the key does what it always does (Space still jumps)."] },
+        { type = "key", label = L["The key"], key = "dialogKeyBind", indent = 16,
+            prompt = L["Press a key (Esc cancels)"], none = L["None"],
+            tip = L["Click, then press the key to use. Shift, Ctrl and Alt can't be part of it: with one of them held, the key does what it always does."],
+            enabledWhen = dialogOn, whyNot = L["Tick One key for dialogues first."] },
+        { type = "toggle", label = L["Number keys pick a line or a reward"], key = "dialogNumbers", indent = 16,
+            tip = L["While you talk to someone, 1 to 9 pick that line (each line shows its number), a quest on a greeting page or a reward on the turn-in page (then the main key hands it in). While one of those is open, 1 to 9 do this instead of using your action buttons."],
+            enabledWhen = dialogOn, whyNot = L["Tick One key for dialogues first."] },
+        { type = "text", indent = 16, text = L["The key leaves the popups in the ticked groups below alone; untick a group to have it press those too. It never presses a popup that has only just appeared, so a jump can't accept one, and never one that turns an addon off or destroys a good item."] },
+        unpack(skipToggles)
     },
     onChange = function(_, key)
         if key == "sellCoin" or key == "sellChat" then ns.Coin.Listen() end
         if key == "cooldownKeys" then ns.CooldownKeys.Listen() end
+        if type(key) == "string" and key:find("^dialog") then ns.DialogKey.Listen() end
     end,
 })
 
 ns.Delete.Setup()
 ns.Coin.Listen()
 ns.CooldownKeys.Listen()
+ns.DialogKey.Listen()

@@ -7,6 +7,7 @@ All notable changes to Fathom. Versions follow [Semantic Versioning](https://sem
 ### Quality of life
 
 - A new helper, Show keys on the cooldown manager: each spell icon on the game's cooldown manager (its Essential and Utility rows) shows the key you press for that spell, in the corner of the icon and written the same short way as on Fathom's action bars. It finds the spell on Fathom's bars or the game's, even as another rank or inside a macro. It follows bar 1 as it pages or changes with a stance or form. A spell on no button with a key shows nothing. Off until you tick it.
+- A new helper, One key for dialogues (in place of the DialogKey addon): Space, or a key you pick, presses the first button of a popup, accepts, continues or hands in a quest, and picks the first line when you talk to someone (passing over quests you haven't finished). Number keys 1 to 9 pick a line (each shows its number), a quest on a greeting page or a reward. It never picks a reward for you when there is a choice, and leaves summons, duels, resurrections and release spirit, invites, kick votes, loot and trade popups, instance locks and shard moves alone unless you untick them. Nothing happens in combat, while you type or with Shift, Ctrl or Alt held, and with nothing to press the key works as usual (Space still jumps). With DialogueUI, its window keeps its own keys and popups are still pressed. Off until you tick it.
 
 ### Chat
 
