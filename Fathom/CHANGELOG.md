@@ -4,7 +4,7 @@ All notable changes to Fathom. Versions follow [Semantic Versioning](https://sem
 
 ## 0.2.1 (unreleased)
 
-- The chat part's standalone addon is now called Hubbub (it was Chinwag before its first release). In the addon list the chat part is now "Fathom Chat (Hubbub)". Your chat settings are kept.
+- The chat part's standalone addon is now called Hubbub (it was Chinwag before its first release). In the addon list the chat part is now "Fathom Chat (Hubbub)". Its chat command is now /hubbub (it was /chinwag). Your chat settings are kept.
 
 ## 0.2.0 (2026-11-28)
 
