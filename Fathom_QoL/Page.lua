@@ -14,11 +14,15 @@ host:AddSettingsPage({
             tip = L["When you turn in a quest that lets you pick one of several rewards, a small gold coin marks the one a vendor pays the most for (its sell price times how many you get). On a tie every one of them is marked. It works on the game's quest window and on DialogueUI's."] },
         { type = "toggle", label = L["Name the best-selling reward in chat"], key = "sellChat",
             tip = L["On the same page, {name} says once in chat which reward sells for the most and for how much. Handy with a quest window that gets no coin."] },
+        { type = "toggle", label = L["Show keys on the cooldown manager"], key = "cooldownKeys",
+            tip = L["The game's cooldown manager (its Essential and Utility rows of spell icons) shows, in the corner of each icon, the key you press for that spell: the key of the action button it is on, or of a macro that casts it, on {name}'s bars or the game's. A spell on no button with a key shows nothing."] },
     },
     onChange = function(_, key)
         if key == "sellCoin" or key == "sellChat" then ns.Coin.Listen() end
+        if key == "cooldownKeys" then ns.CooldownKeys.Listen() end
     end,
 })
 
 ns.Delete.Setup()
 ns.Coin.Listen()
+ns.CooldownKeys.Listen()

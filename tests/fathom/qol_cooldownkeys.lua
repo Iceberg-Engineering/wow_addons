@@ -1,0 +1,404 @@
+-- QoL (roadmap 5.14): keys on the game's cooldown manager, on the mock of
+-- the forever Blizzard_CooldownViewer (tests/lib/cooldownviewer.lua).
+-- Off by default and nothing hooked while off; switched on, each
+-- Essential and Utility icon shows the short key of the action button
+-- that casts its spell (on bar 2, bar 1 on its page or form, a macro,
+-- another rank found by name, Fathom's bars 9 and 10 while they are on),
+-- nothing for a spell on no bound button; rebinding redraws, once, at
+-- the next frame; a secret spell ID keeps the last text; nothing written
+-- on the game's frames.
+local T = dofile("tests/lib/wow.lua")
+dofile("tests/lib/cooldownviewer.lua")(T)
+local W, F, V, ns, hooked, hookCount, Keys
+
+-- A fresh world. qol: the saved QoL settings; bars: Fathom's action bars on.
+local function world(qol, bars)
+    T.reset()
+    T.settingsStub()
+    T.installTooltip()
+    hooked, hookCount = T.trackHooks()
+    W = T.world
+    V = T.installCooldownViewer()
+    local sv = { FathomDB = { modules = { QoL = true }, global = {} } }
+    if qol then sv.FathomDB.global.QoL = qol end
+    if bars then sv.FathomDB.modules.ActionBars = true end
+    W.sv = sv
+    T.addon("Fathom_Options")
+    T.addon("Fathom_QoL")
+    if bars then T.addon("Fathom_ActionBars") end
+    F = T.loadAddon("Fathom")
+    T.login()
+    ns = W.loaded.Fathom_QoL and W.addons.Fathom_QoL.ns or nil
+    Keys = ns and ns.CooldownKeys
+end
+
+-- Item i's key text in a viewer ("" when none shows).
+local function key(which, i)
+    local item = V.items(which)[i]
+    local f = item and Keys.LabelOf(item)
+    if not f or not f:IsShown() then return "" end
+    return f.text:GetText() or ""
+end
+local function noWrites(label)
+    T.eq(T.fieldsWritten(V.frames, V.keys, hooked), "", label .. ": no field written on the game's viewers or icons")
+end
+
+-- Spells: 133 Fireball, 116 Frostbolt (rank 1) and 8406 (rank 4, same
+-- name), 2136 Fire Blast, 1953 Blink, 122 Frost Nova, 120 Cone of Cold,
+-- 12051 Evocation.
+local function spells()
+    W.spellNames[133] = "Fireball"
+    W.spellNames[116] = "Frostbolt"
+    W.spellNames[8406] = "Frostbolt"
+    W.spellNames[2136] = "Fire Blast"
+    W.spellNames[1953] = "Blink"
+    W.spellNames[122] = "Frost Nova"
+    W.spellNames[120] = "Cone of Cold"
+    W.spellNames[12051] = "Evocation"
+end
+
+---------------------------------------------------------------------------
+-- Off by default
+---------------------------------------------------------------------------
+world({ deleteWord = false, cooldownKeys = nil })
+T.eq(F.Modules.byKey.QoL.helpers.cooldownKeys, false, "a helper, off by default")
+T.eq(F.Modules.state.QoL.status, "ready", "with it off (and the others), QoL waits at login")
+F.Modules.LoadReady()
+ns = W.addons.Fathom_QoL.ns
+Keys = ns.CooldownKeys
+T.check(not ns.host:GetDB().cooldownKeys, "off once loaded")
+T.eq((Keys.Listening()), false, "no events while off")
+T.eq(hooked[V.viewers.Essential], nil, "the Essential viewer isn't hooked")
+T.eq(hooked[V.viewers.Utility], nil, "nor the Utility viewer")
+spells()
+W.actions[61] = { spell = 133 }
+W.bindings.MULTIACTIONBAR1BUTTON1 = { "SHIFT-1" }
+V.set("Essential", { { id = 1, spell = 133 } })
+T.nextFrame()
+T.eq(key("Essential", 1), "", "helper off: no key on the icon")
+T.check(not Keys.Pending(), "and nothing queued")
+noWrites("off")
+
+-- Its switch alone loads QoL at login.
+world({ deleteWord = false, cooldownKeys = true })
+T.eq(F.Modules.state.QoL.status, "loaded", "the cooldown keys helper alone loads QoL at login")
+
+---------------------------------------------------------------------------
+-- On, with the game's bars
+---------------------------------------------------------------------------
+world({ cooldownKeys = true })
+spells()
+T.eq((Keys.Listening()), true, "switched on, it listens")
+T.check(hooked[V.viewers.Essential].RefreshLayout and hooked[V.viewers.Essential].RefreshData,
+    "secure hooks on the Essential viewer's RefreshLayout and RefreshData")
+T.check(hooked[V.viewers.Utility].RefreshLayout and hooked[V.viewers.Utility].RefreshData, "and the Utility viewer's")
+T.eq(hookCount[V.viewers.Essential].RefreshLayout, 1, "hooked once")
+T.eq(hooked[V.viewers.BuffIcon], nil, "the buff viewer is left alone")
+T.eq(hooked[_G], nil, "no global hooked")
+
+-- A spell on bar 2 with a key.
+W.actions[61] = { spell = 133 }
+W.bindings.MULTIACTIONBAR1BUTTON1 = { "SHIFT-1" }
+V.set("Essential", { { id = 1, spell = 133 }, { id = 2, spell = 1953 } })
+T.check(Keys.Pending(), "the layout queues a redraw")
+T.eq(key("Essential", 1), "", "drawn at the next frame, not inside the game's layout")
+T.nextFrame()
+T.eq(key("Essential", 1), "S1", "bar 2's first button: Shift-1, in Fathom's short form")
+T.eq(key("Essential", 2), "", "a spell on no bar: no text")
+T.eq(V.lastSet, Enum.ActionBarSet.Mkb, "the keyboard and mouse bars are searched")
+local item = V.items("Essential")[1]
+local label = Keys.LabelOf(item)
+T.check(label:GetParent() == item, "a frame of Fathom's on the icon")
+T.check(label:GetFrameLevel() > item:GetFrameLevel(), "above the icon and its cooldown")
+T.eq((select(1, label.text:GetPoint(1))), "TOPRIGHT", "at the top right corner")
+T.eq((select(2, label.text:GetFont())), 14, "the text sized for a 50 px icon")
+T.eq((select(3, label.text:GetFont())), "OUTLINE", "outlined")
+T.eq((select(1, label.text:GetFont())), F.Themes.Font("mono"), "in the mono font")
+
+-- The Utility viewer, smaller icons.
+W.actions[62] = { spell = 2136 }
+W.bindings.MULTIACTIONBAR1BUTTON2 = { "CTRL-2" }
+V.set("Utility", { { id = 10, spell = 2136 } })
+T.nextFrame()
+T.eq(key("Utility", 1), "C2", "the Utility viewer too")
+T.eq((select(2, Keys.LabelOf(V.items("Utility")[1]).text:GetFont())), 8, "smaller on a 30 px icon")
+T.eq(key("Utility", 2), "", "an empty icon (no cooldown) gets nothing")
+
+-- Coalesced: many events, one redraw at the next frame.
+local redraws = 0
+local realRedraw = Keys.Redraw
+Keys.Redraw = function(...) redraws = redraws + 1 return realRedraw(...) end
+T.fire("UPDATE_BINDINGS")
+T.fire("ACTIONBAR_SLOT_CHANGED", 61)
+T.fire("ACTIONBAR_SLOT_CHANGED", 62)
+T.fire("SPELLS_CHANGED")
+V.set("Essential", { { id = 1, spell = 133 }, { id = 2, spell = 1953 } })
+T.eq(redraws, 0, "nothing drawn during the events")
+T.nextFrame()
+T.eq(redraws, 1, "one redraw for them all")
+T.nextFrame()
+T.eq(redraws, 1, "and nothing after: no polling")
+for _, e in ipairs({ "UPDATE_BINDINGS", "ACTIONBAR_SLOT_CHANGED", "ACTIONBAR_PAGE_CHANGED", "UPDATE_BONUS_ACTIONBAR",
+    "UPDATE_SHAPESHIFT_FORM", "UPDATE_MACROS", "SPELLS_CHANGED", "PLAYER_ENTERING_WORLD" }) do
+    T.fire(e)
+    T.nextFrame()
+end
+T.eq(redraws, 9, "each event it listens to redraws")
+Keys.Redraw = realRedraw
+
+-- Rebinding updates the text.
+W.bindings.MULTIACTIONBAR1BUTTON1 = { "BUTTON4" }
+T.fire("UPDATE_BINDINGS")
+T.nextFrame()
+T.eq(key("Essential", 1), "M4", "rebound to Mouse Button 4")
+W.bindings.MULTIACTIONBAR1BUTTON1 = { "SHIFT-MOUSEWHEELUP", "F" }
+T.fire("UPDATE_BINDINGS")
+T.nextFrame()
+T.eq(key("Essential", 1), "SWU", "the first of two keys")
+W.bindings.MULTIACTIONBAR1BUTTON1 = nil
+T.fire("UPDATE_BINDINGS")
+T.nextFrame()
+T.eq(key("Essential", 1), "", "unbound: the text goes")
+W.bindings.MULTIACTIONBAR1BUTTON1 = { "SHIFT-1" }
+T.fire("UPDATE_BINDINGS")
+T.nextFrame()
+T.eq(key("Essential", 1), "S1", "bound again")
+
+-- The other fixed bars.
+W.actions[61] = nil
+for _, case in ipairs({ { 49, "MULTIACTIONBAR2BUTTON1" }, { 36, "MULTIACTIONBAR3BUTTON12" }, { 37, "MULTIACTIONBAR4BUTTON1" },
+    { 150, "MULTIACTIONBAR5BUTTON6" }, { 157, "MULTIACTIONBAR6BUTTON1" }, { 180, "MULTIACTIONBAR7BUTTON12" } }) do
+    W.actions[case[1]] = { spell = 133 }
+    W.bindings[case[2]] = { "Q" }
+    T.fire("ACTIONBAR_SLOT_CHANGED", case[1])
+    T.nextFrame()
+    T.eq(key("Essential", 1), "Q", "slot " .. case[1] .. " is " .. case[2])
+    W.actions[case[1]] = nil
+    W.bindings[case[2]] = nil
+end
+W.actions[61] = { spell = 133 }
+
+-- A spell on two bars: the first slot with a key.
+W.actions[49] = { spell = 133 }
+W.bindings.MULTIACTIONBAR2BUTTON1 = { "E" }
+T.fire("ACTIONBAR_SLOT_CHANGED", 49)
+T.nextFrame()
+T.eq(key("Essential", 1), "E", "on bars 2 and 3: the first slot's key, one key shown")
+W.bindings.MULTIACTIONBAR2BUTTON1 = nil
+T.fire("UPDATE_BINDINGS")
+T.nextFrame()
+T.eq(key("Essential", 1), "S1", "that one unbound: the other bar's key")
+W.actions[49] = nil
+
+---------------------------------------------------------------------------
+-- Bar 1: its page, stances and forms
+---------------------------------------------------------------------------
+W.actions[3] = { spell = 122 }
+W.actions[15] = { spell = 120 }
+W.actions[97] = { spell = 12051 }
+W.bindings.ACTIONBUTTON1 = { "1" }
+W.bindings.ACTIONBUTTON3 = { "3" }
+V.set("Essential", { { id = 1, spell = 133 }, { id = 3, spell = 122 }, { id = 4, spell = 120 }, { id = 5, spell = 12051 } })
+T.nextFrame()
+T.eq(key("Essential", 2), "3", "bar 1, page 1: slot 3 is button 3")
+T.eq(key("Essential", 3), "", "slot 15 isn't shown on page 1")
+T.eq(key("Essential", 4), "", "slot 97 isn't shown (no form, no bar 9)")
+V.page = 2
+T.fire("ACTIONBAR_PAGE_CHANGED")
+T.nextFrame()
+T.eq(key("Essential", 2), "", "paged to 2: slot 3 has no key now")
+T.eq(key("Essential", 3), "3", "and slot 15 is button 3")
+V.page = 1
+V.bonusOffset = 3 -- a druid's Bear Form: page 9
+T.fire("UPDATE_BONUS_ACTIONBAR")
+T.nextFrame()
+T.eq(key("Essential", 4), "1", "in a form, bar 1 shows slots 97 to 108")
+T.eq(key("Essential", 2), "", "and not slot 3")
+V.page = 2
+T.fire("ACTIONBAR_PAGE_CHANGED")
+T.nextFrame()
+T.eq(key("Essential", 3), "3", "paging by hand wins over the form, as on the game's bar")
+V.page, V.bonusOffset = 1, 0
+-- A vehicle (or possess) bar replaces page 1 with its own page.
+V.vehicle = 12
+W.actions[3], W.actions[135] = nil, { spell = 122 }
+T.fire("UPDATE_BONUS_ACTIONBAR")
+T.nextFrame()
+T.eq(key("Essential", 2), "3", "a vehicle's page 12: slot 135 is button 3")
+V.vehicle = nil
+T.fire("UPDATE_BONUS_ACTIONBAR")
+T.nextFrame()
+T.eq(key("Essential", 2), "", "out of the vehicle: slot 135 isn't shown")
+W.actions[3], W.actions[135] = { spell = 122 }, nil
+T.fire("ACTIONBAR_SLOT_CHANGED", 3)
+T.nextFrame()
+T.eq(key("Essential", 2), "3", "back on page 1")
+
+---------------------------------------------------------------------------
+-- Ranks and macros
+---------------------------------------------------------------------------
+-- The icon's spell is rank 1; the bar holds rank 4 (same name).
+W.actions[63] = { spell = 8406 }
+W.bindings.MULTIACTIONBAR1BUTTON3 = { "ALT-3" }
+V.set("Essential", { { id = 6, spell = 116 } })
+T.nextFrame()
+T.eq(key("Essential", 1), "A3", "another rank on the bar, found by its name")
+-- By base spell when the names differ.
+W.actions[63] = { spell = 9001 }
+W.spellNames[9001] = "Frostbolt (Rank 4)"
+V.baseSpells[9001] = 116
+T.fire("ACTIONBAR_SLOT_CHANGED", 63)
+T.nextFrame()
+T.eq(key("Essential", 1), "A3", "found by its base spell")
+V.baseSpells[9001] = nil
+W.actions[63] = nil
+T.fire("ACTIONBAR_SLOT_CHANGED", 63)
+T.nextFrame()
+T.eq(key("Essential", 1), "", "taken off the bar: no text")
+
+-- A macro: by its index (GetMacroSpell) and as newer clients answer.
+W.actions[64] = { macro = 5 }
+V.macroSpells[5] = 1953
+W.bindings.MULTIACTIONBAR1BUTTON4 = { "NUMPAD4" }
+V.set("Essential", { { id = 2, spell = 1953 } })
+T.nextFrame()
+T.eq(key("Essential", 1), "N4", "a macro that casts the spell gives its key")
+W.actions[64] = { macro = 7, macroSpell = 1953 }
+T.fire("ACTIONBAR_SLOT_CHANGED", 64)
+T.nextFrame()
+T.eq(key("Essential", 1), "N4", "also when the slot names the macro's spell")
+V.macroSpells[5] = 2136
+W.actions[64] = { macro = 5 }
+T.fire("UPDATE_MACROS")
+T.nextFrame()
+T.eq(key("Essential", 1), "", "the macro changed to another spell: no text")
+-- The spell found on an unbound slot, and a macro on a bound one.
+W.actions[70] = { spell = 1953 }
+V.macroSpells[5] = 1953
+T.fire("UPDATE_MACROS")
+T.nextFrame()
+T.eq(key("Essential", 1), "N4", "on a slot with no key and in a bound macro: the macro's key")
+W.actions[64], W.actions[70] = nil, nil
+T.fire("ACTIONBAR_SLOT_CHANGED", 0)
+T.nextFrame()
+T.eq(key("Essential", 1), "", "nowhere: no text")
+
+---------------------------------------------------------------------------
+-- A secret spell ID keeps the cached text
+---------------------------------------------------------------------------
+W.actions[61] = { spell = 133 }
+W.bindings.MULTIACTIONBAR1BUTTON1 = { "SHIFT-1" }
+V.set("Essential", { { id = 1, spell = 133 }, { id = 9, spell = 122, secret = true } })
+T.nextFrame()
+T.eq(key("Essential", 1), "S1", "drawn")
+T.eq(key("Essential", 2), "", "a spell secret from the start: nothing to keep, no text")
+T.enterCombat()
+V.secret("Essential", 1, true)
+W.bindings.MULTIACTIONBAR1BUTTON1 = { "G" }
+T.fire("UPDATE_BINDINGS")
+T.nextFrame()
+T.eq(key("Essential", 1), "S1", "its spell secret in combat: the icon keeps its last text")
+V.secret("Essential", 1, false)
+T.fire("UPDATE_BINDINGS")
+T.nextFrame()
+T.eq(key("Essential", 1), "G", "readable again: worked out again, in combat too")
+T.leaveCombat()
+T.eq(#W.secureCalls, 0, "no protected call from addon code")
+noWrites("after drawing")
+
+-- An error of ours never reaches the game's layout.
+local errors = {}
+_G.geterrorhandler = function() return function(e) errors[#errors + 1] = e end end
+local realText = Keys.TextFor
+Keys.TextFor = function() error("boom") end
+V.set("Essential", { { id = 1, spell = 133 } })
+T.nextFrame()
+T.check(#errors >= 1, "an error goes to the error handler")
+T.check(V.items("Essential")[1] ~= nil, "and the game's layout ran")
+Keys.TextFor = realText
+
+-- Switched off from the page: stops at once.
+V.set("Essential", { { id = 1, spell = 133 } })
+T.nextFrame()
+T.eq(key("Essential", 1), "G", "on")
+ns.host:GetDB().cooldownKeys = false
+Keys.Listen()
+T.eq(key("Essential", 1), "", "unticked: the text goes")
+T.eq((Keys.Listening()), false, "and the events are unregistered")
+V.set("Essential", { { id = 1, spell = 133 }, { id = 2, spell = 1953 } })
+T.check(not Keys.Pending(), "the hooks stay, but queue nothing while off")
+T.nextFrame()
+T.eq(key("Essential", 1), "", "nothing drawn")
+ns.host:GetDB().cooldownKeys = true
+Keys.Listen()
+T.nextFrame()
+T.eq(key("Essential", 1), "G", "ticked again, drawn at once")
+T.eq(hookCount[V.viewers.Essential].RefreshLayout, 1, "still hooked only once")
+
+-- The settings page.
+local toggle
+for _, e in ipairs(F.settingsPages.QoL.options) do
+    if e.key == "cooldownKeys" then toggle = e end
+end
+T.eq(toggle and toggle.label, "Show keys on the cooldown manager", "the helper's switch on the QoL page")
+T.check(toggle.tip:find("%.$") and toggle.tip:find(F.NAME, 1, true), "its tip is a sentence and names the addon")
+
+---------------------------------------------------------------------------
+-- Fathom's bars
+---------------------------------------------------------------------------
+world({ cooldownKeys = true }, true)
+spells()
+local AB = W.addons.Fathom_ActionBars.ns
+T.eq(F.Modules.state.ActionBars.status, "loaded", "Fathom's action bars on")
+T.eq(AB.Which("bar1"), "fathom", "with Fathom's bar 1")
+W.actions[15] = { spell = 120 }
+W.actions[97] = { spell = 12051 }
+W.actions[109] = { spell = 1953 }
+W.bindings.ACTIONBUTTON3 = { "3" }
+W.bindings.FATHOM_ACTIONBAR9BUTTON1 = { "F1" }
+W.bindings.FATHOM_ACTIONBAR10BUTTON1 = { "CTRL-F" }
+V.set("Essential", { { id = 4, spell = 120 }, { id = 5, spell = 12051 }, { id = 2, spell = 1953 } })
+T.nextFrame()
+T.eq(key("Essential", 1), "", "Fathom's bar 1 on page 1: slot 15 isn't shown")
+T.eq(key("Essential", 2), "", "bar 9 off: its key does nothing, so no text")
+T.eq(key("Essential", 3), "", "bar 10 off too")
+
+-- Bar 1's page from its header, as its page driver sets it.
+local header = AB.bars.bar1.header
+T.secure(function() header:SetAttribute("page", 2) end)
+T.check(Keys.Pending(), "the header's page changing queues a redraw")
+T.nextFrame()
+T.eq(key("Essential", 1), "3", "Fathom's bar 1 on page 2: slot 15 is button 3")
+T.secure(function() header:SetAttribute("page", 9) end)
+T.nextFrame()
+T.eq(key("Essential", 2), "", "page 9 (a form): slot 97 is bar 1's button 1, with no key yet")
+W.bindings.ACTIONBUTTON1 = { "1" }
+T.fire("UPDATE_BINDINGS")
+T.nextFrame()
+T.eq(key("Essential", 2), "1", "bound: slot 97 shows bar 1's key in the form")
+T.secure(function() header:SetAttribute("page", 1) end)
+T.nextFrame()
+T.eq(key("Essential", 1), "", "back to page 1")
+
+-- Bars 9 and 10 switched on.
+AB.SetWhich("bar9", "fathom")
+AB.SetWhich("bar10", "fathom")
+T.fire("UPDATE_BINDINGS") -- the client sends it as the override bindings change
+T.nextFrame()
+T.eq(key("Essential", 2), "F1", "bar 9 on: slot 97 is its first button")
+T.eq(key("Essential", 3), "CF", "bar 10 on: slot 109 is its first button")
+T.secure(function() header:SetAttribute("page", 9) end)
+T.nextFrame()
+T.eq(key("Essential", 2), "1", "in the form, bar 1's key comes first")
+W.bindings.ACTIONBUTTON1 = nil
+T.fire("UPDATE_BINDINGS")
+T.nextFrame()
+T.eq(key("Essential", 2), "F1", "bar 1's button unbound: bar 9's key")
+AB.SetWhich("bar10", "game")
+T.fire("UPDATE_BINDINGS")
+T.nextFrame()
+T.eq(key("Essential", 3), "", "bar 10 off again: no text")
+noWrites("with Fathom's bars")
+T.eq(#W.secureCalls, 0, "no protected call from addon code")
+
+T.done("qol_cooldownkeys")
