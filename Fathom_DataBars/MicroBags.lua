@@ -158,7 +158,7 @@ local function bagBox() return _G.BagsBar end
 local editing = Fathom.EditMode and Fathom.EditMode.IsActive and Fathom.EditMode.IsActive() == true or false
 local function inEditMode() return editing end
 
--- The same for the micro menu (Linus, 2026-11-24): WoW Forever's MicroMenu
+-- The same for the micro menu (2026-11-24): WoW Forever's MicroMenu
 -- (Camelot MainMenuBarMicroMenu.xml) has a border (BorderArt) and a
 -- background (BackgroundArt). MicroMenu stays shown in its container (see
 -- above), so with its buttons away it would be an empty box. Drawn again
@@ -175,7 +175,7 @@ local function microArt(away)
 end
 local micro = ns.NewButtonBar("micro", ns.MicroButtons, microHome, { petBattle = "empty", art = microArt })
 -- The game's bag bar's own art, left behind when its buttons leave it
--- (Linus, 2026-11-24, /fstack: BagsBar.BorderArt): WoW Forever's bag bar
+-- (2026-11-24, /fstack: BagsBar.BorderArt): WoW Forever's bag bar
 -- (Camelot MainMenuBarBagButtons.xml) has a border (BorderArt) and
 -- dividers between the bags (Shared BagsBar.lua, UpdateDividers: frames
 -- from two pools, children of BagsBar anchored to the bag buttons wherever

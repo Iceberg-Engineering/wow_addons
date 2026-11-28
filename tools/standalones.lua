@@ -17,6 +17,6 @@ return {
     { name = "Hubbub", module = "Fathom_Chat", fathomOnly = { "FathomSetup.lua" }, shared = { "Fathom/Kit.lua", "Fathom/Secret.lua", "Standalone/Host.lua" }, fonts = "Fathom/media/fonts" },
     { name = "Huddle", module = "Fathom_LFG", fathomOnly = { "FathomSetup.lua" }, shared = { "Fathom/Kit.lua", "Fathom/Secret.lua", "Standalone/Host.lua" }, fonts = "Fathom/media/fonts" },
     { name = "Larder", module = "Fathom_Larder", fathomOnly = { "FathomSetup.lua" }, shared = { "Fathom/Kit.lua", "Fathom/Secret.lua", "Standalone/Host.lua" }, fonts = "Fathom/media/fonts" },
-    -- Not part of Fathom (Linus, 2026-11-23): ships its own folder as it is.
+    -- Not part of Fathom (2026-11-23): ships its own folder as it is.
     { name = "SealBark" },
 }

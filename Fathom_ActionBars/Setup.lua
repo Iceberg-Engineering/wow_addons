@@ -24,7 +24,7 @@ local _, ns = ...
 -- 476 tall and ran 58 into Fathom's minimap.
 -- Bar 1 pages (bar 1 to 6 with Shift+wheel, stance, form, possess); the
 -- others always show their own slots, as the game's do.
--- Bars 9 and 10 (Linus, 2026-11-24) are Fathom's only: action pages 9 and
+-- Bars 9 and 10 (2026-11-24) are Fathom's only: action pages 9 and
 -- 10 (slots 97 to 108 and 109 to 120), druid Bear Form and Moonkin Form:
 -- bar 1 switches to them in those forms (rogue stealth is page 7), while
 -- bars 9 and 10 always show their fixed slots. The game shows them on no

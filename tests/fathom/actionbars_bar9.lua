@@ -1,4 +1,4 @@
--- Action bars 9 and 10 (Linus, 2026-11-24): Fathom's own bars on action
+-- Action bars 9 and 10 (2026-11-24): Fathom's own bars on action
 -- pages 9 and 10 (slots 97 to 108 and 109 to 120), druid Bear Form and
 -- Moonkin Form; bar 1 switches to them in those forms. Off by default, movable in Edit Mode, no game bar to hide, keys
 -- through Fathom's own bindings (Fathom/Bindings.xml).

@@ -1,6 +1,6 @@
 -- Modules loaded by the core during its own ADDON_LOADED start even when
 -- the client doesn't pass them their own ADDON_LOADED (seen in game,
--- Linus 2026-11-24: Larder.lua:199 "attempt to index upvalue 'db'", and
+-- 2026-11-24: Larder.lua:199 "attempt to index upvalue 'db'", and
 -- Hubbub's settings window empty with no chat windows). The core calls
 -- each module's Host:OnLoaded right after LoadAddOn returns.
 local T = dofile("tests/lib/wow.lua")

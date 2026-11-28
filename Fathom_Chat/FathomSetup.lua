@@ -7,7 +7,7 @@ ns.host = Fathom.NewHost("Chat", { defaults = ns.DEFAULTS })
 local L = ns.host.L
 local Which = Fathom.Which
 
--- Which chat shows (Linus, 2026-11-24: every frame can be replaced or just
+-- Which chat shows (2026-11-24: every frame can be replaced or just
 -- hidden; roadmap R2.4): Hubbub's, the game's, both, or neither. The
 -- game's switches the module off (it unloads after a /reload); the other
 -- three keep it on and set Hubbub's showWindows and hideGame

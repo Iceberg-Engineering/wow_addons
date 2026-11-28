@@ -1,4 +1,4 @@
--- Action bars: when each bar shows (Linus, 2026-11-24). A per-bar choice
+-- Action bars: when each bar shows (2026-11-24). A per-bar choice
 -- (always, in combat, out of combat, on mouseover, hidden, custom macro
 -- conditions) set as the bar's secure visibility driver, out of combat
 -- only, after the bar's own hides (vehicles, pet battles); the mouseover

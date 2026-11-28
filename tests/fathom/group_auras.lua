@@ -361,7 +361,7 @@ T.check(tt.tip:find("Off: no tooltips on the icons.", 1, true), "its tip says wh
 T.check(not tt.tip:find("mouseover", 1, true), "and no longer that off is needed for mouseover casting")
 T.check(tt.tip:find("the change shows once that ends", 1, true), "and that a change can wait")
 T.eq(db.party.auras.tooltips, true, "party: on by default")
-T.eq(db.raid.auras.tooltips, true, "raid: on by default too (Linus, 2026-11-25)")
+T.eq(db.raid.auras.tooltips, true, "raid: on by default too (2026-11-25)")
 db.party.auras.buffs, db.party.auras.debuffs, db.party.auras.dispel = false, false, false
 T.check(not tt.enabledWhen(), "greyed with every icon row off")
 db.party.auras.buffs, db.party.auras.debuffs, db.party.auras.dispel = true, true, true

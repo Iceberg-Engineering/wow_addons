@@ -1,4 +1,4 @@
--- Fathom_ActionBars: when each bar shows (Linus, 2026-11-24). Per bar, the
+-- Fathom_ActionBars: when each bar shows (2026-11-24). Per bar, the
 -- setting `visibility`:
 --   always      shown (the default)
 --   combat      in combat only

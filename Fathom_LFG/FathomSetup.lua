@@ -10,7 +10,7 @@ ns.host = Fathom.NewHost("LFG", { defaults = defaults })
 local L = ns.host.L
 local Which = Fathom.Which
 
--- Which Looking For Group window shows (Linus, 2026-11-24: every frame can
+-- Which Looking For Group window shows (2026-11-24: every frame can
 -- be replaced or just hidden; roadmap R2.4), as Huddle's own modes, which
 -- its window's Options menu and /huddle mode set too: Fathom's is Huddle
 -- in place of the game's panel (replace), both is Huddle next to it

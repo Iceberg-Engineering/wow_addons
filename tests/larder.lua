@@ -971,7 +971,7 @@ local function suite(build)
         end
         check(r and r:IsShown(), "shown while levelling outside a city without an XP buff")
         eq(r.icon.texture, 1000000 + 21072, "shows the buff food it would eat")
-        -- The box fits its text (Linus, 2026-11-25: a wider font ran past
+        -- The box fits its text (2026-11-25: a wider font ran past
         -- the right edge): icon, gap, the wider line and padding.
         local function fits(box)
             local need = 9 + 26 + 8 + math.max(box.text:GetStringWidth(), box.sub:GetStringWidth()) + 12
@@ -1479,7 +1479,7 @@ local function suite(build)
         eq(ns.GroupBuffs.events.events.UNIT_SPELLCAST_SUCCEEDED[1], "player", "the player's casts only")
         advance(1)
         check(has("Power Word: Fortitude (1 missing)"), "a party member without Fortitude")
-        -- The box fits its rows (Linus, 2026-11-25): as wide as the widest
+        -- The box fits its rows (2026-11-25): as wide as the widest
         -- line, never narrower than before.
         do
             local g = ns.GroupBuffs.GetFrame()
