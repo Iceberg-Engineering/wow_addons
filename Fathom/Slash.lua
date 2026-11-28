@@ -148,6 +148,26 @@ ns.AddCommand("profile", "/fathom profile [help]", "say which profile is active,
     end
 end)
 
+-- /fathom fishing: the fishing sessions window of Quality of life (roadmap
+-- 5.13). It loads the module, with the fishing helper off too, so old
+-- sessions can still be read; the module then replaces this command with
+-- its own and the command is passed on.
+local function fishing(rest)
+    local m = ns.Modules.byKey.QoL
+    if not ns.Modules.IsEnabled("QoL") then
+        return ns.Print(("%s is off. Switch it on in /fathom."):format(m.title))
+    end
+    if not ns.Modules.Load("QoL") then
+        local s = ns.Modules.state.QoL
+        return ns.Print(("%s can't load: %s."):format(m.title, s and s.reason or "unknown"))
+    end
+    local real = ns.commands.fishing
+    if real and real ~= fishing then return real(rest) end
+    ns.Print(("%s didn't set up /fathom fishing."):format(m.title))
+end
+ns.AddCommand("fishing", "/fathom fishing [pole]",
+    "open your fishing sessions, or (pole) equip your best fishing pole and back", fishing)
+
 SLASH_FATHOM1 = "/fathom"
 SlashCmdList.FATHOM = function(msg)
     msg = strtrim(msg or "")

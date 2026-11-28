@@ -109,7 +109,7 @@ for _, cmd in ipairs({ "modules", "profile", "theme", "scale", "minimap", "perf"
 end
 local order = {}
 for _, line in ipairs(helpLines) do order[#order + 1] = line:match("/fathom (%l+) ") or line:match("/fathom (%l+)$") or "-" end
-T.eq(table.concat(order, ","), "-,modules,profile,theme,scale,minimap,perf,takeover,wizard,welcome", "in a fixed order")
+T.eq(table.concat(order, ","), "-,modules,profile,theme,scale,minimap,perf,takeover,wizard,welcome,fishing", "in a fixed order")
 for _, line in ipairs(ns.HelpLines()) do T.check(not line:find("|", 1, true), "no | in help (the game reads it as a code): " .. line) end
 SlashCmdList.FATHOM("perf now")
 T.eq(T.world.printed[#T.world.printed], "|cffff8000Fathom|r: Usage: /fathom perf.", "a command that takes nothing, given something: usage")

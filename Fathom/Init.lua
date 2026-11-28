@@ -137,7 +137,7 @@ end
 
 -- The help lines, "/fathom x - what it does", for chat and the About page.
 -- bind: /fathom bind comes with keybind mode (2.8).
-local HELP_ORDER = { modules = 1, profile = 2, theme = 3, scale = 4, minimap = 5, bind = 6, perf = 7, takeover = 8, wizard = 9, welcome = 10 }
+local HELP_ORDER = { modules = 1, profile = 2, theme = 3, scale = 4, minimap = 5, bind = 6, perf = 7, takeover = 8, wizard = 9, welcome = 10, fishing = 11 }
 function ns.HelpLines()
     local list = {}
     for i, c in ipairs(ns.commandList) do list[i] = c end

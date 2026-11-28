@@ -12,8 +12,14 @@
 --
 --   KeepCVar.Hide(module, cvar, off)  set cvar to off, keeping the value it
 --                                     had (only when it differs, and only the
---                                     first value: the player's own)
---   KeepCVar.Restore(cvar)            set the kept value back and forget it
+--                                     first value: the player's own) and the
+--                                     value Fathom set
+--   KeepCVar.Set                      the same, for a value that isn't "off"
+--                                     (the fishing helper's, 5.13)
+--   KeepCVar.Restore(cvar)            set the kept value back, only while the
+--                                     CVar still holds Fathom's value (a
+--                                     change the player made since wins), and
+--                                     forget it
 --   KeepCVar.Kept(cvar)               the kept value, or nil
 --   KeepCVar.PerCharacter(cvar)       the game keeps it per character
 -- Callers run Hide and Restore out of combat (host:RunOutOfCombat). At
@@ -78,8 +84,10 @@ function Keep.Hide(module, cvar, off)
             t = {}
             rawset(owner, "keptCVars", t)
         end
-        t[cvar] = { value = now, module = module }
+        t[cvar] = { value = now, module = module, set = off }
         added = t
+    else
+        find(cvar).set = off
     end
     if set(cvar, off) == false then
         if added then added[cvar] = nil end -- the game refused: nothing to give back
@@ -88,11 +96,26 @@ function Keep.Hide(module, cvar, off)
     return true
 end
 
+Keep.Set = Keep.Hide
+
+-- Two spellings of one value ("1" and "1.0" for a volume).
+local function same(a, b)
+    if a == b then return true end
+    local x, y = tonumber(a), tonumber(b)
+    return x ~= nil and x == y
+end
+
 function Keep.Restore(cvar)
     local e, store = find(cvar)
     if not e then return false end
     store[cvar] = nil
-    local _, set = api()
+    local get, set = api()
+    -- Kept before Fathom noted its own value (e.set nil): given back as
+    -- before. Otherwise only while the CVar still holds Fathom's value.
+    if e.set ~= nil and get then
+        local now = get(cvar)
+        if now ~= nil and not same(tostring(now), tostring(e.set)) then return true end
+    end
     if set and e.value ~= nil then set(cvar, e.value) end
     return true
 end

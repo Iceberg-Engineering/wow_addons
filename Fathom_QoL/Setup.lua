@@ -14,6 +14,12 @@
 --   DialogKey.lua  one key for dialogues: Space presses the popup's first
 --               button, the quest button or the first gossip line, and 1
 --               to 9 pick a line or a reward (5.12)
+--   FishingSessions.lua  catch sessions: casts and catches kept per
+--               character, with where and when (5.13)
+--   Fishing.lua  fishing: one key casts and reels in with a pole on, the
+--               bobber in reach and auto loot while fishing, a double
+--               right-click casts, and the fishing bar (5.13)
+--   FishingList.lua  the fishing sessions window and /fathom fishing (5.13)
 --   Page.lua    the settings page
 
 local _, ns = ...
@@ -29,6 +35,13 @@ ns.DEFAULTS.dialogKeyBind = "SPACE"
 ns.DEFAULTS.dialogNumbers = true
 ns.DEFAULTS.dialogSkip = { summons = true, duels = true, death = true, invites = true, votes = true, loot = true,
     travel = true }
+-- Fishing: its key, the louder splash, the double right-click, the
+-- sessions, and the list window's character filter.
+ns.DEFAULTS.fishingBind = "SPACE"
+ns.DEFAULTS.fishingSound = false
+ns.DEFAULTS.fishingDoubleClick = true
+ns.DEFAULTS.fishingSessions = true
+ns.DEFAULTS.fishingListAll = false
 
 ns.host = Fathom.NewHost("QoL", { defaults = ns.DEFAULTS })
 ns.L = ns.host.L

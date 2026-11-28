@@ -113,7 +113,7 @@ local function numbersOn() return on() and db().dialogNumbers and true or false 
 -- Another helper on the same key
 ---------------------------------------------------------------------------
 
--- The fishing helper (5.13) will bind the same key while a pole is on.
+-- The fishing helper (5.13, Fishing.lua) binds the same key while a pole is on.
 -- Only one priority binding may hold a key, so a helper sharing it
 -- registers { yield = function(key) end, reclaim = function(key) end }:
 -- yield(key) runs before the one-shot binding is set (out of combat), so

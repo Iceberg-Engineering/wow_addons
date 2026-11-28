@@ -113,7 +113,10 @@ local QOL_API = { "StaticPopup_Show", "StaticPopup_FindVisible", "DELETE_ITEM_CO
     "QuestFrameAcceptButton", "GetActiveTitle", "GossipFrame", "ScrollUtil", "ScrollBoxListMixin",
     "SecureActionButton_ShouldUseOnKeyDown", "SetOverrideBindingClick", "ClearOverrideBindings",
     "GetCurrentKeyBoardFocus", "IsModifierKeyDown", "GOSSIP_BUTTON_TYPE_OPTION", "GOSSIP_BUTTON_TYPE_ACTIVE_QUEST",
-    "GOSSIP_BUTTON_TYPE_AVAILABLE_QUEST" }
+    "GOSSIP_BUTTON_TYPE_AVAILABLE_QUEST",
+    -- Fishing (Fathom_QoL/Fishing.lua, FishingSessions.lua, roadmap 5.13).
+    "GetInventoryItemLink", "GetLootSlotType", "IsFishingLoot", "GetNumLootItems", "GetLootSlotLink",
+    "GetLootSlotInfo", "GetSubZoneText" }
 for _, name in ipairs(FATHOM_API) do QOL_API[#QOL_API + 1] = name end
 files["Fathom_QoL/**"] = { read_globals = QOL_API }
 files["Fathom_Probe/**"] = { globals = { "FathomProbeDB", "SLASH_FATHOMPROBE1", "SlashCmdList" }, read_globals = FATHOM_API }
