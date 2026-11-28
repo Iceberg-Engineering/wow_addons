@@ -97,6 +97,7 @@ Capture.GroupsForId = groupsForId
 ---------------------------------------------------------------------------
 
 local reported = {}
+local secretLine -- below
 
 local function emit(text, r, g, b, rec)
     local ok, err = pcall(Capture.sink, text, r, g, b, rec)
@@ -134,6 +135,48 @@ local TOKEN_EVENTS = {
     CHAT_MSG_IGNORED = true, CHAT_MSG_FILTERED = true, CHAT_MSG_RESTRICTED = true,
 }
 
+-- The channel tags the game's chat window puts in front of a line, for
+-- when its own line format (CHAT_<TYPE>_GET) is missing.
+local TAGS = {
+    GUILD = "CHAT_MSG_GUILD", OFFICER = "CHAT_MSG_OFFICER", PARTY = "CHAT_MSG_PARTY",
+    PARTY_LEADER = "CHAT_MSG_PARTY_LEADER", RAID = "CHAT_MSG_RAID", RAID_LEADER = "CHAT_MSG_RAID_LEADER",
+    RAID_WARNING = "CHAT_MSG_RAID_WARNING", INSTANCE_CHAT = "CHAT_MSG_INSTANCE_CHAT",
+    INSTANCE_CHAT_LEADER = "CHAT_MSG_INSTANCE_CHAT_LEADER",
+}
+Capture.TAGS = TAGS
+
+-- A line as the game's chat window writes it ("[Guild] [Name]: text",
+-- "[Name] says: text"), from parts that may be secret: the game's own line
+-- format, else the channel tag. Errors when the game refuses to join a
+-- secret into a string (the caller has it in a pcall).
+-- Lines whose text already names the sender.
+local NAMED_IN_TEXT = { TEXT_EMOTE = true, ACHIEVEMENT = true, GUILD_ACHIEVEMENT = true, GUILD_ITEM_LOOTED = true }
+
+secretLine = function(chatType, sender, text)
+    if NAMED_IN_TEXT[chatType] then return text end
+    if not (isSecret(sender) or (type(sender) == "string" and sender ~= "")) then
+        local tag = TAGS[chatType] and _G[TAGS[chatType]]
+        if type(tag) == "string" and tag ~= "" then return "[" .. tag .. "] " .. text end
+        return text
+    end
+    local name = sender
+    if Ambiguate then
+        -- Guild members without their realm, as the game shows them.
+        local ok, short = pcall(Ambiguate, sender, chatType == "GUILD" and "guild" or "none")
+        if ok and type(short) == "string" then name = short end
+    end
+    local fmt = _G["CHAT_" .. chatType .. "_GET"]
+    if type(fmt) == "string" and fmt:find("%s", 1, true) then
+        -- An emote names its sender without brackets ("Bo waves").
+        local who = chatType == "EMOTE" and name or ("[" .. name .. "]")
+        local ok, head = pcall(string.format, fmt, who)
+        if ok and type(head) == "string" then return head .. text end
+    end
+    local tag = TAGS[chatType] and _G[TAGS[chatType]]
+    local head = (type(tag) == "string" and tag ~= "") and ("[" .. tag .. "] ") or ""
+    return head .. "[" .. name .. "]: " .. text
+end
+
 local function fallbackLine(event, ...)
     local text, sender = ...
     if text == nil or TOKEN_EVENTS[event] then return end
@@ -144,6 +187,13 @@ local function fallbackLine(event, ...)
     if not isSecret(text) and not isSecret(sender) and type(sender) == "string" and sender ~= ""
         and type(text) == "string" then
         text = "[" .. sender .. "]: " .. text
+    elseif isSecret(text) or isSecret(sender) then
+        -- In a boss fight or a rated match the game hides chat from addons:
+        -- the text and the sender are secret and the formatter fails. Still
+        -- say who wrote it, and where ("[Guild]"), if the game lets addon
+        -- code join a secret into a string; if it refuses, the bare text.
+        local ok, line = pcall(secretLine, chatType, sender, text)
+        if ok then text = line end
     end
     return text, r, g, b
 end

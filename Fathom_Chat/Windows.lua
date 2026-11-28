@@ -126,6 +126,8 @@ end
 -- Lines
 ---------------------------------------------------------------------------
 
+local function join(a, b) return a .. b end
+
 local function display(view, e)
     local text = e.text
     if type(text) == "string" and not ns.Capture.IsSecret(text) then
@@ -135,6 +137,13 @@ local function display(view, e)
             text = "|cff" .. UI.hex(UI.DIM) .. "|H" .. Core.LINE_LINK .. e.seq .. "|h"
                 .. date(profile.timestamps, e.time) .. "|h|r " .. text
         end
+    elseif ns.Capture.IsSecret(text) and profile.timestamps ~= "none" then
+        -- A secret line (chat the game hides in a boss fight) gets its time
+        -- too, as plain text with no copy link (it can't be copied), if the
+        -- game lets addon code join a secret into a string.
+        local stamp = "|cff" .. UI.hex(UI.DIM) .. date(profile.timestamps, e.time) .. "|r "
+        local ok, joined = pcall(join, stamp, text)
+        if ok then text = joined end
     end
     view:AddMessage(text, e.r, e.g, e.b)
 end
@@ -204,7 +213,10 @@ Windows.OwnLink = ownLink
 
 local function safeDisplay(view, e)
     local ok = pcall(display, view, e)
-    if not ok then pcall(view.AddMessage, view, e.text, e.r, e.g, e.b) end
+    if not ok then
+        Windows.displayFailures = (Windows.displayFailures or 0) + 1 -- (tests)
+        pcall(view.AddMessage, view, e.text, e.r, e.g, e.b)
+    end
 end
 
 -- A new chat line, from Capture.
