@@ -35,7 +35,7 @@ local FATHOM_API = {
     "UnitThreatSituation", "IsInInstance", "IsEncounterInProgress", "C_ChallengeMode", "issecrettable",
     -- The aura container for addons (Blizzard_AuraContainer; Fathom/AuraRow.lua, roadmap 2.14).
     "C_XMLUtil", "AuraContainerSortMethod", "AuraContainerSortDirection", "CustomAuraContainerAuraProcessingPolicy", "AnchorUtil",
-    "canaccesstable", "C_ClickBindings", "ToggleClickBindingFrame", "AbbreviateNumbers", "UnitHealthPercent", "CurveConstants", "GetUnitEmpowerHoldAtMaxTime", "GetUnitEmpowerStageDuration", "UnitCastingDuration", "UnitChannelDuration", "UnitEmpoweredChannelDuration", "UnitGetDetailedHealPrediction",
+    "canaccesstable", "C_ClickBindings", "ToggleClickBindingFrame", "AbbreviateNumbers", "Ambiguate", "UnitHealthPercent", "CurveConstants", "GetUnitEmpowerHoldAtMaxTime", "GetUnitEmpowerStageDuration", "UnitCastingDuration", "UnitChannelDuration", "UnitEmpoweredChannelDuration", "UnitGetDetailedHealPrediction",
 }
 files["Fathom/**"] = { globals = { "Fathom", "FathomDB", "FathomCharDB", "SlashCmdList", "SLASH_FATHOM1", "BINDING_HEADER_FATHOM", "BINDING_NAME_FATHOM_LFG_TOGGLE", "Fathom_OnAddonCompartmentClick", "Fathom_OnAddonCompartmentEnter", "Fathom_OnAddonCompartmentLeave" }, read_globals = FATHOM_API }
 files["Fathom_*/**"] = { globals = { "SlashCmdList" }, read_globals = FATHOM_API }

@@ -130,7 +130,12 @@ function GetTime() return now end
 time, date = os.time, os.date
 -- A real secret is still a string; this one is a marked string.
 local SECRET = "<secret text>"
-function issecretvalue(v) return v == SECRET end
+-- A string joined from a secret is secret too, as in the game. HARD is a
+-- secret the game won't let addon code join into a string.
+local HARD = setmetatable({}, { __concat = function() error("attempt to concatenate a secret value") end })
+function issecretvalue(v)
+    return v == HARD or (type(v) == "string" and v:find(SECRET, 1, true) ~= nil)
+end
 local cvars = { whisperMode = "popout_and_inline" }
 function GetCVar(k) return cvars[k] end
 function SetCVar(k, v) cvars[k] = v end
@@ -489,7 +494,29 @@ formatterFails = true
 capture.scripts.OnEvent(capture, "CHAT_MSG_SAY", "plain", "Cy")
 eq(last(general), "[Cy]: plain", "fallback line when the formatter fails")
 capture.scripts.OnEvent(capture, "CHAT_MSG_SAY", SECRET, SECRET)
-check(last(general) == SECRET, "secret text shown as is, never read")
+eq(last(general), "[" .. SECRET .. "]: " .. SECRET, "secret sender and text: still who wrote it, never read")
+CHAT_MSG_GUILD = "Guild"
+capture.scripts.OnEvent(capture, "CHAT_MSG_GUILD", SECRET, SECRET)
+eq(last(general), "[Guild] [" .. SECRET .. "]: " .. SECRET, "a secret guild line keeps its channel tag")
+capture.scripts.OnEvent(capture, "CHAT_MSG_GUILD", SECRET, "Bo")
+eq(last(general), "[Guild] [Bo]: " .. SECRET, "a secret text with a readable sender")
+CHAT_GUILD_GET = "|Hchannel:GUILD|h[Guild]|h %s: "
+CHAT_SAY_GET = "%s says: "
+capture.scripts.OnEvent(capture, "CHAT_MSG_GUILD", SECRET, SECRET)
+eq(last(general), "|Hchannel:GUILD|h[Guild]|h [" .. SECRET .. "]: " .. SECRET, "the game's own line format when it has one")
+capture.scripts.OnEvent(capture, "CHAT_MSG_SAY", "hello", SECRET)
+eq(last(general), "[" .. SECRET .. "] says: hello", "a secret sender with readable text")
+Ambiguate = function(name, ctx) return ctx == "guild" and (name:gsub("%-.*", "")) or name end
+capture.scripts.OnEvent(capture, "CHAT_MSG_GUILD", SECRET, "Bo-Realm")
+eq(last(general), "|Hchannel:GUILD|h[Guild]|h [Bo]: " .. SECRET, "guild names without their realm, as the game shows them")
+CHAT_EMOTE_GET = "%s "
+capture.scripts.OnEvent(capture, "CHAT_MSG_EMOTE", SECRET, "Bo")
+eq(last(general), "Bo " .. SECRET, "an emote names its sender without brackets")
+capture.scripts.OnEvent(capture, "CHAT_MSG_TEXT_EMOTE", SECRET, "Bo")
+eq(last(general), SECRET, "a text emote already names its sender")
+Ambiguate, CHAT_GUILD_GET, CHAT_SAY_GET, CHAT_MSG_GUILD, CHAT_EMOTE_GET = nil, nil, nil, nil, nil
+capture.scripts.OnEvent(capture, "CHAT_MSG_SAY", HARD, HARD)
+check(last(general) == HARD, "a secret the game won't join: shown as is, no error")
 formatterFails = false
 
 -- Channel notices use the formatter's input box: a stand-in, not the game's.
@@ -580,6 +607,16 @@ profile.timestamps = "%H:%M"
 Windows.Build(profile)
 local stamped = last(general)
 check(type(stamped) == "string" and stamped:find("|r ", 1, true) ~= nil, "timestamp prefix added")
+formatterFails = true
+capture.scripts.OnEvent(capture, "CHAT_MSG_SAY", SECRET, SECRET)
+local sl = last(general)
+check(issecretvalue(sl) and sl:find("|r [" .. SECRET .. "]", 1, true) ~= nil, "a secret line gets its time too")
+check(not sl:find("|H", 1, true), "with no copy link")
+local failures = Windows.displayFailures or 0
+capture.scripts.OnEvent(capture, "CHAT_MSG_SAY", HARD, HARD)
+check(last(general) == HARD, "a secret the game won't join: no time")
+eq(Windows.displayFailures or 0, failures, "and drawn without a failed first try")
+formatterFails = false
 
 -- Temporary whisper windows get the same treatment.
 local cf4 = gameFrame("ChatFrame4", 4)

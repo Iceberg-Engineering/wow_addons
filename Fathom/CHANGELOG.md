@@ -4,6 +4,10 @@ All notable changes to Fathom. Versions follow [Semantic Versioning](https://sem
 
 ## 0.1.2 (unreleased)
 
+### Chat, group finder and Larder
+
+- Chat: in a boss fight, where the game hides chat from addons, a chat line now keeps its time, its channel (such as [Guild] or [Party]) and who wrote it, instead of showing only the words. The name is plain text there, not a link you can click. This needs the game to let addons join hidden text into a line; if it doesn't, those lines stay as they were.
+
 ### Party and raid frames
 
 - Fixed an error at login with the party and raid frames on (AuraRow.lua:528, "attempt to call a nil value"), which stopped the dispel highlight being set up.
