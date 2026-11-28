@@ -3472,7 +3472,7 @@ function T.doLoad(name)
     a.loading = nil
     W.loaded[name] = true
     -- W.nestedLoadedLost: an addon loaded during another's ADDON_LOADED
-    -- doesn't get its own (seen in game with Fathom's modules, the maintainer
+    -- doesn't get its own (seen in game with Fathom's modules,
     -- 2026-11-24): code must not rely on that event alone.
     if not (W.nestedLoadedLost and (W.inAddonLoaded or 0) > 0) then
         W.inAddonLoaded = (W.inAddonLoaded or 0) + 1
