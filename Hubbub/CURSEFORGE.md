@@ -16,7 +16,8 @@ Take them in game at 1920×1080 with the game's UI scale at its default and Hubb
 
 | # | Placeholder | File | What to show |
 | --- | --- | --- | --- |
-| 1 | `IMAGE_WINDOW_URL` | `hubbub-window.png` | The chat window with General, Loot and Guild tabs, General open with a few lines (an item link, a class-coloured name, a timestamp), and one unread tab lit up |
-| 2 | `IMAGE_SETTINGS_URL` | `hubbub-settings.png` | The settings window (`/hubbub`) on the Chat tabs tab, with the list of what the selected tab shows |
-| 3 | | `hubbub-windows.png` | Two windows: a tab moved to its own window (right-click a tab), for the Images tab only |
-| 4 | | `hubbub-alt.png` | The same tabs on a second character, for the Images tab only |
+| 1 | | `hubbub-window.png` (still to take) | The chat window with General, Loot and Guild tabs, General open with a few lines (an item link, a class-coloured name, a timestamp), and one unread tab lit up |
+| 2 | `IMAGE_SETTINGS_URL` | `hubbub-settings.png` (taken) | The settings window (`/hubbub`) on the Chat tabs tab, with the list of what the selected tab shows |
+| 3 | `IMAGE_WHISPERS_URL` | `hubbub-whispers.png` (taken) | The settings window on the Whispers and history tab |
+| 4 | | `hubbub-windows.png` | Two windows: a tab moved to its own window (right-click a tab), for the Images tab only |
+| 5 | | `hubbub-alt.png` | The same tabs on a second character, for the Images tab only |
