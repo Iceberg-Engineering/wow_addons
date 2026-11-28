@@ -6,7 +6,7 @@ All notable changes to Fathom. Versions follow [Semantic Versioning](https://sem
 
 ### Quality of life
 
-- A new helper, Show keys on the cooldown manager: each spell icon on the game's cooldown manager (its Essential and Utility rows) shows the key you press for that spell, in the corner of the icon and written the same short way as on Fathom's action bars. It finds the spell on Fathom's bars or the game's, as another rank of the spell or in a macro too, and follows bar 1 as it pages or changes with a stance or form. A spell on no button with a key shows nothing. Off until you tick it.
+- A new helper, Show keys on the cooldown manager: each spell icon on the game's cooldown manager (its Essential and Utility rows) shows the key you press for that spell, in the corner of the icon and written the same short way as on Fathom's action bars. It finds the spell on Fathom's bars or the game's, even as another rank or inside a macro. It follows bar 1 as it pages or changes with a stance or form. A spell on no button with a key shows nothing. Off until you tick it.
 
 ### Chat
 

@@ -51,6 +51,15 @@
 -- (registered only while the helper is on), coalesced into one redraw at
 -- the next frame through the core's shared flush (Fathom.UnitBars.Queue).
 -- No OnUpdate of its own, no polling; a few dozen icons at most.
+--
+-- What is worked out is kept, since the viewers lay out again often (every
+-- full aura update of the player or the target, CooldownViewer.lua:1813)
+-- while bindings and bars rarely change: each spell's text until any of
+-- Keys.EVENTS comes or Fathom's bar 1 changes page, and the read of all
+-- 180 slots until a slot, a macro or the spells change (Keys.RESCAN). A
+-- redraw after a layout alone only puts the kept text on the icons. Both
+-- are kept only from a redraw, which runs only while the helper is on and
+-- its events come in, so they can't go stale while it is off.
 
 local _, ns = ...
 local host = ns.host
@@ -65,7 +74,11 @@ Keys.VIEWERS = { "EssentialCooldownViewer", "UtilityCooldownViewer" }
 -- Registered while the helper is on: bindings, what the bars hold, bar 1's
 -- page (paging, stances and forms), macros and spells learned.
 Keys.EVENTS = { "UPDATE_BINDINGS", "ACTIONBAR_SLOT_CHANGED", "ACTIONBAR_PAGE_CHANGED", "UPDATE_BONUS_ACTIONBAR",
-    "UPDATE_SHAPESHIFT_FORM", "UPDATE_MACROS", "SPELLS_CHANGED", "PLAYER_ENTERING_WORLD" }
+    "UPDATE_SHAPESHIFT_FORM", "UPDATE_VEHICLE_ACTIONBAR", "UPDATE_OVERRIDE_ACTIONBAR", "UPDATE_POSSESS_BAR",
+    "UPDATE_MACROS", "SPELLS_CHANGED", "PLAYER_ENTERING_WORLD" }
+-- Of those, the ones that change what the slots hold: the slot read is
+-- made again.
+Keys.RESCAN = { ACTIONBAR_SLOT_CHANGED = true, UPDATE_MACROS = true, SPELLS_CHANGED = true }
 -- The last action slot read when looking for another rank or a macro
 -- (bars 6 to 8 end at 180).
 Keys.LAST_SLOT = 180
@@ -94,6 +107,11 @@ local labels = setmetatable({}, { __mode = "k" })
 -- [cooldownID] = the text last worked out for it.
 local cache = {}
 Keys.cache = cache
+-- [spellID] = its text, kept until something it depends on changes.
+local texts = {}
+-- Bumped when the theme (and with it the font) changes: each label sets
+-- its font again when its size or this differs from what it last used.
+local fontGen = 0
 -- [viewer] = true once its methods are hooked.
 local hookedViewers = setmetatable({}, { __mode = "k" })
 local headerHooked = false
@@ -125,7 +143,10 @@ local function fathomPage()
     if not headerHooked and not InCombatLockdown() and type(header.HookScript) == "function" then
         headerHooked = true
         header:HookScript("OnAttributeChanged", function(_, name)
-            if name == "page" and isOn() then Keys.Queue() end
+            if name == "page" and isOn() then
+                Keys.Forget()
+                Keys.Queue()
+            end
         end)
     end
     return number(header:GetAttribute("page")) or 1
@@ -151,11 +172,15 @@ local function gamePage()
     return page
 end
 
--- Bar 1's page now; during a redraw, worked out once for all icons.
+-- Bar 1's page now; during a redraw, worked out once (the first time a
+-- spell's text isn't kept) for all icons.
 local bar1Page = false
+local drawing = false
 function Keys.Bar1Page()
     if bar1Page then return bar1Page end
-    return (fathomBarOn("bar1") and fathomPage() or gamePage()) or 1
+    local page = (fathomBarOn("bar1") and fathomPage() or gamePage()) or 1
+    if drawing then bar1Page = page end
+    return page
 end
 
 -- The first key bound to a binding command, or nil.
@@ -233,11 +258,10 @@ local function slotSpell(slot)
     return nil
 end
 
--- Every slot's spell, read only when needed and then once per redraw
+-- Every slot's spell, read only when needed and kept until Keys.RESCAN
 -- (false: not read): { id = { [spellID] = slots }, base = ...,
 -- name = { [name] = slots } }.
 local scan = false
-local drawing = false
 local function add(map, k, slot)
     local list = map[k]
     if not list then
@@ -263,9 +287,18 @@ local function scanned()
     return found
 end
 
+-- Drop what was worked out: every spell's text, and with rescan the slot
+-- read too.
+function Keys.Forget(rescan)
+    wipe(texts)
+    if rescan then scan = false end
+end
+
 -- The short key text for a (readable) spell ID: "" when it is on no
--- button with a key.
+-- button with a key. Kept per spell from a redraw (above).
 function Keys.TextFor(spell)
+    local kept = texts[spell]
+    if kept then return kept end
     local key = firstKey(findSlots(spell))
     if not key then
         local s = scanned()
@@ -275,7 +308,9 @@ function Keys.TextFor(spell)
         local name = not key and nameOf(spell)
         if name then key = firstKey(s.name[name]) end
     end
-    return key and Fathom.ShortKey(key) or ""
+    local text = key and Fathom.ShortKey(key) or ""
+    if drawing then texts[spell] = text end
+    return text
 end
 
 ---------------------------------------------------------------------------
@@ -321,10 +356,16 @@ local function drawItem(item)
     end
     f = f or labelFor(item)
     -- The item's own size (its scale applies to Fathom's frame too); the
-    -- font again each time, so a theme change shows at the next redraw.
+    -- font set only when that or the theme changed.
     local size = math.max(Keys.MIN_SIZE, math.floor((number(item:GetWidth()) or 36) * Keys.TEXT_RATIO + 0.5))
-    host:SetFont(f.text, "mono", size, "OUTLINE")
-    f.text:SetText(text)
+    if f.size ~= size or f.fontGen ~= fontGen then
+        host:SetFont(f.text, "mono", size, "OUTLINE")
+        f.size, f.fontGen = size, fontGen
+    end
+    if f.shown ~= text then
+        f.text:SetText(text)
+        f.shown = text
+    end
     f:Show()
 end
 
@@ -345,11 +386,9 @@ end
 -- Every icon's key now.
 function Keys.Redraw()
     if not isOn() then return Keys.Clear() end
-    scan, bar1Page = false, false
-    bar1Page = Keys.Bar1Page()
-    drawing = true
+    bar1Page, drawing = false, true
     ns.safe(eachItem, drawItem)
-    drawing, scan, bar1Page = false, false, false
+    bar1Page, drawing = false, false
 end
 
 -- One redraw at the next frame, however often this is called before it.
@@ -398,7 +437,10 @@ function Keys.Listen()
                     events:UnregisterEvent("ADDON_LOADED")
                 end
             end
-            if isOn() then Keys.Queue() end
+            if isOn() then
+                Keys.Forget(Keys.RESCAN[event])
+                Keys.Queue()
+            end
         end)
     end
     if not events then return end
@@ -412,8 +454,15 @@ function Keys.Listen()
     -- client where they load later, wait for them.
     events.addonWait = on and not Keys.Hook()
     if events.addonWait then events:RegisterEvent("ADDON_LOADED") else events:UnregisterEvent("ADDON_LOADED") end
+    -- Nothing kept from before it was off: no events said what changed.
+    Keys.Forget(true)
     if on then Keys.Queue() else Keys.Clear() end
 end
+
+host:On("THEME_CHANGED", function()
+    fontGen = fontGen + 1
+    if isOn() then Keys.Queue() end
+end)
 
 -- For the tests: whether the events are registered, and an item's label.
 function Keys.Listening()

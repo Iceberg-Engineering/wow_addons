@@ -138,12 +138,12 @@ T.nextFrame()
 T.eq(redraws, 1, "one redraw for them all")
 T.nextFrame()
 T.eq(redraws, 1, "and nothing after: no polling")
-for _, e in ipairs({ "UPDATE_BINDINGS", "ACTIONBAR_SLOT_CHANGED", "ACTIONBAR_PAGE_CHANGED", "UPDATE_BONUS_ACTIONBAR",
-    "UPDATE_SHAPESHIFT_FORM", "UPDATE_MACROS", "SPELLS_CHANGED", "PLAYER_ENTERING_WORLD" }) do
+T.eq(#Keys.EVENTS, 11, "the events it listens to")
+for _, e in ipairs(Keys.EVENTS) do
     T.fire(e)
     T.nextFrame()
 end
-T.eq(redraws, 9, "each event it listens to redraws")
+T.eq(redraws, 1 + #Keys.EVENTS, "each event it listens to redraws")
 Keys.Redraw = realRedraw
 
 -- Rebinding updates the text.
@@ -240,6 +240,7 @@ T.eq(key("Essential", 2), "3", "back on page 1")
 -- The icon's spell is rank 1; the bar holds rank 4 (same name).
 W.actions[63] = { spell = 8406 }
 W.bindings.MULTIACTIONBAR1BUTTON3 = { "ALT-3" }
+T.fire("ACTIONBAR_SLOT_CHANGED", 63) -- as the client, when a spell is placed
 V.set("Essential", { { id = 6, spell = 116 } })
 T.nextFrame()
 T.eq(key("Essential", 1), "A3", "another rank on the bar, found by its name")
@@ -260,6 +261,7 @@ T.eq(key("Essential", 1), "", "taken off the bar: no text")
 W.actions[64] = { macro = 5 }
 V.macroSpells[5] = 1953
 W.bindings.MULTIACTIONBAR1BUTTON4 = { "NUMPAD4" }
+T.fire("ACTIONBAR_SLOT_CHANGED", 64)
 V.set("Essential", { { id = 2, spell = 1953 } })
 T.nextFrame()
 T.eq(key("Essential", 1), "N4", "a macro that casts the spell gives its key")
@@ -282,6 +284,92 @@ W.actions[64], W.actions[70] = nil, nil
 T.fire("ACTIONBAR_SLOT_CHANGED", 0)
 T.nextFrame()
 T.eq(key("Essential", 1), "", "nowhere: no text")
+
+---------------------------------------------------------------------------
+-- Kept between redraws: the viewers lay out again often
+---------------------------------------------------------------------------
+-- One spell with a key on bar 2, one on no bar (so the slots are read).
+W.actions[61] = { spell = 133 }
+W.bindings.MULTIACTIONBAR1BUTTON1 = { "SHIFT-1" }
+T.fire("ACTIONBAR_SLOT_CHANGED", 61)
+V.set("Essential", { { id = 1, spell = 133 }, { id = 2, spell = 1953 } })
+T.nextFrame()
+T.eq(key("Essential", 1), "S1", "drawn")
+local calls = {}
+local function counted(tbl, name, label)
+    local real = tbl[name]
+    tbl[name] = function(...)
+        calls[label] = (calls[label] or 0) + 1
+        return real(...)
+    end
+    return function() tbl[name] = real end
+end
+local undo = {
+    counted(_G, "GetActionInfo", "slots"), counted(C_ActionBar, "FindSpellActionButtons", "find"),
+    counted(_G, "GetBindingKey", "keys"), counted(C_Spell, "GetSpellName", "names"),
+    counted(C_ActionBar, "GetActionBarPage", "page"), counted(ns.host, "SetFont", "fonts"),
+}
+local function reads(label) return calls[label] or 0 end
+local function reset() calls = {} end
+-- The game lays out again (a full aura update, say) five times.
+for _ = 1, 5 do
+    T.secure(function() V.viewers.Essential:RefreshLayout() end)
+    T.nextFrame()
+end
+T.eq(reads("slots"), 0, "five layouts: no slot read again")
+T.eq(reads("find"), 0, "no spell looked up again")
+T.eq(reads("keys"), 0, "no binding read again")
+T.eq(reads("names"), 0, "no spell name read again")
+T.eq(reads("page"), 0, "bar 1's page not worked out again")
+T.eq(reads("fonts"), 0, "and no font set again")
+T.eq(key("Essential", 1), "S1", "the kept text is on the icon")
+T.eq(key("Essential", 2), "", "and none on the other")
+-- A binding or page change works the text out again, with the slots kept.
+reset()
+T.fire("UPDATE_BINDINGS")
+T.nextFrame()
+T.check(reads("find") > 0 and reads("keys") > 0, "a binding change works the keys out again")
+T.eq(reads("slots"), 0, "with the slot read kept")
+reset()
+T.fire("UPDATE_SHAPESHIFT_FORM")
+T.nextFrame()
+T.eq(reads("page"), 1, "a form change: bar 1's page worked out once for all icons")
+T.eq(reads("slots"), 0, "and the slots not read again")
+-- A slot, a macro or the spells changing reads the slots again, once.
+for _, e in ipairs({ "ACTIONBAR_SLOT_CHANGED", "UPDATE_MACROS", "SPELLS_CHANGED" }) do
+    reset()
+    T.fire(e)
+    T.fire(e)
+    T.nextFrame()
+    T.eq(reads("slots"), Keys.LAST_SLOT, e .. ": the slots read again, once")
+end
+-- The theme changing sets the font again, once per label.
+reset()
+F.bus.Fire("THEME_CHANGED", F.theme)
+T.nextFrame()
+T.eq(key("Utility", 1), "C2", "(a label on the Utility viewer too)")
+T.eq(reads("fonts"), 2, "a theme change sets each shown label's font again, once")
+T.eq(reads("slots"), 0, "and reads nothing")
+-- A bigger icon: its label gets the bigger size.
+reset()
+V.items("Essential")[1]:SetSize(64, 64)
+T.secure(function() V.viewers.Essential:RefreshData() end)
+T.nextFrame()
+T.eq(reads("fonts"), 1, "an icon's size changing sets its font again")
+T.eq((select(2, Keys.LabelOf(V.items("Essential")[1]).text:GetFont())), 18, "at its new size")
+V.items("Essential")[1]:SetSize(50, 50)
+for _, fn in ipairs(undo) do fn() end
+
+-- Outside a redraw nothing is kept: a slot changing with no event between
+-- two looks (as while the helper is off) is seen at once.
+Keys.Forget(true)
+T.eq(Keys.TextFor(1953), "", "Blink on no bar")
+W.actions[66] = { macro = 8, macroSpell = 1953 }
+W.bindings.MULTIACTIONBAR1BUTTON6 = { "Z" }
+T.eq(Keys.TextFor(1953), "Z", "put in a bound macro: seen by the next look")
+W.actions[66] = nil
+T.fire("ACTIONBAR_SLOT_CHANGED", 66)
+T.nextFrame()
 
 ---------------------------------------------------------------------------
 -- A secret spell ID keeps the cached text
