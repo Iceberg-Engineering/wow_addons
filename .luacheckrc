@@ -100,7 +100,10 @@ local GEAR_API = { "GetInventoryItemLink", "GetInventoryItemDurability", "GetInv
     "PaperDollItemSlotButton_Update", "PaperDollFrame", "CharacterFrame" }
 for _, name in ipairs(FATHOM_API) do GEAR_API[#GEAR_API + 1] = name end
 files["Fathom_Gear/**"] = { read_globals = GEAR_API }
-local QOL_API = { "StaticPopup_Show", "StaticPopup_FindVisible", "DELETE_ITEM_CONFIRM_STRING" }
+local QOL_API = { "StaticPopup_Show", "StaticPopup_FindVisible", "DELETE_ITEM_CONFIRM_STRING",
+    "GetNumQuestChoices", "GetQuestItemLink", "GetQuestItemInfo", "GetQuestItemInfoLootType", "GetItemInfo",
+    "GetMoneyString", "C_CurrencyInfo", "QuestInfo_Display", "QuestInfo_ShowRewards", "QuestInfoFrame",
+    "QuestInfoRewardsFrame", "DUIQuestFrame" }
 for _, name in ipairs(FATHOM_API) do QOL_API[#QOL_API + 1] = name end
 files["Fathom_QoL/**"] = { read_globals = QOL_API }
 files["Fathom_Probe/**"] = { globals = { "FathomProbeDB", "SLASH_FATHOMPROBE1", "SlashCmdList" }, read_globals = FATHOM_API }

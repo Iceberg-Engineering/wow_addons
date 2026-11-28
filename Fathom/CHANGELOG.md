@@ -16,6 +16,10 @@ All notable changes to Fathom. Versions follow [Semantic Versioning](https://sem
 
 - Deleting all the text in the settings search box no longer takes you out of the box: you go back to the page you were on and can type a new search straight away.
 
+### Quality of life
+
+- A new helper, Mark the reward that sells for the most: when you turn in a quest that lets you pick one of several rewards, a small gold coin marks the one a vendor pays the most for (its sell price times how many you get; on a tie, each of them). It works on the game's quest window and on DialogueUI's. A second switch, Name the best-selling reward in chat, says once in chat which one it is (and how many you get) and what it sells for. Both are off until you tick them.
+
 ## 0.1.1 (2026-11-26)
 
 ### Settings, looks and profiles

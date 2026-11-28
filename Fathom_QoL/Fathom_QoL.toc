@@ -9,4 +9,5 @@
 
 Setup.lua
 Delete.lua
+Coin.lua
 Page.lua
