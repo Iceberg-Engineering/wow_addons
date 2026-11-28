@@ -344,7 +344,7 @@ end
 -- This addon's files have loaded: set up. From its own ADDON_LOADED, or
 -- (inside Fathom) from the core right after it loads the module, as the
 -- client may not pass a load-on-demand addon its own ADDON_LOADED when it
--- is loaded during another addon's (Linus, 2026-11-24). The event, when it
+-- is loaded during another addon's (2026-11-24). The event, when it
 -- comes, is during the load and so first; the core's call then does nothing.
 -- Inside Fathom a late event does nothing either; a standalone sets up again
 -- on every ADDON_LOADED of its own, as before.

@@ -166,7 +166,7 @@ end
 -- true), tooltipInCombat (default true), motion (the icons take the
 -- pointer, for their tooltip; default true. Off: no aura tooltip, the
 -- pointer stays on the frame under them. @mouseover macros reach the unit
--- either way on party frames, in game: Linus 2026-11-25).
+-- either way on party frames, in game: 2026-11-25).
 function AuraRow.Look(opts)
     opts = opts or {}
     local t = ns.theme or ns.Themes.builtin.raidsage

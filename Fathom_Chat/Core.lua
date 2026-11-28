@@ -825,7 +825,7 @@ local SERVER_CHANNELS = {
     newcomerchat = true, tradelocal = true,
 }
 
--- The game channels Forever has, the only ones a tab offers (Linus,
+-- The game channels Forever has, the only ones a tab offers (the maintainer,
 -- 2026-11-25: "only general, localdefense, services, trade, Tradelocal
 -- should be available"). "trade (services)" is the Services channel under
 -- the name the game uses for it in chat lines (Capture keys lines by the

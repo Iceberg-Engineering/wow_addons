@@ -131,7 +131,7 @@ local CARRIES = {
 }
 local RELOAD = " " .. L["A game frame you hide comes back only after a reload."]
 
--- Which frame shows (Linus, 2026-11-24: every frame can be replaced or
+-- Which frame shows (2026-11-24: every frame can be replaced or
 -- just hidden): the core's choice (Fathom/Which.lua) over enabled and
 -- hideGame.
 local Which = Fathom.Which

@@ -136,7 +136,7 @@ end
 -- after its LoadAddOn of the module returns (Modules.Load). Modules set up
 -- there rather than on their own ADDON_LOADED alone: the client may not
 -- pass that event to a module loaded during the core's own ADDON_LOADED
--- (seen in game, Linus 2026-11-24). Already loaded: now.
+-- (seen in game, 2026-11-24). Already loaded: now.
 function Host:OnLoaded(fn)
     if ns.Modules.IsLoaded(self.key) then return ns.CallWithStack(fn) end
     self.loadedFns = self.loadedFns or {}

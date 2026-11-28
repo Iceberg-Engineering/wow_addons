@@ -1,6 +1,6 @@
 name: CI
 
-# Kept small on purpose (Linus, 2026-11-24: minimize CI minutes):
+# Kept small on purpose (2026-11-24: minimize CI minutes):
 # - Pull requests only. A branch is rebased onto the current main and tested
 #   right before its "Rebase and merge", so main gets the same trees a PR
 #   already tested (new SHAs, same content); no second run on main. Run it

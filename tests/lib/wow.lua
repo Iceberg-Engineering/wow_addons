@@ -1758,7 +1758,7 @@ function T.reset()
     -- the mock's GUIDs are "Player-1-<name>". Anything else (a bare name, as
     -- older clients took) is not a character: the call acts on every
     -- character, as with none, which is what the client did with Fathom's
-    -- name-keyed calls in game (Linus, 2026-11-24).
+    -- name-keyed calls in game (2026-11-24).
     local function bare(character)
         if character == nil then return nil end
         local name = tostring(character):match("^Player%-%d+%-(.+)$")
@@ -3472,7 +3472,7 @@ function T.doLoad(name)
     a.loading = nil
     W.loaded[name] = true
     -- W.nestedLoadedLost: an addon loaded during another's ADDON_LOADED
-    -- doesn't get its own (seen in game with Fathom's modules, Linus
+    -- doesn't get its own (seen in game with Fathom's modules, the maintainer
     -- 2026-11-24): code must not rely on that event alone.
     if not (W.nestedLoadedLost and (W.inAddonLoaded or 0) > 0) then
         W.inAddonLoaded = (W.inAddonLoaded or 0) + 1

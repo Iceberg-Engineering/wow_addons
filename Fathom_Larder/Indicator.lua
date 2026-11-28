@@ -184,7 +184,7 @@ local function ApplyPosition(f, key, top)
 end
 ns.SaveBoxPosition, ns.ApplyBoxPosition = SavePosition, ApplyPosition
 
--- The box fits its text (Linus, 2026-11-25: with a wider font the line
+-- The box fits its text (2026-11-25: with a wider font the line
 -- ran past the right edge). Its words follow the font and the text size
 -- for frames in the world (host:SetFont: Fathom's chosen fonts and frame
 -- text size; the standalone's own fonts at the size given), set before

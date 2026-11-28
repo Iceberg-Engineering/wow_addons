@@ -355,7 +355,7 @@ T.eq(pf.width, 220, "new profile's defaults applied")
 -- Settings page registered.
 T.check(F.settingsPages.Units ~= nil, "settings page")
 
--- Each frame: Fathom's, the game's, both, or hidden (Linus, 2026-11-24).
+-- Each frame: Fathom's, the game's, both, or hidden (2026-11-24).
 local db = ns.host:GetDB()
 db.focus.enabled, db.focus.hideGame = true, false
 T.eq(ns.Which("focus"), "both", "both shown")

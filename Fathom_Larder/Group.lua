@@ -402,7 +402,7 @@ function G.StyleRows(f)
     end
 end
 
--- The box fits its rows (Linus, 2026-11-25: with a wider font text ran
+-- The box fits its rows (2026-11-25: with a wider font text ran
 -- past the right edge): as wide as the widest line (never narrower than
 -- before), each row as tall as its text.
 function G.Fit(f, n)
