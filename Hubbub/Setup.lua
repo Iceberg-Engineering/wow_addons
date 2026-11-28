@@ -1,6 +1,5 @@
--- Standalone Hubbub: the shared standalone host (Shared/Host.lua), keeping
--- the HubbubDB and HubbubCharDB saved variables existing players already
--- have. Hubbub.lua fills in and repairs the settings itself.
+-- Standalone Hubbub: the shared standalone host (Shared/Host.lua), using
+-- the HubbubDB and HubbubCharDB saved variables. Hubbub.lua fills in and repairs the settings itself.
 
 local _, ns = ...
 
