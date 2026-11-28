@@ -14,7 +14,7 @@ All notable changes to Fathom. Versions follow [Semantic Versioning](https://sem
 
 ### Settings
 
-- The settings window names the parts the same way: "Looking For Group (Huddle)" and "Food and Potion Macros (Larder)", like "Chat (Hubbub)".
+- The addon list and the settings window name the parts the same way: "Looking For Group (Huddle)" and "Food and Potion Macros (Larder)", like "Chat (Hubbub)".
 
 ## 0.2.0 (2026-11-28)
 
