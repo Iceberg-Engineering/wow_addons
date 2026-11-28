@@ -15,7 +15,7 @@ Don't copy the folders in this repository into your AddOns folder. Fathom's part
 
 | Addon | Version | What it does | Get it |
 | --- | --- | --- | --- |
-| [Fathom](Fathom/DESCRIPTION.md) | 0.2.0 (beta) | A complete, lightweight UI replacement in parts you switch on one by one. A part you switch off is never loaded and costs nothing. | [CurseForge](https://www.curseforge.com/projects/1831377), [Releases](../../releases) |
+| [Fathom](Fathom/CHANGELOG.md) | 0.2.0 (beta) | A complete, lightweight UI replacement in parts you switch on one by one. A part you switch off is never loaded and costs nothing. | [CurseForge](https://www.curseforge.com/projects/1831377), [Releases](../../releases) |
 | [Larder](Larder/README.md) | 0.3.0 (beta) | Three self-updating macros: your best food, healthstone or healing potion; your best water, mana gem or mana potion; and the right buff food for your spec. Also a reminder when you're levelling without a bonus-XP buff, and a group buff reminder. | [CurseForge](https://www.curseforge.com/wow/addons/larder), [Releases](../../releases) |
 | [Huddle](Huddle/README.md) | 0.3.0 (beta) | A better Looking For Group list: filter by level, role, dungeon, mood and class, sort by any column, list yourself, and start a role check. | [CurseForge](https://www.curseforge.com/projects/1824975), [Releases](../../releases) |
 | [SealBark](SealBark/README.md) | 0.1.0 (beta) | Paladins: an alert, and a seal's bark, when you fight without a Seal or an Aura. | [Releases](../../releases) |
@@ -42,7 +42,7 @@ Every frame Fathom can replace gives you one choice: **Fathom's**, **the game's*
 | Quality of life | Small helpers you tick one by one: typing DELETE for you when you destroy an item, and a gold coin on the quest reward that sells for the most (on the game's quest window and DialogueUI's) |
 | Chat, Huddle, Larder | Chinwag's chat, Huddle's group finder and Larder's macros, built in |
 
-Fathom is in beta, and screenshots of it are on the way. See the [design](docs/fathom/DESIGN.md) for how it works and the [roadmap](docs/fathom/ROADMAP.md) for what comes next.
+Fathom is in beta. See the [design](docs/fathom/DESIGN.md) for how it works and the [roadmap](docs/fathom/ROADMAP.md) for what comes next.
 
 ## Changelogs
 
@@ -60,9 +60,9 @@ Lint and unit tests run headless against a mocked WoW API. One command runs ever
 lua5.1 tools/check.lua
 ```
 
-It works from any folder. It runs `luacheck .` (skipped with a note when luacheck isn't installed; under CI a missing luacheck fails), every test suite under `tests/` (a new suite is picked up on its own), `tools/check_secrets.lua` (no comparisons or maths on values the game may hide), `tools/check_name.lua` (no old name left after a rename, and text uses the name constant; see [Renaming](docs/fathom/DESIGN.md#renaming)) and `tools/release_check.lua` (TOC versions and changelogs agree). Each suite also runs on its own, for example `lua5.1 tests/huddle.lua`. The suites: `tests/larder.lua` (Larder) and `tests/huddle.lua` (Huddle), which run every case against both the standalone build and the Fathom module; `tests/chinwag.lua` (Chinwag); `tests/build.lua` (the build script); `tests/rename.lua` (the rename tool, on a copy of the tree); and `tests/fathom/*.lua` (Fathom's core, modules and both hosts). All but the Chinwag and build suites run on the one mock client in `tests/lib/wow.lua`, which loads each addon from its real TOC (`T.loadAddon`, and `T.loadStandalone` for a standalone build put together as `tools/build.lua` does).
+It works from any folder. It runs `luacheck .` (skipped with a note when luacheck isn't installed; under CI a missing luacheck fails), every test suite under `tests/` (a new suite is picked up on its own), `tools/check_secrets.lua` (no comparisons or maths on values the game may hide), `tools/check_name.lua` (no old name left after a rename, and text uses the name constant; see [Renaming](docs/fathom/DESIGN.md#renaming)) and `tools/release_check.lua` (TOC versions and changelogs agree). Each suite also runs on its own, for example `lua5.1 tests/huddle.lua`. The suites: `tests/larder.lua` (Larder) and `tests/huddle.lua` (Huddle), which run every case against both the standalone build and the Fathom module; `tests/chinwag.lua` (Chinwag); `tests/sealbark.lua` (SealBark); `tests/build.lua` (the build script); `tests/rename.lua` (the rename tool, on a copy of the tree); and `tests/fathom/*.lua` (Fathom's core, modules and both hosts). All but the Chinwag, SealBark and build suites run on the one mock client in `tests/lib/wow.lua`, which loads each addon from its real TOC (`T.loadAddon`, and `T.loadStandalone` for a standalone build put together as `tools/build.lua` does).
 
-Changelogs use `## X.Y.Z (YYYY-MM-DD)` headings, or `## X.Y.Z (unreleased)` at the top for changes not released yet. Version numbers change only in release commits (`chore(<addon>): release X.Y.Z`). Pushing a tag such as `larder-v0.2.2` builds that addon's zip and publishes a GitHub Release with its changelog section. When the addon's TOC has `## X-Curse-Project-ID: <number>`, the same zip and notes also go to that CurseForge project (needs the repository secret `CF_API_KEY`; see `.github/workflows/release.yml`).
+Changelogs use `## X.Y.Z (YYYY-MM-DD)` headings, or `## X.Y.Z (unreleased)` at the top for changes not released yet. Version numbers change only in release commits (`chore(<addon>): release X.Y.Z`). Pushing a tag such as `larder-v0.3.0` builds that addon's zip and publishes a GitHub Release with its changelog section. When the addon's TOC has `## X-Curse-Project-ID: <number>`, the same zip and notes also go to that CurseForge project (needs the repository secret `CF_API_KEY`; see `.github/workflows/release.yml`).
 
 Build the release zips into `dist/` (and optionally copy them into your AddOns folder):
 
