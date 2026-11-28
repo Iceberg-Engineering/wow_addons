@@ -40,7 +40,7 @@ Goal: the core exists, the three addons we already have run as modules, existing
 
 ## Round 1 review follow-ups
 
-From the round 1 project review (2026-11-24; it covered security and reliability, performance and cost, code quality and ops, accessibility and UX). Ids in brackets point into the reports. Each item opens with what players or the maintainer get; the technical list follows. <!-- rename: keep -->
+From the round 1 project review (2026-11-24; it covered security and reliability, performance and cost, code quality and ops, accessibility and UX). Ids in brackets are the review's finding ids. Each item opens with what players or the maintainer get; the technical list follows. <!-- rename: keep -->
 
 Items in the first table block the first release, [0.1.0](#release-010-beta). The second table can follow the release; its items are tied to 1.12 or round 2. Low findings not listed here (SR-8, PERF-09, PERF-11, PERF-13, Q13) are deferred; SR-8 goes with 2.11.
 
@@ -55,7 +55,7 @@ Items in the first table block the first release, [0.1.0](#release-010-beta). Th
 | R1.5 | Larder finds the XP buff on every client language and shows the right version. XP buff by spell ID; About shows Fathom's version inside Fathom, and the build checks that every `Fathom_*` TOC version equals Fathom's [UX-02, Q7, UX-10] | | Merged |
 | R1.6 | The group finder list stays smooth with many groups and shows non-Latin names. Cache rows and repaint only what is visible; a ticker instead of a per-frame `OnUpdate`; the game font for player-written text (Cyrillic, Greek and others) [PERF-01, PERF-10, UX-09] | | Merged |
 | R1.7 | The standalone Huddle and Larder can't drift from Fathom without a test failing. One host contract suite, run against both the Fathom and the standalone hosts, including theme token and combat queue parity [Q1, Q9 tests] | | Merged |
-| R1.8 | Releases are one step and always match their changelog. A tag builds a GitHub Release with the zip after checking that tag, TOC version and changelog heading agree; Larder tags `larder-v0.1.0` to `larder-v0.2.0` backfilled (the maintainer, release commits listed in the project files' `fathom/TAGS.md`); unreleased changelog headings say "(unreleased)"; version numbers only change in release commits; CI permissions narrowed [Q2, Q3, SR-9] | R1.5 | Merged |
+| R1.8 | Releases are one step and always match their changelog. A tag builds a GitHub Release with the zip after checking that tag, TOC version and changelog heading agree; Larder tags `larder-v0.1.0` to `larder-v0.2.0` backfilled; unreleased changelog headings say "(unreleased)"; version numbers only change in release commits; CI permissions narrowed [Q2, Q3, SR-9] | R1.5 | Merged |
 | R1.9 | The docs promise only what ships. Changelog pass, DESIGN host interface and status tables, README, probe status (1.4 needs the maintainer's in-game runs), string table plan moved to round 2, with consistent slash-command help and chat message style planned for that string pass [UX-03, Q4, Q5, Q6, UX-12, UX-20, UX-21] | R1.1 to R1.8 | Merged |
 | R1.10 | **(maintainer)** Screenshots for the CurseForge pages: Larder's and Hubbub's (shot lists in `Larder/CURSEFORGE.md` and `Hubbub/CURSEFORGE.md`), with the Fathom screenshots in [the 0.1.0 release](#release-010-beta) (shot list in `Fathom/CURSEFORGE.md`) [UX-13] | | Not started |
 
@@ -120,7 +120,7 @@ From the round 2 project review (2026-11-24, at `b28d4a1`; it covered security a
 | R2.8 | **(maintainer)** One in-game pass: the Units and ActionBars hide rows still marked "not yet confirmed in-game" in DESIGN, and a taint check (`/console taintLog 1`) of opening Edit Mode from the minimap button and the addon compartment and of hiding the pet and stance bars (`RemoveManagedFrame`) [R2-3, R2-4, quality] | 1.4b | Not started |
 | R2.9 | First run is clear. The General page says what each part changes; closing the wizard with Escape says `/fathom wizard` brings it back; the reload note for a game frame asked back shows in the settings window, not only in chat. The welcome prompt's rows sit under their wrapped text (R4-U10). [UX Medium] | 2.12 | Merged |
 | R2.10 | One way to hide a game frame. A core helper used by Units, ActionBars, Group and Bags, with the SetParent guard everywhere; before Auras (2.9) adds another copy [quality M6] | | Merged |
-| R2.11 | Releases you can trust: the release checks that the tagged commit passed CI, a dry run, and CurseForge and Wago uploads with their project IDs; **(maintainer)** pushes the missing Larder and 0.2.1 tags (TAGS.md in the project files) [quality M1 to M3]. The CurseForge upload is in (release workflow); it runs for an addon once its TOC has `## X-Curse-Project-ID` (Larder, Huddle and Fathom have theirs; Hubbub and SealBark get theirs when their CurseForge pages exist). The CI check, dry run and Wago upload are still open | R1.8 | In progress |
+| R2.11 | Releases you can trust: the release checks that the tagged commit passed CI, a dry run, and CurseForge and Wago uploads with their project IDs; **(maintainer)** pushes the missing Larder and 0.2.1 tags [quality M1 to M3]. The CurseForge upload is in (release workflow); it runs for an addon once its TOC has `## X-Curse-Project-ID` (Larder, Huddle and Fathom have theirs; Hubbub and SealBark get theirs when their CurseForge pages exist). The CI check, dry run and Wago upload are still open | R1.8 | In progress |
 
 **After the first release**
 
@@ -217,7 +217,7 @@ From the round 3 project review (2026-11-24, at `c0434f5`; it covered security a
 
 ## Round 5: replacing Enhance QoL
 
-The maintainer (2026-11-25) wants to drop Enhance QoL and keep OneForAll, so nothing here repeats OneForAll. Nameplates are out of scope (another nameplate addon covers them). The full comparison is in the project files (`fathom/EQOL-GAP.md`). Ordered by what the maintainer uses today; every helper is off by default unless noted and registers its events only while on. `Fathom_Gear` (new) loads when the character panel or Blizzard_InspectUI first opens; `Fathom_QoL` (new) loads at login only if one of its helpers is on.
+Round 5 lets Fathom stand in for Enhance QoL next to OneForAll (2026-11-25), so nothing here repeats OneForAll. Nameplates are out of scope (another nameplate addon covers them). Ordered by how often each is used; every helper is off by default unless noted and registers its events only while on. `Fathom_Gear` (new) loads when the character panel or Blizzard_InspectUI first opens; `Fathom_QoL` (new) loads at login only if one of its helpers is on.
 
 | # | Item | Depends on | Status |
 | --- | --- | --- | --- |
@@ -236,7 +236,7 @@ The maintainer (2026-11-25) wants to drop Enhance QoL and keep OneForAll, so not
 | 5.13 | QoL: fishing, replacing FishFry's everyday part (asked 2026-11-28). With a pole equipped and out of combat, one key (Space by default) casts and then reels in; auto loot and a wider soft-interact range only while fishing, put back after; optional louder effects and muted music while fishing; double right-click to cast. With a pole equipped and out of combat that key doesn't jump (it still swims up). A small bar, shown only with a pole, for the best lure in your bags, swapping to your pole and back, and a campfire. Catch sessions with history (asked 2026-11-28): a session starts at the first cast after you equip a pole and ends when you take it off; each keeps its catches, with where and when, in a list you can look back on. FishFry's journal totals, guide and milestones are not ported (DESIGN, QoL) | 5.4 | Planned |
 | 5.14 | QoL: key bindings on the game's cooldown manager (asked 2026-11-28). Each Essential and Utility icon shows the key of the action button that casts it (directly, or through a macro), in the same short form as Fathom's bars ("S-1", "M4"), on Fathom's bars or the game's; nothing when the spell isn't on a bound button. Redrawn on binding, slot, page and layout changes only (DESIGN, QoL) | 5.4 | Planned |
 
-Later, for other players switching from Enhance QoL (EQOL-GAP.md part B, items 11 to 29): Gear on the inspect frame, bind type and gear marks in bags, gold across characters, bag search keywords, BoP confirms, a CVar page, tooltip IDs and filters, whisper sound, unit frame fading, micro menu and bag bar on mouseover, `/way`, sound muting, a cursor ring, item counts in tooltips, a teleport menu, declining strangers' invites, auto-unwrapping mounts. Planned when a player asks.
+Later, for other players switching from Enhance QoL: Gear on the inspect frame, bind type and gear marks in bags, gold across characters, bag search keywords, BoP confirms, a CVar page, tooltip IDs and filters, whisper sound, unit frame fading, micro menu and bag bar on mouseover, `/way`, sound muting, a cursor ring, item counts in tooltips, a teleport menu, declining strangers' invites, auto-unwrapping mounts. Planned when a player asks.
 
 ## Round 6: towards 1.0
 
