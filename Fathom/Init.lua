@@ -69,6 +69,22 @@ function ns.Sentence(text)
     return (text:gsub("^%l", string.upper))
 end
 
+-- Short key names for key text on buttons and icons: "SHIFT-MOUSEWHEELUP"
+-- -> "SWU". Fathom's action bars and the cooldown manager's keys (QoL,
+-- roadmap 5.14) both show keys this way, so they read the same.
+local SHORT_KEYS = {
+    { "ALT%-", "A" }, { "CTRL%-", "C" }, { "SHIFT%-", "S" }, { "META%-", "M" },
+    { "MOUSEWHEELUP", "WU" }, { "MOUSEWHEELDOWN", "WD" }, { "MIDDLEBUTTON", "M3" },
+    { "BUTTON", "M" }, { "NUMPAD", "N" }, { "PAGEUP", "PU" }, { "PAGEDOWN", "PD" },
+    { "BACKSPACE", "BS" }, { "SPACE", "Sp" }, { "INSERT", "Ins" }, { "DELETE", "Del" }, { "HOME", "Hm" }, { "END", "End" },
+    { "CAPSLOCK", "Caps" },
+}
+function ns.ShortKey(key)
+    if type(key) ~= "string" then return "" end
+    for _, r in ipairs(SHORT_KEYS) do key = key:gsub(r[1], r[2]) end
+    return key
+end
+
 -- The character the game's AddOns list calls this one: its GUID on 12.x
 -- and Forever clients (Blizzard_AddOnList/AddonList.lua); the game does
 -- not take a name there, and acts on every character instead. (The

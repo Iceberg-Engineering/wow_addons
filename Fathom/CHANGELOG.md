@@ -2,7 +2,13 @@
 
 All notable changes to Fathom. Versions follow [Semantic Versioning](https://semver.org/).
 
-## 0.2.1 (unreleased)
+## 0.3.0 (unreleased)
+
+### Quality of life
+
+- A new helper, Show keys on the cooldown manager: each spell icon on the game's cooldown manager (its Essential and Utility rows) shows the key you press for that spell, in the corner of the icon and written the same short way as on Fathom's action bars. It finds the spell on Fathom's bars or the game's, as another rank of the spell or in a macro too, and follows bar 1 as it pages or changes with a stance or form. A spell on no button with a key shows nothing. Off until you tick it.
+
+### Chat
 
 - The chat part's standalone addon is now called Hubbub (it was Chinwag before its first release). In the addon list the chat part is now "Fathom Chat (Hubbub)". Its chat command is now /hubbub (it was /chinwag). Your chat settings are kept.
 

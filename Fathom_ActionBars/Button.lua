@@ -53,19 +53,9 @@ local function keyColours(r, g, b)
     end
 end
 
--- Short key names for the hotkey text: "SHIFT-MOUSEWHEELUP" -> "SWU".
-local SHORT = {
-    { "ALT%-", "A" }, { "CTRL%-", "C" }, { "SHIFT%-", "S" }, { "META%-", "M" },
-    { "MOUSEWHEELUP", "WU" }, { "MOUSEWHEELDOWN", "WD" }, { "MIDDLEBUTTON", "M3" },
-    { "BUTTON", "M" }, { "NUMPAD", "N" }, { "PAGEUP", "PU" }, { "PAGEDOWN", "PD" },
-    { "BACKSPACE", "BS" }, { "SPACE", "Sp" }, { "INSERT", "Ins" }, { "DELETE", "Del" }, { "HOME", "Hm" }, { "END", "End" },
-    { "CAPSLOCK", "Caps" },
-}
-function ns.ShortKey(key)
-    if not key then return "" end
-    for _, r in ipairs(SHORT) do key = key:gsub(r[1], r[2]) end
-    return key
-end
+-- Short key names for the hotkey text ("SHIFT-MOUSEWHEELUP" -> "SWU"): the
+-- core's, shared with the cooldown manager's keys (QoL, roadmap 5.14).
+ns.ShortKey = Fathom.ShortKey
 
 local function text(parent, which, size, point, x, y)
     local fs = parent:CreateFontString(nil, "OVERLAY")

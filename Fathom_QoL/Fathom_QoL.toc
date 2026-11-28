@@ -10,4 +10,5 @@
 Setup.lua
 Delete.lua
 Coin.lua
+CooldownKeys.lua
 Page.lua

@@ -9,6 +9,8 @@
 --   Delete.lua  "Type DELETE for me" in the game's delete-item popup (5.4)
 --   Coin.lua    a gold coin on the quest reward that sells for the most,
 --               and the same said in chat (5.11)
+--   CooldownKeys.lua  the key of each spell's action button on the game's
+--               cooldown manager (5.14)
 --   Page.lua    the settings page
 
 local _, ns = ...
