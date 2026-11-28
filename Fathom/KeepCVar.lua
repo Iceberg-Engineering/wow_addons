@@ -15,7 +15,9 @@
 --                                     first value: the player's own) and the
 --                                     value Fathom set
 --   KeepCVar.Set                      the same, for a value that isn't "off"
---                                     (the fishing helper's, 5.13)
+--                                     (the fishing helper's, 5.13); set again
+--                                     after the player changed it, it keeps
+--                                     the player's new value
 --   KeepCVar.Restore(cvar)            set the kept value back, only while the
 --                                     CVar still holds Fathom's value (a
 --                                     change the player made since wins), and
@@ -68,6 +70,13 @@ function Keep.Kept(cvar)
     return e and e.value
 end
 
+-- Two spellings of one value ("1" and "1.0" for a volume).
+local function same(a, b)
+    if a == b then return true end
+    local x, y = tonumber(a), tonumber(b)
+    return x ~= nil and x == y
+end
+
 function Keep.Hide(module, cvar, off)
     local get, set = api()
     if not (get and set) then return false end
@@ -87,7 +96,12 @@ function Keep.Hide(module, cvar, off)
         t[cvar] = { value = now, module = module, set = off }
         added = t
     else
-        find(cvar).set = off
+        -- Kept already: when the CVar no longer holds what Fathom set, the
+        -- player (or another addon) changed it since, and that value is
+        -- the one to give back.
+        local e = find(cvar)
+        if e.set ~= nil and not same(now, tostring(e.set)) then e.value = now end
+        e.set = off
     end
     if set(cvar, off) == false then
         if added then added[cvar] = nil end -- the game refused: nothing to give back
@@ -97,13 +111,6 @@ function Keep.Hide(module, cvar, off)
 end
 
 Keep.Set = Keep.Hide
-
--- Two spellings of one value ("1" and "1.0" for a volume).
-local function same(a, b)
-    if a == b then return true end
-    local x, y = tonumber(a), tonumber(b)
-    return x ~= nil and x == y
-end
 
 function Keep.Restore(cvar)
     local e, store = find(cvar)

@@ -101,6 +101,7 @@ local reelTimer, idleTimer, clickTimer
 local lastRight = 0
 local weapons = {}        -- the last main and off hand seen without a pole: [16], [17] = link
 local pending = {}        -- [loot slot] = { itemID, count } read at loot open
+local read = {}           -- [loot slot] = true once read in this loot window
 
 local function db() return host:GetDB() end
 local function on() return db().fishing and true or false end
@@ -192,8 +193,14 @@ function Fishing.LureOn()
     if C_Item and C_Item.GetWeaponEnchantInfo and Enum and Enum.WeaponSlot then
         local list = C_Item.GetWeaponEnchantInfo(Enum.WeaponSlot.MainHand)
         if type(list) == "table" then
+            -- A lure is a temporary enchant; a permanent one on the pole
+            -- isn't (an enchant type the client doesn't give counts).
+            local temporary = Enum.ItemEnchantType and Enum.ItemEnchantType.Temporary or 2
             for _, e in pairs(list) do
-                if type(e) == "table" and Secret.Plain(e.hasEnchant) == true then return true end
+                if type(e) == "table" and Secret.Plain(e.hasEnchant) == true then
+                    local kind = Secret.Number(e.enchantType)
+                    if kind == nil or kind == temporary then return true end
+                end
             end
         end
         return false
@@ -319,6 +326,7 @@ local function drive(want)
     if want then
         owner:SetAttribute("key", db().fishingBind ~= "" and db().fishingBind or nil)
         owner:SetAttribute("away", UnitIsDeadOrGhost("player") and true or nil)
+        owner:SetAttribute("yield", nil)
         RegisterStateDriver(owner, "fishing", Fishing.Driver())
         bind()
     else
@@ -338,8 +346,10 @@ local sharer = {
         owner:SetAttribute("yield", true)
         bind()
     end,
-    reclaim = function(key)
-        if not sharesKey(key) or InCombatLockdown() then return end
+    -- Any yield is given back, whatever the key is now (the fishing key
+    -- may have changed while the dialogue key held the old one).
+    reclaim = function()
+        if not owner or InCombatLockdown() or not owner:GetAttribute("yield") then return end
         owner:SetAttribute("yield", nil)
         bind()
     end,
@@ -401,6 +411,14 @@ end
 
 -- Every CVar of the helper back (each only if still Fathom's). Out of
 -- combat: queued until combat ends otherwise.
+-- The louder splash's CVars back (unticked while fishing).
+function Fishing.RestoreSound()
+    host:RunOutOfCombat(function()
+        for cvar in pairs(Fishing.LOUDER) do restore(cvar) end
+        for cvar in pairs(Fishing.QUIET) do restore(cvar) end
+    end, "fishing:sound")
+end
+
 function Fishing.RestoreAll()
     host:RunOutOfCombat(function()
         for _, cvar in ipairs(Fishing.CVARS) do restore(cvar) end
@@ -456,10 +474,15 @@ local function readLoot()
     if not sessionsOn() or not ns.FishLog.Current() then return end
     if Secret.Plain(IsFishingLoot()) ~= true then return end
     for slot = 1, Secret.Number(GetNumLootItems()) or 0 do
-        if not pending[slot] and slotType(slot) then
+        -- Each slot once per loot window: LOOT_READY and LOOT_OPENED both
+        -- read, and a slot already cleared between them stays counted once.
+        if not read[slot] and slotType(slot) then
             local id = itemIDOf(GetLootSlotLink(slot))
             local count = Secret.Number(select(3, GetLootSlotInfo(slot)))
-            if id then pending[slot] = { id, count or 1 } end
+            if id then
+                read[slot] = true
+                pending[slot] = { id, count or 1 }
+            end
         end
     end
 end
@@ -591,6 +614,7 @@ local HANDLERS = {
         channeling, looted, endAfterCast = true, false, false
         cancelReel()
         wipe(pending)
+        wipe(read)
         setReel(true)
         startFishing()
         if sessionsOn() and Fishing.PoleOn() then ns.FishLog.Cast() end
@@ -621,6 +645,7 @@ local HANDLERS = {
     end,
     LOOT_CLOSED = function()
         wipe(pending)
+        wipe(read)
         restoreLoot()
         if looted then castAgainIn(Fishing.AFTER_LOOT) end
         looted = false
@@ -707,7 +732,13 @@ function Fishing.Listen()
     end
     if want then hookWorld() end
     if not sessionsOn() then endSession() end
-    if InCombatLockdown() then return end -- combat end calls this again
+    if not (want and db().fishingSound) then Fishing.RestoreSound() end
+    if InCombatLockdown() then
+        -- The secure part waits for combat to end. Queued, not left to
+        -- PLAYER_REGEN_ENABLED: switched off, that event is gone already.
+        host:RunOutOfCombat(Fishing.Listen, "fishing:listen")
+        return
+    end
     if want then makeButtons() end
     drive(want)
     showBar(want)
