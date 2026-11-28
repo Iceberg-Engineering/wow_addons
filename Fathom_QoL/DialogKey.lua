@@ -17,8 +17,9 @@
 -- press then reaches that binding, so the game clicks the proxy from a
 -- hardware event and the template's own secure code (SecureActionButton_
 -- OnClick, "click" type) clicks the target: on the press when
--- ActionButtonUseKeyDown is on, else on the release. Confirming a popup
--- this way is as clean as clicking it with the mouse. The binding goes
+-- ActionButtonUseKeyDown is on, else on the release. So the click comes
+-- from the game's secure click handler on a hardware key event, not from
+-- Fathom's code (still to be confirmed in the taint log). The binding goes
 -- after the edge that acted (PostClick), at the next frame (CVar on) or
 -- after 2 s (CVar off) if no click came, and at combat start.
 --
@@ -62,13 +63,14 @@ DialogKey.SKIP = {
     { key = "duels", label = L["Duels"], which = { "DUEL_REQUESTED" } },
     { key = "death", label = L["Resurrections and release spirit"],
         which = { "RESURRECT", "RESURRECT_NO_SICKNESS", "RESURRECT_NO_TIMER", "RECOVER_CORPSE", "DEATH",
-            "AREA_SPIRIT_HEAL" } },
+            "AREA_SPIRIT_HEAL", "SKINNED_REPOP" } },
     { key = "invites", label = L["Invites"],
-        which = { "PARTY_INVITE", "GROUP_INVITE_CONFIRMATION", "CHANNEL_INVITE", "BFMGR_INVITED_TO_ENTER" } },
+        which = { "PARTY_INVITE", "GROUP_INVITE_CONFIRMATION", "CHANNEL_INVITE", "BFMGR_INVITED_TO_ENTER",
+            "CONFIRM_BATTLEFIELD_ENTRY" } },
     { key = "votes", label = L["Votes to kick"], which = { "VOTE_BOOT_PLAYER" } },
     { key = "loot", label = L["Loot, binding and trade"],
         which = { "CONFIRM_LOOT_ROLL", "LOOT_BIND", "TRADE", "END_BOUND_TRADEABLE", "EQUIP_BIND_TRADEABLE",
-            "REPLACE_ENCHANT" } },
+            "REPLACE_ENCHANT", "CONFIRM_LOOT_DISTRIBUTION" } },
     { key = "travel", label = L["Instance locks and shard moves"],
         which = { "INSTANCE_LOCK", "SHARD_TRANSFER_IMMINENT_EVENT", "SHARD_TRANSFER_IMMEDIATE" } },
 }
@@ -375,10 +377,14 @@ end
 local function labelFor(line)
     local f = labels[line]
     if f then return f end
+    -- Inside the line, over its bullet icon (16 px at x 3, y 1; the text
+    -- starts at x 20, GossipFrame.xml): the list clips what lies outside
+    -- its lines (ScrollBoxBaseTemplate, clipChildren).
     f = CreateFrame("Frame", nil, line)
     f:SetSize(16, 16)
-    f:SetPoint("RIGHT", line, "LEFT", -1, 0)
-    f.text = host:Kit().Text(f, "bodyBold", 11, "accent", "RIGHT")
+    f:SetPoint("TOPLEFT", line, "TOPLEFT", 3, 1)
+    f:SetFrameLevel(line:GetFrameLevel() + 3)
+    f.text = host:Kit().Text(f, "bodyBold", 11, "accent", "CENTER")
     f.text:SetAllPoints(f)
     f:Hide()
     labels[line] = f

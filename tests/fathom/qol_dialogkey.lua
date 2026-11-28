@@ -174,6 +174,9 @@ T.eq(D.press("SPACE"), "click", "pressed once 0.3 s have passed")
 T.check(not d:IsShown(), "accepted")
 
 -- Skipped by default.
+for _, which in ipairs({ "SKINNED_REPOP", "CONFIRM_BATTLEFIELD_ENTRY", "CONFIRM_LOOT_DISTRIBUTION" }) do
+    T.check(DK.Skipped(which), which .. " is skipped by default")
+end
 for _, which in ipairs({ "CONFIRM_SUMMON", "DUEL_REQUESTED", "RESURRECT", "PARTY_INVITE", "CONFIRM_LOOT_ROLL",
     "SHARD_TRANSFER_IMMEDIATE", "ADDON_ACTION_FORBIDDEN" }) do
     d = popup(which, "Someone")
@@ -346,6 +349,18 @@ for _, e in ipairs(D.data) do if e.index then lines[#lines + 1] = e end end
 T.eq(labelText(lines[1]) .. labelText(lines[2]) .. labelText(lines[3]), "123", "each line shows its number")
 T.eq(DK.LabelOf(D.lineFor(D.data[1])), nil, "the greeting text has none")
 T.check(DK.LabelOf(lines[1] and D.lineFor(lines[1])):GetParent() == D.lineFor(lines[1]), "a frame of Fathom's on the line")
+-- Inside the line's bounds (the list clips anything outside a line).
+do
+    local line = D.lineFor(lines[1])
+    local f = DK.LabelOf(line)
+    local point, rel, relPoint, x, y = f:GetPoint(1)
+    T.eq(point .. ">" .. relPoint, "TOPLEFT>TOPLEFT", "anchored by its top left to the line's top left")
+    T.check(rel == line, "to the line itself")
+    local w, h = f:GetSize()
+    T.check(x >= 0 and x + w <= 20, "within the line, left of where its text starts (x 20)")
+    T.check(y <= 1 and h <= 16 + 1, "and within its height")
+    T.check(f:GetFrameLevel() > line:GetFrameLevel(), "drawn above the line")
+end
 -- A long list that scrolls.
 local opts = {}
 for i = 1, 11 do opts[i] = { "Option " .. i } end
