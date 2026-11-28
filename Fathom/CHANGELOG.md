@@ -12,6 +12,10 @@ All notable changes to Fathom. Versions follow [Semantic Versioning](https://sem
 
 - The chat part's standalone addon is now called Hubbub (it was Chinwag before its first release). In the addon list the chat part is now "Fathom Chat (Hubbub)". Its chat command is now /hubbub (it was /chinwag). Your chat settings are kept.
 
+### Settings
+
+- The settings window names the parts the same way: "Looking For Group (Huddle)" and "Food and Potion Macros (Larder)", like "Chat (Hubbub)".
+
 ## 0.2.0 (2026-11-28)
 
 ### Chat, group finder and Larder

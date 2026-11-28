@@ -56,7 +56,7 @@ next(); next() -- modules, layout (Finish: nothing to take over)
 T.eq(F.Modules.state.LFG.status, "ready", "ticked part on (it loads when opened)")
 T.eq(F.Modules.state.Units.status, "off", "unticked part stays off")
 T.check(not w:IsShown(), "wizard closed")
-T.check(said("Switched on: Huddle %(Looking For Group%)"), "says what it did")
+T.check(said("Switched on: Looking For Group %(Huddle%)"), "says what it did")
 
 -- Next login: no welcome.
 T.fire("PLAYER_LOGOUT")

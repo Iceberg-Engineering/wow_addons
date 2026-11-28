@@ -152,7 +152,7 @@ end
 
 -- Key binding labels (Bindings.xml).
 BINDING_HEADER_FATHOM = ns.NAME
-BINDING_NAME_FATHOM_LFG_TOGGLE = "Open or close Huddle (Looking For Group)"
+BINDING_NAME_FATHOM_LFG_TOGGLE = "Open or close Looking For Group (Huddle)"
 -- Action bars 9 and 10 (Fathom_ActionBars): the game has no bindings for
 -- these slots. Fathom's bar clicks its button on these keys (override
 -- bindings, while the bar is on).
