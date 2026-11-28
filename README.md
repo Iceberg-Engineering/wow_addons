@@ -6,7 +6,7 @@ The flagship is **Fathom**, a complete, lightweight replacement for the game's i
 
 ## Get them
 
-- **CurseForge app or website:** search for Fathom, Larder or Huddle.
+- **CurseForge app or website:** search for Fathom, Hubbub, Larder or Huddle.
 - **GitHub:** download the addon's zip from [Releases](../../releases) and unzip it into `World of Warcraft/_forever_/Interface/AddOns`.
 
 Don't copy the folders in this repository into your AddOns folder. Fathom's parts and the standalone Hubbub, Huddle and Larder are put together from several folders by the build (see [Development](#development)).
@@ -19,7 +19,7 @@ Don't copy the folders in this repository into your AddOns folder. Fathom's part
 | [Larder](Larder/README.md) | 0.3.0 (beta) | Three self-updating macros: your best food, healthstone or healing potion; your best water, mana gem or mana potion; and the right buff food for your spec. Also a reminder when you're levelling without a bonus-XP buff, and a group buff reminder. | [CurseForge](https://www.curseforge.com/wow/addons/larder), [Releases](../../releases) |
 | [Huddle](Huddle/README.md) | 0.3.0 (beta) | A better Looking For Group list: filter by level, role, dungeon, mood and class, sort by any column, list yourself, and start a role check. | [CurseForge](https://www.curseforge.com/projects/1824975), [Releases](../../releases) |
 | [SealBark](SealBark/README.md) | 0.1.0 (beta) | Paladins: an alert, and a seal's bark, when you fight without a Seal or an Aura. | [Releases](../../releases) |
-| [Hubbub](Hubbub/README.md) | not released yet | A chat window whose tabs, channels, colours and positions are the same on every character of your account. For now it ships inside Fathom (its Chat part). | In Fathom |
+| [Hubbub](Hubbub/README.md) | 0.1.0 (beta) | A chat window whose tabs, channels, colours and positions are the same on every character of your account. Also built into Fathom (its Chat part). | [CurseForge](https://www.curseforge.com/projects/1837637), [Releases](../../releases) |
 
 ![Huddle's group list, newest first, with the filters on the left](docs/huddle/huddle-list.png)
 

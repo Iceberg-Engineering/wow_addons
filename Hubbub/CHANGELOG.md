@@ -2,7 +2,7 @@
 
 All notable changes to Hubbub. Versions follow [Semantic Versioning](https://semver.org/).
 
-## 0.1.0 (unreleased)
+## 0.1.0 (2026-11-28)
 
 - Renamed from Chinwag before its first release.
 - In a boss fight, where the game hides chat from addons, a chat line now keeps its time, its channel (such as [Guild] or [Party]) and who wrote it, instead of showing only the words. The name is plain text there, not a link you can click. If the game doesn't allow that, those lines show only the words, as before.
