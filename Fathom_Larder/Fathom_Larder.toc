@@ -1,5 +1,5 @@
 ## Interface: 16001, 120105
-## Title: Fathom Larder
+## Title: Fathom Food and Potion Macros (Larder)
 ## IconTexture: Interface\AddOns\Fathom_Larder\media\logo
 ## Notes: Keeps macros (Larder HP, Larder MP, Larder Buff) on your best food, water, buff food, healthstone, mana gem and potion.
 ## Author: lisberg
