@@ -8,16 +8,20 @@
 -- one secure post-hook; the settings page.
 local T = dofile("tests/lib/wow.lua")
 dofile("tests/lib/staticpopup.lua")(T)
-local W, F, P, ns, hooked, hookCount
+dofile("tests/lib/questinfo.lua")(T)
+local W, F, P, Q, ns, hooked, hookCount
 
--- A fresh world. on: QoL switched on; sv: the saved QoL settings.
-local function world(on, qol)
+-- A fresh world. on: QoL switched on; sv: the saved QoL settings; dui:
+-- DialogueUI's window exists before the module loads.
+local function world(on, qol, dui)
     T.reset()
     T.settingsStub()
     T.installTooltip()
     hooked, hookCount = T.trackHooks()
     W = T.world
     P = T.installStaticPopup()
+    Q = T.installQuestInfo()
+    if dui then Q.installDUI() end
     local sv = { FathomDB = { modules = {}, global = {} } }
     if on then sv.FathomDB.modules.QoL = true end
     if qol then sv.FathomDB.global.QoL = qol end
@@ -212,5 +216,356 @@ T.eq(F.Modules.SetEnabled("QoL", true), "loaded", "switching it on loads it")
 d = P.deleteItem(4)
 T.eq(text(d), "DELETE", "and it types the word")
 P.cancel(d)
+
+---------------------------------------------------------------------------
+-- Mark the reward that sells for the most (roadmap 5.11)
+---------------------------------------------------------------------------
+-- Items: 101 Outlaw Sabre 1g 20s, 102 Hunting Spear 80s, 103 Leather Cap
+-- 30s (3 of them: 90s), 104 Plain Robe 1g 20s (a tie with the sabre).
+local SABRE = { id = 101, name = "Outlaw Sabre" }
+local SPEAR = { id = 102, name = "Hunting Spear" }
+local CAPS = { id = 103, name = "Leather Cap", count = 3 }
+local ROBE = { id = 104, name = "Plain Robe" }
+local function prices()
+    W.prices[101], W.prices[102], W.prices[103], W.prices[104], W.prices[105] = 12000, 8000, 3000, 12000, 0
+end
+local function marked(b)
+    local c = b and ns.Coin.CoinOf(b)
+    return c ~= nil and c:IsShown()
+end
+-- The game buttons' marks as a string: "1,3" = choices 1 and 3 marked.
+local function marks()
+    local out = {}
+    for i, b in pairs(Q.choiceButtons()) do if marked(b) then out[#out + 1] = i end end
+    table.sort(out)
+    return table.concat(out, ",")
+end
+local function duiMarks()
+    local out = {}
+    for i, b in pairs(Q.duiChoices()) do if marked(b) then out[#out + 1] = i end end
+    table.sort(out)
+    return table.concat(out, ",")
+end
+local function anyCoinShown()
+    for _, b in ipairs(Q.rewardsFrame.RewardButtons) do if marked(b) then return true end end
+    return false
+end
+local function said(n)
+    local count = 0
+    for _, line in ipairs(W.printed) do if line:find("for the most", 1, true) then count = count + 1 end end
+    T.eq(count, n, "said in chat " .. n .. " time(s)")
+end
+local function noQuestWrites(label)
+    T.eq(T.fieldsWritten(Q.frames, Q.keys, hooked), "", label .. ": no field written on the game's quest frames")
+end
+
+-- Off by default: nothing registered, nothing hooked, nothing marked.
+world(true)
+prices()
+T.check(not ns.host:GetDB().sellCoin, "the coin is off by default")
+T.check(not ns.host:GetDB().sellChat, "and so is the chat line")
+T.eq(F.Modules.byKey.QoL.helpers.sellCoin, false, "the coin is a helper, off by default")
+T.eq(F.Modules.byKey.QoL.helpers.sellChat, false, "the chat line too")
+T.eq((ns.Coin.Listening()), false, "no quest events while both are off")
+T.check(not hooked[_G].QuestInfo_Display, "the quest frame isn't hooked")
+Q.complete({ SABRE, SPEAR })
+T.check(not anyCoinShown(), "helper off: nothing marked")
+said(0)
+Q.finish()
+
+-- Switched on: marks the choice worth the most.
+world(true, { sellCoin = true })
+prices()
+T.eq((ns.Coin.Listening()), true, "switched on, it listens for the turn-in page")
+T.check(hooked[_G].QuestInfo_Display and hooked[_G].QuestInfo_ShowRewards, "secure hooks on QuestInfo_Display and QuestInfo_ShowRewards")
+T.eq(hookCount[_G].QuestInfo_Display, 1, "hooked once")
+Q.complete({ SPEAR, SABRE, CAPS }, { rewards = 2 })
+T.eq(marks(), "2", "the sabre (1g 20s) is marked, not the spear (80s) or three caps (90s)")
+local coin = ns.Coin.CoinOf(Q.choiceButtons()[2])
+T.eq(coin.tex:GetAtlas(), "coin-gold", "with the game's gold coin")
+T.check(coin:GetParent() == Q.choiceButtons()[2], "a frame of Fathom's on the button")
+T.eq((select(2, coin:GetPoint(1))), Q.choiceButtons()[2].Icon, "at the button's icon")
+T.eq((select(3, coin:GetPoint(1))), "TOPLEFT", "on its top-left corner, clear of the count at the bottom right")
+for _, b in ipairs(Q.rewardsFrame.RewardButtons) do
+    if b.type == "reward" then T.check(not marked(b), "a fixed reward is never marked") end
+end
+said(0)
+noQuestWrites("after marking")
+Q.finish()
+T.check(not anyCoinShown(), "QUEST_FINISHED clears the mark")
+
+-- The event before the game's layout works the same.
+Q.complete({ SABRE, SPEAR }, { eventFirst = true })
+T.eq(marks(), "1", "marked when the event comes before the game draws the page")
+-- A new page replaces the marks.
+Q.complete({ SPEAR, CAPS })
+T.eq(marks(), "2", "count multiplies: three caps (90s) beat one spear (80s)")
+Q.complete({ SABRE, SPEAR, ROBE })
+T.eq(marks(), "1,3", "a tie marks both")
+Q.itemUpdate()
+T.eq(marks(), "1,3", "still marked after the game lays the rewards out again")
+
+-- Nothing to mark.
+Q.complete({ SABRE })
+T.check(not anyCoinShown(), "one reward: nothing to choose, no mark")
+Q.complete({})
+T.check(not anyCoinShown(), "no reward: no mark")
+Q.complete({ { id = 105, name = "Worthless" }, { id = 105, name = "Worthless" } })
+T.check(not anyCoinShown(), "every choice worth nothing: no mark")
+Q.complete({ SABRE, { id = 200, name = "Some Currency", currency = true } })
+T.eq(marks(), "1", "a currency choice sells for nothing and doesn't stop the mark")
+
+-- An item not in the cache yet: no mark until its data arrives.
+W.uncached[102] = true
+Q.complete({ SABRE, SPEAR })
+T.check(not anyCoinShown(), "unsure while an item's data is missing: no mark")
+T.eq(select(2, ns.Coin.Listening()), true, "it waits for GET_ITEM_INFO_RECEIVED")
+Q.received(102)
+T.eq(marks(), "1", "marked once the data arrives")
+T.eq(select(2, ns.Coin.Listening()), false, "and stops waiting")
+-- Bounded: it gives up after a few events.
+W.uncached[102] = true
+Q.complete({ SABRE, SPEAR })
+for _ = 1, ns.Coin.MAX_TRIES do T.fire("GET_ITEM_INFO_RECEIVED", 999, true) end
+T.eq(select(2, ns.Coin.Listening()), false, "gives up after MAX_TRIES item events")
+T.check(not anyCoinShown(), "still no mark")
+W.uncached[102] = nil
+-- No link yet for a choice: unsure, no mark.
+Q.complete({ SABRE, { id = 102, name = "Hunting Spear", noLink = true } })
+T.check(not anyCoinShown(), "a choice with no link yet: no mark")
+-- Closed while waiting: stops waiting.
+W.uncached[102] = true
+Q.complete({ SABRE, SPEAR })
+Q.finish()
+T.eq(select(2, ns.Coin.Listening()), false, "the page closing stops the wait")
+W.uncached[102] = nil
+
+-- The quest log reuses the buttons: never marked there.
+Q.complete({ SABRE, SPEAR })
+Q.questLog({ SABRE, SPEAR })
+T.check(not anyCoinShown(), "the quest log's buttons get no coin")
+Q.finish()
+
+-- In combat too.
+T.enterCombat()
+Q.complete({ SPEAR, SABRE })
+T.eq(marks(), "2", "marked in combat")
+Q.finish()
+T.leaveCombat()
+T.eq(#W.secureCalls, 0, "no protected call from addon code")
+noQuestWrites("at the end")
+
+-- Switched off from the page: stops at once.
+Q.complete({ SPEAR, SABRE })
+ns.host:GetDB().sellCoin = false
+ns.Coin.Listen()
+T.check(not anyCoinShown(), "unticked, the mark goes")
+T.eq((ns.Coin.Listening()), false, "and the events are unregistered")
+Q.complete({ SPEAR, SABRE })
+T.check(not anyCoinShown(), "and nothing is marked")
+
+-- The chat line: once per page.
+world(true, { sellChat = true })
+prices()
+Q.complete({ SPEAR, SABRE })
+said(1)
+T.check(T.said("Outlaw Sabre") and T.said("1g 20s"), "it names the sabre and its price")
+T.check(not anyCoinShown(), "the chat line alone puts no coin on")
+Q.itemUpdate()
+T.fire("QUEST_COMPLETE")
+said(2)
+Q.received(101)
+said(2)
+Q.complete({ SABRE, ROBE })
+said(3)
+T.check(T.said("Outlaw Sabre") and T.said("Plain Robe") and T.said("tie for the most (1g 20s for each choice)"), "a tie names both")
+Q.complete({ SABRE })
+said(3)
+Q.complete({ { id = 105, name = "Worthless" }, { id = 105, name = "Worthless" } })
+said(3)
+Q.complete({ SPEAR, SABRE })
+ns.Coin.Update()
+ns.Coin.Update()
+said(4)
+W.uncached[102] = true
+Q.complete({ SABRE, SPEAR })
+said(4)
+Q.received(102)
+said(5)
+T.check(not T.said("|cffff8000Fathom|r: |cff1eff00|Hitem:102"), "the spear isn't named")
+_G.GetMoneyString = function(c) return "MONEY" .. c end
+Q.complete({ SABRE, SPEAR })
+T.check(T.said("(MONEY12000)"), "the game's money format when it has one")
+_G.GetMoneyString = nil
+Q.finish()
+
+-- DialogueUI's window.
+world(true, { sellCoin = true }, true)
+prices()
+Q.complete({ SPEAR, SABRE, CAPS }, { rewards = 1 })
+T.eq(duiMarks(), "2", "DialogueUI's sabre button is marked")
+T.eq(marks(), "2", "and the game's")
+local duiCoin = ns.Coin.CoinOf(Q.duiChoices()[2])
+T.eq((select(3, duiCoin:GetPoint(1))), "TOPRIGHT", "at the icon's top right, clear of its upgrade arrow")
+for _, b in ipairs(Q.dui.itemButtonPool.active) do
+    if b.type == "reward" then T.check(not marked(b), "its fixed reward isn't marked") end
+end
+-- The pool reuses buttons: the old coin goes.
+local was = Q.duiChoices()[2]
+Q.complete({ SABRE, SPEAR })
+T.check(Q.dui.itemButtonPool.made <= 4, "the pool reused its buttons")
+T.eq(duiMarks(), "1", "the new page marks only its best")
+if Q.duiChoices()[1] ~= was then T.check(not marked(was), "the reused button lost its old coin") end
+local reused = 0
+for _, b in ipairs(Q.dui.itemButtonPool.active) do if marked(b) then reused = reused + 1 end end
+T.eq(reused, 1, "exactly one coin on DialogueUI's buttons")
+Q.dui:Hide()
+T.eq(duiMarks(), "", "hidden with DialogueUI's window")
+Q.complete({ SPEAR, SABRE })
+Q.finish()
+T.eq(duiMarks(), "", "QUEST_FINISHED clears DialogueUI's coins")
+
+-- DialogueUI loads after QoL: hooked on its ADDON_LOADED.
+world(true, { sellCoin = true })
+prices()
+Q.installDUI()
+T.fire("ADDON_LOADED", "DialogueUI")
+Q.complete({ SPEAR, SABRE })
+T.eq(duiMarks(), "2", "DialogueUI loaded later is marked too")
+-- A DialogueUI without the expected pool: no error, the game's frame still marked.
+world(true, { sellCoin = true, sellChat = true }, true)
+prices()
+local errs = {}
+_G.geterrorhandler = function() return function(e) errs[#errs + 1] = e end end
+Q.dui.itemButtonPool = nil
+Q.dui.FormatRewards = function() end
+Q.complete({ SPEAR, SABRE })
+T.eq(#errs, 0, "no error with a DialogueUI that has no pool")
+T.eq(marks(), "2", "the game's frame is still marked")
+said(1)
+-- No DialogueUI at all: no error.
+world(true, { sellCoin = true })
+prices()
+T.check(_G.DUIQuestFrame == nil, "no DialogueUI")
+Q.complete({ SPEAR, SABRE })
+T.eq(marks(), "2", "marks without DialogueUI")
+
+-- Review fixes.
+-- A chained quest: the next page comes with no QUEST_FINISHED.
+for _, event in ipairs({ "QUEST_DETAIL", "QUEST_PROGRESS", "QUEST_GREETING", "GOSSIP_SHOW" }) do
+    world(true, { sellCoin = true, sellChat = true }, true)
+    prices()
+    Q.complete({ SPEAR, SABRE })
+    T.eq(duiMarks(), "2", event .. ": the reward page is marked")
+    Q.nextPage(event, { SABRE, SPEAR })
+    T.eq(duiMarks(), "", event .. " with no finish: DialogueUI's new page keeps no old mark")
+    T.check(not anyCoinShown(), event .. ": nor the game's")
+    Q.dui:FormatRewards()
+    T.eq(duiMarks(), "", event .. ": a later re-format marks nothing either")
+    said(1)
+end
+
+-- A link that turns up only with QUEST_ITEM_UPDATE (no item event left).
+world(true, { sellCoin = true })
+prices()
+local late = { id = 102, name = "Hunting Spear", noLink = true }
+Q.complete({ SABRE, late })
+T.check(not anyCoinShown(), "no link yet: no mark")
+late.noLink = nil
+Q.itemUpdate()
+T.eq(marks(), "1", "QUEST_ITEM_UPDATE works it out again and marks")
+-- Bounded: re-layouts count with the item events.
+late.noLink = true
+Q.complete({ SABRE, late })
+for _ = 1, ns.Coin.MAX_TRIES do Q.itemUpdate() end
+late.noLink = nil
+Q.itemUpdate()
+T.check(not anyCoinShown(), "after MAX_TRIES it stops working it out")
+Q.finish()
+-- The same for the chat line alone (no hooks).
+world(true, { deleteWord = false, sellChat = true })
+prices()
+late.noLink = true
+Q.complete({ SABRE, late })
+said(0)
+late.noLink = nil
+T.fire("QUEST_ITEM_UPDATE")
+said(1)
+
+-- Stacks in the chat line.
+Q.complete({ SPEAR, CAPS })
+T.check(T.said("[Leather Cap]|h|r x3 sells for the most (90s)"), "a stack says how many")
+Q.complete({ { id = 103, name = "Leather Cap", count = 4 }, SABRE })
+T.check(T.said("[Leather Cap]|h|r x4, |cff1eff00|Hitem:101::::::::60:::::|h[Outlaw Sabre]|h|r tie for the most (1g 20s for each choice)"),
+    "a tie with a stack: each named, its stack size kept")
+
+-- Secret answers: no mark, no line, no error.
+world(true, { sellCoin = true, sellChat = true })
+prices()
+for _, which in ipairs({ "num", "link", "count" }) do
+    Q.secret[which] = true
+    Q.complete({ SPEAR, SABRE })
+    T.check(not anyCoinShown(), "a secret " .. which .. ": no mark")
+    said(0)
+    Q.secret[which] = nil
+    Q.finish()
+end
+local realInfo = C_Item.GetItemInfo
+C_Item.GetItemInfo = function(link)
+    local r = { realInfo(link) }
+    r[11] = T.Secret.new(r[11])
+    return unpack(r, 1, 12)
+end
+Q.complete({ SPEAR, SABRE })
+T.check(not anyCoinShown(), "a secret price: no mark")
+said(0)
+C_Item.GetItemInfo = realInfo
+Q.finish()
+
+-- DialogueUI loaded before QoL, its window made after: no ADDON_LOADED
+-- comes, so QUEST_COMPLETE looks for it.
+world(true, { sellCoin = true })
+prices()
+W.loaded.DialogueUI = true -- (loaded, but its window isn't made yet)
+ns.Coin.Listen()
+T.eq(select(3, ns.Coin.Listening()), false, "DialogueUI already loaded: ADDON_LOADED isn't kept registered")
+Q.installDUI()
+Q.complete({ SPEAR, SABRE })
+T.eq(duiMarks(), "2", "found on QUEST_COMPLETE and marked")
+-- Hidden and shown again on the same page: the coin comes back.
+Q.dui:Hide()
+T.eq(duiMarks(), "", "hidden with the window")
+Q.dui:Show()
+T.eq(duiMarks(), "2", "shown again, marked again")
+world(true, { sellCoin = true }, true)
+T.eq(select(3, ns.Coin.Listening()), false, "hooked at load: no ADDON_LOADED")
+world(true, { sellCoin = true })
+T.eq(select(3, ns.Coin.Listening()), true, "no DialogueUI yet: waits for its ADDON_LOADED")
+
+-- Every helper off: still not loaded at login.
+world(true, { deleteWord = false, sellCoin = false, sellChat = false })
+T.eq(F.Modules.state.QoL.status, "ready", "with all three helpers off it waits at login")
+T.check(not W.loaded.Fathom_QoL, "not loaded")
+T.check(not hooked[_G] or not hooked[_G].QuestInfo_Display, "nothing hooked")
+world(true, { deleteWord = false, sellChat = true })
+T.eq(F.Modules.state.QoL.status, "loaded", "the chat line alone loads it")
+world(true, { deleteWord = false, sellCoin = true })
+T.eq(F.Modules.state.QoL.status, "loaded", "the coin alone loads it")
+-- The settings page's switches.
+local coinToggle, chatToggle
+for _, e in ipairs(F.settingsPages.QoL.options) do
+    if e.key == "sellCoin" then coinToggle = e end
+    if e.key == "sellChat" then chatToggle = e end
+end
+T.eq(coinToggle and coinToggle.label, "Mark the reward that sells for the most", "the coin's switch")
+T.check(chatToggle and chatToggle.tip:find(F.NAME, 1, true), "the chat line's switch, its tip naming the addon")
+prices()
+ns.host:GetDB().sellCoin = false
+F.settingsPages.QoL.onChange(ns.host, "sellCoin", false)
+T.eq((ns.Coin.Listening()), false, "unticked on the page: events off")
+ns.host:GetDB().sellCoin = true
+F.settingsPages.QoL.onChange(ns.host, "sellCoin", true)
+Q.complete({ SPEAR, SABRE })
+T.eq(marks(), "2", "ticked again on the page: marks at once (no reload)")
 
 T.done("qol")
