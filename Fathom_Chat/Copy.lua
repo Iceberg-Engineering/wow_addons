@@ -1,4 +1,4 @@
--- Chinwag copy box: shows text selected, ready for Ctrl+C. Used for a tab's
+-- Hubbub copy box: shows text selected, ready for Ctrl+C. Used for a tab's
 -- lines, a single line (click its timestamp) and web addresses from chat.
 
 local _, ns = ...
@@ -10,7 +10,7 @@ ns.Copy = Copy
 local f
 
 local function build()
-    f = UI.window("ChinwagCopyFrame", 560, 380)
+    f = UI.window("HubbubCopyFrame", 560, 380)
     f.title = UI.text(f, "head", 14, UI.INK)
     f.title:SetPoint("TOPLEFT", 14, -12)
     f.hint = UI.text(f, "body", 11.5, UI.MUTED)

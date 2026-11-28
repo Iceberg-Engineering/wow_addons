@@ -35,10 +35,10 @@ local function standalone(scope)
         make = function(limits, stored)
             T.reset()
             local ns = {}
-            assert(loadfile("Standalone/Host.lua"))("Chinwag", ns)
-            if stored then _G[scope == "character" and "ChinwagTestCharDB" or "ChinwagTestDB"] = stored end
-            local host = ns.NewStandaloneHost({ key = "Chat", title = "Chinwag", scope = scope,
-                savedVar = "ChinwagTestDB", charVar = "ChinwagTestCharDB",
+            assert(loadfile("Standalone/Host.lua"))("Hubbub", ns)
+            if stored then _G[scope == "character" and "HubbubTestCharDB" or "HubbubTestDB"] = stored end
+            local host = ns.NewStandaloneHost({ key = "Chat", title = "Hubbub", scope = scope,
+                savedVar = "HubbubTestDB", charVar = "HubbubTestCharDB",
                 defaults = DEFAULTS, dataDefaults = DATA, limits = limits })
             return host, ns
         end,
@@ -46,7 +46,7 @@ local function standalone(scope)
         pages = function(_, host) return host.pages end,
         -- The saved tables: settings by scope, data always per character.
         tables = function()
-            return scope == "character" and _G.ChinwagTestCharDB or _G.ChinwagTestDB, _G.ChinwagTestCharDB
+            return scope == "character" and _G.HubbubTestCharDB or _G.HubbubTestDB, _G.HubbubTestCharDB
         end,
     }
 end
@@ -205,9 +205,9 @@ for _, kind in ipairs(HOSTS) do
         local settings, charTable = kind.tables()
         T.check(settings and settings.tabs == 5, name("settings saved in the scope's table"))
         T.check(charTable and charTable.data and charTable.data.history[1] == "hi", name("data saved in the character table"))
-        local other = settings == _G.ChinwagTestDB and _G.ChinwagTestCharDB or _G.ChinwagTestDB
+        local other = settings == _G.HubbubTestDB and _G.HubbubTestCharDB or _G.HubbubTestDB
         T.check(not (other and other.tabs), name("settings not in the other table"))
-        T.check(not (_G.ChinwagTestDB and _G.ChinwagTestDB.data), name("data never in the account table"))
+        T.check(not (_G.HubbubTestDB and _G.HubbubTestDB.data), name("data never in the account table"))
     end
 
     -- Theme: every token; colours as r, g, b, a (alpha too); white for

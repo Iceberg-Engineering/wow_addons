@@ -1,7 +1,7 @@
--- Chinwag: replaces the game's chat window with its own windows and tabs.
+-- Hubbub: replaces the game's chat window with its own windows and tabs.
 -- Settings are account-wide, so every character gets the same tabs,
 -- channels, colours and window positions. A character can opt out and keep
--- its own. Standalone, they are ChinwagDB and ChinwagCharDB; inside Fathom
+-- its own. Standalone, they are HubbubDB and HubbubCharDB; inside Fathom
 -- (the Chat module), FathomDB.global.Chat and the character's module data.
 -- Both come from the host (Setup.lua or FathomSetup.lua).
 
@@ -15,7 +15,7 @@ local function active() return Core.Active(db, char) end
 
 local function say(words)
     -- A whole sentence after the name, starting with a capital (2.17).
-    DEFAULT_CHAT_FRAME:AddMessage("|cff" .. UI.hex(UI.ACCENT) .. "Chinwag|r: " .. words:gsub("^%l", string.upper))
+    DEFAULT_CHAT_FRAME:AddMessage("|cff" .. UI.hex(UI.ACCENT) .. "Hubbub|r: " .. words:gsub("^%l", string.upper))
 end
 
 local applyButtons
@@ -84,7 +84,7 @@ local joinQueue, joining, pending
 local tried, struck = {}, {} -- this session: [key] = { display, at }; [key] = true
 
 local readable = ns.host:Secret().Readable
-local NAME = ns.host.isFathom and "Chat" or "Chinwag"
+local NAME = ns.host.isFathom and "Chat" or "Hubbub"
 
 local function joinNext()
     joining = false
@@ -187,7 +187,7 @@ Options.import = function()
 end
 Options.changed = rebuild
 applyButtons = function()
-    -- Not while Chinwag's windows are hidden ("neither"): the buttons would
+    -- Not while Hubbub's windows are hidden ("neither"): the buttons would
     -- float on their own where window 1 is.
     if started then Capture.SetGameButtonsShown(active().gameButtons and not Windows.hideAll, Windows.Frame(1)) end
 end
@@ -201,7 +201,7 @@ end
 Options.tabChanged = function(wi, ti) if started then Windows.RefreshTab(wi, ti) end end
 Options.tabRenamed = function(wi) if started then Windows.Relayout(wi) end end
 
--- Which chat shows (Fathom's Chat page, roadmap R2.4): Chinwag's windows
+-- Which chat shows (Fathom's Chat page, roadmap R2.4): Hubbub's windows
 -- (db.showWindows) and the game's chat windows (db.hideGame hides them).
 -- Applied at once, except that the game's chat windows, once hidden, come
 -- back only after a /reload. Returns true in that case.
@@ -221,22 +221,22 @@ end
 ---------------------------------------------------------------------------
 
 local HELP = {
-    "/chinwag - open or close the settings",
-    "/chinwag import - take the tabs from the game's chat settings (replaces Chinwag's)",
-    "/chinwag reset - move the windows back to the bottom left",
-    "/chinwag copy - copy the text of the tab you're looking at",
-    "/chinwag off - go back to the game's chat window (after /reload)",
-    "/chinwag on - use Chinwag again (after /reload)",
+    "/hubbub - open or close the settings",
+    "/hubbub import - take the tabs from the game's chat settings (replaces Hubbub's)",
+    "/hubbub reset - move the windows back to the bottom left",
+    "/hubbub copy - copy the text of the tab you're looking at",
+    "/hubbub off - go back to the game's chat window (after /reload)",
+    "/hubbub on - use Hubbub again (after /reload)",
 }
 
--- Global names come from the build's prefix (Chinwag or Fathom_Chat), so
+-- Global names come from the build's prefix (Hubbub or Fathom_Chat), so
 -- the two builds never share one.
 local PREFIX = ns.host.prefix:upper()
-_G["SLASH_" .. PREFIX .. "1"] = "/chinwag"
+_G["SLASH_" .. PREFIX .. "1"] = "/hubbub"
 SlashCmdList[PREFIX] = function(msg)
     local cmd = (msg or ""):lower():match("^%s*(%S*)")
     if cmd == "" or cmd == "options" or cmd == "settings" then
-        if started then Options.Toggle() else say("Chinwag is off. Type /chinwag on, then /reload.") end
+        if started then Options.Toggle() else say("Hubbub is off. Type /hubbub on, then /reload.") end
     elseif cmd == "import" then
         Options.import()
     elseif cmd == "copy" then
@@ -252,20 +252,20 @@ SlashCmdList[PREFIX] = function(msg)
         else
             db.enabled = false
         end
-        say("Chinwag is off from the next /reload. The game's chat window comes back.")
+        say("Hubbub is off from the next /reload. The game's chat window comes back.")
     elseif cmd == "on" then
         if ns.host.isFathom then
             Fathom.Modules.SetEnabled("Chat", true)
         else
             db.enabled = true
         end
-        say("Chinwag is on from the next /reload.")
+        say("Hubbub is on from the next /reload.")
     elseif cmd == "help" then
         for _, line in ipairs(HELP) do say(line) end
     else
-        -- Chinwag's own name, as every other Chinwag line.
-        DEFAULT_CHAT_FRAME:AddMessage("|cff" .. UI.hex(UI.ACCENT) .. "Chinwag|r: "
-            .. ns.host.L["Unknown command '%s'. Type /chinwag help."]:format(cmd))
+        -- Hubbub's own name, as every other Hubbub line.
+        DEFAULT_CHAT_FRAME:AddMessage("|cff" .. UI.hex(UI.ACCENT) .. "Hubbub|r: "
+            .. ns.host.L["Unknown command '%s'. Type /hubbub help."]:format(cmd))
     end
 end
 
@@ -320,7 +320,7 @@ local function onLoaded(fromEvent)
     -- switched off in /fathom, which keeps it from loading at all).
     if ns.host.isFathom then db.enabled = true end
     if not db.enabled and db.oldWhisperMode and SetCVar then
-        -- Chinwag is off: give back the player's own whisper setting.
+        -- Hubbub is off: give back the player's own whisper setting.
         SetCVar("whisperMode", db.oldWhisperMode)
         db.oldWhisperMode = nil
     end
@@ -339,7 +339,7 @@ local function onLoaded(fromEvent)
         Windows.hideAll = db.showWindows == false
         if db.hideGame == false and db.oldWhisperMode and SetCVar then
             -- The game's chat kept ("both"): an earlier session set
-            -- whispers inline for Chinwag; give back the player's own.
+            -- whispers inline for Hubbub; give back the player's own.
             SetCVar("whisperMode", db.oldWhisperMode)
             db.oldWhisperMode = nil
         end

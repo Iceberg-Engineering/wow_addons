@@ -5,7 +5,7 @@
 --   lua5.1 tools/build.lua --only Larder      build one target (Fathom or a standalone name)
 --
 -- Fathom's own folders (Fathom/, Fathom_*/) load straight from the repo, so
--- the Fathom zip is just those folders. The standalone addons (Chinwag,
+-- the Fathom zip is just those folders. The standalone addons (Hubbub,
 -- Huddle, Larder) are assembled: their repo folder holds the TOC, a short
 -- setup file, docs and media, and the build copies in the module's code and
 -- the shared standalone host. See docs/fathom/DESIGN.md, "Host interface".

@@ -1,5 +1,5 @@
--- Chinwag tests with a mocked WoW API. Run from the repo root:
---   lua5.1 tests/chinwag.lua
+-- Hubbub tests with a mocked WoW API. Run from the repo root:
+--   lua5.1 tests/hubbub.lua
 
 local failures, passes = 0, 0
 
@@ -228,7 +228,7 @@ DEFAULT_CHAT_FRAME = cf1
 CHAT_FRAMES = { "ChatFrame1", "ChatFrame2", "ChatFrame3" }
 NUM_CHAT_WINDOWS = 3
 GeneralDockManager = mockObject()
--- The menu button lives inside the game's chat window (hidden by Chinwag).
+-- The menu button lives inside the game's chat window (hidden by Hubbub).
 ChatFrame1ButtonFrame = mockObject()
 ChatFrame1ButtonFrame.parent = cf1
 ChatFrameMenuButton = mockObject()
@@ -237,18 +237,18 @@ ChatFrameChannelButton = mockObject()
 ChatFrameChannelButton.parent = ChatFrame1ButtonFrame
 local opened = 0
 function FCF_OpenTemporaryWindow() opened = opened + 1 end
-cf1:AddMessage("Welcome to the game", 1, 1, 0, 2) -- printed before Chinwag loaded
+cf1:AddMessage("Welcome to the game", 1, 1, 0, 2) -- printed before Hubbub loaded
 
 ---------------------------------------------------------------------------
 -- Load the addon
 ---------------------------------------------------------------------------
 
 local ns = {}
--- The standalone build's load order (Chinwag/Chinwag.toc).
-for _, file in ipairs({ "Fathom/Kit.lua", "Fathom/Secret.lua", "Standalone/Host.lua", "Fathom_Chat/Defaults.lua", "Chinwag/Setup.lua",
+-- The standalone build's load order (Hubbub/Hubbub.toc).
+for _, file in ipairs({ "Fathom/Kit.lua", "Fathom/Secret.lua", "Standalone/Host.lua", "Fathom_Chat/Defaults.lua", "Hubbub/Setup.lua",
     "Fathom_Chat/UI.lua", "Fathom_Chat/Core.lua", "Fathom_Chat/Copy.lua", "Fathom_Chat/Capture.lua",
-    "Fathom_Chat/Windows.lua", "Fathom_Chat/Options.lua", "Fathom_Chat/Chinwag.lua" }) do
-    assert(loadfile(file))("Chinwag", ns)
+    "Fathom_Chat/Windows.lua", "Fathom_Chat/Options.lua", "Fathom_Chat/Hubbub.lua" }) do
+    assert(loadfile(file))("Hubbub", ns)
 end
 local Core, Capture, Windows = ns.Core, ns.Capture, ns.Windows
 
@@ -444,11 +444,11 @@ local eventFrame
 for _, f in ipairs(created) do
     if f.events.ADDON_LOADED then eventFrame = f end
 end
-eventFrame.scripts.OnEvent(eventFrame, "ADDON_LOADED", "Chinwag")
-local profile = Core.Active(ChinwagDB, ChinwagCharDB)
-check(ChinwagDB.profile ~= nil, "account settings created")
+eventFrame.scripts.OnEvent(eventFrame, "ADDON_LOADED", "Hubbub")
+local profile = Core.Active(HubbubDB, HubbubCharDB)
+check(HubbubDB.profile ~= nil, "account settings created")
 eq(cvars.whisperMode, "inline", "whispers shown inline")
-eq(ChinwagDB.oldWhisperMode, "popout_and_inline", "old whisper setting kept")
+eq(HubbubDB.oldWhisperMode, "popout_and_inline", "old whisper setting kept")
 
 -- The game's windows are hidden and no longer listen to chat lines.
 check(cf1.parent == Capture.hidden and cf3.parent == Capture.hidden, "game chat windows hidden")
@@ -461,7 +461,7 @@ eq(cf1.events.CHAT_MSG_WHISPER, true, "main game window keeps whispers (reply ta
 eq(cf3.events.CHAT_MSG_WHISPER, nil, "other game windows don't")
 cf1:RegisterForMessages("SAY")
 eq(cf1.events.CHAT_MSG_SAY, nil, "silenced again after the game registers")
-check(ChatFrame1EditBox.parent ~= nil and ChatFrame1EditBox.parent ~= Capture.hidden, "input box moved to Chinwag")
+check(ChatFrame1EditBox.parent ~= nil and ChatFrame1EditBox.parent ~= Capture.hidden, "input box moved to Hubbub")
 
 local capture = Capture._capture()
 check(capture.events.CHAT_MSG_SAY and capture.events.CHAT_MSG_CHANNEL, "capture frame listens to chat")
@@ -470,11 +470,11 @@ eq(capture.events.CHAT_MSG_WHISPER, nil, "capture frame leaves whispers to the g
 local general = Windows.Frame(1).views[1]
 local loot = Windows.Frame(1).views[2]
 local function last(view) return view.lines[#view.lines] and view.lines[#view.lines].text end
--- A standalone Chinwag keeps the game's chat font: Fathom's Text font is
+-- A standalone Hubbub keeps the game's chat font: Fathom's Text font is
 -- only inside Fathom.
 eq((Windows.LineFont({ themeFont = true })), STANDARD_TEXT_FONT, "standalone: lines in the game's font")
 
-eq(general.lines[1] and general.lines[1].text, "Welcome to the game", "lines from before Chinwag loaded")
+eq(general.lines[1] and general.lines[1].text, "Welcome to the game", "lines from before Hubbub loaded")
 
 capture.scripts.OnEvent(capture, "CHAT_MSG_SAY", "hi", "Bob")
 eq(last(general), "[Bob]: hi", "say in General, formatted by the game's formatter")
@@ -551,7 +551,7 @@ local before = #general.lines
 cf2:AddMessage("Bob hits you for 5", 1, 1, 1)
 eq(#general.lines, before, "combat log not captured")
 cf1:AddMessage("dup from event", 1, 1, 1, 1, nil, nil, "CHAT_MSG_SAY")
-eq(#general.lines, before, "game window chat-event line ignored (Chinwag has it already)")
+eq(#general.lines, before, "game window chat-event line ignored (Hubbub has it already)")
 
 -- Changing a tab's filter rebuilds it from history.
 profile.windows[1].tabs[2].types.SAY = true
@@ -703,10 +703,10 @@ do
     check(seen, "restored channel line shown in a tab with that channel")
     -- Saved through the host's logout hook.
     ns.hostFrame.scripts.OnEvent(ns.hostFrame, "PLAYER_LOGOUT")
-    check(type(ChinwagCharDB.history) == "table" and #ChinwagCharDB.history > 0, "history saved per character on logout")
+    check(type(HubbubCharDB.history) == "table" and #HubbubCharDB.history > 0, "history saved per character on logout")
     profile.keepHistory = false
     ns.hostFrame.scripts.OnEvent(ns.hostFrame, "PLAYER_LOGOUT")
-    eq(ChinwagCharDB.history, nil, "nothing saved when history is off")
+    eq(HubbubCharDB.history, nil, "nothing saved when history is off")
     profile.keepHistory = true
 end
 
@@ -727,9 +727,9 @@ end
 -- Web addresses, copying and link clicks.
 do
     eq(Core.Linkify("see https://wowhead.com/item=1, ok"),
-        "see |cff66bbff|Haddon:chinwag:url:https://wowhead.com/item=1|hhttps://wowhead.com/item=1|h|r, ok", "https link")
+        "see |cff66bbff|Haddon:hubbub:url:https://wowhead.com/item=1|hhttps://wowhead.com/item=1|h|r, ok", "https link")
     eq(Core.Linkify("www.example.org."),
-        "|cff66bbff|Haddon:chinwag:url:www.example.org|hwww.example.org|h|r.", "www link at line start, dot left out")
+        "|cff66bbff|Haddon:hubbub:url:www.example.org|hwww.example.org|h|r.", "www link at line start, dot left out")
     eq(Core.Linkify("no links here"), "no links here", "plain text untouched")
     local item = "|cff9d9d9d|Hitem:1:0|h[Rag]|h|r"
     eq(Core.Linkify(item), item, "game links untouched")
@@ -740,7 +740,7 @@ do
     local view = Windows.Frame(1).views[1]
     local refs = {}
     SetItemRef = function(link, text, button, frame) refs[#refs + 1] = { link = link, button = button, frame = frame } end
-    view.scripts.OnHyperlinkClick(view, "addon:chinwag:url:https://x.org", "x", "LeftButton")
+    view.scripts.OnHyperlinkClick(view, "addon:hubbub:url:https://x.org", "x", "LeftButton")
     eq(#refs, 0, "web link not sent to the game")
     eq(ns.Copy.Frame().box.text, "https://x.org", "web link opens in the copy box")
     view.scripts.OnHyperlinkClick(view, "player:Zed:1:SAY", "[Zed]", "LeftButton")
@@ -753,7 +753,7 @@ do
     check(pcall(view.ExcludePrivateMessageTarget, view, "Zed"), "view takes the game's whisper-window call")
     local nWin = #profile.windows
     Windows.PopOutWhisper("WHISPER", "Zed-Firemaw", view)
-    eq(#profile.windows, nWin + 1, "Move to whisper window: a Chinwag window")
+    eq(#profile.windows, nWin + 1, "Move to whisper window: a Hubbub window")
     eq(profile.windows[#profile.windows].tabs[1].whisper, "zed-firemaw", "for that person")
     Windows.PopOutWhisper("WHISPER", "Amy", cf1)
     eq(#profile.windows, nWin + 1, "game windows' pop-outs left alone")
@@ -764,16 +764,16 @@ do
     Windows.Build(profile)
     Windows.Add("|Hplayer:Amy:9:SAY|h[Amy]|h says: copy me", 1, 1, 1, { groups = { "SAY" } })
     local shown = last(Windows.Frame(1).views[1])
-    local n = shown:match("|Haddon:chinwag:line:(%d+)|h")
+    local n = shown:match("|Haddon:hubbub:line:(%d+)|h")
     check(n ~= nil, "timestamp is a link")
-    view.scripts.OnHyperlinkClick(view, "addon:chinwag:line:" .. tostring(n), "", "LeftButton")
+    view.scripts.OnHyperlinkClick(view, "addon:hubbub:line:" .. tostring(n), "", "LeftButton")
     eq(ns.Copy.Frame().box.text, "[Amy] says: copy me", "clicking a timestamp copies the line")
     local all = Windows.TabText(1, 1)
     check(all:find("[Amy] says: copy me", 1, true) ~= nil, "tab text has the line")
     check(not all:find(SECRET, 1, true), "tab text leaves secret lines out")
     check(not all:find("|H", 1, true), "tab text has no link codes")
-    SlashCmdList.CHINWAG("copy")
-    check(ns.Copy.Frame().title.text:find("General", 1, true) ~= nil, "/chinwag copy opens the selected tab")
+    SlashCmdList.HUBBUB("copy")
+    check(ns.Copy.Frame().title.text:find("General", 1, true) ~= nil, "/hubbub copy opens the selected tab")
 end
 
 -- Whisper windows.
@@ -1269,7 +1269,7 @@ check(okOpen, "settings window opens: " .. tostring(errOpen))
 -- the screen at the largest UI scale and 125% window size, and every
 -- setting is on one.
 do
-    local rows = dofile("tests/lib/chinwag_settings.lua")
+    local rows = dofile("tests/lib/hubbub_settings.lua")
     local f = ns.Options.Frame()
     local bar = f.bar
     local names = {}
@@ -1373,7 +1373,7 @@ do
     JoinPermanentChannel = function(name) joined[#joined + 1] = name end
     GetChannelName = function() return 0 end
     EnumerateServerChannels = function() return "General", "Trade", "LocalDefense", "LookingForGroup" end
-    local p = Core.Active(ChinwagDB, ChinwagCharDB)
+    local p = Core.Active(HubbubDB, HubbubCharDB)
     local before = p.windows[1].tabs[1].channels
     p.autoJoin = true
     p.windows[1].tabs[1].channels = { myalts = "MyAlts", ["community:12345:1"] = "Community:12345:1",
@@ -1404,7 +1404,7 @@ do
     end
     GetChannelName = function(name) return inChannel[name] or 0 end
     EnumerateServerChannels = function() return "General", "Trade" end
-    local p = Core.Active(ChinwagDB, ChinwagCharDB)
+    local p = Core.Active(HubbubDB, HubbubCharDB)
     local before = p.windows[1].tabs[1].channels
     p.autoJoin = true
     p.badChannels, p.channelStrikes = {}, {}
@@ -1458,7 +1458,7 @@ do
     notice("INVALID_NAME")
     eq(p.badChannels.beta, true, "a second login's strike turns Beta down")
     eq(#said, 1, "one line in chat")
-    check(said[1] and said[1]:find("Chinwag|r: The server won't let you join the channel \"Beta\"", 1, true) ~= nil,
+    check(said[1] and said[1]:find("Hubbub|r: The server won't let you join the channel \"Beta\"", 1, true) ~= nil,
         "naming the channel: " .. tostring(said[1]))
     check(said[1]:find("tick it again on a tab", 1, true) ~= nil, "and how to try again")
     notice("INVALID_NAME")
@@ -1518,13 +1518,13 @@ cf1:UnregisterEvent("CHAT_MSG_WHISPER")
 cf1:RemoveMessageGroup("WHISPER")
 eq(cf1.events.CHAT_MSG_WHISPER, true, "whispers re-registered on the main game window")
 
-SlashCmdList.CHINWAG("off")
-eq(ChinwagDB.enabled, false, "/chinwag off")
+SlashCmdList.HUBBUB("off")
+eq(HubbubDB.enabled, false, "/hubbub off")
 eq(cvars.whisperMode, "inline", "whisper setting unchanged until the reload")
-eventFrame.scripts.OnEvent(eventFrame, "ADDON_LOADED", "Chinwag") -- as after /reload
-eq(cvars.whisperMode, "popout_and_inline", "whisper setting given back once Chinwag is off")
-SlashCmdList.CHINWAG("on")
-eq(ChinwagDB.enabled, true, "/chinwag on")
+eventFrame.scripts.OnEvent(eventFrame, "ADDON_LOADED", "Hubbub") -- as after /reload
+eq(cvars.whisperMode, "popout_and_inline", "whisper setting given back once Hubbub is off")
+SlashCmdList.HUBBUB("on")
+eq(HubbubDB.enabled, true, "/hubbub on")
 
 io.write(("%d passed, %d failed\n"):format(passes, failures))
 if failures > 0 then os.exit(1) end

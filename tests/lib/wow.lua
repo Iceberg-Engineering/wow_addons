@@ -3493,7 +3493,7 @@ function T.loadAddon(name, opts)
     return a.ns
 end
 
--- A standalone build (Chinwag, Huddle, Larder) as tools/build.lua assembles
+-- A standalone build (Hubbub, Huddle, Larder) as tools/build.lua assembles
 -- it, loaded from its real TOC: Shared/<file> is the shared file of that
 -- name (tools/standalones.lua), a file in the standalone's own folder
 -- (Setup.lua) comes from there, and the rest from the module's folder.

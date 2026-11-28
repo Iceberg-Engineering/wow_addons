@@ -1,23 +1,23 @@
--- Chinwag capture: gets every chat line, formatted exactly as the game would,
+-- Hubbub capture: gets every chat line, formatted exactly as the game would,
 -- without touching how the game's own chat code runs.
 --
 -- How (and why it stays out of trouble):
--- * Chinwag has its own hidden "capture" frame. It listens to the chat events
+-- * Hubbub has its own hidden "capture" frame. It listens to the chat events
 --   (CHAT_MSG_*) and hands each one to the game's own formatter
 --   (ChatFrameMixin.MessageEventHandler) with the capture frame as the chat
 --   window. So links, class colours, flags, language tags and other addons'
 --   chat filters all work, and the game's own chat windows are never written
---   to. Everything that formatter writes, it writes on Chinwag's frame.
+--   to. Everything that formatter writes, it writes on Hubbub's frame.
 -- * The game's chat windows are moved into a hidden frame and stop listening
 --   to CHAT_MSG_* (UnregisterEvent, no fields written). They still print the
 --   lines that come from elsewhere (system events, slash commands, addons'
 --   print()); a hooksecurefunc on their AddMessage picks those up. A hook
 --   never changes or taints the game's own code path.
--- * The game's input box stays the game's: Chinwag only moves it under its
+-- * The game's input box stays the game's: Hubbub only moves it under its
 --   window (SetParent / SetPoint), so typing, slash commands and macros run
 --   exactly as before.
 -- * Secret values: the formatter runs in a pcall. If it fails (for example on
---   text the game has made secret), Chinwag shows the bare text instead and
+--   text the game has made secret), Hubbub shows the bare text instead and
 --   never reads it. Channel names are checked with issecretvalue before any
 --   string work.
 
@@ -39,17 +39,17 @@ local hidden -- parent for the game's chat windows
 local handledFrames = {} -- Blizzard chat frames we hid and hooked
 local watchedFrames = {} -- Blizzard chat frames whose AddMessage we hooked
 -- True while the game's chat windows are kept (Fathom's "both" choice,
--- roadmap R2.4): Chinwag still reads every line, but leaves the game's
+-- roadmap R2.4): Hubbub still reads every line, but leaves the game's
 -- windows, their input box, buttons and whisper setting alone. Hiding them
 -- later works at once; showing them again needs a /reload.
 local keepGame = false
 local editBoxes = {} -- the game's input boxes we moved
 
-Capture.sink = function() end -- set by Chinwag.lua: sink(text, r, g, b, rec)
+Capture.sink = function() end -- set by Hubbub.lua: sink(text, r, g, b, rec)
 
 -- Whispers are formatted by the game's own (hidden) main window, not by
--- Chinwag's frame: that keeps the /r reply target, the whisper sound and the
--- taskbar flash in the game's own secure code. Chinwag picks the line up from
+-- Hubbub's frame: that keeps the /r reply target, the whisper sound and the
+-- taskbar flash in the game's own secure code. Hubbub picks the line up from
 -- that window's AddMessage.
 local GAME_FORMATS = { CHAT_MSG_WHISPER = true, CHAT_MSG_BN_WHISPER = true }
 Capture.GAME_FORMATS = GAME_FORMATS
@@ -294,7 +294,7 @@ end
 
 local silencedEvents
 
--- Stop a game chat window from listening to chat lines (Chinwag gets them).
+-- Stop a game chat window from listening to chat lines (Hubbub gets them).
 local function silence(frame)
     if not silencedEvents then silencedEvents = chatEvents() end
     local main = frame == DEFAULT_CHAT_FRAME
@@ -323,7 +323,7 @@ local function onBlizzardAddMessage(frame, text, r, g, b, id, _, _, event, event
             emit(text, r, g, b, tagWhisper({ groups = eventGroups[event] or { "WHISPER" } }, event, partner))
             return
         end
-        -- Chinwag already has this line from its own frame. A hidden window
+        -- Hubbub already has this line from its own frame. A hidden window
         -- shouldn't print it (we silenced it), but if the game re-registered
         -- an event, silence it again.
         if not keepGame then silence(frame) end
@@ -389,9 +389,9 @@ function Capture.HideGameChat()
     end
 end
 
--- Inline whispers: Chinwag shows whispers in its tabs, and "pop out"
--- whisper windows would land in the hidden frame. (Chinwag.lua keeps the
--- old value and puts it back on /chinwag off.)
+-- Inline whispers: Hubbub shows whispers in its tabs, and "pop out"
+-- whisper windows would land in the hidden frame. (Hubbub.lua keeps the
+-- old value and puts it back on /hubbub off.)
 local function inlineWhispers()
     if GetCVar and SetCVar and GetCVar("whisperMode") ~= "inline" then
         Capture.oldWhisperMode = GetCVar("whisperMode")
@@ -400,7 +400,7 @@ local function inlineWhispers()
 end
 
 -- Hide the game's chat windows now, after they were kept ("both" changed
--- to Chinwag's or neither). Safe at any time: chat windows aren't protected.
+-- to Hubbub's or neither). Safe at any time: chat windows aren't protected.
 function Capture.HideGame()
     if not keepGame or not capture then return end
     keepGame = false
@@ -422,7 +422,7 @@ function Capture.KeepsGame() return keepGame end
 
 -- The game's small chat buttons (chat menu, channels, voice, text to
 -- speech). Their own home is inside the game's (hidden) chat window, so when
--- shown they go in a column on the left of Chinwag's window 1 (`anchor`).
+-- shown they go in a column on the left of Hubbub's window 1 (`anchor`).
 -- The voice deafen/mute buttons hang under the channel button by themselves.
 local GAME_BUTTONS = { "ChatFrameMenuButton", "ChatFrameChannelButton", "ChatFrameToggleVoiceDeafenButton",
     "ChatFrameToggleVoiceMuteButton", "TextToSpeechButtonFrame" }
@@ -468,7 +468,7 @@ function Capture.Start(keep)
     hidden:Hide()
     Capture.hidden = hidden
     makeCapture()
-    -- Lines the game's main window got before Chinwag started.
+    -- Lines the game's main window got before Hubbub started.
     local main = DEFAULT_CHAT_FRAME
     if main and main.GetNumMessages and main.GetMessageInfo then
         for i = 1, tonumber(main:GetNumMessages()) or 0 do

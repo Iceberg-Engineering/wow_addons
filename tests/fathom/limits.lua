@@ -289,11 +289,11 @@ T.eq(sredraws, 1, "but the redraw waits")
 T.leaveCombat()
 T.eq(sredraws, 2, "for combat to end")
 
--- Chinwag's windows (both builds): a saved size that isn't a number, or is
+-- Hubbub's windows (both builds): a saved size that isn't a number, or is
 -- outside 220..8192 by 90..8192, goes back to its default; other numbers
 -- are fixed, and the window count, tab count, text size and fading held.
 local cns = {}
-assert(loadfile("Fathom_Chat/Core.lua"))("Chinwag", cns)
+assert(loadfile("Fathom_Chat/Core.lua"))("Hubbub", cns)
 local Core = cns.Core
 local p = Core.DefaultProfile()
 p.windows[1].width, p.windows[1].height = 999999999, 0 / 0

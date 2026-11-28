@@ -383,7 +383,7 @@ T.eq(rendered({ type = "colour", label = "C", get = function() return { 1, 1, 1,
     Kit.px(24), "a colour row 24 -> 32")
 T.eq(rendered({ type = "button", label = "B", onClick = function() end }), Kit.px(30), "a button row 30 -> 39")
 
--- Chinwag at 130%: its notes as tall as their wrapped text, and the copy
+-- Hubbub at 130%: its notes as tall as their wrapped text, and the copy
 -- box's fallback font sized.
 T.reset()
 _G.GameTooltip = T.newObject("GameTooltip", "GameTooltip")
@@ -399,10 +399,10 @@ T.addon("Fathom_Chat")
 F = T.loadAddon("Fathom", { modulesOn = true })
 T.login()
 local cns = T.world.addons.Fathom_Chat.ns
-T.eq(cns.UI.textScale(), 1.3, "Chinwag's kit at 130%")
+T.eq(cns.UI.textScale(), 1.3, "Hubbub's kit at 130%")
 cns.Options.Open()
-local co = _G.ChinwagOptions
-T.check(co ~= nil, "Chinwag's settings open")
+local co = _G.HubbubOptions
+T.check(co ~= nil, "Hubbub's settings open")
 local note, ctip = co.shareNote, co.timestampTip
 T.check(note:GetHeight() >= note:GetStringHeight(), "the share note holds its text")
 T.check(note:GetHeight() >= F.Kit.px(32), "and is never under its old height, grown")

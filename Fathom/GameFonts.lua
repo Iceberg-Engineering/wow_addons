@@ -9,7 +9,7 @@
 -- lists whose name starts like the game's own (DISCOVER), with the role
 -- read from the name (roleOf); elsewhere the fixed list below, which also
 -- gives the role for the names it has. Never changed: the chat fonts
--- (Chinwag draws chat lines itself, with every alphabet), nameplate,
+-- (Hubbub draws chat lines itself, with every alphabet), nameplate,
 -- damage and combat text fonts (SKIP).
 --
 -- The game's objects are font families (a member per alphabet). SetFont
@@ -102,7 +102,7 @@ local DISCOVER = { "^GameFont", "^Game%d", "^SystemFont", "^NumberFont", "^Numbe
     "^QuestTitleFont", "^Fancy%d", "^Tooltip_", "^GameTooltip", "^ObjectiveTracker", "^FriendsFont",
     "^AchievementFont", "^MailFont", "^InvoiceFont", "^ReputationDetailFont", "^SubZoneTextFont",
     "^ZoneTextFont", "^PVPInfoTextFont", "^SplashHeaderFont", "^DestinyFont", "^CoreAbilityFont" }
--- Never: chat (Chinwag's own lines), names over heads, damage and combat
+-- Never: chat (Hubbub's own lines), names over heads, damage and combat
 -- text.
 local SKIP = { "Chat", "[Nn]ame[Pp]late", "Damage", "Combat" }
 

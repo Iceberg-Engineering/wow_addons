@@ -1,4 +1,4 @@
--- Chinwag's widgets: the shared kit (Fathom/Kit.lua, Shared/Kit.lua in the
+-- Hubbub's widgets: the shared kit (Fathom/Kit.lua, Shared/Kit.lua in the
 -- standalone) with this module's own media. Colours follow the theme. Both
 -- hosts load the theme fonts once at login, so text never comes up blank.
 

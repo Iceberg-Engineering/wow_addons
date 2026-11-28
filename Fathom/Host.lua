@@ -1,6 +1,6 @@
 -- Fathom core: the host a module talks to (docs/fathom/DESIGN.md, "Host
 -- interface"). Module code never reaches for core internals or its own
--- saved variables; the standalone builds (Chinwag, Huddle, Larder) provide
+-- saved variables; the standalone builds (Hubbub, Huddle, Larder) provide
 -- the same calls from Standalone/Host.lua, so one module source runs in both.
 --
 -- In a module's first file:

@@ -90,7 +90,7 @@ T.eq(A.Fathom_Chat.ns.Capture.IsSecret, S.IsSecret, "Chat's Capture.IsSecret is 
 T.eq(A.Fathom_Chat.ns.host:Secret(), S, "Fathom's host gives Fathom.Secret")
 
 -- The standalone builds ship the same file as Shared/Secret.lua.
-for _, name in ipairs({ "Chinwag", "Huddle", "Larder" }) do
+for _, name in ipairs({ "Hubbub", "Huddle", "Larder" }) do
     T.reset()
     local ns = T.loadStandalone(name)
     T.check(type(ns.Secret) == "table" and type(ns.Secret.Plain) == "function", name .. ": Shared/Secret.lua is loaded")

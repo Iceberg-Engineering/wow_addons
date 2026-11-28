@@ -25,7 +25,7 @@
 -- CHANGELOG.md.
 local ADDONS = {
     { folder = "Fathom", tag = "fathom" },
-    { folder = "Chinwag", tag = "chinwag" },
+    { folder = "Hubbub", tag = "hubbub" },
     { folder = "Huddle", tag = "huddle" },
     { folder = "Larder", tag = "larder" },
     { folder = "SealBark", tag = "sealbark" },

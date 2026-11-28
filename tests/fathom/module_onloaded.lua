@@ -1,7 +1,7 @@
 -- Modules loaded by the core during its own ADDON_LOADED start even when
 -- the client doesn't pass them their own ADDON_LOADED (seen in game,
 -- Linus 2026-11-24: Larder.lua:199 "attempt to index upvalue 'db'", and
--- Chinwag's settings window empty with no chat windows). The core calls
+-- Hubbub's settings window empty with no chat windows). The core calls
 -- each module's Host:OnLoaded right after LoadAddOn returns.
 local T = dofile("tests/lib/wow.lua")
 T.world.nestedLoadedLost = true
@@ -20,9 +20,9 @@ local ok, err = pcall(T.advance, 10)
 T.check(ok, "Larder updates after login without an error: " .. tostring(err))
 T.check(GetMacroIndexByName("Larder HP") > 0, "Larder made its macros")
 
--- Chinwag: set up, so its windows are built.
+-- Hubbub: set up, so its windows are built.
 local chat = T.world.addons.Fathom_Chat.ns
-T.check(chat.Windows.Frame(1) ~= nil, "Chinwag built its windows")
+T.check(chat.Windows.Frame(1) ~= nil, "Hubbub built its windows")
 
 -- Huddle loads on open, and can be loaded inside another addon's
 -- ADDON_LOADED (the core's hook on the game's group finder panel): set up
@@ -43,6 +43,6 @@ T.fire("ADDON_LOADED", "Fathom_LFG")
 T.fire("ADDON_LOADED", "Fathom_Chat")
 T.fire("ADDON_LOADED", "Fathom_Larder")
 T.eq(lfg.setups, 1, "Huddle: a late event doesn't set up again")
-T.eq(chat.setups, 1, "Chinwag set up once")
+T.eq(chat.setups, 1, "Hubbub set up once")
 T.eq(T.world.addons.Fathom_Larder.ns.setups, 1, "Larder set up once")
 T.done("module_onloaded")

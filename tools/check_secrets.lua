@@ -1,7 +1,7 @@
 -- Lint for secret values. Run from the repo root with Lua 5.1:
 --
 --   lua5.1 tools/check_secrets.lua [files or folders...]
---   (default: Fathom/, Fathom_*/, Standalone/, Chinwag/, Huddle/, Larder/)
+--   (default: Fathom/, Fathom_*/, Standalone/, Hubbub/, Huddle/, Larder/)
 --
 -- The game returns "secret" values from some APIs in combat (see
 -- docs/fathom/DESIGN.md, "Combat and secret values"). The headless secret
@@ -170,7 +170,7 @@ local function collectFiles(args)
     -- Fathom, its modules, the standalone host and the standalones' own
     -- folders (their setup files). SealBark is not part of Fathom and keeps
     -- its own check.
-    local targets = #args > 0 and args or { "Fathom", "Standalone", "Chinwag", "Huddle", "Larder" }
+    local targets = #args > 0 and args or { "Fathom", "Standalone", "Hubbub", "Huddle", "Larder" }
     if #args == 0 then
         for _, dir in ipairs(lines("find . -maxdepth 1 -type d -name 'Fathom_*' | sort")) do
             targets[#targets + 1] = (dir:gsub("^%./", ""))

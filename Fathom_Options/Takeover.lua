@@ -1,5 +1,5 @@
 -- Fathom_Options: the takeover prompt. Asks whether Fathom should take over
--- from standalone Chinwag, Huddle or Larder (the logic is in Fathom/Takeover.lua).
+-- from standalone Hubbub, Huddle or Larder (the logic is in Fathom/Takeover.lua).
 -- The first-run wizard (Wizard.lua) has the same choice as its last page.
 
 local F = Fathom
