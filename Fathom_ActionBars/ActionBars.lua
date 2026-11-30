@@ -19,6 +19,9 @@ local function apply()
         -- Bar:Build).
         if s.enabled then bar:Build() end
         bar:Layout()
+        -- The key text's size is the profile's too (no theme change need
+        -- come with a profile switch).
+        bar:StyleHotkeys()
         bar:Enable(s.enabled)
         bar.customSeen = s.visibilityCustom -- (the invalid-text note's last text)
         hide[def.key] = s.hideGame -- hidden with or without Fathom's
@@ -391,10 +394,11 @@ for _, def in ipairs(ns.BARS) do
         { type = "slider", label = "Button size", key = key .. ".size", step = 1 },
         { type = "slider", label = "Spacing", key = key .. ".spacing", step = 1 },
     })
+    local keySize = { type = "slider", label = "Key text size", key = key .. ".hotkeySize", step = 1,
+        tip = "How big the key text on this bar's buttons is." }
     local texts = Which.Needs(bar, {
         { type = "toggle", label = "Key bindings", key = key .. ".showHotkeys" },
-        { type = "slider", label = "Key text size", key = key .. ".hotkeySize", step = 1,
-            tip = "How big the key text on this bar's buttons is." },
+        keySize,
         not def.kind and { type = "toggle", label = "Macro names", key = key .. ".showMacroText" } or nil,
     })
     -- When the bar shows (Visibility.lua). The custom conditions only
@@ -407,7 +411,6 @@ for _, def in ipairs(ns.BARS) do
     custom.enabledWhen = function() return fathom() and host:GetDB()[key].visibility == "custom" end
     custom.whyNot = function() return fathom() and "Only while \"Shows\" is Custom." or needsWhy end
     -- The key text size only with the key text shown.
-    local keySize = texts[2]
     local keyFathom, keyWhy = keySize.enabledWhen, keySize.whyNot
     keySize.enabledWhen = function() return keyFathom() and host:GetDB()[key].showHotkeys end
     keySize.whyNot = function() return keyFathom() and "Only while \"Key bindings\" is on." or keyWhy end

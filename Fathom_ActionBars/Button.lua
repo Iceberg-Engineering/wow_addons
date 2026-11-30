@@ -65,6 +65,16 @@ local function text(parent, which, size, point, x, y)
     return fs
 end
 
+-- The key text spans the button less 2 px each side (a second anchor, so
+-- it follows the button's size) on one line: a large "Key text size" is
+-- cut rather than running past the button.
+local function keyWidth(fs)
+    fs:ClearAllPoints()
+    fs:SetPoint("TOPRIGHT", -2, -2)
+    fs:SetPoint("TOPLEFT", 2, -2)
+    fs:SetWordWrap(false)
+end
+
 -- The frame and everything drawn on it, for every kind of button (action,
 -- pet, stance). Named so key bindings can click it.
 function Button.Create(class, bar, index)
@@ -84,6 +94,7 @@ function Button.Create(class, bar, index)
     b.cooldown = CreateFrame("Cooldown", nil, b, "CooldownFrameTemplate")
     b.cooldown:SetAllPoints(b.icon)
     b.hotkey = text(b, "mono", 10, "TOPRIGHT", -2, -2)
+    keyWidth(b.hotkey)
     b.count = text(b, "bodyBold", 11, "BOTTOMRIGHT", -2, 2)
     b.macro = text(b, "body", 9, "BOTTOMLEFT", 2, 2)
     b.macro:SetPoint("RIGHT", b, "RIGHT", -2, 0)
@@ -136,6 +147,7 @@ function ns.NewButton(bar, index)
     self.rangeIcon:SetAlpha(0)
     self.rangeKey = text(b, "mono", 10, "TOPRIGHT", -2, -2)
     self.rangeKey:SetDrawLayer("OVERLAY", 1)
+    keyWidth(self.rangeKey)
     self.rangeKey:SetAlpha(0)
     -- The swipe and its numbers over all of it.
     b.cooldown:SetFrameLevel(b:GetFrameLevel() + 1)
