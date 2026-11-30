@@ -524,4 +524,97 @@ T.enterCombat()
 T.leaveCombat()
 T.eq(#rawget(header, "hooks").OnAttributeChanged, 1, "hooked once")
 
+---------------------------------------------------------------------------
+-- Key text size, per row
+---------------------------------------------------------------------------
+world({ cooldownKeys = true })
+spells()
+local function fontSize(which, i)
+    local f = Keys.LabelOf(V.items(which)[i])
+    return f and (select(2, f.text:GetFont()))
+end
+local function setSize(row, v)
+    ns.host:GetDB().cooldownKeysSize[row] = v
+    F.settingsPages.QoL.onChange(ns.host, "cooldownKeysSize." .. row, v)
+end
+local sizes = ns.host:GetDB().cooldownKeysSize
+T.eq(sizes.essential, 100, "Essential row: 100% by default")
+T.eq(sizes.utility, 100, "Utility row: 100% by default")
+for _, row in ipairs({ "essential", "utility" }) do
+    local lim = ns.LIMITS["cooldownKeysSize." .. row]
+    T.check(lim and lim[1] == 50 and lim[2] == 200 and lim[3] == true, row .. ": 50 to 200 percent")
+end
+T.eq(ns.host.lateLimits, nil, "declared up front")
+W.actions[61] = { spell = 133 }
+W.bindings.MULTIACTIONBAR1BUTTON1 = { "SHIFT-1" }
+W.actions[62] = { spell = 2136 }
+W.bindings.MULTIACTIONBAR1BUTTON2 = { "CTRL-2" }
+V.set("Essential", { { id = 1, spell = 133 } })
+V.set("Utility", { { id = 10, spell = 2136 } })
+T.nextFrame()
+T.eq(fontSize("Essential", 1), 14, "at 100%: 14 on a 50 px icon, as before")
+T.eq(fontSize("Utility", 1), 8, "and 8 on a 30 px icon, as before")
+
+-- A change queues one redraw; only that row's text changes.
+setSize("essential", 150)
+T.check(Keys.Pending(), "a size change queues a redraw")
+T.nextFrame()
+T.eq(fontSize("Essential", 1), 21, "Essential at 150%: 21")
+T.eq(fontSize("Utility", 1), 8, "Utility unchanged")
+T.eq(key("Essential", 1), "S1", "the text itself unchanged")
+setSize("utility", 200)
+T.nextFrame()
+T.eq(fontSize("Utility", 1), 16, "Utility at 200%: 16")
+T.eq(fontSize("Essential", 1), 21, "Essential keeps 150%")
+setSize("utility", 50)
+T.nextFrame()
+T.eq(fontSize("Utility", 1), 6, "Utility at 50%: no smaller than 6")
+T.eq(Keys.SizeFor(50, 50), 7, "Essential at 50%: 7")
+T.eq(Keys.SizeFor(64, 100), 18, "a bigger icon, 100%: as before")
+T.eq(Keys.SizeFor(64, 150), 27, "and scaled")
+
+-- In combat: drawn too, only Fathom's own font strings, no protected call.
+T.enterCombat()
+setSize("essential", 120)
+T.nextFrame()
+T.eq(fontSize("Essential", 1), 17, "in combat: drawn at the next frame")
+T.leaveCombat()
+T.eq(#W.secureCalls, 0, "no protected call")
+noWrites("after a size change")
+
+-- A theme change keeps the row's size.
+F.bus.Fire("THEME_CHANGED", F.theme)
+T.nextFrame()
+T.eq(fontSize("Essential", 1), 17, "a theme change keeps 120%")
+
+-- With the helper off, a size change queues nothing and draws nothing.
+ns.host:GetDB().cooldownKeys = false
+Keys.Listen()
+setSize("essential", 100)
+T.check(not Keys.Pending(), "off: a size change queues nothing")
+ns.host:GetDB().cooldownKeys = true
+Keys.Listen()
+T.nextFrame()
+T.eq(fontSize("Essential", 1), 14, "ticked again: drawn at the size set meanwhile")
+
+-- The settings page: under the helper's switch, indented, greyed while it is off.
+local opts = F.settingsPages.QoL.options
+local at
+for i, e in ipairs(opts) do if e.key == "cooldownKeys" then at = i end end
+for n, row in ipairs({ "essential", "utility" }) do
+    local e = opts[at + n]
+    T.eq(e.key, "cooldownKeysSize." .. row, row .. ": right under the helper's switch")
+    T.eq(e.type, "slider", row .. ": a slider")
+    T.eq(e.indent, 16, row .. ": indented")
+    T.eq(e.step, 10, row .. ": steps of 10")
+    T.eq(e.min, 50, row .. ": from 50")
+    T.eq(e.max, 200, row .. ": to 200")
+    T.check(type(e.tip) == "string" and e.tip:find("%.$"), row .. ": its tip is a sentence")
+    T.check(e.enabledWhen(), row .. ": on with the helper")
+    ns.host:GetDB().cooldownKeys = false
+    T.check(not e.enabledWhen(), row .. ": greyed with the helper off")
+    T.eq(e.whyNot, "Tick Show keys on the cooldown manager first.", row .. ": and says why")
+    ns.host:GetDB().cooldownKeys = true
+end
+
 T.done("qol_cooldownkeys")

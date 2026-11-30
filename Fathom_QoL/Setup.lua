@@ -43,7 +43,19 @@ ns.DEFAULTS.fishingDoubleClick = true
 ns.DEFAULTS.fishingSessions = true
 ns.DEFAULTS.fishingListAll = false
 
-ns.host = Fathom.NewHost("QoL", { defaults = ns.DEFAULTS })
+-- Show keys on the cooldown manager: the key text's size on each row
+-- (viewer) it draws on, in percent of the size it works out from the
+-- icon (CooldownKeys.lua). 100: as before the setting.
+ns.DEFAULTS.cooldownKeysSize = { essential = 100, utility = 100 }
+
+-- Number limits: the ranges of the settings page's sliders (they take them
+-- from here). Whole steps of 10 percent.
+ns.LIMITS = {
+    ["cooldownKeysSize.essential"] = { 50, 200, true },
+    ["cooldownKeysSize.utility"] = { 50, 200, true },
+}
+
+ns.host = Fathom.NewHost("QoL", { defaults = ns.DEFAULTS, limits = ns.LIMITS })
 ns.L = ns.host.L
 
 -- Run fn(...) protected: an error goes to the error handler and nothing

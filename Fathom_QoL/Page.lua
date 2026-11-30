@@ -4,6 +4,7 @@ local _, ns = ...
 local host = ns.host
 local L = ns.L
 
+local function cooldownKeysOn() return host:GetDB().cooldownKeys and true or false end
 local function dialogOn() return host:GetDB().dialogKey and true or false end
 local function fishingOn() return host:GetDB().fishing and true or false end
 local FISHING_FIRST = L["Tick Fishing first."]
@@ -45,6 +46,14 @@ local options = {
         tip = L["On the same page, {name} says once in chat which reward sells for the most and for how much. Handy with a quest window that gets no coin."] },
     { type = "toggle", label = L["Show keys on the cooldown manager"], key = "cooldownKeys",
         tip = L["The game's cooldown manager (its Essential and Utility rows of spell icons) shows, in the corner of each icon, the key you press for that spell: the key of the action button it is on, or of a macro that casts it, on {name}'s bars or the game's. A spell on no button with a key shows nothing."] },
+    { type = "slider", label = L["Key text size, Essential row"], key = "cooldownKeysSize.essential", indent = 16,
+        step = 10, format = "%d%%",
+        tip = L["How big the key text is on the Essential row's icons. 100% is the usual size."],
+        enabledWhen = cooldownKeysOn, whyNot = L["Tick Show keys on the cooldown manager first."] },
+    { type = "slider", label = L["Key text size, Utility row"], key = "cooldownKeysSize.utility", indent = 16,
+        step = 10, format = "%d%%",
+        tip = L["How big the key text is on the Utility row's icons. 100% is the usual size."],
+        enabledWhen = cooldownKeysOn, whyNot = L["Tick Show keys on the cooldown manager first."] },
     { type = "toggle", label = L["One key for dialogues"], key = "dialogKey",
         tip = L["Space (or the key you pick below) presses the first button of a popup, accepts, continues or hands in a quest, and picks the first line when you talk to someone (quests you haven't finished are passed over). It never picks a reward for you when there is a choice. Nothing happens in combat, while you type, with Shift, Ctrl or Alt held, or while DialogueUI's window is open; with nothing to press, the key does what it always does (Space still jumps). With DialogueUI's window open, its own keys may take Space first, so a popup shown over it may not be pressed and DialogueUI confirms its window instead."] },
     { type = "key", label = L["The key"], key = "dialogKeyBind", indent = 16,
@@ -65,6 +74,10 @@ host:AddSettingsPage({
     onChange = function(_, key)
         if key == "sellCoin" or key == "sellChat" then ns.Coin.Listen() end
         if key == "cooldownKeys" then ns.CooldownKeys.Listen() end
+        -- A row's key text size: drawn again at the next frame.
+        if type(key) == "string" and key:find("^cooldownKeysSize%.") and host:GetDB().cooldownKeys then
+            ns.CooldownKeys.Queue()
+        end
         if type(key) == "string" and key:find("^dialog") then ns.DialogKey.Listen() end
         if type(key) == "string" and key:find("^fishing") then ns.Fishing.Listen() end
     end,

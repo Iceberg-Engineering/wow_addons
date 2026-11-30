@@ -52,6 +52,12 @@
 -- the next frame through the core's shared flush (Fathom.UnitBars.Queue).
 -- No OnUpdate of its own, no polling; a few dozen icons at most.
 --
+-- Size: the key text is sized from the icon (Keys.TEXT_RATIO of its width,
+-- at least Keys.MIN_SIZE), then scaled by its row's "Key text size"
+-- (cooldownKeysSize.essential or .utility, 50 to 200 percent, 100 by
+-- default, so unchanged for anyone who leaves it). A change redraws at the
+-- next frame; only Fathom's own font strings get a new font.
+--
 -- What is worked out is kept, since the viewers lay out again often (every
 -- full aura update of the player or the target, CooldownViewer.lua:1813)
 -- while bindings and bars rarely change: each spell's text until any of
@@ -69,8 +75,10 @@ local isSecret, plain, number = Secret.IsSecret, Secret.Plain, Secret.Number
 local Keys = {}
 ns.CooldownKeys = Keys
 
--- The viewers whose icons get a key.
+-- The viewers whose icons get a key, and the key of each one's size
+-- setting (cooldownKeysSize.<size>, Setup.lua).
 Keys.VIEWERS = { "EssentialCooldownViewer", "UtilityCooldownViewer" }
+Keys.SIZE_KEYS = { EssentialCooldownViewer = "essential", UtilityCooldownViewer = "utility" }
 -- Registered while the helper is on: bindings, what the bars hold, bar 1's
 -- page (paging, stances and forms), macros and spells learned.
 Keys.EVENTS = { "UPDATE_BINDINGS", "ACTIONBAR_SLOT_CHANGED", "ACTIONBAR_PAGE_CHANGED", "UPDATE_BONUS_ACTIONBAR",
@@ -101,6 +109,9 @@ Keys.BARS = {
 -- 36 px button; the game's icons are 50 (Essential) and 30 (Utility).
 Keys.TEXT_RATIO = 0.28
 Keys.MIN_SIZE = 8
+-- The row's "Key text size" (percent, 100 by default) scales that size;
+-- scaled down, it goes no smaller than this.
+Keys.SMALLEST = 6
 
 -- [item frame] = Fathom's frame holding its key text.
 local labels = setmetatable({}, { __mode = "k" })
@@ -367,7 +378,22 @@ local function textFor(item)
     return text
 end
 
-local function drawItem(item)
+-- The row's key text size setting, in percent (100: the size worked out
+-- from the icon).
+local function percentFor(viewerName)
+    local sizes = host:GetDB().cooldownKeysSize
+    local p = type(sizes) == "table" and tonumber(sizes[Keys.SIZE_KEYS[viewerName]])
+    return p or 100
+end
+
+-- The key text's size for an item `width` wide on a row at `percent`.
+function Keys.SizeFor(width, percent)
+    local size = math.max(Keys.MIN_SIZE, math.floor(width * Keys.TEXT_RATIO + 0.5))
+    if percent and percent ~= 100 then size = math.max(Keys.SMALLEST, math.floor(size * percent / 100 + 0.5)) end
+    return size
+end
+
+local function drawItem(item, viewerName)
     local text = textFor(item)
     local f = labels[item]
     if text == "" then
@@ -377,7 +403,8 @@ local function drawItem(item)
     f = f or labelFor(item)
     -- The item's own size (its scale applies to Fathom's frame too); the
     -- font set only when that or the theme changed.
-    local size = math.max(Keys.MIN_SIZE, math.floor((number(item:GetWidth()) or 36) * Keys.TEXT_RATIO + 0.5))
+    -- The row's size setting scales it.
+    local size = Keys.SizeFor(number(item:GetWidth()) or 36, percentFor(viewerName))
     if f.size ~= size or f.fontGen ~= fontGen then
         host:SetFont(f.text, "mono", size, "OUTLINE")
         f.size, f.fontGen = size, fontGen
@@ -394,7 +421,7 @@ local function eachItem(fn)
         local viewer = _G[name]
         local pool = type(viewer) == "table" and viewer.itemFramePool
         if type(pool) == "table" and type(pool.EnumerateActive) == "function" then
-            for item in pool:EnumerateActive() do ns.safe(fn, item) end
+            for item in pool:EnumerateActive() do ns.safe(fn, item, name) end
         end
     end
 end
