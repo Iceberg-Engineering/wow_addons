@@ -376,13 +376,19 @@ end
 
 -- A numbered line moves its bullet icon and text right by INDENT, and its
 -- number sits in the gutter that leaves, so the number stands in front of
--- the icon instead of over it. The text keeps the game's width, so it
--- wraps as the list measured it (GossipFrameShared.lua sizes each line
--- with hidden buttons of its own) and no line changes height: 20 + 5 +
--- 275 ends at the line's 300. Only widget methods on the game's line
--- (anchors); where each went first is kept here, never on the line.
-local INDENT, GUTTER, NUDGE = 5, 8, 0
-local homes = setmetatable({}, { __mode = "k" })  -- [gossip line] = its icon's and text's own anchors
+-- the icon instead of over it. The text gets INDENT px narrower so it
+-- still ends at the line's 300 px edge (the list clips anything past it).
+-- Narrower text can wrap onto one more line than the list measured with
+-- its own hidden buttons (GossipFrameShared.lua), and the list places its
+-- lines by those measured heights before Setup sizes each line; so once a
+-- range of lines is set up (OnDataRangeChanged, after the initializers)
+-- the list is laid out again, which places lines by their real heights
+-- (ScrollBoxViewUtil.SetPoint reads GetHeight). Only widget methods on the
+-- game's line and the list's own Layout; where each region went first is
+-- kept here, never on the line.
+local INDENT, GAP = 18, 3
+local homes = setmetatable({}, { __mode = "k" })  -- [gossip line] = its icon's and text's own anchors and width
+local moved = false  -- a line moved or came back since the list was last laid out
 
 local function lineText(line)
     return type(line.GetFontString) == "function" and line:GetFontString() or nil
@@ -393,8 +399,10 @@ local function moveBy(region, home, dx)
     region:SetPoint(home[1], home[2], home[3], home[4] + dx, home[5])
 end
 
--- Indent a line (or put it back). Returns the icon's own x and y.
-local function indent(line, want)
+-- Indent a line (or put it back). Returns the icon's own x and y. resize:
+-- the line already has its text (not mid-acquire), so size it again with
+-- the game's own rule.
+local function indent(line, want, resize)
     local h = homes[line]
     if not h then
         if not want then return end
@@ -404,15 +412,23 @@ local function indent(line, want)
             h.icon = { icon:GetPoint(1) }
             h.x, h.y = h.icon[4], h.icon[5]
         end
-        if text and text:GetPoint(1) then h.text = { text:GetPoint(1) } end
+        if text and text:GetPoint(1) then
+            h.text = { text:GetPoint(1) }
+            h.width = text:GetWidth()
+        end
         homes[line] = h
     end
     if h.on ~= want then
         local dx = want and INDENT or 0
         if h.icon then moveBy(line.Icon, h.icon, dx) end
         local text = lineText(line)
-        if h.text and text then moveBy(text, h.text, dx) end
+        if h.text and text then
+            moveBy(text, h.text, dx)
+            if h.width and h.width > 0 then text:SetWidth(h.width - dx) end
+        end
         h.on = want
+        moved = true
+        if resize and type(line.Resize) == "function" then line:Resize() end
     end
     return h.x, h.y
 end
@@ -421,13 +437,13 @@ local function labelFor(line)
     local f = labels[line]
     if f then return f end
     -- Inside the line (the list clips what lies outside its lines:
-    -- ScrollBoxBaseTemplate, clipChildren), where the bullet icon was.
+    -- ScrollBoxBaseTemplate, clipChildren), in the gutter.
     f = CreateFrame("Frame", nil, line)
-    f:SetSize(GUTTER, 16)
+    f:SetSize(INDENT, 16)
     f:SetFrameLevel(line:GetFrameLevel() + 3)
-    f.text = host:Kit().Text(f, "bodyBold", 10, "accent", "RIGHT")
-    -- No width: the text sizes to its digit. A fixed 8 px box was narrower
-    -- than a digit, so the game cut it to dots (seen in game 2026-11-30).
+    f.text = host:Kit().Text(f, "bodyBold", 13, "accent", "RIGHT")
+    -- No width: the text sizes to its digit (a fixed box narrower than a
+    -- digit is cut to dots).
     f.text:SetPoint("RIGHT", f, "RIGHT", 0, 0)
     f.text:SetWordWrap(false)
     f:Hide()
@@ -437,7 +453,7 @@ end
 
 -- Number one line (or take its number off): only options and quests up
 -- to 9, while the helper and its number keys are on.
-local function label(line, data)
+local function label(line, data, resize)
     if type(line) ~= "table" then return end
     local OPTION, ACTIVE, AVAILABLE = gossipTypes()
     local kind = type(data) == "table" and data.buttonType
@@ -445,7 +461,7 @@ local function label(line, data)
     -- Every option and quest line moves over while numbers are on, so the
     -- lines past 9 stay in line with the numbered ones.
     local lined = numbersOn() and (kind == OPTION or kind == ACTIVE or kind == AVAILABLE)
-    local x, y = indent(line, lined and true or false)
+    local x, y = indent(line, lined and true or false, resize)
     local want = lined and type(n) == "number" and n >= 1 and n <= 9
     if not want then
         if labels[line] then labels[line]:Hide() end
@@ -453,23 +469,35 @@ local function label(line, data)
     end
     local f = labelFor(line)
     f:ClearAllPoints()
-    -- In the gutter left of the moved icon (x 3 + 5 = 8 there); the digit
-    -- sizes itself and grows left from there, never over the icon (quest
-    -- icons can fill their box, so no nudge into it).
-    f:SetPoint("TOPRIGHT", line, "TOPLEFT", (x or 3) + INDENT + NUDGE, y or 1)
+    -- Right-aligned, GAP px before the moved icon, so it stands clear of
+    -- the icon and of the frame's edge.
+    f:SetPoint("TOPRIGHT", line, "TOPLEFT", (x or 3) + INDENT - GAP, y or 1)
     f.text:SetText(tostring(n))
     f:Show()
 end
 
-function DialogKey.Relabel()
+local function listBox()
     local g = _G.GossipFrame
     local box = type(g) == "table" and type(g.GreetingPanel) == "table" and g.GreetingPanel.ScrollBox
-    if type(box) ~= "table" or type(box.ForEachFrame) ~= "function" then
+    if type(box) == "table" and type(box.ForEachFrame) == "function" then return box end
+end
+
+-- Number the shown lines again, then have the list place them by their
+-- real heights.
+function DialogKey.Relabel()
+    local box = listBox()
+    if not box then
         for _, f in pairs(labels) do f:Hide() end
         for line in pairs(homes) do indent(line, false) end
         return
     end
-    box:ForEachFrame(function(line, data) label(line, data) end)
+    box:ForEachFrame(function(line, data) label(line, data, true) end)
+    -- Only when lines are (or were just) moved: the list's own layout is
+    -- right for the game's own lines. Layout writes no Lua field while the
+    -- view keeps the default frame-level policy (GossipFrameShared sets
+    -- none); with one set, it would write view.frameLevelCounter.
+    if (moved or numbersOn()) and type(box.Layout) == "function" then box:Layout() end
+    moved = false
 end
 
 local function hookGossip()
