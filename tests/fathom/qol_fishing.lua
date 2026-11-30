@@ -497,6 +497,10 @@ W.known = { [818] = true }
 T.fire("BAG_UPDATE_DELAYED")
 T.check(bar.fire:IsShown(), "the campfire once known")
 T.eq(bar.fire:GetAttribute("spell"), "Basic Campfire", "by its name")
+T.eq(table.concat(bar.lure.clicks, ","), "AnyDown,AnyUp", "the lure button hears the press too (ActionButtonUseKeyDown)")
+T.eq(table.concat(bar.fire.clicks, ","), "AnyDown,AnyUp", "and the campfire button")
+T.eq(table.concat(bar.pole.clicks, ","), "AnyUp", "the plain buttons click once, on the release")
+T.check(bar:GetFrameLevel() >= 20, "drawn above the action bars, so they don't take its mouse")
 local eb = F.EditMode.Position("QoL.fishing")
 T.check(eb ~= nil, "movable in Fathom's edit mode")
 -- Pole swap.
