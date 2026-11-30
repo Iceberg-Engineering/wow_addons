@@ -360,20 +360,21 @@ do
     T.check(x - w >= 0, "inside the line (the list clips what lies outside)")
     T.check(y <= 1 and h <= 16 + 1, "and within its height")
     T.check(f:GetFrameLevel() > line:GetFrameLevel(), "drawn above the line")
-    -- The line moves over to make room: the bullet and text 5 px right, the
-    -- number in the gutter before the bullet. The text keeps the game's
-    -- width, so it wraps as the list measured it and no height changes.
+    -- The line moves over to make room: bullet and text 18 px right, the
+    -- text 18 px narrower so it still ends at the line's edge, the number
+    -- right-aligned 3 px before the bullet.
     local _, _, _, ix = line.Icon:GetPoint(1)
-    T.eq(ix, 8, "the bullet moved right (x 8)")
+    T.eq(ix, 21, "the bullet moved right (x 21)")
+    T.eq(x, 18, "the number ends 3 px before the bullet")
     T.check(x <= ix, "the number left of the bullet, not over it")
     local tpt, trel = f.text:GetPoint(1)
     T.eq(tpt, "RIGHT", "the digit anchored by its right edge only")
     T.check(trel == f and (f.text:GetWidth() or 0) == 0, "with no fixed width, so it is never cut to dots")
     local tp, _, _, tx = line:GetFontString():GetPoint(1)
-    T.eq(tp .. tx, "LEFT25", "the text moved right (x 25)")
-    T.eq(line:GetFontString():GetWidth(), 275, "with the game's width, so it wraps as measured")
-    T.check(tx + line:GetFontString():GetWidth() <= line:GetWidth(), "and still ends inside the line")
-    T.eq(line:GetHeight(), 16, "the line's height is left alone")
+    T.eq(tp .. tx, "LEFT38", "the text moved right (x 38)")
+    T.eq(line:GetFontString():GetWidth(), 257, "and is 18 px narrower")
+    T.check(tx + line:GetFontString():GetWidth() <= line:GetWidth(), "so it still ends inside the line")
+    T.check(D.layouts >= 1, "the list laid out again once the lines were set up (real heights)")
 end
 -- A long list that scrolls.
 local opts = {}
@@ -392,7 +393,7 @@ D.scroll(8)
 T.check(D.lineFor(long[10]) ~= nil and labelText(long[10]) == nil, "line 10 has no number (keys 1 to 9 only)")
 do
     local _, _, _, ix = D.lineFor(long[10]).Icon:GetPoint(1)
-    T.eq(ix, 8, "but moves over like the numbered lines, so the list stays in line")
+    T.eq(ix, 21, "but moves over like the numbered lines, so the list stays in line")
 end
 -- A recycled line takes its new number.
 D.gossip({ options = { { "Only" } } })
@@ -405,7 +406,10 @@ for _, f in ipairs(T.frames) do
 end
 T.eq(shownLabels, 1, "only the one line numbered")
 -- Number keys off.
+local resizesBefore, layoutsBefore = D.resizes, D.layouts
 change("dialogNumbers", false)
+T.check(D.resizes > resizesBefore, "numbers off with the window open: the line sized again for its old width")
+T.check(D.layouts > layoutsBefore, "and the list laid out again")
 T.eq(labelText(D.data[4]), nil, "numbers off: no number drawn")
 do
     local line = D.lineFor(D.data[4])

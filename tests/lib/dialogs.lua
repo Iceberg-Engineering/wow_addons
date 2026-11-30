@@ -303,6 +303,9 @@ return function(T)
         local callbacks = {}
         local linePools = {}
         D.box = box
+        D.resizes, D.layouts = 0, 0
+        -- ScrollBoxBaseMixin:Layout: places the lines by their heights.
+        box.Layout = function() D.layouts = D.layouts + 1 end
         box.RegisterCallback = function(_, event, fn, owner)
             callbacks[event] = callbacks[event] or {}
             callbacks[event][owner or fn] = fn
@@ -361,6 +364,8 @@ return function(T)
                     text:SetSize(275, 0)
                     text:SetPoint("LEFT", f, "LEFT", 20, 0)
                     f.GetFontString = function() return text end
+                    -- GossipSharedTitleButtonMixin:Resize, counted.
+                    f.Resize = function(self) D.resizes = D.resizes + 1; self:SetHeight(16) end
                     T.gameScript(f, "OnClick", function(self)
                         local k = self.kindOfLine
                         if k == 3 then log("C_GossipInfo.SelectOptionByIndex", self:GetID())
