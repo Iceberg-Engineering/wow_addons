@@ -2,7 +2,7 @@
 ## Title: Fathom Chat (Hubbub)
 ## Notes: Replaces the chat window with tabs and settings shared by every character on your account (Hubbub).
 ## Author: lisberg
-## Version: 0.2.0
+## Version: 0.3.0
 ## Dependencies: Fathom
 ## LoadOnDemand: 1
 ## Category: Chat

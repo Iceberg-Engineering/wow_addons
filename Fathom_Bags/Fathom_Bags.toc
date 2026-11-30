@@ -2,7 +2,7 @@
 ## Title: Fathom Bags
 ## Notes: One window for all your bags and one for your bank, for Fathom.
 ## Author: lisberg
-## Version: 0.2.0
+## Version: 0.3.0
 ## Dependencies: Fathom
 ## LoadOnDemand: 1
 ## Category: Bags & Inventory

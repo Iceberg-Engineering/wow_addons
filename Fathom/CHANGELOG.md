@@ -2,7 +2,7 @@
 
 All notable changes to Fathom. Versions follow [Semantic Versioning](https://semver.org/).
 
-## 0.3.0 (unreleased)
+## 0.3.0 (2026-11-30)
 
 ### Quality of life
 

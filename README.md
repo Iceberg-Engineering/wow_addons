@@ -15,7 +15,7 @@ Don't copy the folders in this repository into your AddOns folder. Fathom's part
 
 | Addon | Version | What it does | Get it |
 | --- | --- | --- | --- |
-| [Fathom](Fathom/CHANGELOG.md) | 0.2.0 (beta) | A complete, lightweight UI replacement in parts you switch on one by one. A part you switch off is never loaded and costs nothing. | [CurseForge](https://www.curseforge.com/projects/1831377), [Releases](../../releases) |
+| [Fathom](Fathom/CHANGELOG.md) | 0.3.0 (beta) | A complete, lightweight UI replacement in parts you switch on one by one. A part you switch off is never loaded and costs nothing. | [CurseForge](https://www.curseforge.com/projects/1831377), [Releases](../../releases) |
 | [Larder](Larder/README.md) | 0.3.0 (beta) | Three self-updating macros: your best food, healthstone or healing potion; your best water, mana gem or mana potion; and the right buff food for your spec. Also a reminder when you're levelling without a bonus-XP buff, and a group buff reminder. | [CurseForge](https://www.curseforge.com/wow/addons/larder), [Releases](../../releases) |
 | [Huddle](Huddle/README.md) | 0.3.0 (beta) | A better Looking For Group list: filter by level, role, dungeon, mood and class, sort by any column, list yourself, and start a role check. | [CurseForge](https://www.curseforge.com/projects/1824975), [Releases](../../releases) |
 | [SealBark](SealBark/README.md) | 0.1.0 (beta) | Paladins: an alert, and a seal's bark, when you fight without a Seal or an Aura. | [Releases](../../releases) |

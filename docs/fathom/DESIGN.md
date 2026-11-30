@@ -1142,7 +1142,7 @@ On 2026-11-24 the proof was run with `Zzname` (`--force`, since this paragraph n
 
 ## Build status
 
-One row per part of Fathom, kept as each part's items merge. Item-by-item status lives in [ROADMAP.md](ROADMAP.md), which wins if the two ever disagree. The first release, [0.1.0 (Beta)](ROADMAP.md#release-010-beta), came out on 2026-11-25, 0.1.1 on 2026-11-26 and 0.2.0 on 2026-11-28; anything Merged here after that ships in the next release. Building means some of the part's items are still open.
+One row per part of Fathom, kept as each part's items merge. Item-by-item status lives in [ROADMAP.md](ROADMAP.md), which wins if the two ever disagree. The first release, [0.1.0 (Beta)](ROADMAP.md#release-010-beta), came out on 2026-11-25, 0.1.1 on 2026-11-26, 0.2.0 on 2026-11-28 and 0.3.0 on 2026-11-30; anything Merged here after that ships in the next release. Building means some of the part's items are still open.
 
 | Item | Status |
 | --- | --- |

@@ -2,7 +2,7 @@
 ## Title: Fathom Action Bars
 ## Notes: Action bars for Fathom.
 ## Author: lisberg
-## Version: 0.2.0
+## Version: 0.3.0
 ## Dependencies: Fathom
 ## LoadOnDemand: 1
 ## Category: Action Bars
