@@ -290,7 +290,8 @@ end)
 -- A settings change redoes only what it changes, on its own bar (R2.12): a
 -- slider drag sends a change per step. Size, buttons per row and spacing
 -- are a layout; the button count is a layout, bindings and a redraw; the
--- two text toggles redraw that text. Anything else applies everything.
+-- two text toggles redraw that text; the key text size sets that font
+-- (no secure call, so in combat too). Anything else applies everything.
 local function settingChanged(_, key)
     local barKey, field = tostring(key):match("^([^.]+)%.(.+)$")
     local bar = barKey and bars[barKey]
@@ -312,6 +313,8 @@ local function settingChanged(_, key)
         bar:Redraw()
     elseif field == "showHotkeys" then
         bar:UpdateHotkeys()
+    elseif field == "hotkeySize" then
+        bar:StyleHotkeys()
     elseif field == "showMacroText" then
         bar:Update()
     elseif field == "visibility" or field == "visibilityCustom" then
@@ -390,6 +393,8 @@ for _, def in ipairs(ns.BARS) do
     })
     local texts = Which.Needs(bar, {
         { type = "toggle", label = "Key bindings", key = key .. ".showHotkeys" },
+        { type = "slider", label = "Key text size", key = key .. ".hotkeySize", step = 1,
+            tip = "How big the key text on this bar's buttons is." },
         not def.kind and { type = "toggle", label = "Macro names", key = key .. ".showMacroText" } or nil,
     })
     -- When the bar shows (Visibility.lua). The custom conditions only
@@ -401,25 +406,24 @@ for _, def in ipairs(ns.BARS) do
     local fathom, needsWhy = custom.enabledWhen, custom.whyNot
     custom.enabledWhen = function() return fathom() and host:GetDB()[key].visibility == "custom" end
     custom.whyNot = function() return fathom() and "Only while \"Shows\" is Custom." or needsWhy end
+    -- The key text size only with the key text shown.
+    local keySize = texts[2]
+    local keyFathom, keyWhy = keySize.enabledWhen, keySize.whyNot
+    keySize.enabledWhen = function() return keyFathom() and host:GetDB()[key].showHotkeys end
+    keySize.whyNot = function() return keyFathom() and "Only while \"Key bindings\" is on." or keyWhy end
     local function add(list)
         for _, e in ipairs(list) do options[#options + 1] = e end
     end
+    -- Each bar's settings take two tabs, so each fits the smallest window:
+    -- which bar shows, when, and its text; then its layout. Bars 9 and 10
+    -- first say what their slots are.
     options[#options + 1] = { type = "tab", text = tab }
-    if def.note then
-        -- Bars 9 and 10 say what their slots are, so the bar's settings
-        -- take two tabs (each fits the smallest window).
-        options[#options + 1] = { type = "text", text = host.L[def.note] }
-        options[#options + 1] = Which.Entry(bar)
-        add({ shows, custom })
-        add(texts)
-        options[#options + 1] = { type = "tab", text = tab .. " layout" }
-        add(layout)
-    else
-        options[#options + 1] = Which.Entry(bar)
-        add(layout)
-        add(texts)
-        add({ shows, custom })
-    end
+    if def.note then options[#options + 1] = { type = "text", text = host.L[def.note] } end
+    options[#options + 1] = Which.Entry(bar)
+    add({ shows, custom })
+    add(texts)
+    options[#options + 1] = { type = "tab", text = tab .. " layout" }
+    add(layout)
 end
 
 host:AddSettingsPage({

@@ -19,6 +19,10 @@ All notable changes to Fathom. Versions follow [Semantic Versioning](https://sem
 
 - The addon list and the settings window name the parts the same way: "Looking For Group (Huddle)" and "Food and Potion Macros (Larder)", like "Chat (Hubbub)".
 
+### Action bars
+
+- Each action bar, the pet bar and the stance bar now has its own Key text size setting (6 to 20, 10 as before), next to Key bindings on its tab of the Action bars page. Each bar's settings are now on two tabs: the bar itself, then its layout.
+
 ## 0.2.0 (2026-11-28)
 
 ### Chat, group finder and Larder
