@@ -63,15 +63,55 @@ F.Themes.Set("neutral")
 T.eq(size(btn1.frame.hotkey), 18, "theme change: bar 1 keeps 18")
 T.eq(size(bars.pet.buttons[1].frame.hotkey), 8, "and the pet bar 8")
 
--- A profile switch applies that profile's sizes.
+-- A profile switch applies that profile's sizes, with no theme change to
+-- restyle the buttons: both profiles use the same theme.
 F.DB.CreateProfile("Other")
 F.DB.char.override = "Other"
 F.SetProfileChanged()
-T.eq(size(btn1.frame.hotkey), 10, "new profile: 10")
+F.Themes.Set("neutral")
+ns.host:GetDB().bar1.hotkeySize = 12 -- stored in the other profile, no page change
 F.DB.char.override = nil
 F.SetProfileChanged()
+T.eq(size(btn1.frame.hotkey), 18, "(back on the first profile: 18)")
+local themes = 0
+F.bus.On("THEME_CHANGED", function() themes = themes + 1 end, {})
+local styled = 0
+local realStyle = ns.Button.Style
+ns.Button.Style = function(...) styled = styled + 1 return realStyle(...) end
+F.DB.char.override = "Other"
+F.SetProfileChanged()
+T.eq(themes, 0, "(the switch changes no theme)")
+T.eq(styled, 0, "(and restyles no button)")
+T.eq(size(btn1.frame.hotkey), 12, "switched profile: its size, 12")
+T.eq(size(btn1.rangeKey), 12, "the red copy too")
+T.eq(size(bars.pet.buttons[1].frame.hotkey), 10, "its pet bar's: 10")
+F.DB.char.override = nil
+F.SetProfileChanged()
+T.eq(themes, 0, "(still no theme change)")
 T.eq(size(btn1.frame.hotkey), 18, "and back: 18")
+T.eq(size(bars.pet.buttons[1].frame.hotkey), 8, "and the pet bar's 8")
+ns.Button.Style = realStyle
 db = ns.host:GetDB()
+
+-- A limit that clamps a stored size (LIMITS_CHANGED) redraws it.
+ns.host:SetLimits({ ["bar1.hotkeySize"] = { 6, 15, true } })
+T.eq(db.bar1.hotkeySize, 15, "a lower limit clamps the stored size")
+T.eq(size(btn1.frame.hotkey), 15, "and the key text is redrawn at it")
+ns.host:SetLimits({ ["bar1.hotkeySize"] = { 6, 20, true } })
+set("bar1.hotkeySize", 18)
+
+-- The key text spans the button less 2 px each side, on one line, so a
+-- large size is cut rather than running past the button.
+local hk = btn1.frame.hotkey
+T.eq(hk.wordWrap, false, "no wrap")
+T.eq(btn1.rangeKey.wordWrap, false, "nor on the red copy")
+T.eq(hk:GetStringWidth() <= btn1.frame:GetWidth() - 4 and 1, 1, "within the button")
+set("bar1.size", 50)
+T.eq(btn1.frame:GetWidth(), 50, "(a bigger button)")
+hk:SetText("SM10SM10SM10")
+T.eq(hk:GetStringWidth(), 46, "a long key is cut at the button's width less 2 px each side")
+set("bar1.size", 36)
+bars.bar1:UpdateHotkeys()
 
 -- A bar made later (bar 6, off by default) is drawn at its size.
 db.bar6.hotkeySize = 12
