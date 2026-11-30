@@ -576,11 +576,10 @@ for row, most in pairs(LIMIT) do
         last = got
     end
 end
--- The largest still fits a three-character key: JetBrains Mono's glyphs
--- are 0.6 of the size wide, plus about 2 px of outline.
+-- The caps fit a three-character key with a margin: JetBrains Mono's
+-- glyphs are 0.6 of the size wide, plus about 2 px of outline.
 T.check(3 * 0.6 * 20 + 2 <= 46, "\"CS1\" at 20 fits the Essential icon")
 T.check(3 * 0.6 * 12 + 2 <= 26, "\"CS1\" at 12 fits the Utility icon")
-T.check(3 * 0.6 * 21 + 2 <= 46 and 3 * 0.6 * 14 + 2 > 26, "(Utility's 12 is its largest that fits)")
 
 -- A change queues one redraw; only that row's text changes.
 setSize("essential", 14)
