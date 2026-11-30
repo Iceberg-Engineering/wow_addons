@@ -351,13 +351,15 @@ T.nextFrame()
 T.eq(key("Utility", 1), "C2", "(a label on the Utility viewer too)")
 T.eq(reads("fonts"), 2, "a theme change sets each shown label's font again, once")
 T.eq(reads("slots"), 0, "and reads nothing")
--- A bigger icon: its label gets the bigger size.
+-- A wider icon: the text's room follows it, the size stays the row's (the
+-- game's icons are a fixed size; Edit Mode scales the viewer).
 reset()
 V.items("Essential")[1]:SetSize(64, 64)
 T.secure(function() V.viewers.Essential:RefreshData() end)
 T.nextFrame()
-T.eq(reads("fonts"), 1, "an icon's size changing sets its font again")
-T.eq((select(2, Keys.LabelOf(V.items("Essential")[1]).text:GetFont())), 18, "at its new size")
+T.eq(reads("fonts"), 0, "an icon's width changing sets no font")
+T.eq((select(2, Keys.LabelOf(V.items("Essential")[1]).text:GetFont())), 14, "the row's size")
+T.eq(Keys.LabelOf(V.items("Essential")[1]).text:GetWidth(), 60, "its room: the icon less 2 px each side")
 V.items("Essential")[1]:SetSize(50, 50)
 for _, fn in ipairs(undo) do fn() end
 
@@ -538,11 +540,12 @@ local function setSize(row, v)
     F.settingsPages.QoL.onChange(ns.host, "cooldownKeysSize." .. row, v)
 end
 local sizes = ns.host:GetDB().cooldownKeysSize
-T.eq(sizes.essential, 100, "Essential row: 100% by default")
-T.eq(sizes.utility, 100, "Utility row: 100% by default")
-for _, row in ipairs({ "essential", "utility" }) do
+T.eq(sizes.essential, 14, "Essential row: 14 by default, its size before the setting")
+T.eq(sizes.utility, 8, "Utility row: 8 by default, its size before the setting")
+local LIMIT = { essential = 20, utility = 12 }
+for row, most in pairs(LIMIT) do
     local lim = ns.LIMITS["cooldownKeysSize." .. row]
-    T.check(lim and lim[1] == 50 and lim[2] == 200 and lim[3] == true, row .. ": 50 to 200 percent")
+    T.check(lim and lim[1] == 6 and lim[2] == most and lim[3] == true, row .. ": 6 to " .. most .. ", whole numbers")
 end
 T.eq(ns.host.lateLimits, nil, "declared up front")
 W.actions[61] = { spell = 133 }
@@ -552,32 +555,49 @@ W.bindings.MULTIACTIONBAR1BUTTON2 = { "CTRL-2" }
 V.set("Essential", { { id = 1, spell = 133 } })
 V.set("Utility", { { id = 10, spell = 2136 } })
 T.nextFrame()
-T.eq(fontSize("Essential", 1), 14, "at 100%: 14 on a 50 px icon, as before")
-T.eq(fontSize("Utility", 1), 8, "and 8 on a 30 px icon, as before")
+T.eq(fontSize("Essential", 1), 14, "by default 14 on the Essential icons, as before")
+T.eq(fontSize("Utility", 1), 8, "and 8 on the Utility icons, as before")
+local essLabel = Keys.LabelOf(V.items("Essential")[1]).text
+local utilLabel = Keys.LabelOf(V.items("Utility")[1]).text
+T.eq(essLabel:GetWidth(), 46, "the Essential text's room: 50 px less 2 each side")
+T.eq(utilLabel:GetWidth(), 26, "the Utility text's room: 30 px less 2 each side")
+T.eq(essLabel.wordWrap, false, "one line, no wrap")
+
+-- Every step from 6 to the row's most draws a new size: no dead stops.
+for row, most in pairs(LIMIT) do
+    local which = row == "essential" and "Essential" or "Utility"
+    local last
+    for v = 6, most do
+        setSize(row, v)
+        T.nextFrame()
+        local got = fontSize(which, 1)
+        T.eq(got, v, which .. " at " .. v)
+        T.check(got ~= last, which .. " at " .. v .. ": a change from the step before")
+        last = got
+    end
+end
+-- The largest still fits a three-character key: JetBrains Mono's glyphs
+-- are 0.6 of the size wide, plus about 2 px of outline.
+T.check(3 * 0.6 * 20 + 2 <= 46, "\"CS1\" at 20 fits the Essential icon")
+T.check(3 * 0.6 * 12 + 2 <= 26, "\"CS1\" at 12 fits the Utility icon")
+T.check(3 * 0.6 * 21 + 2 <= 46 and 3 * 0.6 * 14 + 2 > 26, "(Utility's 12 is its largest that fits)")
 
 -- A change queues one redraw; only that row's text changes.
-setSize("essential", 150)
+setSize("essential", 14)
+setSize("utility", 8)
+T.nextFrame()
+setSize("essential", 18)
 T.check(Keys.Pending(), "a size change queues a redraw")
 T.nextFrame()
-T.eq(fontSize("Essential", 1), 21, "Essential at 150%: 21")
+T.eq(fontSize("Essential", 1), 18, "Essential at 18")
 T.eq(fontSize("Utility", 1), 8, "Utility unchanged")
 T.eq(key("Essential", 1), "S1", "the text itself unchanged")
-setSize("utility", 200)
-T.nextFrame()
-T.eq(fontSize("Utility", 1), 16, "Utility at 200%: 16")
-T.eq(fontSize("Essential", 1), 21, "Essential keeps 150%")
-setSize("utility", 50)
-T.nextFrame()
-T.eq(fontSize("Utility", 1), 6, "Utility at 50%: no smaller than 6")
-T.eq(Keys.SizeFor(50, 50), 7, "Essential at 50%: 7")
-T.eq(Keys.SizeFor(64, 100), 18, "a bigger icon, 100%: as before")
-T.eq(Keys.SizeFor(64, 150), 27, "and scaled")
 
 -- In combat: drawn too, only Fathom's own font strings, no protected call.
 T.enterCombat()
-setSize("essential", 120)
+setSize("utility", 11)
 T.nextFrame()
-T.eq(fontSize("Essential", 1), 17, "in combat: drawn at the next frame")
+T.eq(fontSize("Utility", 1), 11, "in combat: drawn at the next frame")
 T.leaveCombat()
 T.eq(#W.secureCalls, 0, "no protected call")
 noWrites("after a size change")
@@ -585,12 +605,12 @@ noWrites("after a size change")
 -- A theme change keeps the row's size.
 F.bus.Fire("THEME_CHANGED", F.theme)
 T.nextFrame()
-T.eq(fontSize("Essential", 1), 17, "a theme change keeps 120%")
+T.eq(fontSize("Essential", 1), 18, "a theme change keeps 18")
 
 -- With the helper off, a size change queues nothing and draws nothing.
 ns.host:GetDB().cooldownKeys = false
 Keys.Listen()
-setSize("essential", 100)
+setSize("essential", 14)
 T.check(not Keys.Pending(), "off: a size change queues nothing")
 ns.host:GetDB().cooldownKeys = true
 Keys.Listen()
@@ -606,9 +626,10 @@ for n, row in ipairs({ "essential", "utility" }) do
     T.eq(e.key, "cooldownKeysSize." .. row, row .. ": right under the helper's switch")
     T.eq(e.type, "slider", row .. ": a slider")
     T.eq(e.indent, 16, row .. ": indented")
-    T.eq(e.step, 10, row .. ": steps of 10")
-    T.eq(e.min, 50, row .. ": from 50")
-    T.eq(e.max, 200, row .. ": to 200")
+    T.eq(e.step, 1, row .. ": steps of 1")
+    T.eq(e.format, "%d", row .. ": a plain number")
+    T.eq(e.min, 6, row .. ": from 6")
+    T.eq(e.max, LIMIT[row], row .. ": to " .. LIMIT[row])
     T.check(type(e.tip) == "string" and e.tip:find("%.$"), row .. ": its tip is a sentence")
     T.check(e.enabledWhen(), row .. ": on with the helper")
     ns.host:GetDB().cooldownKeys = false
@@ -616,5 +637,54 @@ for n, row in ipairs({ "essential", "utility" }) do
     T.eq(e.whyNot, "Tick Show keys on the cooldown manager first.", row .. ": and says why")
     ns.host:GetDB().cooldownKeys = true
 end
+
+-- Saved settings from before the setting (no cooldownKeysSize table): the
+-- defaults, and a first drag of the page's own slider writes and draws.
+world({ cooldownKeys = true, dialogKey = false })
+spells()
+T.eq(rawget(W.sv.FathomDB.global.QoL, "cooldownKeysSize"), nil, "(saved with no size table)")
+W.actions[61] = { spell = 133 }
+W.bindings.MULTIACTIONBAR1BUTTON1 = { "SHIFT-1" }
+V.set("Essential", { { id = 1, spell = 133 } })
+T.nextFrame()
+T.eq(fontSize("Essential", 1), 14, "no size table: drawn at the default")
+SlashCmdList.FATHOM("")
+F.OpenOptions("QoL")
+local function findText(frame, words)
+    for _, child in ipairs(frame.children) do
+        if child.text and tostring(child.text):find(words, 1, true) then return child end
+        local found = findText(child, words)
+        if found then return found end
+    end
+end
+local row = findText(_G.FathomOptionsWindow, "Key text size, Essential row")
+T.check(row ~= nil, "the slider is on the Quality of life page")
+local widget = row:GetParent()
+T.eq(widget.slider.value, 14, "it shows the default")
+widget.slider.scripts.OnValueChanged(widget.slider, 17.4)
+T.eq(ns.host:GetDB().cooldownKeysSize.essential, 17, "a first drag writes the setting, snapped to a whole size")
+T.eq(ns.host:GetDB().cooldownKeysSize.utility, 8, "the other row keeps its default")
+T.check(Keys.Pending(), "and queues a redraw")
+T.nextFrame()
+T.eq(fontSize("Essential", 1), 17, "drawn at the new size")
+
+-- Out-of-range stored values (a hand-edited file, an import) are clamped
+-- before anything is drawn.
+world({ cooldownKeys = true, cooldownKeysSize = { essential = 99, utility = 1 } })
+spells()
+T.eq(ns.host:GetDB().cooldownKeysSize.essential, 20, "too big: clamped to 20")
+T.eq(ns.host:GetDB().cooldownKeysSize.utility, 6, "too small: clamped to 6")
+W.actions[61] = { spell = 133 }
+W.bindings.MULTIACTIONBAR1BUTTON1 = { "SHIFT-1" }
+W.actions[62] = { spell = 2136 }
+W.bindings.MULTIACTIONBAR1BUTTON2 = { "CTRL-2" }
+V.set("Essential", { { id = 1, spell = 133 } })
+V.set("Utility", { { id = 10, spell = 2136 } })
+T.nextFrame()
+T.eq(fontSize("Essential", 1), 20, "drawn at 20")
+T.eq(fontSize("Utility", 1), 6, "drawn at 6")
+-- And a value put out of range after load is kept in range when drawn.
+ns.host:GetDB().cooldownKeysSize.utility = 40
+T.eq(Keys.SizeFor("UtilityCooldownViewer"), 12, "read within its limits")
 
 T.done("qol_cooldownkeys")
