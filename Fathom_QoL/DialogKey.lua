@@ -374,17 +374,58 @@ end
 -- Numbers on the gossip lines
 ---------------------------------------------------------------------------
 
+-- A numbered line moves its bullet icon and text right by INDENT, and its
+-- number sits in the gutter that leaves, so the number stands in front of
+-- the icon instead of over it. The text keeps the game's width, so it
+-- wraps as the list measured it (GossipFrameShared.lua sizes each line
+-- with hidden buttons of its own) and no line changes height: 20 + 5 +
+-- 275 ends at the line's 300. Only widget methods on the game's line
+-- (anchors); where each went first is kept here, never on the line.
+local INDENT, GUTTER = 5, 8
+local homes = setmetatable({}, { __mode = "k" })  -- [gossip line] = its icon's and text's own anchors
+
+local function lineText(line)
+    return type(line.GetFontString) == "function" and line:GetFontString() or nil
+end
+
+local function moveBy(region, home, dx)
+    region:ClearAllPoints()
+    region:SetPoint(home[1], home[2], home[3], home[4] + dx, home[5])
+end
+
+-- Indent a line (or put it back). Returns the icon's own x and y.
+local function indent(line, want)
+    local h = homes[line]
+    if not h then
+        if not want then return end
+        local icon, text = line.Icon, lineText(line)
+        h = { x = 3, y = 1 }
+        if type(icon) == "table" and icon.GetPoint and icon:GetPoint(1) then
+            h.icon = { icon:GetPoint(1) }
+            h.x, h.y = h.icon[4], h.icon[5]
+        end
+        if text and text:GetPoint(1) then h.text = { text:GetPoint(1) } end
+        homes[line] = h
+    end
+    if h.on ~= want then
+        local dx = want and INDENT or 0
+        if h.icon then moveBy(line.Icon, h.icon, dx) end
+        local text = lineText(line)
+        if h.text and text then moveBy(text, h.text, dx) end
+        h.on = want
+    end
+    return h.x, h.y
+end
+
 local function labelFor(line)
     local f = labels[line]
     if f then return f end
-    -- Inside the line, over its bullet icon (16 px at x 3, y 1; the text
-    -- starts at x 20, GossipFrame.xml): the list clips what lies outside
-    -- its lines (ScrollBoxBaseTemplate, clipChildren).
+    -- Inside the line (the list clips what lies outside its lines:
+    -- ScrollBoxBaseTemplate, clipChildren), where the bullet icon was.
     f = CreateFrame("Frame", nil, line)
-    f:SetSize(16, 16)
-    f:SetPoint("TOPLEFT", line, "TOPLEFT", 3, 1)
+    f:SetSize(GUTTER, 16)
     f:SetFrameLevel(line:GetFrameLevel() + 3)
-    f.text = host:Kit().Text(f, "bodyBold", 11, "accent", "CENTER")
+    f.text = host:Kit().Text(f, "bodyBold", 10, "accent", "RIGHT")
     f.text:SetAllPoints(f)
     f:Hide()
     labels[line] = f
@@ -398,13 +439,19 @@ local function label(line, data)
     local OPTION, ACTIVE, AVAILABLE = gossipTypes()
     local kind = type(data) == "table" and data.buttonType
     local n = type(data) == "table" and data.index
-    local want = numbersOn() and (kind == OPTION or kind == ACTIVE or kind == AVAILABLE)
-        and type(n) == "number" and n >= 1 and n <= 9
+    -- Every option and quest line moves over while numbers are on, so the
+    -- lines past 9 stay in line with the numbered ones.
+    local lined = numbersOn() and (kind == OPTION or kind == ACTIVE or kind == AVAILABLE)
+    local x, y = indent(line, lined and true or false)
+    local want = lined and type(n) == "number" and n >= 1 and n <= 9
     if not want then
         if labels[line] then labels[line]:Hide() end
         return
     end
     local f = labelFor(line)
+    f:ClearAllPoints()
+    -- In the gutter left of the moved icon (x 3 + 5 = 8 there).
+    f:SetPoint("TOPRIGHT", line, "TOPLEFT", (x or 3) + INDENT, y or 1)
     f.text:SetText(tostring(n))
     f:Show()
 end
@@ -414,6 +461,7 @@ function DialogKey.Relabel()
     local box = type(g) == "table" and type(g.GreetingPanel) == "table" and g.GreetingPanel.ScrollBox
     if type(box) ~= "table" or type(box.ForEachFrame) ~= "function" then
         for _, f in pairs(labels) do f:Hide() end
+        for line in pairs(homes) do indent(line, false) end
         return
     end
     box:ForEachFrame(function(line, data) label(line, data) end)
