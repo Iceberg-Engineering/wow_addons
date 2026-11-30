@@ -351,6 +351,16 @@ return function(T)
                 f = remember(_G.CreateFrame(kind >= 3 and "Button" or "Frame", nil, box, TEMPLATES[kind]))
                 f.kindOfLine = kind
                 if kind >= 3 then
+                    -- GossipTitleButtonArtTemplate: a 16 px bullet at x 3,
+                    -- y 1 and the button text at x 20, 275 wide.
+                    f:SetSize(300, 16)
+                    f.Icon = f:CreateTexture(nil, "BACKGROUND")
+                    f.Icon:SetSize(16, 16)
+                    f.Icon:SetPoint("TOPLEFT", f, "TOPLEFT", 3, 1)
+                    local text = f:CreateFontString(nil, "OVERLAY")
+                    text:SetSize(275, 0)
+                    text:SetPoint("LEFT", f, "LEFT", 20, 0)
+                    f.GetFontString = function() return text end
                     T.gameScript(f, "OnClick", function(self)
                         local k = self.kindOfLine
                         if k == 3 then log("C_GossipInfo.SelectOptionByIndex", self:GetID())

@@ -354,12 +354,23 @@ do
     local line = D.lineFor(lines[1])
     local f = DK.LabelOf(line)
     local point, rel, relPoint, x, y = f:GetPoint(1)
-    T.eq(point .. ">" .. relPoint, "TOPLEFT>TOPLEFT", "anchored by its top left to the line's top left")
+    T.eq(point .. ">" .. relPoint, "TOPRIGHT>TOPLEFT", "anchored by its top right to the line's left edge")
     T.check(rel == line, "to the line itself")
     local w, h = f:GetSize()
-    T.check(x >= 0 and x + w <= 20, "within the line, left of where its text starts (x 20)")
+    T.check(x - w >= 0, "inside the line (the list clips what lies outside)")
     T.check(y <= 1 and h <= 16 + 1, "and within its height")
     T.check(f:GetFrameLevel() > line:GetFrameLevel(), "drawn above the line")
+    -- The line moves over to make room: the bullet and text 5 px right, the
+    -- number in the gutter before the bullet. The text keeps the game's
+    -- width, so it wraps as the list measured it and no height changes.
+    local _, _, _, ix = line.Icon:GetPoint(1)
+    T.eq(ix, 8, "the bullet moved right (x 8)")
+    T.check(x <= ix, "the number left of the bullet, not over it")
+    local tp, _, _, tx = line:GetFontString():GetPoint(1)
+    T.eq(tp .. tx, "LEFT25", "the text moved right (x 25)")
+    T.eq(line:GetFontString():GetWidth(), 275, "with the game's width, so it wraps as measured")
+    T.check(tx + line:GetFontString():GetWidth() <= line:GetWidth(), "and still ends inside the line")
+    T.eq(line:GetHeight(), 16, "the line's height is left alone")
 end
 -- A long list that scrolls.
 local opts = {}
@@ -376,6 +387,10 @@ D.press("7")
 T.eq(lastCall().arg, 6, "and 7 picks it")
 D.scroll(8)
 T.check(D.lineFor(long[10]) ~= nil and labelText(long[10]) == nil, "line 10 has no number (keys 1 to 9 only)")
+do
+    local _, _, _, ix = D.lineFor(long[10]).Icon:GetPoint(1)
+    T.eq(ix, 8, "but moves over like the numbered lines, so the list stays in line")
+end
 -- A recycled line takes its new number.
 D.gossip({ options = { { "Only" } } })
 T.eq(labelText(D.data[4]), "1", "a reused line shows its new number")
@@ -389,6 +404,12 @@ T.eq(shownLabels, 1, "only the one line numbered")
 -- Number keys off.
 change("dialogNumbers", false)
 T.eq(labelText(D.data[4]), nil, "numbers off: no number drawn")
+do
+    local line = D.lineFor(D.data[4])
+    local _, _, _, ix = line.Icon:GetPoint(1)
+    local _, _, _, tx = line:GetFontString():GetPoint(1)
+    T.eq(ix .. "/" .. tx .. "/" .. line:GetFontString():GetWidth(), "3/20/275", "numbers off: the line is back where the game put it")
+end
 T.eq(D.press("1"), "game", "and 1 is the action button's")
 D.press("SPACE")
 T.eq(lastCall().call, "C_GossipInfo.SelectOptionByIndex", "the main key still picks")
