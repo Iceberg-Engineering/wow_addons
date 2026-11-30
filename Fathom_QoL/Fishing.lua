@@ -511,7 +511,11 @@ local function barButton(template, icon, tip)
     b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     if icon then b.icon:SetTexture(icon) end
     if K.SetTip then K.SetTip(b, tip) end
-    b:RegisterForClicks("AnyUp")
+    -- A secure button acts on the edge ActionButtonUseKeyDown says, so it
+    -- must hear both: registered for the release only, a client acting on
+    -- the press never uses the lure or lights the fire. The plain buttons
+    -- run their own OnClick, once, on the release.
+    if template then b:RegisterForClicks("AnyDown", "AnyUp") else b:RegisterForClicks("AnyUp") end
     return b
 end
 
@@ -550,6 +554,10 @@ end
 local function makeBar()
     if bar or InCombatLockdown() then return bar end
     bar = CreateFrame("Frame", "FathomFishingBar", UIParent, "SecureHandlerStateTemplate")
+    -- Above the action bars: an action bar (even an empty, faded one) at
+    -- the same strata and level under the fishing bar took the mouse at
+    -- the buttons' edges, so their tooltips showed only in the middle.
+    bar:SetFrameLevel(20)
     local K = host:Kit()
     K.fill(bar, "BACKGROUND", "bg", 0.9):SetAllPoints()
     K.border(bar, "line")
