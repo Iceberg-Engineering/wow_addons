@@ -1529,7 +1529,11 @@ function Kit.Render(parent, entries, db, changed, opts)
     end
     -- Tabs: { type = "tab", text = "..." } starts a tab; the entries after
     -- it (to the next tab) show only while it is picked. Entries before the
-    -- first tab show above the tab row.
+    -- first tab show above the tab row. Every tab scrolls with the page
+    -- when it is taller than the view; scrolls = true says a tab is meant
+    -- to be taller than the smallest window (the page budget test,
+    -- tests/fathom/page_budget.lua, then checks it scrolls rather than
+    -- that it fits). Nothing here reads it.
     local target = parent
     local tabs, panels, heights, tabsTop
     -- What is placed, in order: { w, e, indent } or { tab = n }.

@@ -107,7 +107,7 @@ ns.SetWhich("bar9", "none")
 T.eq(T.world.overrideBindings.F1, nil, "off: its keys free")
 T.eq(bar9.header.stateDrivers.visibility, nil, "off: no driver")
 
--- The settings: an on/off choice (no game bar), the note, two tabs.
+-- The settings: an on/off choice (no game bar), the note, one tab each.
 local page = F.settingsPages.ActionBars
 local tabs, note, choice = {}, nil, nil
 for _, e in ipairs(page.options) do
@@ -115,7 +115,7 @@ for _, e in ipairs(page.options) do
     if e.type == "text" and e.text:find("Druids:", 1, true) then note = e end
     if e.label == "Bar shown" and e.choices and #e.choices == 2 then choice = choice or e end
 end
-T.check(tabs["Bar 9"] and tabs["Bar 9 layout"] and tabs["Bar 10"] and tabs["Bar 10 layout"], "two tabs each")
+T.check(tabs["Bar 9"] and tabs["Bar 10"] and not tabs["Bar 9 layout"] and not tabs["Bar 10 layout"], "one tab each")
 T.eq(note and note.text, "Druids: these slots are your Bear Form (bar 9) and Moonkin Form (bar 10) actions. What you place here also shows on bar 1 in that form.", "the note")
 T.check(choice, "Fathom's or not shown")
 choice.set("fathom")

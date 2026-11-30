@@ -21,7 +21,7 @@ All notable changes to Fathom. Versions follow [Semantic Versioning](https://sem
 
 ### Action bars
 
-- Each action bar, the pet bar and the stance bar now has its own Key text size setting (6 to 20, 10 as before), next to Key bindings on its tab of the Action bars page. Each bar's settings are now on two tabs: the bar itself, then its layout.
+- Each action bar, the pet bar and the stance bar now has its own Key text size setting (6 to 20, 10 as before), next to Key bindings on its tab of the Action bars page. Each bar's tab now has two sections, Showing and Layout; on a small screen the tab scrolls.
 
 ## 0.2.0 (2026-11-28)
 
