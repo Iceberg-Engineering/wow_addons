@@ -371,7 +371,7 @@ ns.Apply()
 F.Themes.Set("neutral")
 T.eq(b1.bg.color[1], F.Themes.builtin.neutral.surface[1], "button background follows the theme")
 
--- Settings page: two tabs per bar (its settings, its layout), the four choices on each.
+-- Settings page: one tab per bar, in two sections (Showing, Layout), the four choices on each.
 local page = F.settingsPages.ActionBars
 T.check(page ~= nil, "settings page")
 local tabs, shown = 0, 0
@@ -382,7 +382,26 @@ for _, e in ipairs(page.options) do
         T.eq(#e.choices, (shown == 9 or shown == 10) and 2 or 4, "four choices; bars 9 and 10, with no game bar: on or off")
     end
 end
-T.eq(tabs, 25, "two tabs per bar, pet and stance too, and All bars")
+T.eq(tabs, 13, "a tab per bar, pet and stance too, and All bars")
+-- Each bar's tab: a Showing section, then a Layout section with its sliders.
+local inTab, order = nil, {}
+for _, e in ipairs(page.options) do
+    if e.type == "tab" then
+        inTab = e.text
+        order[inTab] = {}
+        if inTab ~= "All bars" then T.eq(e.scrolls, true, inTab .. ": taller than the smallest window, scrolls there") end
+    elseif inTab and e.type == "header" then
+        order[inTab][#order[inTab] + 1] = e.text
+    elseif inTab and e.key and e.key:match("%.size$") then
+        order[inTab][#order[inTab] + 1] = "size"
+    elseif inTab and e.key and e.key:match("%.showHotkeys$") then
+        order[inTab][#order[inTab] + 1] = "keys"
+    end
+end
+for _, def in ipairs(ns.BARS) do
+    local tab = def.label:gsub("Action bar ", "Bar ")
+    T.eq(table.concat(order[tab] or {}, ","), "Showing,keys,Layout,size", tab .. ": Showing (key bindings), then Layout (size)")
+end
 -- The choice reads and writes the active profile's settings, at use.
 local entry
 for _, e in ipairs(page.options) do if e.label == "Bar shown" and not entry then entry = e end end

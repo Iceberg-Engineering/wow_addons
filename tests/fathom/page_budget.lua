@@ -11,7 +11,13 @@
 --   - at 100% each section of a page with sections fits the smallest
 --     window (550 px) without scrolling, with 30 px to spare (real fonts
 --     are wider than the mock's): sections stay short, and the scrollbar
---     is for bigger text and smaller screens.
+--     is for bigger text and smaller screens. A section whose tab says
+--     scrolls = true (each action bar's tab: one tab per bar, as the
+--     maintainer asked) is meant to be taller: there, at 100% in the
+--     smallest window, it shows its scrollbar, scrolls exactly as far as
+--     its content needs, and its first control shows without scrolling.
+--     Every other check above holds for it too. Such tabs are listed by
+--     name below, so no other page can opt out unnoticed.
 -- The window's height comes from the screen. A table of every section's
 -- height is printed.
 local T = dofile("tests/lib/wow.lua")
@@ -146,6 +152,17 @@ local function checkNav(Options, name, text)
 end
 
 local SMALLEST_VIEW -- a page's view in the smallest window (550 px)
+-- The only sections allowed to scroll in the smallest window at 100%.
+local SCROLLING = { ["Action bars"] = true }
+local scrollingSeen = 0
+-- The tab entries of a page, in order (tab n's entry).
+local function tabEntries(page)
+    local list = {}
+    for _, e in ipairs(page.entries or {}) do
+        if e.type == "tab" then list[#list + 1] = e end
+    end
+    return list
+end
 for _, text in ipairs({ 0.9, 1, 1.3 }) do
     -- A 768-high screen (UI scale 1): the window is 652 px.
     local F, Options = boot(text, 768)
@@ -171,7 +188,12 @@ for _, text in ipairs({ 0.9, 1, 1.3 }) do
                 local name = page.title .. " / " .. words
                 local h = checkPage(Options, page, name, text)
                 checkNav(Options, name, text)
-                if text == 1 then
+                local tabEntry = tabEntries(page)[n]
+                if text == 1 and tabEntry and tabEntry.scrolls then
+                    -- Checked in the smallest window below.
+                    T.check(SCROLLING[page.title], name .. ": a scrolling section on a page listed as allowed")
+                    scrollingSeen = scrollingSeen + 1
+                elseif text == 1 then
                     T.check(h <= SMALLEST_VIEW - 30, ("%s fits the smallest window at 100%%, 30 px to spare (%d of %d px)"):format(name, h, SMALLEST_VIEW - 30))
                 end
             end
@@ -180,6 +202,44 @@ for _, text in ipairs({ 0.9, 1, 1.3 }) do
             checkNav(Options, page.title, text)
         end
     end
+end
+
+T.eq(scrollingSeen, 12, "the scrolling sections: the Action bars page's twelve bar tabs")
+
+-- The scrolling sections in the smallest window (550 px, a 647 px screen)
+-- at 100%: each shows its scrollbar, scrolls exactly as far as its content
+-- needs, opens at its top with its first control in view (checkPage), and
+-- the wheel scrolls it to its end.
+do
+    local F2, Options = boot(1, 647)
+    T.eq(Options.HEIGHT, 550, "(the smallest window)")
+    T.eq(Options.ViewHeight(), SMALLEST_VIEW, "(its view)")
+    local seen = 0
+    for _, b in ipairs(Options.navButtons) do
+        if b:IsShown() and SCROLLING[b.label.text] then
+            b:Click()
+            local page
+            for _, p in pairs(Options.pages) do if p.title == b.label.text then page = p end end
+            local tabs = page.controls.tabs
+            local entries = tabEntries(page)
+            for n, words in ipairs(tabs.labels) do
+                if entries[n].scrolls then
+                    Options.subButtons[n]:Click()
+                    local name = page.title .. " / " .. words .. " (smallest window)"
+                    local h = checkPage(Options, page, name, 1)
+                    T.check(h > SMALLEST_VIEW, ("%s: taller than the view (%d of %d px)"):format(name, h, SMALLEST_VIEW))
+                    T.check(page.frame.bar:IsShown(), name .. ": its scrollbar shows")
+                    for _ = 1, 40 do page.frame.scripts.OnMouseWheel(page.frame, -1) end
+                    T.eq(page.frame:GetVerticalScroll(), h - SMALLEST_VIEW, name .. ": the wheel scrolls to its end")
+                    -- No reset here: the next tab must open at its top on
+                    -- its own (the Kit resets the scroll on a tab switch).
+                    seen = seen + 1
+                end
+            end
+        end
+    end
+    T.eq(seen, 12, "every scrolling section checked in the smallest window")
+    T.check(F2 ~= nil, "(booted)")
 end
 
 -- The heights, for the record (the view is 579 px in this window, 477 in

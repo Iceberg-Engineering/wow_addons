@@ -121,16 +121,17 @@ T.eq(size(bars.bar6.buttons[1].frame.hotkey), 12, "bar 6 made at its own size")
 -- The settings page: a slider on each bar's tab, after Key bindings, with
 -- a plain tip; greyed out while the key text is hidden.
 local found = 0
-local tab
+local tab, section
 for i, e in ipairs(page.options) do
-    if e.type == "tab" then tab = e.text end
+    if e.type == "tab" then tab, section = e.text, nil end
+    if e.type == "header" then section = e.text end
     if e.key and e.key:match("%.hotkeySize$") then
         found = found + 1
         T.eq(e.type, "slider", tab .. ": a slider")
         T.eq(e.step, 1, tab .. ": whole steps")
         T.eq(e.label, "Key text size", tab .. ": its label")
         T.check(type(e.tip) == "string" and e.tip ~= "", tab .. ": a tip")
-        T.check(not tab:find("layout"), tab .. ": with the bar's text settings")
+        T.eq(section, "Showing", tab .. ": in the Showing section, before Layout")
         T.eq(page.options[i - 1].key, e.key:gsub("hotkeySize", "showHotkeys"), tab .. ": after Key bindings")
     end
 end

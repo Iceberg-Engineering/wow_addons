@@ -417,15 +417,17 @@ for _, def in ipairs(ns.BARS) do
     local function add(list)
         for _, e in ipairs(list) do options[#options + 1] = e end
     end
-    -- Each bar's settings take two tabs, so each fits the smallest window:
-    -- which bar shows, when, and its text; then its layout. Bars 9 and 10
-    -- first say what their slots are.
-    options[#options + 1] = { type = "tab", text = tab }
+    -- One tab per bar, in two sections: what shows (which bar, when, its
+    -- text), then its layout. Bars 9 and 10 first say what their slots
+    -- are. Taller than the smallest window, so the tab scrolls there
+    -- (scrolls: the page budget's exception, tests/fathom/page_budget.lua).
+    options[#options + 1] = { type = "tab", text = tab, scrolls = true }
     if def.note then options[#options + 1] = { type = "text", text = host.L[def.note] } end
+    options[#options + 1] = { type = "header", text = host.L["Showing"] }
     options[#options + 1] = Which.Entry(bar)
     add({ shows, custom })
     add(texts)
-    options[#options + 1] = { type = "tab", text = tab .. " layout" }
+    options[#options + 1] = { type = "header", text = host.L["Layout"] }
     add(layout)
 end
 
