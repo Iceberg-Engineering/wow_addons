@@ -203,6 +203,12 @@ function Bar:Each(method)
     end
 end
 
+-- The key text's size on every button (not only those shown, so a button
+-- count raised later shows it too).
+function Bar:StyleHotkeys()
+    for _, btn in ipairs(self.buttons) do btn:StyleHotkey() end
+end
+
 function Bar:Style()
     for _, btn in ipairs(self.buttons) do btn:Style() end
 end

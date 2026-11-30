@@ -371,7 +371,7 @@ ns.Apply()
 F.Themes.Set("neutral")
 T.eq(b1.bg.color[1], F.Themes.builtin.neutral.surface[1], "button background follows the theme")
 
--- Settings page: a tab per bar, the four choices on each.
+-- Settings page: two tabs per bar (its settings, its layout), the four choices on each.
 local page = F.settingsPages.ActionBars
 T.check(page ~= nil, "settings page")
 local tabs, shown = 0, 0
@@ -382,7 +382,7 @@ for _, e in ipairs(page.options) do
         T.eq(#e.choices, (shown == 9 or shown == 10) and 2 or 4, "four choices; bars 9 and 10, with no game bar: on or off")
     end
 end
-T.eq(tabs, 15, "a tab per bar, pet and stance too, and All bars; two each for bars 9 and 10")
+T.eq(tabs, 25, "two tabs per bar, pet and stance too, and All bars")
 -- The choice reads and writes the active profile's settings, at use.
 local entry
 for _, e in ipairs(page.options) do if e.label == "Bar shown" and not entry then entry = e end end

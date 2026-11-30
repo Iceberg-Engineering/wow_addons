@@ -181,20 +181,30 @@ function Button:Style()
     self.highlight:SetVertexColor(1, 1, 1, 0.15)
     self.pushed:SetVertexColor(r, g, bl, 0.35)
     self.checked:SetVertexColor(r, g, bl, 0.3)
-    host:SetFont(b.hotkey, "mono", 10, "OUTLINE")
     host:SetFont(b.count, "bodyBold", 11, "OUTLINE")
     host:SetFont(b.macro, "body", 9, "OUTLINE")
     b.hotkey:SetTextColor(host:Color("muted"))
     b.count:SetTextColor(host:Color("text"))
     b.macro:SetTextColor(host:Color("text"))
+    self:StyleHotkey()
     if self.rangeKey then
-        host:SetFont(self.rangeKey, "mono", 10, "OUTLINE")
         keyColours(host:Color("bad"))
         self.rangeKey:SetVertexColor(KEY_ON:GetRGBA())
         -- Drawn again in the new red (nothing for a button not drawn yet).
         self:UpdateRange()
     end
     self:StyleCooldown()
+end
+
+-- The key text's size: the bar's "Key text size" (10 by default), on the
+-- key text and its red copy. Font calls on Fathom's own font strings only,
+-- so it is drawn at once, in combat too.
+function Button:StyleHotkey()
+    local host = ns.host
+    local s = self.bar:Settings()
+    local size = s and s.hotkeySize or 10
+    host:SetFont(self.frame.hotkey, "mono", size, "OUTLINE")
+    if self.rangeKey then host:SetFont(self.rangeKey, "mono", size, "OUTLINE") end
 end
 
 -- The cooldown's countdown numbers (2.7): the game's own, drawn by the

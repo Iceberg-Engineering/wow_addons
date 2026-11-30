@@ -72,6 +72,8 @@ local function bar(on, perRow, buttons, size, spacing)
     return {
         enabled = on, hideGame = on, buttons = buttons or 12, perRow = perRow, size = size or 36, spacing = spacing or 4,
         showHotkeys = true, showMacroText = true,
+        -- The key text's size on the bar's buttons (and its red copy).
+        hotkeySize = 10,
         -- When the bar shows (Visibility.lua): "always", "combat",
         -- "nocombat", "mouseover", "hidden" or "custom" (the macro
         -- conditions in visibilityCustom).
@@ -102,6 +104,7 @@ for _, def in ipairs(ns.BARS) do
     ns.LIMITS[def.key .. ".perRow"] = { 1, most, true }
     ns.LIMITS[def.key .. ".size"] = { 20, 64 }
     ns.LIMITS[def.key .. ".spacing"] = { 0, 12 }
+    ns.LIMITS[def.key .. ".hotkeySize"] = { 6, 20, true }
 end
 
 ns.host = Fathom.NewHost("ActionBars", { defaults = ns.DEFAULTS, limits = ns.LIMITS })
