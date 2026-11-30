@@ -381,7 +381,7 @@ end
 -- with hidden buttons of its own) and no line changes height: 20 + 5 +
 -- 275 ends at the line's 300. Only widget methods on the game's line
 -- (anchors); where each went first is kept here, never on the line.
-local INDENT, GUTTER = 5, 8
+local INDENT, GUTTER, NUDGE = 5, 8, 0
 local homes = setmetatable({}, { __mode = "k" })  -- [gossip line] = its icon's and text's own anchors
 
 local function lineText(line)
@@ -426,7 +426,10 @@ local function labelFor(line)
     f:SetSize(GUTTER, 16)
     f:SetFrameLevel(line:GetFrameLevel() + 3)
     f.text = host:Kit().Text(f, "bodyBold", 10, "accent", "RIGHT")
-    f.text:SetAllPoints(f)
+    -- No width: the text sizes to its digit. A fixed 8 px box was narrower
+    -- than a digit, so the game cut it to dots (seen in game 2026-11-30).
+    f.text:SetPoint("RIGHT", f, "RIGHT", 0, 0)
+    f.text:SetWordWrap(false)
     f:Hide()
     labels[line] = f
     return f
@@ -450,8 +453,10 @@ local function label(line, data)
     end
     local f = labelFor(line)
     f:ClearAllPoints()
-    -- In the gutter left of the moved icon (x 3 + 5 = 8 there).
-    f:SetPoint("TOPRIGHT", line, "TOPLEFT", (x or 3) + INDENT, y or 1)
+    -- In the gutter left of the moved icon (x 3 + 5 = 8 there); the digit
+    -- sizes itself and grows left from there, never over the icon (quest
+    -- icons can fill their box, so no nudge into it).
+    f:SetPoint("TOPRIGHT", line, "TOPLEFT", (x or 3) + INDENT + NUDGE, y or 1)
     f.text:SetText(tostring(n))
     f:Show()
 end
