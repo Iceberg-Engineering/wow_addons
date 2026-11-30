@@ -49,10 +49,12 @@ ns.DEFAULTS.fishingListAll = false
 ns.DEFAULTS.cooldownKeysSize = { essential = 14, utility = 8 }
 
 -- Number limits: the ranges of the settings page's sliders (they take them
--- from here). The largest key text that still fits a three-character key
--- ("CS1", "SM4") on the icon: JetBrains Mono's glyphs are 0.6 of the size
--- wide, so three of them and the outline take 1.8 x size + 2 px, within
--- the icon less 2 px each side (46 of 50, 26 of 30): 20 and 12.
+-- from here). Key text caps that keep a three-character key ("CS1",
+-- "SM4") on the icon with room to spare: JetBrains Mono's glyphs are 0.6
+-- of the size wide, so three and the outline take 1.8 x size + 2 px,
+-- within the icon less 2 px each side (46 of 50, 26 of 30). That allows
+-- 24 and 13; 20 and 12 leave a margin for the frame text size setting
+-- and other mono fonts.
 ns.LIMITS = {
     ["cooldownKeysSize.essential"] = { 6, 20, true },
     ["cooldownKeysSize.utility"] = { 6, 12, true },
