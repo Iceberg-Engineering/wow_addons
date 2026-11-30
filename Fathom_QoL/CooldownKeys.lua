@@ -52,11 +52,15 @@
 -- the next frame through the core's shared flush (Fathom.UnitBars.Queue).
 -- No OnUpdate of its own, no polling; a few dozen icons at most.
 --
--- Size: the key text is sized from the icon (Keys.TEXT_RATIO of its width,
--- at least Keys.MIN_SIZE), then scaled by its row's "Key text size"
--- (cooldownKeysSize.essential or .utility, 50 to 200 percent, 100 by
--- default, so unchanged for anyone who leaves it). A change redraws at the
--- next frame; only Fathom's own font strings get a new font.
+-- Size: each row's "Key text size" in points (cooldownKeysSize.essential,
+-- 6 to 20, default 14; .utility, 6 to 12, default 8; Setup.lua), the
+-- sizes it always had on the game's fixed 50 and 30 px icons
+-- (CooldownViewer.xml). Edit Mode's icon size is the viewer's scale
+-- (CooldownViewer.lua:1997), which the label follows as the item's child.
+-- The font string is the icon's width less 2 px each side, with no wrap,
+-- so a key too wide (a bigger frame text size) is cut rather than spill.
+-- A change redraws at the next frame; only Fathom's own font strings get
+-- a new font.
 --
 -- What is worked out is kept, since the viewers lay out again often (every
 -- full aura update of the player or the target, CooldownViewer.lua:1813)
@@ -105,13 +109,8 @@ Keys.BARS = {
     { slot = 97, binding = "FATHOM_ACTIONBAR9BUTTON", fathom = "bar9" },
     { slot = 109, binding = "FATHOM_ACTIONBAR10BUTTON", fathom = "bar10" },
 }
--- The key text's size for the icon's size: Fathom's bars write 10 on a
--- 36 px button; the game's icons are 50 (Essential) and 30 (Utility).
-Keys.TEXT_RATIO = 0.28
-Keys.MIN_SIZE = 8
--- The row's "Key text size" (percent, 100 by default) scales that size;
--- scaled down, it goes no smaller than this.
-Keys.SMALLEST = 6
+-- The key text's room: the icon's width less this on each side.
+Keys.PAD = 2
 
 -- [item frame] = Fathom's frame holding its key text.
 local labels = setmetatable({}, { __mode = "k" })
@@ -357,8 +356,9 @@ local function labelFor(item)
     f:SetAllPoints(item)
     f:SetFrameLevel(item:GetFrameLevel() + 5)
     local fs = f:CreateFontString(nil, "OVERLAY")
-    fs:SetPoint("TOPRIGHT", f, "TOPRIGHT", -2, -2)
+    fs:SetPoint("TOPRIGHT", f, "TOPRIGHT", -Keys.PAD, -Keys.PAD)
     fs:SetJustifyH("RIGHT")
+    fs:SetWordWrap(false)
     f.text = fs
     labels[item] = f
     return f
@@ -378,19 +378,16 @@ local function textFor(item)
     return text
 end
 
--- The row's key text size setting, in percent (100: the size worked out
--- from the icon).
-local function percentFor(viewerName)
+-- A row's key text size in points: its setting, kept within its limits
+-- (the stored value is clamped at load too), else its default.
+function Keys.SizeFor(viewerName)
+    local row = Keys.SIZE_KEYS[viewerName]
     local sizes = host:GetDB().cooldownKeysSize
-    local p = type(sizes) == "table" and tonumber(sizes[Keys.SIZE_KEYS[viewerName]])
-    return p or 100
-end
-
--- The key text's size for an item `width` wide on a row at `percent`.
-function Keys.SizeFor(width, percent)
-    local size = math.max(Keys.MIN_SIZE, math.floor(width * Keys.TEXT_RATIO + 0.5))
-    if percent and percent ~= 100 then size = math.max(Keys.SMALLEST, math.floor(size * percent / 100 + 0.5)) end
-    return size
+    local v = type(sizes) == "table" and tonumber(sizes[row]) or nil
+    local lim = ns.LIMITS["cooldownKeysSize." .. tostring(row)]
+    v = v or (ns.DEFAULTS.cooldownKeysSize[row]) or 10
+    if lim then v = math.max(lim[1], math.min(lim[2], v)) end
+    return math.floor(v + 0.5)
 end
 
 local function drawItem(item, viewerName)
@@ -401,10 +398,15 @@ local function drawItem(item, viewerName)
         return
     end
     f = f or labelFor(item)
-    -- The item's own size (its scale applies to Fathom's frame too); the
-    -- font set only when that or the theme changed.
-    -- The row's size setting scales it.
-    local size = Keys.SizeFor(number(item:GetWidth()) or 36, percentFor(viewerName))
+    -- The row's size (the viewer's scale applies to Fathom's frame too);
+    -- the font set only when that or the theme changed. The text's room:
+    -- the icon's width less the padding, one line.
+    local width = number(item:GetWidth()) or 36
+    if f.width ~= width then
+        f.text:SetWidth(math.max(1, width - 2 * Keys.PAD))
+        f.width = width
+    end
+    local size = Keys.SizeFor(viewerName)
     if f.size ~= size or f.fontGen ~= fontGen then
         host:SetFont(f.text, "mono", size, "OUTLINE")
         f.size, f.fontGen = size, fontGen

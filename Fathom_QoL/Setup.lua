@@ -43,16 +43,19 @@ ns.DEFAULTS.fishingDoubleClick = true
 ns.DEFAULTS.fishingSessions = true
 ns.DEFAULTS.fishingListAll = false
 
--- Show keys on the cooldown manager: the key text's size on each row
--- (viewer) it draws on, in percent of the size it works out from the
--- icon (CooldownKeys.lua). 100: as before the setting.
-ns.DEFAULTS.cooldownKeysSize = { essential = 100, utility = 100 }
+-- Show keys on the cooldown manager: the key text's size, in points, on
+-- each row (viewer) it draws on (CooldownKeys.lua). 14 and 8: the sizes
+-- it had before the setting (0.28 of the game's fixed 50 and 30 px icons).
+ns.DEFAULTS.cooldownKeysSize = { essential = 14, utility = 8 }
 
 -- Number limits: the ranges of the settings page's sliders (they take them
--- from here). Whole steps of 10 percent.
+-- from here). The largest key text that still fits a three-character key
+-- ("CS1", "SM4") on the icon: JetBrains Mono's glyphs are 0.6 of the size
+-- wide, so three of them and the outline take 1.8 x size + 2 px, within
+-- the icon less 2 px each side (46 of 50, 26 of 30): 20 and 12.
 ns.LIMITS = {
-    ["cooldownKeysSize.essential"] = { 50, 200, true },
-    ["cooldownKeysSize.utility"] = { 50, 200, true },
+    ["cooldownKeysSize.essential"] = { 6, 20, true },
+    ["cooldownKeysSize.utility"] = { 6, 12, true },
 }
 
 ns.host = Fathom.NewHost("QoL", { defaults = ns.DEFAULTS, limits = ns.LIMITS })
