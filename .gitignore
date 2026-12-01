@@ -1,4 +1,6 @@
 .DS_Store
 *.swp
 dist/
-.claude/
+# Claude Code: keep local settings out, share the generated agent definitions
+.claude/*
+!.claude/agents/
