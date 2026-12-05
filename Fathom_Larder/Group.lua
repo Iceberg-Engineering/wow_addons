@@ -620,7 +620,8 @@ local function ShowTooltip(button)
     else
         local spell, unit, line, rank, subgroup, count = G.NextCast(last)
         if spell then
-            local name, text = castName(spell, rank, line), nil
+            local name = castName(spell, rank, line)
+            local text
             if subgroup then
                 text = L["Next click: %s on group %d (%d missing)."]:format(name, subgroup, count)
             elseif line.entry.kind == "item" or line.entry.kind == "form" then
