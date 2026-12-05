@@ -240,12 +240,13 @@ local function Update()
     if ns.OnUpdated then ns.OnUpdated() end
     if ns.RefreshReminder then ns.RefreshReminder() end
 
-    if nextRetry then
-        ScheduleRetry(nextRetry)
-    elseif needsRetry then
+    if needsRetry then
         -- Some item data was still loading; GET_ITEM_INFO_RECEIVED usually
-        -- covers this, the timer is a safety net.
-        ScheduleRetry(2)
+        -- covers this, the timer is a safety net. One timer only, so a
+        -- longer cooldown retry must not push it back.
+        ScheduleRetry(nextRetry and math.min(nextRetry, 2) or 2)
+    elseif nextRetry then
+        ScheduleRetry(nextRetry)
     end
 end
 
@@ -433,12 +434,16 @@ for _, event in ipairs({
 end
 
 -- These fire for every item/spell the client loads, so only react while a
--- bag item we could not classify yet is still waiting for its data.
-local function DataLoaded()
-    if waitingForData then Generic() end
+-- bag item we could not classify yet is still waiting for its data, or when
+-- the data of an item Larder gave up on has arrived after all.
+function handlers.GET_ITEM_INFO_RECEIVED(itemID)
+    local revived = Core.RetryGivenUpItem(itemID)
+    if revived or waitingForData then Generic() end
 end
-handlers.GET_ITEM_INFO_RECEIVED = DataLoaded
-handlers.SPELL_DATA_LOAD_RESULT = DataLoaded
+function handlers.SPELL_DATA_LOAD_RESULT(spellID, success)
+    local revived = success and Core.RetryGivenUpSpell(spellID)
+    if revived or waitingForData then Generic() end
+end
 
 -- Larder's one UNIT_AURA handler. A real change (not a duration or stack
 -- refresh) drops the shared buff list, does Larder's own check, then tells

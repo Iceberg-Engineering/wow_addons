@@ -92,7 +92,8 @@ end
 ---------------------------------------------------------------------------
 
 -- itemID -> categories table, for consumables (and EMPTY for items given
--- up on). Only definitive answers are cached; items whose data has not
+-- up on, which Core.RetryGivenUpItem / Core.RetryGivenUpSpell drop if
+-- their data arrives later). Only definitive answers are cached; items whose data has not
 -- loaded yet are retried on the next scan. Gear and other non-consumables
 -- are never cached: GetItemInfoInstant answers them at once, so the cache
 -- can't grow with everything that passes through the bags.
@@ -106,7 +107,11 @@ Core.EMPTY = EMPTY
 
 -- itemID -> GetTime() when its data was first found missing. Login fires
 -- hundreds of data-load events, so the give-up rule is time based, not a scan count.
+-- firstMissing is Classify's clock (use spell and its text); infoMissing is
+-- isUsable's (name and level requirement). They are kept apart so that one
+-- finding its data can't restart the other's clock while that is unresolved.
 local firstMissing = {}
+local infoMissing = {}
 local GIVE_UP_AFTER = 30
 
 -- Tooltip text that marks an item as unsafe to fire from a panic button even
@@ -135,19 +140,65 @@ end
 
 -- Data for some items never loads (removed items, broken spells). Give up
 -- 30 seconds after first finding it missing instead of rescanning forever.
-local function givenUp(itemID)
+local function givenUp(itemID, clock)
+    clock = clock or firstMissing
     local now = GetTime()
-    firstMissing[itemID] = firstMissing[itemID] or now
-    return now - firstMissing[itemID] >= GIVE_UP_AFTER
+    clock[itemID] = clock[itemID] or now
+    return now - clock[itemID] >= GIVE_UP_AFTER
 end
 
-local function notLoaded(itemID)
+-- Items given up on, so a late data-load event can still bring them back.
+-- itemID -> true: item data or use spell still missing when given up.
+-- spellID -> { [itemID] = true }: the spell's description had not loaded
+-- when given up (several items can share one use spell).
+local givenUpItems = {}
+local givenUpSpells = {}
+
+local function notLoaded(itemID, spellID)
     if givenUp(itemID) then
         fallbackCache[itemID] = EMPTY
         firstMissing[itemID] = nil
+        if spellID then
+            givenUpSpells[spellID] = givenUpSpells[spellID] or {}
+            givenUpSpells[spellID][itemID] = true
+        else
+            givenUpItems[itemID] = true
+        end
         return EMPTY
     end
     return nil
+end
+
+-- Drops a given-up answer so the next scan classifies the item again. The
+-- clock is not restarted: if the data is still missing, it gives up at once.
+local function forgive(itemID)
+    fallbackCache[itemID] = nil
+    givenUpItems[itemID] = nil
+    firstMissing[itemID] = GetTime() - GIVE_UP_AFTER
+end
+
+-- GET_ITEM_INFO_RECEIVED: if a given-up item now has its use spell, forget
+-- the give-up so it is classified again; returns true when it did. The
+-- client may fire this again for data it already has, so an item with no
+-- use spell never comes back.
+function Core.RetryGivenUpItem(itemID)
+    if not givenUpItems[itemID] then return false end
+    local _, spellID = C_Item.GetItemSpell(itemID)
+    if not spellID then return false end
+    forgive(itemID)
+    return true
+end
+
+-- SPELL_DATA_LOAD_RESULT: the same, for every item given up while this
+-- spell's description had not loaded; returns true when it revived any.
+function Core.RetryGivenUpSpell(spellID)
+    local items = givenUpSpells[spellID]
+    if not items then return false end
+    local desc = C_Spell.GetSpellDescription(spellID)
+    if not desc or desc == "" then return false end
+    givenUpSpells[spellID] = nil
+    for itemID in pairs(items) do forgive(itemID) end
+    return true
 end
 
 -- A definitive answer for a consumable: cache it, stop the give-up clock.
@@ -179,13 +230,11 @@ function Core.Classify(itemID)
     local name = C_Item.GetItemNameByID and C_Item.GetItemNameByID(itemID)
     local _, spellID = C_Item.GetItemSpell(itemID)
     if not spellID then
-        -- Either no use effect or not cached yet; ask for it and retry later.
+        -- Either no use effect or not cached yet, even when the name is: on
+        -- WoW Forever some use spells load well after the item. Ask for it
+        -- and retry; with no spell after 30 s, it has no use effect.
         if C_Item.RequestLoadItemDataByID then
             C_Item.RequestLoadItemDataByID(itemID)
-        end
-        if name then
-            -- Item data is loaded and still no spell: it has no use effect.
-            return answer(itemID, EMPTY)
         end
         return notLoaded(itemID)
     end
@@ -195,7 +244,7 @@ function Core.Classify(itemID)
         if C_Spell.RequestLoadSpellData then
             C_Spell.RequestLoadSpellData(spellID)
         end
-        return notLoaded(itemID)
+        return notLoaded(itemID, spellID)
     end
 
     local lower = desc:lower()
@@ -301,11 +350,11 @@ end
 -- Returns usable, notLoaded.
 local function isUsable(itemID, playerLevel)
     local name, _, _, _, minLevel = C_Item.GetItemInfo(itemID)
-    if name then firstMissing[itemID] = nil end
+    if name then infoMissing[itemID] = nil end
     if not name then
         -- Level requirement unknown yet: skip for now and retry when data
         -- arrives. If it never does, stop waiting and fall back to IsUsableItem.
-        if not givenUp(itemID) then
+        if not givenUp(itemID, infoMissing) then
             if C_Item.RequestLoadItemDataByID then
                 C_Item.RequestLoadItemDataByID(itemID)
             end
@@ -498,6 +547,12 @@ local function buffAllowed(tip, settings)
     return tip.xpFood and settings.leveling and settings.xpFood ~= false or false
 end
 
+-- Data.lua knows the item and it is not food or drink (potions, stones,
+-- gems, bandages): Data.lua is enough, no tooltip or use spell needed.
+local function dataOnly(known)
+    return known and not (known.food or known.drink)
+end
+
 -- Food and drink are always checked against the live tooltip, even when
 -- Data.lua knows the item: WoW Forever gave some classic food a Well Fed buff
 -- (Rockscale Cod gains +Fishing and +XP) and changed amounts. The tooltip's
@@ -505,7 +560,7 @@ end
 -- Returns categories (or nil), needsRetry.
 function Core.Categories(itemID, settings)
     local known = index[itemID]
-    if known and not (known.food or known.drink) then
+    if dataOnly(known) then
         return known, false -- potions, stones, gems: Data.lua is enough
     end
     local tip = Core.Classify(itemID)
@@ -737,7 +792,10 @@ function Core.PickBuff(counts, settings)
     local wantXp = settings.leveling and settings.xpFood ~= false
     local list, needsRetry = {}, false
     for itemID, count in pairs(counts) do
-        if not ignored[itemID] then
+        local known = index[itemID]
+        -- Potions, stones, gems and bandages in Data.lua are never buff
+        -- food: don't wait for their use spell (Core.Categories doesn't).
+        if not ignored[itemID] and not dataOnly(known) then
             local tip = Core.Classify(itemID)
             if tip == nil then
                 needsRetry = true
