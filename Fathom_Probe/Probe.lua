@@ -21,6 +21,12 @@
 -- worked, out of combat and (2 s into the next fight) in combat. Its icons
 -- sit near the top of the screen and follow your target.
 --
+-- Each run also records what the client tells addon code about where a
+-- player listed in Huddle is (the "Huddle location:" lines): field names,
+-- value types, counts, empty/zero for place-sounding fields, and error text
+-- with digits masked; never a name, text, ID or map. Search in Huddle first,
+-- then /probe.
+--
 -- Rule for this file: anything that may hold a secret is only touched inside
 -- a check closure, which runs under pcall. Code outside closures never
 -- compares, tests, indexes or iterates a value that came from the game.
@@ -637,12 +643,231 @@ local function generalChecks()
     try("C_ChatInfo.InChatMessagingLockdown()", function() return C_ChatInfo.InChatMessagingLockdown() end)
 end
 
+-- Huddle location check: what does the client tell addon code about where a
+-- listed player is? Records field names, value types and counts, for
+-- place-sounding fields whether a string is empty or a number is zero, and
+-- error text with digits masked; never a name, text, ID or map. Look in
+-- Huddle first, then /probe. Every game value is read inside a pcall'd
+-- closure; only strings built here are recorded.
+local LOCATION_WORDS = { "zone", "area", "map", "location", "position", "distance", "coord", "continent", "instance" }
+local function locationChecks()
+    local PREFIX = "Huddle location: "
+    local sampleIds, sampleCount = {}, 0 -- result IDs by position, only passed as arguments
+    local infoReturns = {}               -- what GetSearchResultInfo returned, by position
+
+    -- Client error text with every digit run masked, so no ID or map gets saved.
+    local function maskedError(err) return (errorText(err):gsub("%d+", "#")) end
+    local function isReadable(kind) return kind == "table" or kind == "table(secret fields)" end
+    local function isPlace(name) -- name is a string
+        local low = name:lower()
+        for _, word in ipairs(LOCATION_WORDS) do
+            if low:find(word, 1, true) then return true end
+        end
+        return false
+    end
+    -- A key's text is only ever written when it is a plain identifier.
+    local function fieldName(key)
+        local kind = describeOne(key)
+        if kind == "string" and #key <= 40 and key:match("^[%a_][%w_]*$") then return key, true end
+        return "[" .. kind .. "]", false
+    end
+    -- == "" and == 0 are allowed only after describeOne said plain string or number.
+    local function tokenOf(value, name, real)
+        local kind = describeOne(value)
+        if real and isPlace(name) then
+            if kind == "string" then return value == "" and "string(empty)" or "string(non-empty)" end
+            if kind == "number" then return value == 0 and "number(zero)" or "number(non-zero)" end
+        end
+        return kind
+    end
+    local function readFields(tbl) -- tbl is a readable table
+        local map = {}
+        for key, value in pairs(tbl) do
+            local name, real = fieldName(key)
+            map[name] = map[name] or {}
+            map[name][tokenOf(value, name, real)] = true
+        end
+        return map
+    end
+    local function fieldsText(maps)
+        local names, sets = {}, {}
+        for _, map in ipairs(maps) do
+            for name, tokens in pairs(map) do
+                if not sets[name] then
+                    sets[name] = {}
+                    names[#names + 1] = name
+                end
+                for token in pairs(tokens) do sets[name][token] = true end
+            end
+        end
+        table.sort(names)
+        local parts = {}
+        for _, name in ipairs(names) do
+            for _, map in ipairs(maps) do
+                if not map[name] then sets[name]["nil"] = true end
+            end
+            local list = {}
+            for token in pairs(sets[name]) do list[#list + 1] = token end
+            table.sort(list)
+            parts[#parts + 1] = name .. ":" .. table.concat(list, "/")
+        end
+        return table.concat(parts, ",")
+    end
+    -- Call fn once per ID; returns the CALLS text and what the calls returned.
+    local function callAll(ids, count, fn, slot)
+        local counts, maps, kept, firstError = {}, {}, {}, nil
+        for i = 1, count do
+            local ok, ret
+            if slot then ok, ret = pcall(fn, ids[i], slot) else ok, ret = pcall(fn, ids[i]) end
+            local outcome = "ERROR"
+            if ok then
+                kept[i] = ret
+                local readOk, kind, map = pcall(function()
+                    local k = describeOne(ret)
+                    if isReadable(k) then return k, readFields(ret) end
+                    return k
+                end)
+                if readOk then
+                    outcome = kind
+                    if map then maps[#maps + 1] = map end
+                else
+                    ok, ret = false, kind
+                end
+            end
+            if not ok and not firstError then firstError = maskedError(ret) end
+            counts[outcome] = (counts[outcome] or 0) + 1
+        end
+        local keys = {}
+        for outcome in pairs(counts) do keys[#keys + 1] = outcome end
+        table.sort(keys)
+        local parts = {}
+        for _, outcome in ipairs(keys) do parts[#parts + 1] = outcome .. " x" .. counts[outcome] end
+        local text = table.concat(parts, ", ")
+        local fields = fieldsText(maps)
+        if fields ~= "" then text = text .. ": " .. fields end
+        if firstError then text = text .. "; first error: " .. firstError end
+        return text, kept
+    end
+    local function line(label, fn)
+        local ok, out = pcall(fn)
+        if not ok then
+            out = "ERROR: " .. maskedError(out)
+        elseif type(out) ~= "string" then
+            out = "PROBE BUG: outcome is " .. describeOne(out)
+        end
+        record(PREFIX .. label, out)
+    end
+    local function perResult(label, name, slot)
+        line(label, function()
+            local fn = C_LFGList[name]
+            if type(fn) ~= "function" then return "missing" end
+            if sampleCount == 0 then return "no search results" end
+            local text, kept = callAll(sampleIds, sampleCount, fn, slot)
+            if name == "GetSearchResultInfo" then infoReturns = kept end
+            return text
+        end)
+    end
+
+    if type(C_LFGList) ~= "table" then
+        line("C_LFGList", function() return "missing" end)
+    else
+        line("search results", function()
+            local getter, getterName
+            if type(C_LFGList.GetFilteredSearchResults) == "function" then
+                getter, getterName = C_LFGList.GetFilteredSearchResults, "GetFilteredSearchResults"
+            elseif type(C_LFGList.GetSearchResults) == "function" then
+                getter, getterName = C_LFGList.GetSearchResults, "GetSearchResults"
+            else
+                return "missing"
+            end
+            local ok, first, list = pcall(getter)
+            if not ok then return "ERROR: " .. maskedError(first) end
+            local kind = describeOne(list)
+            if not isReadable(kind) then return "none (list is " .. kind .. ")" end
+            if type(list[1]) == "nil" then return "none: search in Huddle first, then /probe again" end
+            for i = 1, 5 do
+                if type(list[i]) == "nil" then break end
+                sampleIds[i] = list[i]
+                sampleCount = i
+            end
+            return sampleCount .. " sampled (" .. getterName .. ")"
+        end)
+        perResult("C_LFGList.GetSearchResultInfo fields", "GetSearchResultInfo")
+        perResult("C_LFGList.GetSearchResultPlayerInfo(result, 1) fields", "GetSearchResultPlayerInfo", 1)
+        perResult("C_LFGList.GetSearchResultLeaderInfo fields", "GetSearchResultLeaderInfo")
+        line("C_LFGList.GetActivityInfoTable(listed activity) fields", function()
+            local fn = C_LFGList.GetActivityInfoTable
+            if type(fn) ~= "function" then return "missing" end
+            if sampleCount == 0 then return "no search results" end
+            local activityId
+            for i = 1, sampleCount do
+                local returned = infoReturns[i]
+                if isReadable(describeOne(returned)) then
+                    local listed = returned.activityIDs
+                    if isReadable(describeOne(listed)) then
+                        local firstId = listed[1]
+                        if describeOne(firstId) == "number" then
+                            activityId = firstId
+                            break
+                        end
+                    end
+                end
+            end
+            if type(activityId) == "nil" then return "no readable activity ID" end
+            return (callAll({ activityId }, 1, fn))
+        end)
+        line("C_LFGList place-sounding functions", function()
+            local names = {}
+            for key, value in pairs(C_LFGList) do
+                local name, real = fieldName(key)
+                if real and isPlace(name) and describeOne(value) == "function" then names[#names + 1] = name end
+            end
+            table.sort(names)
+            return #names == 0 and "none" or table.concat(names, ",")
+        end)
+    end
+
+    for _, member in ipairs({ "SendWho", "GetWhoInfo", "SetWhoToUi" }) do
+        line("C_FriendList." .. member .. " exists", function()
+            return tostring(type(C_FriendList) == "table" and type(C_FriendList[member]) == "function")
+        end)
+    end
+
+    line("C_EncounterJournal.GetDungeonEntrancesForMap(player's map)", function()
+        if type(C_EncounterJournal) ~= "table" or type(C_EncounterJournal.GetDungeonEntrancesForMap) ~= "function" then
+            return "missing"
+        end
+        if type(C_Map) ~= "table" or type(C_Map.GetBestMapForUnit) ~= "function" then return "no map (missing)" end
+        local mapOk, mapId = pcall(C_Map.GetBestMapForUnit, "player")
+        if not mapOk then return "no map (ERROR: " .. maskedError(mapId) .. ")" end
+        local mapKind = describeOne(mapId)
+        if mapKind ~= "number" then return "no map (" .. mapKind .. ")" end
+        local ok, entrances = pcall(C_EncounterJournal.GetDungeonEntrancesForMap, mapId)
+        if not ok then return "ERROR: " .. maskedError(entrances) end
+        local kind = describeOne(entrances)
+        if not isReadable(kind) then return "returned " .. kind end
+        local count = #entrances
+        if count == 0 then return "count 0" end
+        local firstKind = describeOne(entrances[1])
+        local first
+        if isReadable(firstKind) then
+            first = fieldsText({ readFields(entrances[1]) })
+            if first == "" then first = "(no fields)" end
+        else
+            first = "(" .. firstKind .. ")"
+        end
+        return ("count %d, first: %s"):format(count, first)
+    end)
+end
+
 local function runAll()
     pcall(generalChecks)
     local calcOk, calcErr = pcall(calculatorChecks)
     if not calcOk then record("calculatorChecks", "PROBE BUG: " .. tostring(calcErr):sub(1, 140)) end
     local acOk, acErr = pcall(auraContainerChecks)
     if not acOk then record("auraContainerChecks", "PROBE BUG: " .. tostring(acErr):sub(1, 140)) end
+    local locOk, locErr = pcall(locationChecks)
+    if not locOk then record("locationChecks", "PROBE BUG: " .. tostring(locErr):sub(1, 140)) end
     for _, unit in ipairs(units()) do
         local ok, err = pcall(unitChecks, unit)
         if not ok then record("unitChecks(" .. unit .. ")", "PROBE BUG: " .. tostring(err):sub(1, 140)) end
