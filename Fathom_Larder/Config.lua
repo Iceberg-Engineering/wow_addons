@@ -51,7 +51,7 @@ local OPTIONS = {
         end,
     },
     {
-        label = "Out of combat, list buffs I can cast that my group or I are missing",
+        label = "Show buffs I can cast that my group or I are missing; click the box to cast them out of combat",
         get = function(db) return db.groupBuffs == true end,
         set = function(v) ns.GroupBuffs.SetEnabled(v) end,
     },
