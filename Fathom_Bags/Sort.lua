@@ -13,13 +13,7 @@ local L = host.L
 local Sort = {}
 ns.Sort = Sort
 
--- The client's function by its C_Container name or its old global name.
-local function api(name)
-    local fn = C_Container and C_Container[name]
-    if type(fn) ~= "function" then fn = _G[name] end
-    return type(fn) == "function" and fn or nil
-end
-Sort.api = api
+local api = ns.api -- C_Container first, then the old global (Setup.lua)
 
 -- The game's sort for the bags or a kind of bank view: "bags",
 -- "character" (bank tabs), "bank" (an older client's bank and bank bags),
