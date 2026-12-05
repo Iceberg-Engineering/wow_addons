@@ -59,6 +59,14 @@ function ns.EnumValue(group, key)
     return type(v) == "number" and v or nil
 end
 
+-- The client's function by its C_Container name or its old global name,
+-- else nil (Sort.lua, the bag slot row in Window.lua).
+function ns.api(name)
+    local fn = C_Container and C_Container[name]
+    if type(fn) ~= "function" then fn = _G[name] end
+    return type(fn) == "function" and fn or nil
+end
+
 -- Enum.BankType where the client has it (Character 0, Account 2).
 function ns.BankType(kind)
     if kind == "account" then return ns.EnumValue("BankType", "Account") or 2 end

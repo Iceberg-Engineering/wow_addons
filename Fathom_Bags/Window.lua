@@ -65,8 +65,12 @@ local function headingHeight() return Kit.px(18) + 4 end
 --   categories()   true: group the slots under headings (bag window)
 --   money          show your money in the footer
 --   sort()         the Sort button's click; canSort(): whether it shows
---   anchorExtra(win, y, width)  place a row of its own under the search
---                  row (the bank's tabs); returns its height
+--   rowButton()    a button of its own for the search row, placed between
+--                  the search box and Sort (the bag window's bag slots
+--                  icon); nil for none
+--   anchorExtra(win, y, width, size)  place a row of its own under the
+--                  search row (the bank's tabs, the bag slots; size: the
+--                  grid's slot size); returns its height
 --   minWidth, onBuild(win), onShow(), onHide(), onFooter()
 --   passive        bag events are followed only while it shows (the bank:
 --                  its bags can only be read at a banker)
@@ -111,14 +115,21 @@ function ns.NewWindow(o)
 
     local function db() return host:GetDB() end
 
-    -- Put the search box, the Sort button, the window's own row and the
-    -- grid under a title bar of today's height.
+    -- Put the search box, the window's row button (o.rowButton), the Sort
+    -- button and the grid under a title bar of today's height.
     local function anchorRows()
         local top, searchH = rowHeights()
         local sorting = sortButton and sortButton:IsShown()
+        local right = sorting and -(PAD + (sortButton:GetWidth() or 40) + 6) or -PAD
+        local extra = o.rowButton and o.rowButton()
+        if extra then
+            extra:ClearAllPoints()
+            extra:SetPoint("TOPRIGHT", right, -(top + 3))
+            right = right - ((extra:GetWidth() or 24) + 6)
+        end
         search:ClearAllPoints()
         search:SetPoint("TOPLEFT", PAD, -(top + 4))
-        search:SetPoint("TOPRIGHT", sorting and -(PAD + (sortButton:GetWidth() or 40) + 6) or -PAD, -(top + 4))
+        search:SetPoint("TOPRIGHT", right, -(top + 4))
         if sortButton then
             sortButton:ClearAllPoints()
             sortButton:SetPoint("TOPRIGHT", -PAD, -(top + 3))
@@ -374,7 +385,7 @@ function ns.NewWindow(o)
         if o.minGridHeight then gh = math.max(gh, o.minGridHeight(width - PAD * 2) or 0) end
         grid:SetSize(gw, gh)
         local top, searchH, footH = rowHeights()
-        extraH = o.anchorExtra and o.anchorExtra(win, top + searchH + 4, width - PAD * 2) or 0
+        extraH = o.anchorExtra and o.anchorExtra(win, top + searchH + 4, width - PAD * 2, size) or 0
         anchorRows()
         win:SetSize(width, top + searchH + extraH + 4 + gh + 8 + footH)
         W.slots = i
@@ -621,6 +632,209 @@ local sell
 local bagIDs, isReagent -- the bag window's bags, read once (below)
 local function db() return host:GetDB() end
 
+-- The bag slots: a row under the search box with the backpack and each
+-- equipped bag (the reagent bag too where the client has one), shown and
+-- hidden by a bag icon in the search row, left of Sort, so a bag can be
+-- swapped as on the game's bag bar. Shown or not is kept for the session only (no setting).
+-- Each slot is a plain button of Fathom's own (not the game's bag button,
+-- whose fields Fathom may not write): a click or a drop with an item on
+-- the cursor puts it there (PutItemInBag, PutItemInBackpack), a click or
+-- a drag with none picks the bag up (PickupBagFromSlot). None of these is
+-- protected. Showing or hiding the row lays the window out again, so in
+-- combat that waits until combat ends (W.Layout); the slots themselves
+-- work in combat.
+local BACKPACK_ICON = "Interface\\Buttons\\Button-Backpack-Up"
+local slotsWanted = false
+local slotRow, slotToggle -- the row (a plain frame) and the search row's icon button
+local slotButtons = {}    -- one per bag, in the window's bag order
+
+local api = ns.api -- C_Container first, then the old global (Setup.lua)
+
+-- The inventory slot a bag is worn in (nil for the backpack).
+local function invSlot(bag)
+    if bag == 0 then return nil end
+    local f = api("ContainerIDToInventoryID")
+    if not f then return nil end
+    local id = ns.plain(f(bag))
+    return type(id) == "number" and id or nil
+end
+
+local function cursorHasItem()
+    local f = api("CursorHasItem")
+    return f ~= nil and f() and true or false
+end
+
+-- Put the item on the cursor into this slot, or pick its bag up.
+local function slotPut(self)
+    if self.bag == 0 then
+        local put = api("PutItemInBackpack")
+        if put and cursorHasItem() then put() end
+        return
+    end
+    local inv = invSlot(self.bag)
+    if not inv then return end
+    if cursorHasItem() then
+        local put = api("PutItemInBag")
+        if put then put(inv) end
+    else
+        local pickup = api("PickupBagFromSlot")
+        if pickup then pickup(inv) end
+    end
+end
+
+-- A drag with an item on the cursor does nothing.
+local function slotPickup(self)
+    if cursorHasItem() then return end
+    local inv = invSlot(self.bag)
+    local f = api("PickupBagFromSlot")
+    if inv and f then f(inv) end
+end
+
+-- The icon of the bag worn in inventory slot inv, or nil.
+local function wornIcon(inv)
+    local tex = api("GetInventoryItemTexture")
+    if not (inv and tex) then return nil end
+    return ns.plain(tex("player", inv)) or nil
+end
+
+local function slotEnter(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    local inv = invSlot(self.bag)
+    if self.bag == 0 then
+        GameTooltip:SetText(L["Backpack"], 1, 1, 1, 1, true)
+    elseif wornIcon(inv) then
+        GameTooltip:SetInventoryItem("player", inv)
+    else
+        GameTooltip:SetText(L["Empty bag slot. Drop a bag here to put it on."], 1, 1, 1, 1, true)
+    end
+    GameTooltip:Show()
+end
+
+local function slotLeave() GameTooltip:Hide() end
+
+-- Each slot's icon from the bag worn there (dimmed while picked up).
+local function drawSlots()
+    local locked = api("IsInventoryItemLocked")
+    for _, b in ipairs(slotButtons) do
+        local icon, dim = nil, false
+        if b.bag == 0 then
+            icon = BACKPACK_ICON
+        else
+            local inv = invSlot(b.bag)
+            if inv then
+                icon = wornIcon(inv)
+                dim = locked and ns.plain(locked(inv)) == true or false
+            end
+        end
+        b.icon:SetTexture(icon)
+        b.icon:SetDesaturated(dim)
+    end
+end
+
+-- The toggle's look: on (the player's choice, so in combat too, while the
+-- row waits for combat to end) is the icon in colour with an accent
+-- border; off is the icon greyed with the control border. Only our own
+-- frame's textures; the border's token survives a theme change.
+local function paintToggle()
+    if not slotToggle then return end
+    slotToggle.icon:SetDesaturated(not slotsWanted)
+    if not slotToggle.hover then
+        Kit.SetBorder(slotToggle.edge, slotsWanted and Kit.ACCENT or Kit.CONTROL)
+    end
+end
+
+local function toggleEnter(self)
+    self.hover = true
+    self.bg:SetColorTexture(Kit.color(Kit.LINE2))
+    Kit.SetBorder(self.edge, Kit.ACCENT)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:SetText(slotsWanted and L["Hide bag slots"] or L["Show bag slots"], 1, 1, 1, 1, true)
+    GameTooltip:AddLine(self.tip, nil, nil, nil, true)
+    GameTooltip:Show()
+end
+
+local function toggleLeave(self)
+    self.hover = false
+    self.bg:SetColorTexture(Kit.color(Kit.SURFACE2))
+    paintToggle()
+    GameTooltip:Hide()
+end
+
+-- A square bag icon in the search row, left of Sort: the same height and
+-- top as Sort, so the two line up (anchorRows places it).
+local function buildToggle(win)
+    local b = CreateFrame("Button", nil, win)
+    local size = Kit.px(24)
+    b:SetSize(size, size)
+    b.bg = Kit.fill(b, "BACKGROUND", Kit.SURFACE2)
+    b.bg:SetAllPoints()
+    b.edge = Kit.border(b, Kit.CONTROL)
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetPoint("TOPLEFT", 3, -3)
+    b.icon:SetPoint("BOTTOMRIGHT", -3, 3)
+    b.icon:SetTexture(BACKPACK_ICON)
+    b.tip = L["Shows or hides your bags, so you can swap one: drop a bag on a slot, or drag one off."]
+    b:SetScript("OnClick", function() ns.Window.ToggleBagSlots() end) -- (Window: set below)
+    b:SetScript("OnEnter", toggleEnter)
+    b:SetScript("OnLeave", toggleLeave)
+    slotToggle = b
+    paintToggle()
+end
+
+local function buildSlots(win)
+    slotRow = CreateFrame("Frame", nil, win)
+    slotRow:Hide()
+    for _, bag in ipairs((ns.BagIDs())) do
+        local b = CreateFrame("Button", nil, slotRow)
+        b.bag = bag
+        Kit.fill(b, "BACKGROUND", Kit.SURFACE2):SetAllPoints()
+        Kit.border(b, Kit.CONTROL)
+        b.icon = b:CreateTexture(nil, "ARTWORK")
+        b.icon:SetPoint("TOPLEFT", 2, -2)
+        b.icon:SetPoint("BOTTOMRIGHT", -2, 2)
+        b:RegisterForDrag("LeftButton")
+        b:SetScript("OnClick", slotPut)
+        b:SetScript("OnReceiveDrag", slotPut)
+        b:SetScript("OnDragStart", slotPickup)
+        b:SetScript("OnEnter", slotEnter)
+        b:SetScript("OnLeave", slotLeave)
+        slotButtons[#slotButtons + 1] = b
+    end
+    -- A bag put on, taken off or picked up: the icons are drawn again,
+    -- only while the row shows.
+    slotRow:SetScript("OnShow", function(self)
+        for _, e in ipairs({ "BAG_CONTAINER_UPDATE", "ITEM_LOCK_CHANGED", "PLAYER_EQUIPMENT_CHANGED" }) do
+            pcall(self.RegisterEvent, self, e)
+        end
+        drawSlots()
+    end)
+    slotRow:SetScript("OnHide", function(self) self:UnregisterAllEvents() end)
+    slotRow:SetScript("OnEvent", drawSlots)
+end
+
+-- Place the row under the search box (out of combat, from W.Layout);
+-- returns its height, 0 while hidden.
+local function anchorSlots(win, y, width, size)
+    if not slotRow then return 0 end
+    if not slotsWanted then
+        slotRow:Hide()
+        return 0
+    end
+    local n, gap = #slotButtons, 4
+    size = math.max(16, math.min(size, math.floor((width - gap * (n - 1)) / math.max(1, n))))
+    slotRow:ClearAllPoints()
+    slotRow:SetPoint("TOPLEFT", win, "TOPLEFT", PAD, -y)
+    slotRow:SetSize(width, size)
+    for i, b in ipairs(slotButtons) do
+        b:ClearAllPoints()
+        b:SetSize(size, size)
+        b:SetPoint("TOPLEFT", slotRow, "TOPLEFT", (i - 1) * (size + gap), 0)
+    end
+    slotRow:Show()
+    drawSlots()
+    return size + 6
+end
+
 local Window
 Window = ns.NewWindow({
     key = "layout",
@@ -654,7 +868,11 @@ Window = ns.NewWindow({
     sort = function() ns.Sort.Bags() end,
     canSort = function() return ns.Sort.CanSortBags() end,
     sortTip = L["Sorts the items in your bags, as the game's own clean-up button does. Not in combat."],
+    anchorExtra = anchorSlots,
+    rowButton = function() return slotToggle end,
     onBuild = function(win)
+        buildSlots(win)
+        buildToggle(win)
         sell = Kit.button(win, L["Sell junk"], function() ns.Junk.Sell(false) end)
         sell:SetPoint("BOTTOMRIGHT", -PAD, 6)
         sell:SetTip(L["Sells every grey item in your bags to this merchant."])
@@ -681,3 +899,19 @@ Window.BESIDE_GAME = 480
 function Window.ShowSell(on)
     if sell then sell:SetShown(on) end
 end
+
+-- The bag slots row (above): shown or hidden for this session. The window
+-- is laid out again for it, after combat if in combat.
+-- Wanted, not shown: this is the player's choice, which in combat can
+-- differ from whether the row is visible.
+function Window.BagSlotsWanted() return slotsWanted end
+function Window.SetBagSlotsWanted(on)
+    slotsWanted = on and true or false
+    paintToggle()
+    if slotToggle and slotToggle.hover then toggleEnter(slotToggle) end -- (the tooltip's title)
+    if InCombatLockdown() then host:Print(L["Your bag slots show or hide when combat ends."]) end
+    Window.Layout()
+end
+function Window.ToggleBagSlots() Window.SetBagSlotsWanted(not slotsWanted) end
+function Window.BagSlotButtons() return slotButtons end
+function Window.BagSlotToggle() return slotToggle end
