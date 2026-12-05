@@ -239,6 +239,15 @@ Round 5 lets Fathom stand in for Enhance QoL next to OneForAll (2026-11-25), so 
 
 Later, for other players switching from Enhance QoL: Gear on the inspect frame, bind type and gear marks in bags, gold across characters, bag search keywords, BoP confirms, a CVar page, tooltip IDs and filters, whisper sound, unit frame fading, micro menu and bag bar on mouseover, `/way`, sound muting, a cursor ring, item counts in tooltips, a teleport menu, declining strangers' invites, auto-unwrapping mounts. Planned when a player asks.
 
+## Huddle: where listed players are
+
+Linus wants Huddle (`Fathom_LFG`, and the standalone Huddle built from it) to show where each listed player is and how far they are from the dungeon (2026-12-01). He decided to find out first what the WoW Forever client tells addon code, so the feature is not designed yet: what it can show depends on what the probe finds.
+
+| # | Item | Depends on | Status |
+| --- | --- | --- | --- |
+| H1 | **(Linus)** runs the probe's Huddle location check after a search in Huddle, in a zone with a dungeon entrance, and pastes the "Huddle location:" lines back; the findings go into DESIGN.md (Probe findings, "Huddle location check"). The check is built in `Fathom_Probe` | 1.4 | Not started (check built; in-game run pending) |
+| H2 | Huddle shows where each listed player is and the distance to the dungeon, sortable and filterable. Scope and design follow from H1's findings | H1 | Not started (waits on H1) |
+
 ## Round 6: towards 1.0
 
 Filled in from the project review after round 4 and from player feedback. Expected: translations on top of the round 2 string table (2.17), an accessibility pass (font scaling, colour-blind friendly dispel colours), and 1.0.0 once every module has run a full release cycle without open bugs.

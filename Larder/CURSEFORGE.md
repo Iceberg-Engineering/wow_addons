@@ -28,10 +28,15 @@ Made for **WoW Forever** (not Classic Era). Reading buff food from tooltips need
 - **Buff food for your spec.** Larder reads the Well Fed part of each food's tooltip (for example Smoked Sagefish: +4 Spell Damage and +5% XP) and scores it with stat weights for your spec. Your spec is detected from your talents, or you can pick it. Every spec starts with sensible default weights that you can change.
 - **XP food while levelling.** In WoW Forever some food also gives bonus XP from kills. While you level, Larder eats that food first. Once you're Well Fed it switches back to plain food, so buff food isn't wasted.
 - **No XP buff reminder.** While levelling, a small box appears when you're outside a city or inn and not Well Fed (it stays hidden on flight paths), and it shows the food to eat. You can move it, resize it, or turn it off.
+- **Group buff reminder.** Off until you turn it on with `/larder groupbuffs on` or in the options. Out of combat, a small box lists the buffs you can cast that you or your group are missing, and a click casts the next one. In combat it greys out and clicks go through it.
 - **Never eats your raid food by accident.** Other buff food is only used by Larder Buff, or when you allow it.
 - **Safe in combat.** WoW doesn't let addons change macros in combat, so Larder waits until combat ends. It also waits while the macro window is open.
 - **Minimap button.** Left-click opens the options, right-click shows what each macro uses. You can drag it or hide it.
 - **Knows new food.** Classic food, water, potions, healthstones and mana gems are built in. Anything else is read from its tooltip, so new WoW Forever items work too.
+
+![The group buff reminder out of combat, with its orange accent bar: Inner Fire is not on](IMAGE_GROUPBUFFS_URL)
+
+![The same box in combat, greyed out, so clicks go through it](IMAGE_GROUPBUFFS_COMBAT_URL)
 
 ### Getting started
 
@@ -67,6 +72,7 @@ Characters without mana (warriors, rogues) don't get Larder MP.
 | `/larder minimap on` / `off` | Show or hide the minimap button |
 | `/larder xpreminder size <50-300>` | Size of the No XP buff reminder in percent |
 | `/larder xpreminder on` / `off` | Show the No XP buff reminder (default on) |
+| `/larder groupbuffs on` / `off` | Show the buffs you can cast that you or your group are missing; click the box to cast them out of combat (default off) |
 | `/larder ignore <itemID>` / `unignore <itemID>` | Never use an item, or allow it again |
 | `/larder character` / `account` | Create new macros per character (default) or for the whole account |
 
@@ -93,3 +99,5 @@ Take them in game at 1920×1080 with the game's UI scale at its default. Save th
 | 2 | `IMAGE_OPTIONS_URL` | `larder-options.png` | The options window (`/larder config`) on the Settings tab |
 | 3 | | `larder-bufffood.png` | The Buff food tab with a spec's stat weights, for the Images tab only |
 | 4 | | `larder-reminder.png` | The No XP buff reminder in the open world while levelling, for the Images tab only |
+| 5 | `IMAGE_GROUPBUFFS_URL` | `group-buffs.png` | The group buff reminder out of combat (taken) |
+| 6 | `IMAGE_GROUPBUFFS_COMBAT_URL` | `group-buffs-combat.png` | The group buff reminder greyed out in combat (taken) |
