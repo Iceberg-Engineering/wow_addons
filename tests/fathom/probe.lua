@@ -201,4 +201,449 @@ T.world.aurasSecret = false
 _G.Fathom = nil
 F = nil
 
+-- The Huddle location check: what the client tells addon code about where a
+-- listed Looking-For-Group player is. Field names and kinds only, never values.
+local HL = "Huddle location: "
+local L1, L2 = HL .. "search results", HL .. "C_LFGList.GetSearchResultInfo fields"
+local L3 = HL .. "C_LFGList.GetSearchResultPlayerInfo(result, 1) fields"
+local L4 = HL .. "C_LFGList.GetSearchResultLeaderInfo fields"
+local L5 = HL .. "C_LFGList.GetActivityInfoTable(listed activity) fields"
+local L6 = HL .. "C_LFGList place-sounding functions"
+local L7, L8, L9 = HL .. "C_FriendList.SendWho exists", HL .. "C_FriendList.GetWhoInfo exists", HL .. "C_FriendList.SetWhoToUi exists"
+local L10 = HL .. "C_EncounterJournal.GetDungeonEntrancesForMap(player's map)"
+
+local function freshProbe()
+    T.reset()
+    T.world.units.player = { health = 80, maxHealth = 100, power = 50, maxPower = 100, name = "Tester" }
+    T.loadAddon("Fathom_Probe")
+    SlashCmdList.FATHOMPROBE("clear")
+end
+
+-- The outcome of one check under a context prefix, or nil.
+local function outcome(label, ctx)
+    local head = (ctx or "nocombat/none") .. " | " .. label .. " | "
+    for line in pairs(FathomProbeDB.results) do
+        if line:sub(1, #head) == head then return line:sub(#head + 1) end
+    end
+end
+-- The failure message always names the check (label) and what was recorded.
+local function expect(label, want, ctx, why)
+    local got = outcome(label, ctx)
+    T.check(got == want, (why or "") .. " [" .. (ctx or "nocombat/none") .. " | " .. label .. "]: expected ["
+        .. tostring(want) .. "] got [" .. tostring(got) .. "]")
+end
+local function allText()
+    local t = {}
+    for line in pairs(FathomProbeDB.results) do t[#t + 1] = line end
+    table.sort(t)
+    return table.concat(t, "\n")
+end
+local function noHuddleErrors(why)
+    for line in pairs(FathomProbeDB.results) do
+        if line:find(HL, 1, true) and line:find("ERROR", 1, true) then
+            T.check(false, why .. ": error in a Huddle location line: " .. line)
+        end
+    end
+    T.check(not allText():find("PROBE BUG", 1, true), why .. ": probe bug: " .. (allText():match("[^\n]*PROBE BUG[^\n]*") or ""))
+end
+
+-- o: name, isLeader (default true), area (areaName), activity (activity ID,
+-- default 10), comment, friendly (newPlayerFriendly), level, class, role.
+local function addResult(id, o)
+    local W = T.world
+    o = o or {}
+    local player = { name = o.name or "Alpha", level = o.level or 36, classFilename = o.class or "WARRIOR", isLeader = o.isLeader ~= false,
+        lfgRoles = { tank = false, healer = false, dps = true }, assignedRole = o.role or "DAMAGER" }
+    if o.area ~= nil then player.areaName = o.area end
+    W.results[id] = {
+        info = { searchResultID = id, leaderName = o.name or "Alpha", numMembers = 1, activityIDs = { o.activity or 10 },
+            generalPlaystyle = 2, comment = o.comment or "", age = 60, isDelisted = false, hasSelf = false,
+            newPlayerFriendly = o.friendly },
+        players = { player },
+        counts = {},
+    }
+    W.order[#W.order + 1] = id
+end
+-- The world with two results listed: 101, whose leader stands in "Westfall"
+-- (newPlayerFriendly = false), and 102, a member list without a leader entry
+-- (areaName ""); both list activity 10, which has map 37.
+local function twoSoloResults()
+    addResult(101, { area = "Westfall", friendly = false })
+    addResult(102, { isLeader = false, area = "" })
+    T.world.activities[10].mapID = 37
+end
+-- What the check records for that world and for the cases that change little of it.
+local L2two = "table x2: activityIDs:table,age:number,comment:string,generalPlaystyle:number,hasSelf:boolean,isDelisted:boolean,leaderName:string,newPlayerFriendly:boolean/nil,numMembers:number,searchResultID:number"
+local L3two = "table x2: areaName:string(empty)/string(non-empty),assignedRole:string,classFilename:string,isLeader:boolean,level:number,lfgRoles:table,name:string"
+local L4two = "nil x1, table x1: areaName:string(non-empty),assignedRole:string,classFilename:string,isLeader:boolean,level:number,lfgRoles:table,name:string"
+local L5map = "table x1: categoryID:number,fullName:string,mapID:number(non-zero),maxNumPlayers:number,orderIndex:number,shortName:string"
+local L5nomap = "table x1: categoryID:number,fullName:string,maxNumPlayers:number,orderIndex:number,shortName:string"
+local function checkTwoSoloResults(ctx, why)
+    expect(L1, "2 sampled (GetFilteredSearchResults)", ctx, why)
+    expect(L2, L2two, ctx, why)
+    expect(L3, L3two, ctx, why)
+    expect(L4, L4two, ctx, why)
+    expect(L5, L5map, ctx, why)
+end
+
+-- 1. The default world: no results, no C_FriendList, no C_EncounterJournal.
+freshProbe()
+SlashCmdList.FATHOMPROBE("")
+expect(L1, "none: search in Huddle first, then /probe again", nil, "case 1")
+for _, l in ipairs({ L2, L3, L4, L5 }) do expect(l, "no search results", nil, "case 1") end
+expect(L6, "none", nil, "case 1")
+for _, l in ipairs({ L7, L8, L9 }) do expect(l, "false", nil, "case 1") end
+expect(L10, "missing", nil, "case 1")
+T.check(not allText():find("PROBE BUG", 1, true), "case 1: no probe bug")
+-- Nothing was said in chat about the check.
+T.check(not T.said("Huddle location"), "case 1: the check prints nothing to chat")
+
+-- 2. Two results.
+freshProbe()
+twoSoloResults()
+SlashCmdList.FATHOMPROBE("")
+checkTwoSoloResults(nil, "case 2")
+noHuddleErrors("case 2")
+expect(L6, "none", nil, "case 2 L6")
+
+-- 6. The rerun in combat.
+T.enterCombat()
+T.advance(2)
+checkTwoSoloResults("combat/none", "case 6")
+T.leaveCombat()
+
+-- 3. Seven results: five sampled, each call once per sampled ID.
+freshProbe()
+for i = 1, 7 do addResult(200 + i, { name = "P" .. i }) end
+SlashCmdList.FATHOMPROBE("")
+expect(L1, "5 sampled (GetFilteredSearchResults)", nil, "case 3")
+T.eq(T.world.resultReads, 5, "case 3: GetSearchResultInfo called once per sampled ID")
+expect(L2, "table x5: activityIDs:table,age:number,comment:string,generalPlaystyle:number,hasSelf:boolean,isDelisted:boolean,leaderName:string,numMembers:number,searchResultID:number", nil, "case 3 L2")
+
+-- 4. Lockdown (every field secret), then nested tables secret too.
+local function lockedCase(nested)
+    freshProbe()
+    addResult(101, { area = "Westfall", friendly = false })
+    T.world.activities[10].mapID = 37
+    T.world.lockdown = true
+    T.world.lockdownTables = nested
+end
+local L2lock = "table(secret fields) x1: activityIDs:table(secret fields),age:SECRET,comment:SECRET,generalPlaystyle:SECRET,hasSelf:SECRET,isDelisted:SECRET,leaderName:SECRET,newPlayerFriendly:SECRET,numMembers:SECRET,searchResultID:SECRET"
+local L3lock = "table(secret fields) x1: areaName:SECRET,assignedRole:SECRET,classFilename:SECRET,isLeader:SECRET,level:SECRET,lfgRoles:table(secret fields),name:SECRET"
+lockedCase(false)
+SlashCmdList.FATHOMPROBE("")
+expect(L2, L2lock, nil, "case 4 L2")
+expect(L3, L3lock, nil, "case 4 L3")
+expect(L5, "no readable activity ID", nil, "case 4 L5")
+noHuddleErrors("case 4")
+lockedCase(true)
+SlashCmdList.FATHOMPROBE("")
+expect(L2, (L2lock:gsub("activityIDs:table%(secret fields%)", "activityIDs:SECRET")), nil, "case 4 nested L2")
+expect(L3, (L3lock:gsub("lfgRoles:table%(secret fields%)", "lfgRoles:SECRET")), nil, "case 4 nested L3")
+expect(L5, "no readable activity ID", nil, "case 4 nested L5")
+noHuddleErrors("case 4 nested")
+
+-- 5. The same under a client that refuses secret == nil and issecretvalue(nil).
+lockedCase(false)
+local unhookStrict = T.Secret.strictNil("Probe%.lua$")
+T.world.strictIsSecret = true
+SlashCmdList.FATHOMPROBE("")
+T.world.strictIsSecret = false
+unhookStrict()
+expect(L2, L2lock, nil, "case 5 L2")
+expect(L3, L3lock, nil, "case 5 L3")
+expect(L5, "no readable activity ID", nil, "case 5 L5")
+noHuddleErrors("case 5")
+
+-- 7a. No leader getter.
+freshProbe()
+twoSoloResults()
+C_LFGList.GetSearchResultLeaderInfo = nil
+SlashCmdList.FATHOMPROBE("")
+expect(L4, "missing", nil, "case 7a")
+expect(L2, L2two, nil, "case 7a L2")
+expect(L5, L5map, nil, "case 7a L5")
+noHuddleErrors("case 7a")
+
+-- 7b. Only GetSearchResults.
+freshProbe()
+twoSoloResults()
+C_LFGList.GetSearchResults = C_LFGList.GetFilteredSearchResults
+C_LFGList.GetFilteredSearchResults = nil
+SlashCmdList.FATHOMPROBE("")
+expect(L1, "2 sampled (GetSearchResults)", nil, "case 7b")
+-- A non-function filtered getter falls back too.
+freshProbe()
+twoSoloResults()
+C_LFGList.GetSearchResults = C_LFGList.GetFilteredSearchResults
+C_LFGList.GetFilteredSearchResults = "nope"
+SlashCmdList.FATHOMPROBE("")
+expect(L1, "2 sampled (GetSearchResults)", nil, "case 7b (getter not a function)")
+
+-- 7c. No getter at all.
+freshProbe()
+twoSoloResults()
+C_LFGList.GetFilteredSearchResults = nil
+SlashCmdList.FATHOMPROBE("")
+expect(L1, "missing", nil, "case 7c")
+for _, l in ipairs({ L2, L3, L4, L5 }) do expect(l, "no search results", nil, "case 7c") end
+-- A getter that raises, and one whose list is not a table.
+freshProbe()
+C_LFGList.GetFilteredSearchResults = function() error("no search") end
+SlashCmdList.FATHOMPROBE("")
+expect(L1, "ERROR: no search", nil, "case 7c getter raises")
+freshProbe()
+C_LFGList.GetFilteredSearchResults = function() return 0, "text" end
+SlashCmdList.FATHOMPROBE("")
+expect(L1, "none (list is string)", nil, "case 7c list not a table")
+
+-- 7d. No C_LFGList at all.
+freshProbe()
+_G.C_LFGList = nil
+SlashCmdList.FATHOMPROBE("")
+expect(HL .. "C_LFGList", "missing", nil, "case 7d")
+for _, l in ipairs({ L1, L2, L3, L4, L5, L6 }) do
+    T.check(outcome(l) == nil, "case 7d: " .. l .. " not recorded")
+end
+for _, l in ipairs({ L7, L8, L9 }) do expect(l, "false", nil, "case 7d") end
+expect(L10, "missing", nil, "case 7d")
+T.check(not allText():find("PROBE BUG", 1, true), "case 7d: no probe bug")
+
+-- 7e. A missing function is reported before "no search results".
+for _, f in ipairs({
+    { "GetSearchResultInfo", L2 }, { "GetSearchResultPlayerInfo", L3 },
+    { "GetSearchResultLeaderInfo", L4 }, { "GetActivityInfoTable", L5 },
+}) do
+    freshProbe()
+    C_LFGList[f[1]] = nil
+    SlashCmdList.FATHOMPROBE("")
+    expect(f[2], "missing", nil, "case 7e (no results, no " .. f[1] .. ")")
+    for _, l in ipairs({ L2, L3, L4, L5 }) do
+        if l ~= f[2] then expect(l, "no search results", nil, "case 7e (no results, no " .. f[1] .. ")") end
+    end
+end
+
+-- 8. One getter raising does not stop the others.
+freshProbe()
+twoSoloResults()
+C_LFGList.GetSearchResultPlayerInfo = function() error("refused") end
+SlashCmdList.FATHOMPROBE("")
+expect(L3, "ERROR x2; first error: refused", nil, "case 8 L3")
+expect(L2, L2two, nil, "case 8 L2")
+expect(L4, L4two, nil, "case 8 L4")
+
+-- 8b. Digits in an error text are masked: IDs never reach a saved line.
+freshProbe()
+addResult(8675309)
+addResult(8675310)
+C_LFGList.GetSearchResultPlayerInfo = function(id) error("no result " .. id) end
+SlashCmdList.FATHOMPROBE("")
+expect(L3, "ERROR x2; first error: no result #", nil, "case 8b L3")
+do
+    local saved = allText()
+    for _, p in ipairs({ "8675309", "8675310" }) do
+        T.check(not saved:find(p, 1, true), "case 8b: " .. p .. " in a saved line: " .. (saved:match("[^\n]*" .. p .. "[^\n]*") or ""))
+    end
+end
+freshProbe()
+T.world.mapID = 1234
+_G.C_EncounterJournal = { GetDungeonEntrancesForMap = function(mapID) error("bad map " .. mapID) end }
+SlashCmdList.FATHOMPROBE("")
+expect(L10, "ERROR: bad map #", nil, "case 8b L10")
+T.check(not allText():find("1234", 1, true), "case 8b: the map ID in a saved line: " .. (allText():match("[^\n]*1234[^\n]*") or ""))
+
+-- 8c. A line whose own code raises is recorded; the other lines go on.
+freshProbe()
+_G.C_FriendList = setmetatable({}, { __index = function() error("locked") end })
+SlashCmdList.FATHOMPROBE("")
+for _, l in ipairs({ L7, L8, L9 }) do expect(l, "ERROR: locked", nil, "case 8c") end
+expect(L10, "missing", nil, "case 8c L10 still recorded")
+freshProbe()
+_G.C_FriendList = setmetatable({}, { __index = function() error("locked 4711") end })
+SlashCmdList.FATHOMPROBE("")
+for _, l in ipairs({ L7, L8, L9 }) do expect(l, "ERROR: locked #", nil, "case 8c digits") end
+T.check(not allText():find("4711", 1, true), "case 8c: the digits in a saved line: " .. (allText():match("[^\n]*4711[^\n]*") or ""))
+expect(L1, "none: search in Huddle first, then /probe again", nil, "case 8c L1 still recorded")
+
+-- 9. Place-sounding functions: all nine words; only real names with a function value.
+freshProbe()
+C_LFGList.GetSearchResultZone = function() end
+C_LFGList.RequestMapInfo = function() end
+C_LFGList.areaTable = {}
+C_LFGList["zone list"] = function() end
+C_LFGList.GetLocation = function() end
+C_LFGList.GetPosition = function() end
+C_LFGList.GetDistance = function() end
+C_LFGList.GetCoord = function() end
+C_LFGList.GetContinent = function() end
+C_LFGList.GetInstance = function() end
+C_LFGList.GetAreaInfo = function() end
+SlashCmdList.FATHOMPROBE("")
+expect(L6, "GetAreaInfo,GetContinent,GetCoord,GetDistance,GetInstance,GetLocation,GetPosition,GetSearchResultZone,RequestMapInfo", nil, "case 9")
+T.check(not allText():find("zone list", 1, true), "case 9: the key text with a space is not written")
+
+-- 10. C_FriendList: existence only, never called.
+freshProbe()
+local whoCalls = 0
+_G.C_FriendList = { SendWho = function() whoCalls = whoCalls + 1 end, GetWhoInfo = function() whoCalls = whoCalls + 1 end }
+SlashCmdList.FATHOMPROBE("")
+expect(L7, "true", nil, "case 10 SendWho")
+expect(L8, "true", nil, "case 10 GetWhoInfo")
+expect(L9, "false", nil, "case 10 SetWhoToUi")
+T.eq(whoCalls, 0, "case 10: no who function was called")
+T.eq(#T.world.searches, 0, "case 10: no search was started")
+
+-- 11. Dungeon entrances for the player's map.
+freshProbe()
+T.world.mapID = 1234
+do
+    local seen, seenUnit
+    local realBest = C_Map.GetBestMapForUnit
+    C_Map.GetBestMapForUnit = function(unit) seenUnit = unit return realBest(unit) end
+    _G.C_EncounterJournal = { GetDungeonEntrancesForMap = function(id)
+        seen = id
+        return { { areaPoiID = 7, position = { x = 1 }, name = "Entrance", description = "", atlasName = "atlas", journalInstanceID = 9 }, {} }
+    end }
+    SlashCmdList.FATHOMPROBE("")
+    C_Map.GetBestMapForUnit = realBest
+    expect(L10, "count 2, first: areaPoiID:number(non-zero),atlasName:string,description:string,journalInstanceID:number(non-zero),name:string,position:table", nil, "case 11")
+    T.eq(seen, 1234, "case 11: the stub received the player's map")
+    T.eq(seenUnit, "player", "case 11: the map was asked for the unit \"player\"")
+end
+local function entrance(why, mapID, fn, want)
+    freshProbe()
+    T.world.mapID = mapID
+    _G.C_EncounterJournal = { GetDungeonEntrancesForMap = fn }
+    SlashCmdList.FATHOMPROBE("")
+    expect(L10, want, nil, why)
+end
+entrance("case 11 no map", nil, function() return {} end, "no map (nil)")
+entrance("case 11 empty", 5, function() return end, "returned nil")
+entrance("case 11 empty table", 5, function() return {} end, "count 0")
+entrance("case 11 raises", 5, function() error("boom") end, "ERROR: boom")
+entrance("case 11 not a table", 5, function() return "text" end, "returned string")
+entrance("case 11 entry without fields", 5, function() return { {} } end, "count 1, first: (no fields)")
+entrance("case 11 entry not a table", 5, function() return { 3 } end, "count 1, first: (number)")
+-- Zero under a place-sounding name; non-zero next to it.
+entrance("case 11 zero", 5, function() return { { areaPoiID = 0, mapID = 3 } } end,
+    "count 1, first: areaPoiID:number(zero),mapID:number(non-zero)")
+-- Keys that are not plain identifiers are written as their kind, never as text.
+entrance("case 11 odd keys", 5, function()
+    return { { [1] = 5, ["Zorblax-Realm"] = true, [("k"):rep(41)] = "v" } }
+end, "count 1, first: [number]:number,[string]:boolean/string")
+do
+    local saved = allText()
+    T.check(not saved:find("Zorblax", 1, true), "case 11 odd keys: a key text in a saved line")
+    T.check(not saved:find("kkkkkkkkkk", 1, true), "case 11 odd keys: a long key text in a saved line")
+end
+entrance("case 11 key with a space, boolean key", 5, function()
+    return { { ["two words"] = 1, [true] = 2 } }
+end, "count 1, first: [boolean]:number,[string]:number")
+T.check(not allText():find("two words", 1, true), "case 11 key with a space: the key text in a saved line")
+-- A key of exactly 40 characters is still a name.
+entrance("case 11 key of 40 characters", 5, function()
+    return { { [("k"):rep(40)] = true } }
+end, "count 1, first: " .. ("k"):rep(40) .. ":boolean")
+freshProbe()
+T.world.mapID = 5
+_G.C_EncounterJournal = {}
+SlashCmdList.FATHOMPROBE("")
+expect(L10, "missing", nil, "case 11 no function")
+freshProbe()
+_G.C_EncounterJournal = { GetDungeonEntrancesForMap = function() return {} end }
+local realMap = _G.C_Map
+_G.C_Map = {}
+SlashCmdList.FATHOMPROBE("")
+_G.C_Map = realMap
+expect(L10, "no map (missing)", nil, "case 11 no map function")
+freshProbe()
+_G.C_EncounterJournal = { GetDungeonEntrancesForMap = function() return {} end }
+_G.C_Map = { GetBestMapForUnit = function() error("no map today") end }
+SlashCmdList.FATHOMPROBE("")
+_G.C_Map = realMap
+expect(L10, "no map (ERROR: no map today)", nil, "case 11 map raises")
+freshProbe()
+_G.C_EncounterJournal = { GetDungeonEntrancesForMap = function() return {} end }
+_G.C_Map = { GetBestMapForUnit = function() return "x" end }
+SlashCmdList.FATHOMPROBE("")
+_G.C_Map = realMap
+expect(L10, "no map (string)", nil, "case 11 map not a number")
+
+-- 12. No value ever reaches a saved line or the chat.
+freshProbe()
+local planted = { "Zorblax", "Qwertyuiop", "Mmmcomment", "Snowdonia", "Gatehouse", "Entranceword", "Atlasword", "8675309", "4242424", "9191919", "5551212",
+    "Zorblax-Realm", "Vexillum", "Quuxrole", "6173" }
+addResult(8675309, { name = "Zorblax", comment = "Mmmcomment", area = "Snowdonia", activity = 4242424,
+    level = 6173, class = "Vexillum", role = "Quuxrole" })
+T.world.results[8675309].info["Zorblax-Realm"] = true
+T.world.results[8675309].info[8675309] = true
+T.world.activities[4242424] = { fullName = "Qwertyuiop", shortName = "Q", categoryID = 2, orderIndex = 1, maxNumPlayers = 5, mapID = 9191919 }
+T.world.mapID = 5551212
+_G.C_EncounterJournal = { GetDungeonEntrancesForMap = function()
+    return { { areaPoiID = 9191919, name = "Gatehouse", description = "Entranceword", atlasName = "Atlasword", journalInstanceID = 4242424,
+        position = { x = 5551212 }, ["Zorblax-Realm"] = true, [8675309] = true } }
+end }
+SlashCmdList.FATHOMPROBE("")
+local planted1 = "table x1: "
+expect(L1, "1 sampled (GetFilteredSearchResults)", nil, "case 12")
+expect(L2, planted1 .. "[number]:boolean,[string]:boolean,activityIDs:table,age:number,comment:string,generalPlaystyle:number,hasSelf:boolean,isDelisted:boolean,leaderName:string,numMembers:number,searchResultID:number", nil, "case 12 L2")
+local plantedPlayer = "areaName:string(non-empty),assignedRole:string,classFilename:string,isLeader:boolean,level:number,lfgRoles:table,name:string"
+expect(L3, planted1 .. plantedPlayer, nil, "case 12 L3")
+expect(L4, planted1 .. plantedPlayer, nil, "case 12 L4")
+expect(L5, L5map, nil, "case 12 L5")
+expect(L10, "count 1, first: [number]:boolean,[string]:boolean,areaPoiID:number(non-zero),atlasName:string,description:string,journalInstanceID:number(non-zero),name:string,position:table", nil, "case 12 L10")
+local saved, said = allText(), table.concat(T.world.printed, "\n")
+for _, p in ipairs(planted) do
+    T.check(not saved:find(p, 1, true), "case 12: " .. p .. " in a saved line: " .. (saved:match("[^\n]*" .. p .. "[^\n]*") or ""))
+    T.check(not said:find(p, 1, true), "case 12: " .. p .. " printed")
+end
+T.check(not saved:find("PROBE BUG", 1, true), "case 12: no probe bug")
+
+-- 13. The activity the check looks up: the first listed result with a readable activity ID.
+-- (1) The first result's activity is used, not a later one's.
+freshProbe()
+addResult(101, { activity = 12 })
+addResult(102, { activity = 10 })
+T.world.activities[10].mapID = 37
+SlashCmdList.FATHOMPROBE("")
+expect(L5, L5nomap, nil, "case 13 first result's activity (12, no map)")
+-- (2) A result whose activityIDs[1] is not a number is passed over.
+freshProbe()
+addResult(101, { activity = 12 })
+addResult(102, { activity = 10 })
+T.world.activities[10].mapID = 37
+do
+    local realInfo = C_LFGList.GetSearchResultInfo
+    C_LFGList.GetSearchResultInfo = function(id)
+        if id == 101 then return { activityIDs = { "x" } } end
+        return realInfo(id)
+    end
+end
+SlashCmdList.FATHOMPROBE("")
+expect(L5, L5map, nil, "case 13 moves on to the second result")
+-- (3) A table with secret fields is still read.
+freshProbe()
+addResult(101, { activity = 12 })
+T.world.activities[10].mapID = 37
+C_LFGList.GetSearchResultInfo = function() return { comment = T.Secret.new("c"), activityIDs = { 10 } } end
+SlashCmdList.FATHOMPROBE("")
+expect(L2, "table(secret fields) x1: activityIDs:table,comment:SECRET", nil, "case 13 secret field L2")
+expect(L5, L5map, nil, "case 13 table with secret fields still gives activity 10")
+-- (4) No activity getter.
+freshProbe()
+twoSoloResults()
+C_LFGList.GetActivityInfoTable = nil
+SlashCmdList.FATHOMPROBE("")
+expect(L5, "missing", nil, "case 13 no GetActivityInfoTable")
+noHuddleErrors("case 13")
+
+-- 14. Sampling stops at the first hole in the list.
+freshProbe()
+addResult(301)
+addResult(303)
+T.world.order = { 301, nil, 303 }
+SlashCmdList.FATHOMPROBE("")
+expect(L1, "1 sampled (GetFilteredSearchResults)", nil, "case 14")
+T.eq(T.world.resultReads, 1, "case 14: only the result before the hole was read")
+
 T.done("probe")

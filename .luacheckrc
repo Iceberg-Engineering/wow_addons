@@ -119,7 +119,9 @@ local QOL_API = { "StaticPopup_Show", "StaticPopup_FindVisible", "DELETE_ITEM_CO
     "GetLootSlotInfo", "GetSubZoneText" }
 for _, name in ipairs(FATHOM_API) do QOL_API[#QOL_API + 1] = name end
 files["Fathom_QoL/**"] = { read_globals = QOL_API }
-files["Fathom_Probe/**"] = { globals = { "FathomProbeDB", "SLASH_FATHOMPROBE1", "SlashCmdList" }, read_globals = FATHOM_API }
+local PROBE_API = { "C_LFGList", "C_FriendList", "C_EncounterJournal" }
+for _, name in ipairs(FATHOM_API) do PROBE_API[#PROBE_API + 1] = name end
+files["Fathom_Probe/**"] = { globals = { "FathomProbeDB", "SLASH_FATHOMPROBE1", "SlashCmdList" }, read_globals = PROBE_API }
 files["tools/**"] = { globals = { "arg" } }
 files["Standalone/**"] = { read_globals = { "GetLocale", "geterrorhandler", "IsLoggedIn" } }
 -- The widget kit (in the core, copied into standalones): methods on frames
