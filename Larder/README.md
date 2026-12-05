@@ -50,7 +50,11 @@ While you are levelling, a small **No XP buff** box appears when you are outside
 
 ### Group buff reminder
 
-Off until you turn it on (in the options window or with `/larder groupbuffs on`). Out of combat, a small box lists what you can cast that is missing: your class buff on members of your party or raid and on you, for example "Power Word: Fortitude (2 missing)" (Fortitude and Divine Spirit, Arcane Intellect, Mark of the Wild, a blessing), your own buff (Inner Fire, a mage or warlock armor, Omen of Clarity, an aspect, Trueshot Aura), a paladin aura or, for a feral druid, Bear or Cat Form, and a healthstone in a warlock's bags. Only spells you know are listed, and only members who are online, alive and near enough to see. Arcane Intellect and Divine Spirit leave out members without mana. A member whose buffs the game hides from addons (a secret or private aura) is skipped, not counted as missing. It checks again when your group changes, when you leave combat, on a ready check, when you change spec or talents and after you cast one of these buffs, at most once a second. Point at it to see who is missing each buff; drag it to move it. It only reminds you, it never casts. Warriors, rogues and shamans have nothing to check.
+Off until you turn it on (in the options window or with `/larder groupbuffs on`). Out of combat, a small box lists what you can cast that is missing: your class buff on members of your party or raid and on you, for example "Power Word: Fortitude (2 missing)" (Fortitude and Divine Spirit, Arcane Intellect, Mark of the Wild, a blessing), your own buff (Inner Fire, a mage or warlock armor, Omen of Clarity, an aspect, Trueshot Aura), a paladin aura or, for a feral druid, Bear or Cat Form, and a healthstone in a warlock's bags. Only spells you know are listed, and only members who are online, alive and near enough to see. Arcane Intellect and Divine Spirit leave out members without mana. A member whose buffs the game hides from addons (a secret or private aura) is skipped, not counted as missing. It checks again when your group changes, when you leave combat, on a ready check, when you change spec or talents and after you cast one of these buffs, at most once a second. Out of combat, point at it to see who is missing each buff, left-click it to cast the next missing buff, and right-drag it to move it. In combat it stays on screen greyed out, and clicks go through it to whatever is under it. Each click casts one buff on the next person missing it who is in range, at a rank that suits their level; with 3 or more of one group missing it, and the reagent in your bags, it casts the group version (Prayer of Fortitude, Arcane Brilliance, Gift of the Wild). A paladin casts Kings if known, else Wisdom on mana users and Might on the others. Pointing at the box shows what the next click will cast. Warriors, rogues and shamans have nothing to check.
+
+![The group buff reminder out of combat, with its orange accent bar: Inner Fire is not on](../docs/larder/group-buffs.png)
+
+![The same box in combat, greyed out, so clicks go through it](../docs/larder/group-buffs-combat.png)
 
 ## Commands
 
@@ -74,7 +78,7 @@ Off until you turn it on (in the options window or with `/larder groupbuffs on`)
 | `/larder minimap on` / `off` | Show or hide the minimap button (default shown) |
 | `/larder xpreminder size <50-300>` | Size of the No XP buff reminder in percent |
 | `/larder xpreminder on` / `off` | Show the No XP buff reminder while levelling (default on) |
-| `/larder groupbuffs on` / `off` | Out of combat, list buffs you can cast that you or your group are missing (default off) |
+| `/larder groupbuffs on` / `off` | Show buffs you can cast that you or your group are missing; click the box to cast them out of combat (default off) |
 
 Settings are saved per character.
 

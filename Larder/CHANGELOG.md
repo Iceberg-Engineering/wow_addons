@@ -2,6 +2,11 @@
 
 All notable changes to Larder. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.3.1 (unreleased)
+
+- The group buff reminder now casts the buffs it lists. Out of combat, left-click the box to cast the next missing buff on the next person in range who is missing it, at a rank that suits their level; with 3 or more of one group missing it and the reagent in your bags, it casts the group version instead (Prayer of Fortitude, Arcane Brilliance, Gift of the Wild). Point at the box to see what the next click will cast. Right-drag the box to move it; a left click never moves it. In combat the box no longer hides: it stays on screen greyed out, and clicks go through it to whatever is under it.
+- On WoW Forever, food that gives bonus XP is now used even when the game loads its details late after you log in (for example Spider Sausage and Goblin Deviled Clams). Before, Larder could take such food for food with no effect for the whole session, so Larder HP and Larder Buff used plain or stat food until you typed `/reload`. Larder now waits up to 30 seconds for a food's details and switches to it as soon as they arrive, even if that is later. Right after you log in, a food or drink whose details haven't loaded yet is left out of Larder HP and Larder MP until they do, about half a minute at most. Potions, healthstones, mana gems and bandages whose details are missing no longer make Larder rebuild its macros over and over.
+
 ## 0.3.0 (2026-11-25)
 
 - The No XP buff reminder and the group buff reminder widen to fit their text, so a long line no longer runs past the edge or over the next line.
