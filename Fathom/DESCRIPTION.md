@@ -67,6 +67,7 @@ Each part loads only when it is switched on (the group finder only when you firs
 | `/fathom profile [help]` | Say which profile is active, or change profiles |
 | `/fathom scale [percent]` | Say or set the size of Fathom's windows |
 | `/fathom bind` | Keybind mode: point at an action button and press a key |
+| `/fathom chars` | Show or hide every character's bags and bank (with the bags part on) |
 | `/fathom minimap on` / `off` | Show or hide the minimap button |
 | `/fathom perf` | Memory and CPU per part |
 | `/fathom takeover` | Offer again to move standalone Hubbub, Huddle and Larder into Fathom |

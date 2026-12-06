@@ -250,24 +250,6 @@ function Store.Snapshot(quiet)
     return true
 end
 
--- The bags the character bank is made of on this client.
-local function bankBags()
-    local Bank = ns.Bank
-    if Bank.IsModern() then
-        local ids = {}
-        for i = 1, Bank.MAX_TABS do
-            local id = ns.EnumValue("BagIndex", "CharacterBankTab_" .. i)
-            if not id then break end
-            ids[#ids + 1] = id
-        end
-        return ids
-    end
-    local ids = Bank.ClassicBags()
-    local reagent = Bank.ReagentBank()
-    if reagent then ids[#ids + 1] = reagent end
-    return ids
-end
-
 local function canUseWarband()
     if not (C_Bank and C_Bank.CanUseBank) then return false end
     if not ns.EnumValue("BagIndex", "AccountBankTab_1") then return false end
@@ -285,17 +267,12 @@ function Store.SnapshotBank(quiet)
     if not c then return false end
     if ns.Bank.CanUse("character") then
         local items = {}
-        local slots = readBags(bankBags(), items, 0)
+        local slots = readBags(ns.Bank.BagIDs("character"), items, 0)
         if slots > 0 then c.bank, c.bankUpdated = items, time() end
     end
     if canUseWarband() then
-        local w, ids = {}, {}
-        for i = 1, ns.Bank.MAX_TABS do
-            local id = ns.EnumValue("BagIndex", "AccountBankTab_" .. i)
-            if not id then break end
-            ids[#ids + 1] = id
-        end
-        readBags(ids, w, 0)
+        local w = {}
+        readBags(ns.Bank.BagIDs("account"), w, 0)
         data.warband = { updated = time(), items = w }
     end
     if not quiet then wrote() end

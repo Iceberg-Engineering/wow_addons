@@ -3323,6 +3323,21 @@ function T.bagUpdate(...)
     T.fire("BAG_UPDATE_DELAYED")
 end
 
+-- Turn the mock into an older client's bank (call it from setup's `before`):
+-- the bank is bag -1, there are no bank tabs, no bank type and no C_Bank.
+-- `bags` maps a bag ID to the bag the suite wants there (false: none).
+function T.olderBankClient(bags)
+    for i = 1, 6 do Enum.BagIndex["CharacterBankTab_" .. i] = nil end
+    for i = 1, 5 do Enum.BagIndex["AccountBankTab_" .. i] = nil end
+    Enum.BagIndex.Bank = -1
+    rawset(Enum, "BankType", nil)
+    rawset(Enum, "PlayerInteractionType", nil)
+    _G.NUM_BANKBAGSLOTS = 7
+    _G.C_Bank = nil
+    _G.CloseBankFrame = function() if T.world.bankOpen then T.banker(false) end end
+    for id, b in pairs(bags or {}) do T.world.bags[id] = b or nil end
+end
+
 -- Open or close the bank, as the 12.x client does: BANKFRAME_OPENED and
 -- the interaction manager's event with the banker type (CLOSED and HIDE),
 -- then the game shows or hides its BankFrame (when there is one).

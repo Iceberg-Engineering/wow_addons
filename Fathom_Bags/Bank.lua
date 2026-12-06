@@ -97,12 +97,21 @@ end
 
 local function numSlots(bag) return tonumber(C_Container.GetContainerNumSlots(bag)) or 0 end
 
-local function addTabs(out, prefix, kind, label)
-    if not canUse(kind) then return end
-    local names = tabNames(kind)
+-- The bag IDs of the tabs the client names with this prefix, in order.
+local function tabIDs(prefix)
+    local ids = {}
     for i = 1, Bank.MAX_TABS do
         local id = ns.EnumValue("BagIndex", prefix .. i)
         if not id then break end
+        ids[i] = id
+    end
+    return ids
+end
+
+local function addTabs(out, prefix, kind, label)
+    if not canUse(kind) then return end
+    local names = tabNames(kind)
+    for i, id in ipairs(tabIDs(prefix)) do
         -- A tab not bought yet has no slots.
         if numSlots(id) > 0 then
             out[#out + 1] = { kind = kind, bags = { id }, label = names[id] or label:format(i) }
@@ -128,6 +137,24 @@ function Bank.ReagentBank()
     if type(IsReagentBankUnlocked) == "function" and not IsReagentBankUnlocked() then return nil end
     if numSlots(id) == 0 then return nil end
     return id
+end
+
+-- The bag IDs a bank kind is made of on this client, all tabs the client
+-- names (bought or not), in order: "character" (the character bank tabs,
+-- or on an older client the bank, its bag slots and the reagent bank),
+-- "account" (the warband tabs; none where the client has none).
+function Bank.BagIDs(kind)
+    local ids
+    if kind == "account" then
+        ids = tabIDs("AccountBankTab_")
+    elseif Bank.IsModern() then
+        ids = tabIDs("CharacterBankTab_")
+    else
+        ids = Bank.ClassicBags()
+        local reagent = Bank.ReagentBank()
+        if reagent then ids[#ids + 1] = reagent end
+    end
+    return ids
 end
 
 -- What the bank window can show, in order.

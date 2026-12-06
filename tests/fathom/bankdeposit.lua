@@ -605,19 +605,11 @@ ns.Deposit.Supported = realSupported
 -- An older client: no bank type at all; right-click stores in the bank
 ---------------------------------------------------------------------------
 local function classic()
-    for i = 1, 6 do Enum.BagIndex["CharacterBankTab_" .. i] = nil end
-    for i = 1, 5 do Enum.BagIndex["AccountBankTab_" .. i] = nil end
-    Enum.BagIndex.Bank = -1
+    local bags = { [-1] = bag(24), [-3] = bag(98) }
+    for b = 6, 12 do bags[b] = { size = 0 } end
+    T.olderBankClient(bags)
     Enum.BagIndex.Reagentbank = -3
-    rawset(Enum, "BankType", nil)
-    rawset(Enum, "PlayerInteractionType", nil)
-    _G.NUM_BANKBAGSLOTS = 7
-    _G.C_Bank = nil
-    _G.CloseBankFrame = function() if T.world.bankOpen then T.banker(false) end end
     _G.IsReagentBankUnlocked = function() return true end
-    T.world.bags[-1] = bag(24)
-    T.world.bags[-3] = bag(98)
-    for b = 6, 12 do T.world.bags[b] = { size = 0 } end
     T.world.sv.FathomDB = { global = { Bags = { bank = { enabled = true, hideGame = true } } } }
 end
 F, ns = setup({ before = classic })

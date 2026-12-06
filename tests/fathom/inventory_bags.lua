@@ -44,6 +44,27 @@ local function bag(size, items)
     return items
 end
 
+-- Take a bank snapshot and return two sorted, comma-joined lists of bag IDs:
+-- the bags it read, and the bags the bank window shows.
+local function snapshotBankBags(store, nsNow)
+    local readBy = {}
+    local itemInfo = C_Container.GetContainerItemInfo
+    C_Container.GetContainerItemInfo = function(bagID, slot) readBy[bagID] = true return itemInfo(bagID, slot) end
+    T.eq(store.SnapshotBank(), true, "(a bank snapshot, with the reads listed)")
+    C_Container.GetContainerItemInfo = itemInfo
+    local shown = {}
+    for _, v in ipairs(nsNow.Bank.GetViews()) do
+        for _, id in ipairs(v.bags) do shown[id] = true end
+    end
+    local function list(t)
+        local out = {}
+        for id in pairs(t) do out[#out + 1] = id end
+        table.sort(out)
+        return table.concat(out, ",")
+    end
+    return list(readBy), list(shown)
+end
+
 -- A 12.x client: the bags, two character bank tabs (6, 7) and one warband
 -- tab (12). Linen Cloth (2589) in two stacks.
 local function bagsWorld()
@@ -508,6 +529,13 @@ T.eq(me.bankUpdated, time(), "bank age now")
 T.check(db.warband ~= wb0 and db.warband.items[7004] == 1, "the warband bank read (usable here)")
 T.eq(db.warband.items[2589], 3, "with its counts")
 T.eq(db.warband.updated, time(), "warband age now")
+-- The bank snapshot reads the bags the bank window shows (the character
+-- tabs for the character bank, the warband tabs for the warband bank).
+do
+    local readBy, shown = snapshotBankBags(Store, ns)
+    T.eq(shown, "6,7,12", "(the bank window shows the two character tabs and the warband tab)")
+    T.eq(readBy, shown, "the bank snapshot reads exactly the bags the bank window shows")
+end
 -- A slot event at the banker: read again, a second later.
 T.world.bags[6][1] = item(7001, "Copper Ore", 1, 30)
 gen = Store.Generation()
@@ -688,7 +716,8 @@ T.eq(ia and ia[2], sa and (sa[2] - slotsIcon:GetWidth() - 6), "left of the bag s
 T.eq(ia and ia[3], sa and sa[3], "level with it")
 T.check(icon.icon.texture == "Interface\\Icons\\INV_Misc_GroupNeedMore"
     or icon.icon.texture == "Interface\\Icons\\INV_Misc_Bag_10_Blue", "the group icon (or its fallback)")
-T.eq(BW.InventoryWindow(), IW, "the bag window knows the All characters window")
+T.eq(ns.InvWindow, IW, "the All characters window is ns.InvWindow")
+T.eq(BW.InventoryWindow, nil, "the bag window no longer exports it")
 -- Closed: greyed, control border.
 T.eq(icon.icon.desaturated, true, "closed: greyed")
 T.check(edgesAre(icon, Kit.CONTROL), "closed: control border")
@@ -769,6 +798,46 @@ if putBack then
         and p1[4] == defaultAt[4] and p1[5] == defaultAt[5], "opened again: at its default place")
     T.check(p1 and not (p1[1] == "TOPLEFT" and p1[4] == 120), "not where it was dragged")
 end
+-- The whole saved shape, { point, relPoint, x, y, scale }, comes from a drag.
+local fdb = ns.host:GetDB()
+iwin.points = { { "BOTTOMLEFT", UIParent, "TOPRIGHT", 30, 40 } }
+iwin.scripts.OnDragStop(iwin)
+T.eq(fdb.charsPoint[1], "BOTTOMLEFT", "a drag saves the point")
+T.eq(fdb.charsPoint[2], "TOPRIGHT", "and the point it is anchored to")
+T.eq(fdb.charsPoint[3], 30, "and x")
+T.eq(fdb.charsPoint[4], 40, "and y")
+T.eq(fdb.charsPoint[5], iwin:GetScale(), "and the window's scale")
+T.eq(fdb.bankPoint, nil, "not the bank window's place")
+-- A position saved before the scale was kept (four values) still loads.
+fdb.charsPoint = { "TOPLEFT", "TOPLEFT", 120, -80 }
+IW.Hide()
+IW.Show()
+T.check(iwin.points[1][1] == "TOPLEFT" and iwin.points[1][4] == 120 and iwin.points[1][5] == -80,
+    "an old four-value position still loads")
+-- No anchor-to point: it anchors to itself.
+fdb.charsPoint = { "TOPRIGHT", nil, -20, -30, 1 }
+IW.Hide()
+IW.Show()
+T.check(iwin.points[1][1] == "TOPRIGHT" and iwin.points[1][3] == "TOPRIGHT" and iwin.points[1][4] == -20,
+    "a position with no relPoint loads")
+-- A saved position that isn't one gives the default place.
+fdb.charsPoint = nil
+IW.Hide()
+IW.Show()
+local home = { iwin.points[1][1], iwin.points[1][2], iwin.points[1][3], iwin.points[1][4], iwin.points[1][5] }
+for _, bad in ipairs({ { "NOWHERE", "TOPLEFT", 1, 2 }, { "TOPLEFT", "SIDEWAYS", 1, 2 }, { "TOPLEFT", "TOPLEFT", "x", 0 },
+    { "TOPLEFT", "TOPLEFT", 0 / 0, 0 }, { "TOPLEFT", "TOPLEFT", 1, math.huge }, "TOPLEFT" }) do
+    fdb.charsPoint = bad
+    IW.Hide()
+    IW.Show()
+    local q = iwin.points[1]
+    T.check(q[1] == home[1] and q[2] == home[2] and q[3] == home[3] and q[4] == home[4] and q[5] == home[5],
+        "a bad saved All characters position gives the default place")
+end
+fdb.charsPoint = { "TOPLEFT", "TOPLEFT", 120, -80, 1 }
+IW.Hide()
+IW.Show()
+T.eq(iwin.points[1][4], 120, "a good one is still used")
 -- (Back to the dragged place for the rest.)
 iwin.points = { { "TOPLEFT", UIParent, "TOPLEFT", 120, -80 } }
 iwin.scripts.OnDragStop(iwin)
@@ -976,5 +1045,127 @@ Store.Snapshot()
 T.eq(#IW.Cells(), 1, "a new snapshot shows at once")
 IW.Hide()
 T.check(secretFree(db), "nothing secret at the end")
+
+---------------------------------------------------------------------------
+-- 10. The bank snapshot's bags on an older client: the bank (-1), its bag
+-- slots after the bags, and the reagent bank, as the bank window shows them
+---------------------------------------------------------------------------
+local function classic()
+    T.olderBankClient({
+        [-1] = bag(24, { [1] = item(7001, "Copper Ore", 1, 12) }),
+        [6] = bag(10, { [1] = item(7003, "Silk Cloth", 1, 4) }),
+        [7] = { size = 0 },
+        [12] = false,
+        [-3] = bag(98, { [1] = item(7005, "Mithril Ore", 1, 9) }),
+    })
+    _G.REAGENTBANK_CONTAINER = -3
+    _G.IsReagentBankUnlocked = function() return true end
+end
+F, ns = setup({ before = classic })
+Store, db = ns.InvStore, _G.FathomInventoryDB
+T.check(not ns.Bank.IsModern(), "(an older client: no bank tabs)")
+T.banker(true)
+do
+    local readBy, shown = snapshotBankBags(Store, ns)
+    T.eq(shown, "-3,-1,6,7,8,9,10,11,12", "(the bank window shows the bank, its bag slots and the reagent bank)")
+    T.eq(readBy, "-3,-1,6", "(only bags with slots are read)")
+    T.eq(db.chars[ME].bank[7001], 12, "the bank read")
+    T.eq(db.chars[ME].bank[7003], 4, "and its bank bag")
+    T.eq(db.chars[ME].bank[7005], 9, "and the reagent bank, as the bank window shows it")
+end
+T.banker(false)
+T.eq(table.concat(ns.Bank.BagIDs("character"), ","), "-1,6,7,8,9,10,11,12,-3", "an older client's character bank: its bags, then the reagent bank")
+T.eq(#ns.Bank.BagIDs("account"), 0, "and no warband tabs")
+
+---------------------------------------------------------------------------
+-- 11. The bank's bag IDs (Bank.BagIDs), a 12.x client
+---------------------------------------------------------------------------
+F, ns = setup()
+T.check(ns.Bank.IsModern(), "(a 12.x client)")
+local tabs = ns.Bank.BagIDs("character")
+T.check(#tabs >= 2 and tabs[1] == 6 and tabs[2] == 7, "the character tabs, from the first: " .. table.concat(tabs, ","))
+local wtabs = ns.Bank.BagIDs("account")
+T.check(#wtabs >= 1 and wtabs[1] == 12, "the warband tabs, from the first: " .. table.concat(wtabs, ","))
+for _, id in ipairs(wtabs) do
+    for _, other in ipairs(tabs) do T.check(id ~= other, "no bag in both banks: " .. id) end
+end
+
+---------------------------------------------------------------------------
+-- 12. /fathom chars
+---------------------------------------------------------------------------
+-- Not there without Fathom Bags.
+T.reset()
+gameWorld()
+_G.Settings = { RegisterCanvasLayoutCategory = function(frame, name) return { frame = frame, name = name } end,
+    RegisterAddOnCategory = function() end }
+T.loadAddon("Fathom", { modulesOn = true })
+T.login()
+SlashCmdList.FATHOM("chars")
+T.eq(T.world.printed[#T.world.printed], "|cffff8000Fathom|r: Unknown command 'chars'. Type /fathom help.",
+    "without Fathom Bags there is no /fathom chars")
+
+-- With it: registered once.
+F, ns = setup({ before = function() T.world.sv.FathomInventoryDB = seeded() end })
+IW = ns.InvWindow
+BW = ns.Window
+local core = T.world.addons.Fathom.ns -- (Fathom's own, which keeps the command list)
+local named = 0
+for _, c in ipairs(core.commandList) do if c.name == "chars" then named = named + 1 end end
+T.eq(named, 1, "/fathom chars is registered once")
+T.check(type(core.commands.chars) == "function", "with a function to run")
+T.check(core.TakesNothing("chars"), "a command that takes nothing")
+for _, line in ipairs(core.HelpLines()) do
+    if line:find("/fathom chars", 1, true) then T.check(not line:find("|", 1, true), "no | in its help (the game reads it as a code): " .. line) end
+end
+local function helpLines()
+    local from = #T.world.printed
+    SlashCmdList.FATHOM("help")
+    local out = {}
+    for i = from + 1, #T.world.printed do out[#out + 1] = T.world.printed[i] end
+    return out
+end
+local listed = 0
+for _, line in ipairs(helpLines()) do
+    if line:find("/fathom chars - ", 1, true) then
+        listed = listed + 1
+        T.check(line:find("/fathom chars %- %l"), "its help line says what it does: " .. line)
+    end
+end
+T.eq(listed, 1, "/fathom help lists /fathom chars once")
+-- It opens, then closes, the All characters window.
+T.check(not IW.IsShown(), "(the window is closed)")
+SlashCmdList.FATHOM("chars")
+T.check(IW.IsShown() and IW.Frame():IsShown(), "/fathom chars opens the All characters window")
+SlashCmdList.FATHOM("chars")
+T.check(not IW.IsShown(), "and again closes it")
+SlashCmdList.FATHOM("chars")
+T.check(IW.IsShown(), "and opens it again")
+-- An extra word: the usage line, and the window is left as it is.
+local before = #T.world.printed
+SlashCmdList.FATHOM("chars now")
+T.eq(#T.world.printed, before + 1, "an extra word: one line")
+T.eq(T.world.printed[#T.world.printed], "|cffff8000Fathom|r: Usage: /fathom chars.", "the usage line")
+T.check(IW.IsShown(), "an open window stays open")
+IW.Hide()
+SlashCmdList.FATHOM("chars now")
+T.check(not IW.IsShown(), "a closed window stays closed")
+T.eq(T.world.printed[#T.world.printed], "|cffff8000Fathom|r: Usage: /fathom chars.", "(the usage line again)")
+
+-- With the game's bags picked: Fathom's bag window is never built or shown.
+F, ns = setup({ before = function()
+    T.world.sv.FathomDB = { global = { Bags = { enabled = false, hideGame = false } } }
+    T.world.sv.FathomInventoryDB = seeded()
+end })
+IW, BW = ns.InvWindow, ns.Window
+T.eq(ns.Which(), "game", "(the game's bags)")
+T.eq(BW.Frame() ~= nil and BW.Frame():IsShown(), false, "(Fathom's bag window is not shown)")
+SlashCmdList.FATHOM("chars")
+T.check(IW.IsShown(), "with the game's bags: /fathom chars opens the All characters window")
+T.check(IW.Frame():IsShown(), "(its frame shows)")
+T.eq(BW.Frame() ~= nil and BW.Frame():IsShown(), false, "without Fathom's bag window")
+T.eq(BW.Button(0, 1), nil, "and without building its item buttons")
+SlashCmdList.FATHOM("chars")
+T.check(not IW.IsShown(), "and closes it again")
+T.eq(BW.Frame() ~= nil and BW.Frame():IsShown(), false, "(still no bag window)")
 
 T.done("inventory_bags")
