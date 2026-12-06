@@ -33,9 +33,9 @@ Every frame Fathom can replace gives you one choice: **Fathom's**, **the game's*
 | Unit frames | Player, target, target-of-target, focus and pet frames, cast bars, class power, a personal resource bar, heal prediction and absorbs, and the target's and focus's buffs and debuffs |
 | Party and raid frames | Party, and raid for up to 40 sorted by group or role, with your heals over time, the debuffs that matter, a dispel outline, range fading, ready check and status icons, heal prediction, and click-casting (the game's Click Bindings or Clique) |
 | Action bars | Bars 1 to 10, pet and stance bars, show rules (combat, mouseover, your own macro conditions), range and mana colours, cooldown numbers, and a keybind mode |
-| Bags | One bag window with search, item level, upgrade arrows, sell junk, sorting and categories, and a bank window. It steps aside for Bagnon and other bag addons |
+| Bags | One bag window with search, item level, upgrade arrows, sell junk, sorting and categories, a bank window, and an All characters window with every character's bags and bank and your warband bank. It steps aside for Bagnon and other bag addons |
 | Minimap | Square or round, any size, with clock, coordinates, zone, calendar, mail, frame rate, latency and durability, and a drawer for other addons' buttons |
-| Tooltips | In your theme, with class colours, guild, target, a health bar, and other players' item level and spec |
+| Tooltips | In your theme, with class colours, guild, target, a health bar, other players' item level and spec, and how many of an item you have on all your characters |
 | Data bars | XP (with rested and quest XP), reputation and honor bars, and the game's micro menu and bag buttons in bars you can size and fade |
 | Skins | The game's quest tracker, world map, character panel, talent window, spellbook, loot and roll frames, your buffs and debuffs, error messages and toasts, and the damage meter, in your theme |
 | Gear | Item level, durability and a missing-enchant mark on your character panel |

@@ -12,5 +12,6 @@ Style.lua
 Anchor.lua
 Inspect.lua
 Unit.lua
+Counts.lua
 Item.lua
 Tooltip.lua

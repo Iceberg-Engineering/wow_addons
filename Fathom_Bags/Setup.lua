@@ -28,7 +28,8 @@ ns.DEFAULTS = {
     bankColumns = 14,      -- bank slots per row (a modern bank tab holds 98: 7 rows)
     -- point = { point, relPoint, x, y, scale }: where the window was left
     -- (saved when it is dragged, as Huddle saves its window); bankPoint the
-    -- same for the bank window.
+    -- same for the bank window, charsPoint for the All characters window
+    -- (InvWindow.lua).
 }
 
 -- The bags in the window, in order: the backpack (0), bags 1 to 4, then

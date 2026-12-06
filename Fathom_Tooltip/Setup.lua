@@ -33,6 +33,7 @@ ns.DEFAULTS = {
     itemLevel = true,
     itemID = false,
     spellID = false,
+    itemCounts = true,     -- item tooltips: how many on all characters (with any tooltip choice)
 }
 
 ns.host = Fathom.NewHost("Tooltip", { defaults = ns.DEFAULTS })
