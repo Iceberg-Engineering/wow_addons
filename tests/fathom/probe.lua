@@ -747,5 +747,85 @@ do
     end
     T.check(saved:find("bad guid Player-#-# end", 1, true) ~= nil, "case 16: the hex run in an error is masked")
 end
+-- 17. The shot timer's checks: a secret ranged speed as a bar's range, the
+-- shot intervals, and events with a secret spell ID.
+local function lineWith(part)
+    for line in allText():gmatch("[^\n]+") do
+        if line:find(part, 1, true) then return line end
+    end
+end
+freshProbe()
+T.fire("PLAYER_LOGIN")
+T.world.player.rangedSpeed = 2.091
+T.enterCombat()
+SlashCmdList.FATHOMPROBE("")
+local rangeLine = lineWith("StatusBar:SetMinMaxValues(0, UnitRangedDamage speed), SetValue(1) | ")
+T.check(rangeLine and rangeLine:find("| ok (speed was SECRET)", 1, true),
+    "17a: a secret speed as a bar's range recorded: " .. tostring(rangeLine))
+T.check(not allText():find("PROBE BUG", 1, true), "17a: no probe bug: " .. (allText():match("[^\n]*PROBE BUG[^\n]*") or ""))
+
+-- Two Auto Shots 1.8 s apart with an Aimed Shot between: the interval and
+-- what came between.
+freshProbe()
+T.fire("PLAYER_LOGIN")
+T.world.player.rangedSpeed = 2.091
+T.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "G1", 75)
+T.advance(0.5)
+T.fire("UNIT_SPELLCAST_START", "player", "G2", 19434)
+T.advance(0.1)
+T.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "G2", 19434)
+T.advance(1.2)
+T.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "G3", 75)
+local shotLine = lineWith("shot interval spell 75 #01")
+T.check(shotLine ~= nil, "17b: a shot interval line for Auto Shot: " .. allText():sub(1, 400))
+T.check(shotLine and shotLine:find("1.80 s since the previous", 1, true), "17b: the interval is 1.80 s: " .. tostring(shotLine))
+T.check(shotLine and shotLine:find("between:", 1, true), "17b: and says what came between: " .. tostring(shotLine))
+T.check(shotLine and shotLine:find("START", 1, true) and shotLine:find("SUCCEEDED", 1, true),
+    "17b: both of the Aimed Shot's events are named: " .. tostring(shotLine))
+T.check(not allText():find("PROBE BUG", 1, true), "17b: no probe bug")
+
+-- A cast with a secret spell ID, and a loading screen: no error.
+freshProbe()
+T.fire("PLAYER_LOGIN")
+T.world.player.rangedSpeed = 2.091
+T.enterCombat()
+local okSecret, errSecret = pcall(function()
+    T.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "G4", T.Secret.new(75))
+    T.fire("UNIT_SPELLCAST_START", "player", "G5", T.Secret.new(19434))
+    T.fire("PLAYER_ENTERING_WORLD", false, false)
+end)
+T.check(okSecret, "17c: no error with a secret spell ID and a loading screen: " .. tostring(errSecret))
+T.check(not allText():find("PROBE BUG", 1, true), "17c: no probe bug: " .. (allText():match("[^\n]*PROBE BUG[^\n]*") or ""))
+T.check(lineWith("UNIT_SPELLCAST_SUCCEEDED payload (player)") ~= nil, "17c: the cast was still recorded")
+T.check(lineWith("PLAYER_ENTERING_WORLD | fired") ~= nil, "17c: the loading screen was recorded")
+
+-- Auto Shot on and off: the game's answer is recorded at each event, by ID
+-- and by name, and at a loading screen; UNIT_RANGEDDAMAGE is recorded.
+-- (The mock has no C_Spell.IsCurrentSpell: those lines are errors.)
+freshProbe()
+T.fire("PLAYER_LOGIN")
+T.autoRepeat(75)
+T.autoRepeat(nil)
+local function tail(prefix)
+    for line in allText():gmatch("[^\n]+") do
+        local at = line:find(prefix, 1, true)
+        if at then return line:sub(at + #prefix) end
+    end
+end
+local onLine = tail("START_AUTOREPEAT_SPELL: C_Spell.IsAutoRepeatSpell(75) | ")
+local offLine = tail("STOP_AUTOREPEAT_SPELL: C_Spell.IsAutoRepeatSpell(75) | ")
+T.check(onLine ~= nil, "18a: the START line by ID: " .. allText():sub(1, 300))
+T.check(offLine ~= nil, "18a: the STOP line by ID")
+T.check(onLine ~= offLine, "18a: on and off differ: " .. tostring(onLine) .. " / " .. tostring(offLine))
+T.eq(onLine, "ok: true", "18a: on while Auto Shot is on")
+T.eq(offLine, "ok: false", "18a: off after the STOP")
+T.check(tail("C_Spell.IsAutoRepeatSpell(\"Auto Shot\") | ") ~= nil, "18a: Auto Shot by name recorded")
+T.check(tail("START_AUTOREPEAT_SPELL | ") == "fired" or lineWith("START_AUTOREPEAT_SPELL | fired"), "18a: the START event recorded")
+T.autoRepeat(75)
+T.fire("PLAYER_ENTERING_WORLD", false, false)
+T.check(tail("PLAYER_ENTERING_WORLD: C_Spell.IsAutoRepeatSpell(75) | ") ~= nil, "18b: a loading screen records the state")
+T.fire("UNIT_RANGEDDAMAGE", "player")
+T.check(lineWith("UNIT_RANGEDDAMAGE | fired") ~= nil, "18c: UNIT_RANGEDDAMAGE recorded")
+T.check(not allText():find("PROBE BUG", 1, true), "18: no probe bug")
 
 T.done("probe")
