@@ -300,6 +300,7 @@ local function addPage()
         Which.Needs(eitherWindow, { type = "slider", label = L["Slot size"], key = "size", step = 1 }),
         Which.Needs(eitherWindow, { type = "slider", label = L["Spacing"], key = "spacing", step = 1 }),
         Which.Needs(which, { type = "button", label = L["Put the window back"], onClick = function() Window.ResetPosition() end }),
+        Which.Needs(which, { type = "button", label = L["Put the All characters window back"], onClick = function() ns.InvWindow.ResetPosition() end }),
         { type = "tab", text = L["Categories"] },
         { type = "text", text = L["Group the items in the bag window under headings: new items, junk, quest items, equipment, consumables, trade goods and the rest, with the empty slots last. Items that change group in combat move when combat ends."] },
         Which.Needs(which, { type = "toggle", label = L["Group items by kind"], key = "categories" }),

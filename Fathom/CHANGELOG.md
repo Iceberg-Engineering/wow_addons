@@ -7,6 +7,13 @@ All notable changes to Fathom. Versions follow [Semantic Versioning](https://sem
 ### Bags and bank
 
 - A bag icon in the bag window's search row, left of Sort, shows or hides a row under the search box with your backpack, your bags and your reagent bag (where the game has one). Drop a bag on a slot to put it on, or drag one off to pick it up; point at a slot to see the bag. In combat the row shows or hides when combat ends, and a line in chat says so. It stays as you left it until you log out or reload. Bank bags aren't in the row.
+- A new All characters window shows what every character on your account carries, on every realm: their bags and bank, and your warband bank. Open it with the new icon in the bag window's search row, left of the bag icon. Pick a character on the left to see their items, with the same items added together, and search them by name; the list says how long ago each character was last seen, and the window shows your gold on all characters. It only shows items: you can't use or move them from there. A character shows up once you log in on them with the bags part on, and their bank once you open it at a banker. If you delete or move a character, pick them and click Forget this character. If you lose the window off screen, click Put the All characters window back in Bags, Window.
+- Fathom keeps this in the bags part's saved file: item IDs and counts, and each character's name, realm, class, faction and gold.
+
+### Tooltips
+
+- Item tooltips now say how many of the item you have on all your characters: one line per character (bags and bank), the warband bank, and a total. It is on by default and works whichever tooltip you show, Fathom's or the game's. The lines need the bags part on, and don't show while Bagnon, Baganator, Syndicator or ElvUI is loaded, as those show their own counts.
+- Note: these lines show your other characters' names and realms on item tooltips, the game's own tooltip too, for example on a stream. To turn them off, untick How many you have on all characters in Tooltips, Items and spells.
 
 ### Chat, group finder and Larder
 

@@ -78,6 +78,7 @@ local function canUse(kind)
     if not (C_Bank and C_Bank.CanUseBank) then return true end
     return ns.plain(C_Bank.CanUseBank(bankType(kind))) ~= false
 end
+Bank.CanUse = canUse
 
 -- The names the player gave their tabs, by bag ID, where the client has them.
 local function tabNames(kind)
@@ -388,6 +389,9 @@ function Bank.OnOpen()
     Bank.ApplyHide()
     ns.Deposit.Update()
     if ns.BankActive() then show() end
+    -- What the bank holds, for the All characters window (InvStore.lua),
+    -- whichever bank window shows.
+    ns.InvStore.OnBankOpen()
 end
 
 function Bank.OnClose()
@@ -509,5 +513,6 @@ events:SetScript("OnEvent", function(_, event, a1)
     else
         BankWindow.MarkAll()
         Bank.Changed()
+        ns.InvStore.OnBankChanged()
     end
 end)

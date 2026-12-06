@@ -46,6 +46,7 @@ local function moneyText(copper)
     if GetCoinTextureString then return GetCoinTextureString(copper) end
     return ns.Money(copper)
 end
+ns.MoneyText = moneyText -- (the All characters window, InvWindow.lua)
 
 -- The rows that hold text grow with the text size (Kit.px, roadmap 2.20):
 -- the title bar, the search row, the footer and a category heading.
@@ -65,9 +66,10 @@ local function headingHeight() return Kit.px(18) + 4 end
 --   categories()   true: group the slots under headings (bag window)
 --   money          show your money in the footer
 --   sort()         the Sort button's click; canSort(): whether it shows
---   rowButton()    a button of its own for the search row, placed between
---                  the search box and Sort (the bag window's bag slots
---                  icon); nil for none
+--   rowButtons()   buttons of its own for the search row, placed right to
+--                  left between the search box and Sort (the bag window's
+--                  bag slots icon, then its All characters icon); nil for
+--                  none
 --   anchorExtra(win, y, width, size)  place a row of its own under the
 --                  search row (the bank's tabs, the bag slots; size: the
 --                  grid's slot size); returns its height
@@ -93,6 +95,7 @@ local function validPoint(p)
     return type(p) == "table" and POINTS[p[1]] == true and (p[2] == nil or POINTS[p[2]] == true)
         and finite(p[3]) and finite(p[4])
 end
+ns.ValidPoint = validPoint -- (the All characters window, InvWindow.lua)
 
 function ns.NewWindow(o)
     local W = {}
@@ -115,14 +118,13 @@ function ns.NewWindow(o)
 
     local function db() return host:GetDB() end
 
-    -- Put the search box, the window's row button (o.rowButton), the Sort
+    -- Put the search box, the window's row buttons (o.rowButtons), the Sort
     -- button and the grid under a title bar of today's height.
     local function anchorRows()
         local top, searchH = rowHeights()
         local sorting = sortButton and sortButton:IsShown()
         local right = sorting and -(PAD + (sortButton:GetWidth() or 40) + 6) or -PAD
-        local extra = o.rowButton and o.rowButton()
-        if extra then
+        for _, extra in ipairs(o.rowButtons and o.rowButtons() or {}) do
             extra:ClearAllPoints()
             extra:SetPoint("TOPRIGHT", right, -(top + 3))
             right = right - ((extra:GetWidth() or 24) + 6)
@@ -644,8 +646,13 @@ local function db() return host:GetDB() end
 -- combat that waits until combat ends (W.Layout); the slots themselves
 -- work in combat.
 local BACKPACK_ICON = "Interface\\Buttons\\Button-Backpack-Up"
+-- The All characters icon (InvWindow.lua), left of the bag slots icon; the
+-- second where this client has no first.
+local CHARS_ICON = "Interface\\Icons\\INV_Misc_GroupNeedMore"
+local CHARS_ICON_FALLBACK = "Interface\\Icons\\INV_Misc_Bag_10_Blue"
 local slotsWanted = false
 local slotRow, slotToggle -- the row (a plain frame) and the search row's icon button
+local charsToggle         -- the search row's All characters icon
 local slotButtons = {}    -- one per bag, in the window's bag order
 
 local api = ns.api -- C_Container first, then the old global (Setup.lua)
@@ -731,16 +738,24 @@ local function drawSlots()
     end
 end
 
--- The toggle's look: on (the player's choice, so in combat too, while the
--- row waits for combat to end) is the icon in colour with an accent
--- border; off is the icon greyed with the control border. Only our own
--- frame's textures; the border's token survives a theme change.
-local function paintToggle()
-    if not slotToggle then return end
-    slotToggle.icon:SetDesaturated(not slotsWanted)
-    if not slotToggle.hover then
-        Kit.SetBorder(slotToggle.edge, slotsWanted and Kit.ACCENT or Kit.CONTROL)
+-- A toggle's look: on (the player's choice, so in combat too, while the
+-- row waits for combat to end; or the All characters window open) is the
+-- icon in colour with an accent border; off is the icon greyed with the
+-- control border. Only our own frame's textures; the border's token
+-- survives a theme change.
+local function paintOne(b, on)
+    if not b then return end
+    b.icon:SetDesaturated(not on)
+    if not b.hover then
+        Kit.SetBorder(b.edge, on and Kit.ACCENT or Kit.CONTROL)
     end
+end
+
+local function charsOpen() return ns.InvWindow ~= nil and ns.InvWindow.IsShown() end
+
+local function paintToggle()
+    paintOne(slotToggle, slotsWanted)
+    paintOne(charsToggle, charsOpen())
 end
 
 local function toggleEnter(self)
@@ -748,7 +763,7 @@ local function toggleEnter(self)
     self.bg:SetColorTexture(Kit.color(Kit.LINE2))
     Kit.SetBorder(self.edge, Kit.ACCENT)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
-    GameTooltip:SetText(slotsWanted and L["Hide bag slots"] or L["Show bag slots"], 1, 1, 1, 1, true)
+    GameTooltip:SetText(self.title(), 1, 1, 1, 1, true)
     GameTooltip:AddLine(self.tip, nil, nil, nil, true)
     GameTooltip:Show()
 end
@@ -760,9 +775,10 @@ local function toggleLeave(self)
     GameTooltip:Hide()
 end
 
--- A square bag icon in the search row, left of Sort: the same height and
--- top as Sort, so the two line up (anchorRows places it).
-local function buildToggle(win)
+-- A square icon in the search row, left of Sort: the same height and top
+-- as Sort, so they line up (anchorRows places it). icons: the texture
+-- files to try, in order (the first this client has).
+local function squareToggle(win, icons, title, tip, onClick)
     local b = CreateFrame("Button", nil, win)
     local size = Kit.px(24)
     b:SetSize(size, size)
@@ -772,12 +788,26 @@ local function buildToggle(win)
     b.icon = b:CreateTexture(nil, "ARTWORK")
     b.icon:SetPoint("TOPLEFT", 3, -3)
     b.icon:SetPoint("BOTTOMRIGHT", -3, 3)
-    b.icon:SetTexture(BACKPACK_ICON)
-    b.tip = L["Shows or hides your bags, so you can swap one: drop a bag on a slot, or drag one off."]
-    b:SetScript("OnClick", function() ns.Window.ToggleBagSlots() end) -- (Window: set below)
+    for _, file in ipairs(icons) do
+        -- (SetTexture says false for a file the client doesn't have.)
+        if b.icon:SetTexture(file) ~= false and b.icon:GetTexture() ~= nil then break end
+    end
+    b.title, b.tip = title, tip
+    b:SetScript("OnClick", onClick)
     b:SetScript("OnEnter", toggleEnter)
     b:SetScript("OnLeave", toggleLeave)
-    slotToggle = b
+    return b
+end
+
+local function buildToggle(win)
+    slotToggle = squareToggle(win, { BACKPACK_ICON },
+        function() return slotsWanted and L["Hide bag slots"] or L["Show bag slots"] end,
+        L["Shows or hides your bags, so you can swap one: drop a bag on a slot, or drag one off."],
+        function() ns.Window.ToggleBagSlots() end) -- (Window: set below)
+    charsToggle = squareToggle(win, { CHARS_ICON, CHARS_ICON_FALLBACK },
+        function() return L["All characters"] end,
+        L["Every character's bags and bank, and your warband bank. Read-only."],
+        function() ns.InvWindow.Toggle() end) -- (InvWindow.lua)
     paintToggle()
 end
 
@@ -869,7 +899,8 @@ Window = ns.NewWindow({
     canSort = function() return ns.Sort.CanSortBags() end,
     sortTip = L["Sorts the items in your bags, as the game's own clean-up button does. Not in combat."],
     anchorExtra = anchorSlots,
-    rowButton = function() return slotToggle end,
+    -- Right to left: the bag slots icon, then All characters.
+    rowButtons = function() return { slotToggle, charsToggle } end,
     onBuild = function(win)
         buildSlots(win)
         buildToggle(win)
@@ -915,3 +946,9 @@ end
 function Window.ToggleBagSlots() Window.SetBagSlotsWanted(not slotsWanted) end
 function Window.BagSlotButtons() return slotButtons end
 function Window.BagSlotToggle() return slotToggle end
+
+-- The All characters icon (InvWindow.lua repaints it when its window opens
+-- or closes).
+function Window.InventoryToggle() return charsToggle end
+function Window.PaintToggles() paintToggle() end
+function Window.InventoryWindow() return ns.InvWindow end

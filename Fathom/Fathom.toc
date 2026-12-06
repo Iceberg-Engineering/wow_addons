@@ -35,6 +35,7 @@ Which.lua
 Share.lua
 Slash.lua
 Minimap.lua
+Inventory.lua
 Perf.lua
 Takeover.lua
 Welcome.lua

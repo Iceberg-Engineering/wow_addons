@@ -1,9 +1,11 @@
 -- Fathom_Tooltip: lines on item and spell tooltips, from
 -- TooltipDataProcessor post-calls, each an option: the item level of gear
 -- (unless the game's tooltip already says it), the item ID and the spell
--- ID; and the border in the item's quality colour. Aura tooltips give
--- their spell ID out of combat only: auras are never read in combat. Every
--- value from the tooltip data is checked with readable() first.
+-- ID; and the border in the item's quality colour. Then, whichever
+-- tooltip is chosen, the counts on all characters (Counts.lua). Aura
+-- tooltips give their spell ID out of combat only: auras are never read in
+-- combat. Every value from the tooltip data is checked with readable()
+-- first.
 
 local _, ns = ...
 local host, L, readable = ns.host, ns.L, ns.readable
@@ -89,12 +91,8 @@ local function gearLevel(tip, item)
     return level or nil
 end
 
-function Item.OnItem(tip, data)
-    if not ns.IsOurs(tip) then return end
-    local db = host:GetDB()
-    if not db.enabled then return end
-    local id = data and data.id
-    if not (readable(id) and type(id) == "number") then id = nil end
+-- The lines and border that show only with Fathom's tooltip.
+local function fathoms(tip, data, db, id)
     local link = linkOf(tip, data)
     local item = link or id
     if db.qualityBorder and item and C_Item.GetItemInfo then
@@ -112,6 +110,16 @@ function Item.OnItem(tip, data)
         end
     end
     if db.itemID and id then idLine(tip, L["Item ID"], id) end
+end
+
+function Item.OnItem(tip, data)
+    if not ns.IsOurs(tip) then return end
+    local db = host:GetDB()
+    local id = data and data.id
+    if not (readable(id) and type(id) == "number") then id = nil end
+    if db.enabled then fathoms(tip, data, db, id) end
+    -- How many on all characters: on whichever tooltip is chosen.
+    if db.itemCounts and id then ns.Counts.Add(tip, id) end
 end
 
 function Item.OnSpell(tip, data)

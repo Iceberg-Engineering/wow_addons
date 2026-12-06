@@ -6,12 +6,15 @@
 ## Dependencies: Fathom
 ## LoadOnDemand: 1
 ## Category: Bags & Inventory
+## SavedVariables: FathomInventoryDB
 
 Setup.lua
+InvStore.lua
 Upgrade.lua
 Item.lua
 Category.lua
 Window.lua
+InvWindow.lua
 Sort.lua
 Junk.lua
 Hide.lua

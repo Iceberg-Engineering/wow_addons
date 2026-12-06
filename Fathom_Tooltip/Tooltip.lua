@@ -98,6 +98,23 @@ local options = {
 -- Every setting after the choice changes only Fathom's tooltip: greyed
 -- out, saying so, with the game's or hidden.
 Which.NeedsAfter(WHICH, options, CHOICE)
+-- The counts on all characters show whichever tooltip is chosen, so their
+-- toggle goes in after (right below the item ID) and is greyed only while
+-- an addon that shows these counts is loaded.
+local COUNTS = { type = "toggle", label = L["How many you have on all characters"], key = "itemCounts",
+    tip = L["On item tooltips: how many of the item each of your characters has in their bags and bank, and your warband bank."],
+    enabledWhen = function() return ns.Counts.Overlap() == nil end,
+    whyNot = function()
+        local other = ns.Counts.Overlap()
+        return other and L["%s already shows these counts."]:format(other) or nil
+    end,
+}
+for i, e in ipairs(options) do
+    if e.key == "itemID" then
+        table.insert(options, i + 1, COUNTS)
+        break
+    end
+end
 ns.OPTIONS = options
 
 host:AddSettingsPage({
