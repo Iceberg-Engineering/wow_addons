@@ -239,7 +239,7 @@ Round 5 lets Fathom stand in for Enhance QoL next to OneForAll (2026-11-25), so 
 
 Later, for other players switching from Enhance QoL: Gear on the inspect frame, bind type and gear marks in bags, bag search keywords, BoP confirms, a CVar page, tooltip IDs and filters, whisper sound, unit frame fading, micro menu and bag bar on mouseover, `/way`, sound muting, a cursor ring, a teleport menu, declining strangers' invites, auto-unwrapping mounts. Planned when a player asks.
 
-Built since, unreleased: gold across characters and item counts in tooltips, as Bags' All characters window (every character's bags and bank, and the warband bank) and Tooltip's count lines, through `FathomInventoryDB` and `Fathom.Inventory` (DESIGN, Bags and Tooltip).
+Built since, unreleased: gold across characters and item counts in tooltips, as Bags' All characters window (every character's bags and bank, and the warband bank), the gold tooltip on the bag window's gold (per realm and in total) and Tooltip's count lines, through `FathomInventoryDB` and `Fathom.Inventory` (DESIGN, Bags and Tooltip).
 
 ## Huddle: where listed players are
 
