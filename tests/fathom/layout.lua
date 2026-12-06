@@ -58,6 +58,7 @@ end
 for key, uf in pairs(units.frames) do placed["Units." .. key] = uf.frame end
 for key, cb in pairs(units.casts) do placed["Units.cast." .. key] = cb.frame end
 placed["Units.classPower"] = units.classPower.frame
+placed["Units.shot"] = units.shot.frame
 placed["Group.party"] = group.anchor
 placed["Group.raid"] = _G.FathomGroup_RaidAnchor
 placed["Minimap.map"] = minimap.Map.holder

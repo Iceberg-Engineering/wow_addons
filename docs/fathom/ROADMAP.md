@@ -241,6 +241,8 @@ Later, for other players switching from Enhance QoL: Gear on the inspect frame, 
 
 Built since, unreleased: gold across characters and item counts in tooltips, as Bags' All characters window (every character's bags and bank, and the warband bank), the gold tooltip on the bag window's gold (per realm and faction, and in total; on WoW Forever full names and realms by server number) and Tooltip's count lines, through `FathomInventoryDB` and `Fathom.Inventory` (DESIGN, Bags and Tooltip).
 
+Built since, unreleased: a shot timer in Units, for ranged attacks and wands only (Auto Shot, Shoot, Throw), with the Auto Shot clip mark (DESIGN, "Shot timer"). Its in-game probe run is still to do (DESIGN, Probe findings, 2026-12-06). A melee swing timer is not possible on Forever: addons get no combat log, and the attack speed is secret in combat.
+
 ## Huddle: where listed players are
 
 Linus wants Huddle (`Fathom_LFG`, and the standalone Huddle built from it) to show where each listed player is and how far they are from the dungeon (2026-12-01). He decided to find out first what the WoW Forever client tells addon code, so the feature is not designed yet: what it can show depends on what the probe finds.

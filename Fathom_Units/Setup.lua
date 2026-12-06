@@ -35,6 +35,9 @@ ns.DEFAULTS = {
     -- Class power (combo points, holy power, ...) under the player frame.
     -- hideGame: hide the game's own class power bar on the player frame.
     classPower = { enabled = true, width = 220, height = 10, hideGame = true },
+    -- The shot timer (ShotBar.lua): a bar for repeating ranged attacks.
+    -- clipMark: the Auto Shot clip window; showTime: seconds left.
+    shot = { enabled = true, width = 96, height = 12, clipMark = true, showTime = false },
     -- The personal resource bar (roadmap 5.8): your own health and power,
     -- apart from the player frame. Off by default. show: "always",
     -- "combat" (in combat only) or "target" (with a target or in combat).
@@ -66,6 +69,7 @@ ns.DEFAULTS.focus.auras = { buffs = false, debuffs = true, onlyMine = true, size
 -- from here), known before the first frame is drawn (roadmap R3.1).
 ns.LIMITS = {
     ["classPower.width"] = { 60, 400 }, ["classPower.height"] = { 4, 30 },
+    ["shot.width"] = { 80, 400 }, ["shot.height"] = { 4, 30 },
     ["personal.width"] = { 60, 400 }, ["personal.height"] = { 4, 40 }, ["personal.powerHeight"] = { 2, 20 },
 }
 for _, key in ipairs({ "player", "target", "targettarget", "focus", "pet" }) do

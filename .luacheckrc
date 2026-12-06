@@ -27,7 +27,7 @@ local FATHOM_API = {
     "UnitExists", "UnitName", "UnitFullName", "GetNormalizedRealmName", "UnitClass", "UnitLevel", "UnitHealth", "UnitHealthMax", "UnitPower",
     "UnitPowerMax", "UnitPowerType", "UnitInRange", "CheckInteractDistance", "C_SpellBook", "IsPlayerSpell", "UnitIsDeadOrGhost", "UnitIsConnected", "UnitIsUnit", "UnitHasVehicleUI", "UnitHasVehiclePlayerFrameUI",
     "UnitIsPlayer", "UnitGroupRolesAssigned", "UnitCastingInfo", "UnitChannelInfo", "UnitReaction",
-    "UnitIsEnemy", "UnitIsFriend", "UnitCanAttack", "UnitAffectingCombat", "UnitGUID", "UnitRace", "UnitSex",
+    "UnitIsEnemy", "UnitIsFriend", "UnitCanAttack", "UnitAffectingCombat", "UnitGUID", "UnitRace", "UnitSex", "UnitRangedDamage",
     "GetSpecialization", "C_SpecializationInfo", "GetSpecializationInfo", "GetSpecializationRole", "IsInGroup", "IsInRaid",
     "GetNumGroupMembers", "wipe", "strsplit", "strtrim", "tinsert", "tremove", "date", "time", "securecallfunction",
     "geterrorhandler", "debugstack", "CopyTable", "format", "C_ChatInfo", "C_CurveUtil", "ClickCastFrames", "CreateColor",
