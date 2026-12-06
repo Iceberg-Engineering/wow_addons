@@ -452,13 +452,7 @@ local function fitSub(fs, realm, age, width)
 end
 
 local function classColour(fs, class)
-    local t = host:Theme()
-    local c = t.useClassColours and type(class) == "string" and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
-    if type(c) == "table" and c.r then
-        fs:SetTextColor(c.r, c.g, c.b, 1)
-    else
-        fs:SetTextColor(Kit.color(Kit.INK))
-    end
+    fs:SetTextColor(ns.ClassRGB(class))
 end
 
 local function drawList(listW)

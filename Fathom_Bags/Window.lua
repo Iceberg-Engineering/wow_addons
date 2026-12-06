@@ -48,6 +48,78 @@ local function moneyText(copper)
 end
 ns.MoneyText = moneyText -- (the All characters window, InvWindow.lua)
 
+-- The colour a character's name is drawn in: its class colour when the
+-- class colours setting is on and the class is known, else the text colour.
+-- Returns r, g, b (the All characters window and the gold tooltip).
+function ns.ClassRGB(class)
+    local c = host:Theme().useClassColours and type(class) == "string" and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
+    if type(c) == "table" and c.r then return c.r, c.g, c.b end
+    return Kit.color(Kit.INK)
+end
+
+-- The tooltip on the bag window's gold: every realm with its total, each
+-- character under it (live gold for the one you play, the saved gold for
+-- the others), then the total over all realms. Reads the store, never
+-- writes it. Your own character comes from the game when the store has no
+-- entry for it (a newer store file, a first login in combat).
+function ns.GoldTooltip(tip)
+    local Store = ns.InvStore
+    local chars, me = Store.Chars(), Store.CurrentGUID()
+    local mine = me and chars[me]
+    local id = Store.Identity()
+    local live = Store.LiveMoney()
+    local realms, list, all = {}, {}, 0
+    local function add(c, gold)
+        if type(gold) ~= "number" then return end
+        gold = math.floor(gold)
+        local key = c.realm or ""
+        local r = realms[key]
+        if not r then
+            r = { key = key, name = c.realmDisplay or c.realm or "", gold = 0, chars = {} }
+            realms[key] = r
+            list[#list + 1] = r
+        end
+        if c.realmDisplay then r.name = c.realmDisplay end
+        r.gold = r.gold + gold
+        r.chars[#r.chars + 1] = { name = c.name or "", class = c.class, gold = gold }
+        all = all + gold
+    end
+    for guid, c in pairs(chars) do
+        add(c, guid == me and type(live) == "number" and live or c.money)
+    end
+    local first = mine and mine.realm or nil
+    if not mine then
+        if id then
+            add(id, live)
+            first = id.realm
+        end
+    end
+    table.sort(list, function(a, b)
+        if (a.key == first) ~= (b.key == first) then return a.key == first end
+        local na, nb = a.name:lower(), b.name:lower()
+        if na ~= nb then return na < nb end
+        return a.key < b.key
+    end)
+    -- Title and amounts in the text colour (Kit.INK), realm headings and
+    -- the total's label in the muted one (Kit.MUTED), as the item count
+    -- tooltip does.
+    local tr, tg, tb = Kit.color(Kit.INK)
+    local mr, mg, mb = Kit.color(Kit.MUTED)
+    tip:SetText(L["Gold on all characters"], tr, tg, tb, 1, true)
+    for _, r in ipairs(list) do
+        tip:AddDoubleLine(r.name, moneyText(r.gold), mr, mg, mb, tr, tg, tb)
+        table.sort(r.chars, function(a, b)
+            if a.gold ~= b.gold then return a.gold > b.gold end
+            return a.name:lower() < b.name:lower()
+        end)
+        for _, c in ipairs(r.chars) do
+            local cr, cg, cb = ns.ClassRGB(c.class)
+            tip:AddDoubleLine("  " .. c.name, moneyText(c.gold), cr, cg, cb, tr, tg, tb)
+        end
+    end
+    tip:AddDoubleLine(L["Total"], moneyText(all), mr, mg, mb, tr, tg, tb)
+end
+
 -- The rows that hold text grow with the text size (Kit.px, roadmap 2.20):
 -- the title bar, the search row, the footer and a category heading.
 local function rowHeights()
@@ -209,6 +281,28 @@ function ns.NewWindow(o)
         if o.money then
             money = Kit.text(win, "mono", 12, Kit.INK)
             money:SetPoint("BOTTOMLEFT", PAD, 10)
+            -- Text can't take the mouse: a frame over it shows the gold tooltip.
+            local hover = CreateFrame("Frame", nil, win)
+            hover:SetAllPoints(money)
+            hover:EnableMouse(true)
+            -- A drag that starts on the gold moves the window, as anywhere
+            -- else on it (the window's own handlers, Kit.Window and build).
+            hover:RegisterForDrag("LeftButton")
+            hover:SetScript("OnDragStart", function()
+                local f = win:GetScript("OnDragStart")
+                if f then f(win) end
+            end)
+            hover:SetScript("OnDragStop", function()
+                local f = win:GetScript("OnDragStop")
+                if f then f(win) end
+            end)
+            hover:SetScript("OnEnter", function(self)
+                GameTooltip:SetOwner(self, "ANCHOR_TOP")
+                ns.GoldTooltip(GameTooltip)
+                GameTooltip:Show()
+            end)
+            hover:SetScript("OnLeave", function() GameTooltip:Hide() end)
+            W.goldHover = hover
         end
         free = Kit.text(win, "body", 12, Kit.MUTED)
         if money then free:SetPoint("LEFT", money, "RIGHT", 14, 0) else free:SetPoint("BOTTOMLEFT", PAD, 10) end

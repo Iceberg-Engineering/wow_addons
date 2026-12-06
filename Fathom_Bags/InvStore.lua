@@ -1,6 +1,6 @@
 -- Fathom_Bags: what every character carries, kept for the All characters
--- window (InvWindow.lua) and for the core's item counts (Fathom/Inventory.lua,
--- read by Fathom_Tooltip). One account-wide saved variable of its own,
+-- window (InvWindow.lua), for the bag window's gold tooltip (Window.lua) and
+-- for the core's item counts (Fathom/Inventory.lua, read by Fathom_Tooltip). One account-wide saved variable of its own,
 -- FathomInventoryDB, never FathomDB:
 --
 --   FathomInventoryDB = { version = 1, chars = { [guid] = C }, warband = W|nil }
@@ -184,6 +184,29 @@ local function realmName()
     return type(realm) == "string" and realm or ""
 end
 
+-- The money the game reports now, in copper: plain, finite, not negative,
+-- whole. nil when it cannot be read. Independent of the character's name.
+function Store.LiveMoney()
+    local money = type(GetMoney) == "function" and plain(GetMoney()) or nil
+    return finite(money) and money >= 0 and math.floor(money) or nil
+end
+
+-- The character as the game reports it now, as the entry current() would
+-- make but not stored anywhere: { name, class, realm, realmDisplay, money },
+-- or nil when the name is not readable. For a reader whose own character is
+-- missing from the store (a newer file; a first login in combat).
+function Store.Identity()
+    local name = text(plain(UnitName("player")))
+    if not name or name == "" then return nil end
+    return {
+        name = name,
+        class = text(plain((select(2, UnitClass("player"))))),
+        realm = text(realmName()) or "",
+        realmDisplay = text(readableRealm()),
+        money = Store.LiveMoney(),
+    }
+end
+
 -- Add the items of these bags to out. Returns the slots read (0: the
 -- bags are not there, or not loaded yet).
 local function readBags(ids, out, n)
@@ -216,21 +239,19 @@ end
 local function current()
     if not data or newer then return nil end
     local guid = Store.CurrentGUID()
-    local name = text(plain(UnitName("player")))
-    if not guid or not name or name == "" then return nil end
+    local id = Store.Identity()
+    if not guid or not id then return nil end
     local c = data.chars[guid]
     if not c then
         c = { bags = {} }
         data.chars[guid] = c
     end
-    c.name, c.realm = name, text(realmName()) or ""
-    c.realmDisplay = text(readableRealm())
-    c.class = text(plain((select(2, UnitClass("player"))))) or c.class
+    c.name, c.realm, c.realmDisplay = id.name, id.realm, id.realmDisplay
+    c.class = id.class or c.class
     local factionOf = _G.UnitFactionGroup
     local faction = type(factionOf) == "function" and plain((factionOf("player"))) or nil
     c.faction = type(faction) == "string" and faction or c.faction
-    local money = type(GetMoney) == "function" and plain(GetMoney()) or nil
-    if finite(money) and money >= 0 then c.money = math.floor(money) end
+    if id.money then c.money = id.money end
     c.updated = time()
     trim(data.chars, guid)
     return c
