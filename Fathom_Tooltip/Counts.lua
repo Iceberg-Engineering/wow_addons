@@ -186,7 +186,6 @@ function Counts.Lines(itemID)
     end
     return out
 end
-ns.CountLines = Counts.Lines
 
 -- Lines whose font was set to bodyBold, by tooltip: { fs, object, file,
 -- size, flags }. The game reuses a tooltip's line font strings, so each

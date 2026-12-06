@@ -369,6 +369,49 @@ win:Hide()
 win:Show()
 T.eq(win.points[1][4], 100, "a good one is still used")
 W.ResetPosition()
+-- The whole saved shape, { point, relPoint, x, y, scale }, comes from a drag.
+win.points = { { "BOTTOMLEFT", UIParent, "TOPRIGHT", 30, 40 } }
+win.scripts.OnDragStop(win)
+T.eq(db.point[1], "BOTTOMLEFT", "a drag saves the point")
+T.eq(db.point[2], "TOPRIGHT", "and the point it is anchored to")
+T.eq(db.point[3], 30, "and x")
+T.eq(db.point[4], 40, "and y")
+T.eq(db.point[5], win:GetScale(), "and the window's scale")
+T.eq(db.charsPoint, nil, "not the All characters window's place")
+T.eq(db.bankPoint, nil, "nor the bank window's")
+-- A position saved before the scale was kept (four values) still loads.
+db.point = { "TOPLEFT", "TOPLEFT", 100, -50 }
+win:Hide()
+win:Show()
+T.check(win.points[1][1] == "TOPLEFT" and win.points[1][4] == 100 and win.points[1][5] == -50,
+    "an old four-value position still loads")
+-- (And one with no anchor-to point: it anchors to itself.)
+db.point = { "TOPRIGHT", nil, -20, -30, 1 }
+win:Hide()
+win:Show()
+T.check(win.points[1][1] == "TOPRIGHT" and win.points[1][3] == "TOPRIGHT" and win.points[1][4] == -20,
+    "a position with no relPoint loads")
+-- A scale out of range is passed over for 1 (hand-edited).
+db.point = { "TOPLEFT", "TOPLEFT", 100, -50, 9 }
+win:Hide()
+win:Show()
+T.eq(win.points[1][4], 100, "a scale out of range is taken as 1")
+-- "Put the window back" clears it and puts the open window at its default place.
+local putBackBags
+for _, e in ipairs(F.settingsPages.Bags.options) do
+    if e.label == "Put the window back" then putBackBags = e end
+end
+T.check(putBackBags and putBackBags.type == "button" and type(putBackBags.onClick) == "function",
+    "the Bags settings have \"Put the window back\"")
+if putBackBags then
+    db.point = { "TOPLEFT", "TOPLEFT", 100, -50, 1 }
+    win:Hide()
+    win:Show()
+    T.eq(win.points[1][1], "TOPLEFT", "(moved off its default)")
+    putBackBags.onClick()
+    T.eq(db.point, nil, "clicking it clears the saved position")
+    T.eq(win.points[1][1], "BOTTOMRIGHT", "and the open window goes to the bottom right at once")
+end
 
 -- Selling junk.
 local function printed() return T.world.printed[#T.world.printed] or "" end

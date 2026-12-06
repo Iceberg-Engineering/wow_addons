@@ -421,6 +421,35 @@ db.bankPoint = { "TOPLEFT", "TOPLEFT", 200, -70, 1 }
 T.banker(true)
 T.eq(bwin.points[1][4], 200, "a good one is still used")
 T.banker(false)
+-- The whole saved shape, { point, relPoint, x, y, scale }, comes from a drag.
+T.banker(true)
+bwin.points = { { "BOTTOMLEFT", UIParent, "TOPRIGHT", 30, 40 } }
+bwin.scripts.OnDragStop(bwin)
+T.eq(db.bankPoint[1], "BOTTOMLEFT", "a drag saves the bank's point")
+T.eq(db.bankPoint[2], "TOPRIGHT", "and the point it is anchored to")
+T.eq(db.bankPoint[3], 30, "and x")
+T.eq(db.bankPoint[4], 40, "and y")
+T.eq(db.bankPoint[5], bwin:GetScale(), "and the window's scale")
+T.banker(false)
+-- A position saved before the scale was kept (four values) still loads.
+db.bankPoint = { "TOPLEFT", "TOPLEFT", 200, -70 }
+T.banker(true)
+T.check(bwin.points[1][1] == "TOPLEFT" and bwin.points[1][4] == 200 and bwin.points[1][5] == -70,
+    "an old four-value bank position still loads")
+T.banker(false)
+-- "Put the bank window back" clears it and puts the open window at its default place.
+local putBackBank = entry(F, "Put the bank window back")
+T.check(putBackBank and putBackBank.type == "button" and type(putBackBank.onClick) == "function",
+    "the Bank settings have \"Put the bank window back\"")
+if putBackBank then
+    T.banker(true)
+    T.eq(bwin.points[1][4], 200, "(moved off its default)")
+    putBackBank.onClick()
+    T.eq(db.bankPoint, nil, "clicking it clears the saved bank position")
+    T.check(bwin.points[1][1] == home[1] and bwin.points[1][4] == home[2] and bwin.points[1][5] == home[3],
+        "and the open bank window goes to its default place at once")
+    T.banker(false)
+end
 db.bankPoint = nil
 
 ---------------------------------------------------------------------------
@@ -720,21 +749,15 @@ T.banker(false)
 -- sorting, no C_Bank
 ---------------------------------------------------------------------------
 local function classic()
-    for i = 1, 6 do Enum.BagIndex["CharacterBankTab_" .. i] = nil end
-    for i = 1, 5 do Enum.BagIndex["AccountBankTab_" .. i] = nil end
-    Enum.BagIndex.Bank = -1
-    rawset(Enum, "BankType", nil)
-    rawset(Enum, "PlayerInteractionType", nil)
-    _G.NUM_BANKBAGSLOTS = 7
-    _G.C_Bank = nil
-    _G.CloseBankFrame = function() if T.world.bankOpen then T.banker(false) end end
+    T.olderBankClient({
+        [-1] = bag(24, { [1] = item(7001, "Copper Ore", 1, { count = 12, classID = 7 }) }),
+        [6] = bag(10, { [1] = item(7003, "Silk Cloth", 1, { count = 4, classID = 7 }) }),
+        [7] = { size = 0 },
+        [12] = false,
+    })
     C_Container.SortBags, C_Container.SortBankBags, C_Container.SortAccountBankBags = nil, nil, nil
     C_Container.GetSortBagsRightToLeft, C_Container.SetSortBagsRightToLeft = nil, nil
     C_Container.GetContainerItemQuestInfo = nil
-    T.world.bags[-1] = bag(24, { [1] = item(7001, "Copper Ore", 1, { count = 12, classID = 7 }) })
-    T.world.bags[6] = bag(10, { [1] = item(7003, "Silk Cloth", 1, { count = 4, classID = 7 }) })
-    T.world.bags[7] = { size = 0 }
-    T.world.bags[12] = nil
 end
 F, ns = setup({ before = classic })
 BW, Bank = ns.BankWindow, ns.Bank

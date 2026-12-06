@@ -55,6 +55,48 @@ local function rowHeights()
 end
 local function headingHeight() return Kit.px(18) + 4 end
 
+-- The anchor points a saved position may name (R2.5).
+local POINTS = {
+    CENTER = true, TOP = true, BOTTOM = true, LEFT = true, RIGHT = true,
+    TOPLEFT = true, TOPRIGHT = true, BOTTOMLEFT = true, BOTTOMRIGHT = true,
+}
+local function finite(v)
+    return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
+end
+
+-- A saved position that isn't one (hand-edited, damaged) is passed over
+-- for the window's default place, so it always has an anchor.
+local function validPoint(p)
+    return type(p) == "table" and POINTS[p[1]] == true and (p[2] == nil or POINTS[p[2]] == true)
+        and finite(p[3]) and finite(p[4])
+end
+
+-- A window's saved position, kept in the settings under `key` as
+-- { point, relPoint, x, y, scale } (the bag, bank and All characters
+-- windows; InvWindow.lua uses these too).
+-- Put win where it was left, else where defaultPoint(win) says.
+function ns.PlaceSavedPoint(win, key, defaultPoint)
+    win:ClearAllPoints()
+    local p = host:GetDB()[key]
+    if validPoint(p) then
+        local saved = tonumber(p[5])
+        if not saved or saved < 0.5 or saved > 2 then saved = 1 end -- (hand-edited)
+        local k = saved / (win:GetScale() or 1)
+        win:SetPoint(p[1], UIParent, p[2] or p[1], p[3] * k, p[4] * k)
+    else
+        defaultPoint(win)
+    end
+end
+
+-- Keep where win was dragged to. With the scale: offsets are in the
+-- window's own scaled units.
+function ns.SaveDraggedPoint(win, key)
+    local point, _, relPoint, x, y = win:GetPoint(1)
+    host:GetDB()[key] = { point, relPoint, x, y, win:GetScale() }
+end
+
+function ns.ResetSavedPoint(key) host:GetDB()[key] = nil end
+
 -- o: what makes this window its own:
 --   key            for the combat queue ("layout", "bankLayout")
 --   name, title    global frame name and title
@@ -80,23 +122,6 @@ local function headingHeight() return Kit.px(18) + 4 end
 --                  (Deposit.lua; the bag window)
 --   shared         one set of buttons for every view (the bank's tabs):
 --                  button k is the k-th slot of whatever is in view
--- The anchor points a saved position may name (R2.5).
-local POINTS = {
-    CENTER = true, TOP = true, BOTTOM = true, LEFT = true, RIGHT = true,
-    TOPLEFT = true, TOPRIGHT = true, BOTTOMLEFT = true, BOTTOMRIGHT = true,
-}
-local function finite(v)
-    return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
-end
-
--- A saved position that isn't one (hand-edited, damaged) is passed over
--- for the window's default place, so it always has an anchor.
-local function validPoint(p)
-    return type(p) == "table" and POINTS[p[1]] == true and (p[2] == nil or POINTS[p[2]] == true)
-        and finite(p[3]) and finite(p[4])
-end
-ns.ValidPoint = validPoint -- (the All characters window, InvWindow.lua)
-
 function ns.NewWindow(o)
     local W = {}
     local win, grid, search, hint, money, free, sortButton
@@ -140,21 +165,10 @@ function ns.NewWindow(o)
         grid:SetPoint("TOPLEFT", PAD, -(top + searchH + extraH + 4))
     end
 
-    local function place()
-        win:ClearAllPoints()
-        local p = db()[o.pointKey]
-        if validPoint(p) then
-            local saved = tonumber(p[5])
-            if not saved or saved < 0.5 or saved > 2 then saved = 1 end -- (hand-edited)
-            local k = saved / (win:GetScale() or 1)
-            win:SetPoint(p[1], UIParent, p[2] or p[1], p[3] * k, p[4] * k)
-        else
-            o.defaultPoint(win)
-        end
-    end
+    local function place() ns.PlaceSavedPoint(win, o.pointKey, o.defaultPoint) end
 
     function W.ResetPosition()
-        db()[o.pointKey] = nil
+        ns.ResetSavedPoint(o.pointKey)
         if win then place() end
     end
 
@@ -170,9 +184,7 @@ function ns.NewWindow(o)
         win:SetFrameStrata("HIGH")
         win:SetScript("OnDragStop", function(self)
             self:StopMovingOrSizing()
-            local point, _, relPoint, x, y = self:GetPoint(1)
-            -- With the scale: offsets are in the window's own scaled units.
-            db()[o.pointKey] = { point, relPoint, x, y, self:GetScale() }
+            ns.SaveDraggedPoint(self, o.pointKey)
         end)
         search = Kit.textBox(win, 200, false, true)
         hint = Kit.text(search, "body", 12, Kit.DIM)
@@ -951,4 +963,3 @@ function Window.BagSlotToggle() return slotToggle end
 -- or closes).
 function Window.InventoryToggle() return charsToggle end
 function Window.PaintToggles() paintToggle() end
-function Window.InventoryWindow() return ns.InvWindow end

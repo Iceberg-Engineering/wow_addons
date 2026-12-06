@@ -352,26 +352,19 @@ local function buildConfirm()
 end
 
 local function place()
-    win:ClearAllPoints()
-    local p = db().charsPoint
-    if ns.ValidPoint(p) then
-        local saved = tonumber(p[5])
-        if not saved or saved < 0.5 or saved > 2 then saved = 1 end
-        local k = saved / (win:GetScale() or 1)
-        win:SetPoint(p[1], UIParent, p[2] or p[1], p[3] * k, p[4] * k)
-        return
-    end
-    -- Left of the bag window, bottoms level.
-    local bags = ns.Window.Frame()
-    if bags and bags:IsShown() then
-        win:SetPoint("BOTTOMRIGHT", bags, "BOTTOMLEFT", -8, 0)
-    else
-        win:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -540, 110)
-    end
+    ns.PlaceSavedPoint(win, "charsPoint", function()
+        -- Left of the bag window, bottoms level.
+        local bags = ns.Window.Frame()
+        if bags and bags:IsShown() then
+            win:SetPoint("BOTTOMRIGHT", bags, "BOTTOMLEFT", -8, 0)
+        else
+            win:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -540, 110)
+        end
+    end)
 end
 
 function W.ResetPosition()
-    db().charsPoint = nil
+    ns.ResetSavedPoint("charsPoint")
     if win then place() end
 end
 
@@ -381,8 +374,7 @@ local function build()
     win:SetFrameStrata("HIGH")
     win:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
-        local point, _, relPoint, x, y = self:GetPoint(1)
-        db().charsPoint = { point, relPoint, x, y, self:GetScale() }
+        ns.SaveDraggedPoint(self, "charsPoint")
     end)
     search = Kit.textBox(win, 200, false, true)
     hint = Kit.text(search, "body", 12, Kit.DIM)
@@ -775,3 +767,10 @@ host:On("THEME_CHANGED", function()
     W.Refresh(false)
 end)
 host:On("SIZES_CHANGED", function() W.Refresh(false) end)
+
+-- /fathom chars: the All characters window, whichever bags are in use
+-- (snapshots are taken anyway); it needs neither Fathom's bag window nor
+-- its icon. Extra words: the core prints the usage line (a command that
+-- takes nothing).
+Fathom.AddCommand("chars", "/fathom chars", L["show or hide every character's bags and bank"],
+    function() W.Toggle() end)
