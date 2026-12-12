@@ -1,4 +1,7 @@
 .DS_Store
 *.swp
 dist/
-.claude/
+# Claude Code: the team files are committed (team.py generates .claude/agents/); local settings stay ignored.
+.claude/*
+!.claude/settings.json
+!.claude/agents/

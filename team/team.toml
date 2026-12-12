@@ -1,0 +1,69 @@
+base_version = "0.1.4"
+project = "wow_addons"
+finish = "pr"
+share_status = false
+repos = ["."]
+plans_dir = "docs/plans"
+
+[[member]]
+id = "borje"
+name = "Börje"
+role = "leader"
+kind = "leader"
+tier = "strong"
+runner = "host"
+base = "borje"
+
+[[member]]
+id = "algot"
+name = "Algot"
+role = "developer"
+kind = "builder"
+tier = "balanced"
+runner = "host"
+base = "developer"
+
+[[member]]
+id = "gudrun"
+name = "Gudrun"
+role = "reviewer"
+kind = "checker"
+tier = "strong"
+runner = "host"
+base = "reviewer"
+
+[[member]]
+id = "ester"
+name = "Ester"
+role = "tester"
+kind = "checker"
+tier = "strong"
+runner = "host"
+base = "tester"
+
+[[member]]
+id = "torsten"
+name = "Torsten"
+role = "integration"
+kind = "checker"
+tier = "strong"
+runner = "host"
+base = "integration"
+
+[[member]]
+id = "barbro"
+name = "Barbro"
+role = "security reviewer"
+kind = "checker"
+tier = "strong"
+runner = "host"
+base = "reviewer"
+
+# Run at the worktree root. Both need lua5.1; check also needs luacheck 1.2.0 (as CI installs them).
+[[check]]
+name = "check"
+run = "lua5.1 tools/check.lua"
+
+[[check]]
+name = "build"
+run = "lua5.1 tools/build.lua"
