@@ -27,7 +27,7 @@ The Larder and Huddle suites run both builds. Never weaken the mock's checks.
 
 Run `check`, plus `build` when the standalones change. Use the verification matrix in `AGENTS.md`.
 
-You can't run the game. Write the in-game checklist rows for Linus, from DESIGN "Testing" and the matrix:
+You can't run the game. Write the in-game checklist rows for the maintainer, from DESIGN "Testing" and the matrix:
 - login and `/reload`;
 - combat;
 - Edit Mode open, save and revert;

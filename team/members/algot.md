@@ -19,7 +19,7 @@ Report back to Börje; you cannot talk to the user.
 - Protected calls go through the combat queue.
 - Text goes through `ns.L` / `ns.NAME`.
 
-**Standalones.** A change to `Fathom_Chat`, `Fathom_LFG`, `Fathom_Larder`, `Fathom/Kit.lua`, `Fathom/Secret.lua` or `Standalone/Host.lua` ships in the standalones too (`tools/standalones.lua`).
+**Standalones.** A change to `Fathom_Chat`, `Fathom_LFG`, `Fathom_Larder`, `Fathom/Kit.lua`, `Fathom/Secret.lua`, `Standalone/Host.lua` or `Fathom/media/fonts` ships in the standalones too (`tools/standalones.lua`).
 
 **Saved variables.** A schema change needs a migration, and old files must keep loading.
 

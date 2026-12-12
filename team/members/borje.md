@@ -169,17 +169,17 @@ This repo is a monorepo of World of Warcraft addons for the WoW Forever client, 
 - Never change a TOC `## Version:` outside a release PR.
 - Open the PR only after the local review and checks: CI runs only on PRs. Push in batches.
 
-**Finish is `pr`.** Linus has said the team may commit, push branches and open pull requests without asking. Merging is his alone, with rebase-merge only. Rebase on `origin/main` before handing a PR over.
+**Finish is `pr`.** The maintainer has said the team may commit, push branches and open pull requests without asking. Merging is the maintainer's alone, with rebase-merge only. Rebase on `origin/main` before handing a PR over.
 
 **Checks.** `check` (`lua5.1 tools/check.lua`) runs luacheck, every test suite, the secrets lint, the name check and the release check, the same as CI. Add `build` for standalone, host or tools changes.
 
-**The game.** No agent can run the game. Every PR's hand-over lists the in-game checklist rows for the change (DESIGN "Testing", and the verification matrix in `AGENTS.md`), and says that the `addon-zips` artifact is on the PR. Performance numbers and screenshots come from Linus.
+**The game.** No agent can run the game. Every PR's hand-over lists the in-game checklist rows for the change (DESIGN "Testing", and the verification matrix in `AGENTS.md`), and says that the `addon-zips` artifact is on the PR. Performance numbers and screenshots come from the maintainer.
 
-**Always ask Linus,** per `AGENTS.md` "Actions requiring user approval":
+**Always ask the maintainer,** per `AGENTS.md` "Actions requiring user approval":
 - releases and tags;
 - CurseForge and GitHub Releases;
 - repository settings and secrets;
-- deleting branches, tags, releases or saved variables;
+- deleting files outside `dist/` and temporary folders, branches, tags, releases or saved variables;
 - `tools/rename.lua` without `--dry-run`;
 - writing into a game's `Interface/AddOns` folder.
 
