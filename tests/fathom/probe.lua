@@ -666,6 +666,16 @@ expect(RC .. "Forever hint: C_Seasons", "nil", nil, "case 15 hint absent")
 expect(RC .. "C_ServerInfo keys that are functions", "missing", nil, "case 15 C_ServerInfo")
 expect(RC .. "FACTION_HORDE / FACTION_ALLIANCE exist", "nil,nil", nil, "case 15 faction globals")
 T.check(outcome(RC .. "global functions named *realm*") ~= nil, "case 15: realm function names listed")
+-- In combat the scans over every global are left out (the game stops a
+-- script that runs too long in a boss fight); the other realm lines stay.
+freshProbe()
+T.enterCombat()
+SlashCmdList.FATHOMPROBE("")
+T.eq(outcome(RC .. "global functions named *realm*", "combat/none"), nil, "case 15: in combat, no scan of every global (realm)")
+T.eq(outcome(RC .. "global functions named *server*", "combat/none"), nil, "case 15: in combat, no scan of every global (server)")
+T.eq(outcome(RC .. "global REALM_TYPE_*/server type strings", "combat/none"), nil, "case 15: in combat, no scan of every global (types)")
+T.check(outcome(RC .. 'UnitFullName("player")', "combat/none") ~= nil, "case 15: in combat, the other realm lines still recorded")
+T.leaveCombat()
 -- A client with a two-word name and a realm: the answers as shapes, and again at PLAYER_ENTERING_WORLD.
 freshProbe()
 T.world.player = { name = "Qzxvname", realm = "Wvbnrealm", class = "PRIEST", level = 60 }

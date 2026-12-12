@@ -974,8 +974,9 @@ local function realmChecks()
     local function names(prefix, tbl, pattern)
         local list = {}
         for key, value in pairs(tbl) do
-            if type(key) == "string" and #key <= 60 and key:match("^[%a_][%w_]*$") and describeOne(value) == "function"
-                and (not pattern or key:lower():find(pattern)) then
+            -- The name first: describeOne walks every table it is given.
+            if type(key) == "string" and #key <= 60 and (not pattern or key:lower():find(pattern))
+                and key:match("^[%a_][%w_]*$") and describeOne(value) == "function" then
                 list[#list + 1] = key
             end
         end
@@ -1151,21 +1152,25 @@ local function realmChecks()
     local cpvp = type(G.C_PvP) == "table" and G.C_PvP or nil
     call("C_PvP.IsWarModeFeatureEnabled()", "cWarMode", nil, cpvp and cpvp.IsWarModeFeatureEnabled)
     call("C_PvP.IsPVPMap()", "pvpMap", nil, cpvp and cpvp.IsPVPMap)
-    line("global REALM_TYPE_*/server type strings", function()
-        local list = {}
-        local KNOWN = { PVP = true, PVE = true, RP = true, RPPVP = true, NORMAL = true, PVPRP = true }
-        for key, value in pairs(G) do
-            if type(key) == "string" and #key <= 60 and key:match("^[%a_][%w_]*$")
-                and (key:find("^REALM_TYPE") or key:find("^SERVER_TYPE") or KNOWN[key])
-                and describeOne(value) == "string" then
-                list[#list + 1] = key .. "=" .. shapeOf(value)
+    -- The scans over every global: out of combat only. They don't depend on
+    -- combat, and in a boss fight the game stops a script that runs too long.
+    if not (type(G.InCombatLockdown) == "function" and G.InCombatLockdown()) then
+        line("global REALM_TYPE_*/server type strings", function()
+            local list = {}
+            local KNOWN = { PVP = true, PVE = true, RP = true, RPPVP = true, NORMAL = true, PVPRP = true }
+            for key, value in pairs(G) do
+                if type(key) == "string" and #key <= 60
+                    and (key:find("^REALM_TYPE") or key:find("^SERVER_TYPE") or KNOWN[key])
+                    and key:match("^[%a_][%w_]*$") and describeOne(value) == "string" then
+                    list[#list + 1] = key .. "=" .. shapeOf(value)
+                end
             end
-        end
-        table.sort(list)
-        return #list == 0 and "none" or table.concat(list, ";")
-    end)
-    names("global functions named *realm*", G, "realm")
-    names("global functions named *server*", G, "server")
+            table.sort(list)
+            return #list == 0 and "none" or table.concat(list, ";")
+        end)
+        names("global functions named *realm*", G, "realm")
+        names("global functions named *server*", G, "server")
+    end
 
     -- The equalities that answer the question.
     equal("UnitFullName value 2 vs GetNormalizedRealmName()", function() return val("fullName", 2), val("normRealm", 1) end)
