@@ -646,4 +646,96 @@ SlashCmdList.FATHOMPROBE("")
 expect(L1, "1 sampled (GetFilteredSearchResults)", nil, "case 14")
 T.eq(T.world.resultReads, 1, "case 14: only the result before the hole was read")
 
+-- 15. Realm checks: shapes only, never the player's name or realm text.
+freshProbe()
+T.world.player = { name = "Qzxvname", realm = "Wvbnrealm", class = "PRIEST", level = 60 }
+T.world.units.player = { health = 80, maxHealth = 100, power = 50, maxPower = 100, name = "Qzxvname" }
+SlashCmdList.FATHOMPROBE("")
+local RC = "realmChecks: "
+expect(RC .. 'UnitName("player")', "2 values: string(words=1,hyphen=no,space=no,len=6-10),nil", nil, "case 15 UnitName")
+expect(RC .. 'UnitFullName("player")', "2 values: string(words=1,hyphen=no,space=no,len=6-10),string(words=1,hyphen=no,space=no,len=6-10)", nil, "case 15 UnitFullName")
+expect(RC .. "GetRealmName()", "missing", nil, "case 15 GetRealmName")
+expect(RC .. "equal: UnitName value 1 vs UnitFullName value 1", "same", nil, "case 15 same")
+expect(RC .. "equal: UnitName value 2 vs UnitFullName value 2", "n/a (nil vs string)", nil, "case 15 different")
+expect(RC .. "equal: UnitFullName value 2 vs GetNormalizedRealmName()", "n/a (string vs nil)", nil, "case 15 normalized")
+expect(RC .. "UnitGUID(\"player\") parts", "3 parts: Player,digits/1,letters/8", nil, "case 15 guid")
+expect(RC .. "C_RealmInfo keys that are functions", "missing", nil, "case 15 C_RealmInfo")
+expect(RC .. "GetServerType()", "missing", nil, "case 15 server type")
+expect(RC .. "GetBuildInfo()", '4 values: "12.0.5","1","Nov 2026",120105', nil, "case 15 build from the mock")
+expect(RC .. "Forever hint: C_Seasons", "nil", nil, "case 15 hint absent")
+expect(RC .. "C_ServerInfo keys that are functions", "missing", nil, "case 15 C_ServerInfo")
+expect(RC .. "FACTION_HORDE / FACTION_ALLIANCE exist", "nil,nil", nil, "case 15 faction globals")
+T.check(outcome(RC .. "global functions named *realm*") ~= nil, "case 15: realm function names listed")
+-- A client with a two-word name and a realm: the answers as shapes, and again at PLAYER_ENTERING_WORLD.
+freshProbe()
+T.world.player = { name = "Qzxvname", realm = "Wvbnrealm", class = "PRIEST", level = 60 }
+T.world.units.player = { name = "Qzxvname", health = 80, maxHealth = 100, power = 50, maxPower = 100 }
+_G.GetRealmName = function() return "Wvbnrealm" end
+_G.GetNormalizedRealmName = function() return "Wvbnrealm" end
+_G.GetUnitName = function(_, full) return full and "Qzxvname-Wvbnrealm" or "Qzxvname" end
+_G.GetPlayerInfoByGUID = function() return "Priest", "PRIEST", "Human", "Human", 2, "Qzxvname Wvbnrealm", "" end
+_G.GetServerType = function() return "RPPVP" end
+_G.C_RealmInfo = { GetRealmID = function() return 1 end, GetCurrentRealmInfo = function() return { realmName = "Wvbnrealm", isPvP = true } end }
+_G.GetBuildInfo = function() return "1.15.8", "65432", "Dec 1 2026", 16001 end
+_G.UnitFactionGroup = function() return "Horde", "Horde" end
+_G.FACTION_HORDE = "Horde"
+_G.C_Seasons = {}
+_G.C_ServerInfo = { GetServerKind = function() return "RP-PvP" end, Reload = function() error("must not be called") end, mode = 3 }
+_G.GetRealmID = function() return 4711 end
+T.fire("PLAYER_ENTERING_WORLD", true, false)
+expect(RC .. "equal: UnitFullName value 2 vs GetNormalizedRealmName()", "same", nil, "case 15 at PLAYER_ENTERING_WORLD")
+expect(RC .. "equal: GetUnitName(true) vs UnitName-UnitFullName value 2", "same", nil, "case 15 hyphen join")
+expect(RC .. "equal: last word of GetPlayerInfoByGUID name vs UnitFullName value 2", "same", nil, "case 15 last word")
+expect(RC .. "GetServerType()", "1 values: string(known:rppvp)", nil, "case 15 known server type")
+expect(RC .. "C_RealmInfo.GetCurrentRealmInfo()", "table isPvP:boolean(true),realmName:string(words=1,hyphen=no,space=no,len=6-10)", nil, "case 15 realm info")
+expect(RC .. "C_RealmInfo keys that are functions", "GetCurrentRealmInfo,GetRealmID", nil, "case 15 realm keys")
+expect(RC .. "GetBuildInfo()", '4 values: "1.15.8","65432","Dec 1 2026",16001', nil, "case 15 build")
+expect(RC .. 'UnitFactionGroup("player")', '2 values: "Horde","Horde"', nil, "case 15 faction")
+expect(RC .. "FACTION_HORDE / FACTION_ALLIANCE exist", "string,nil", nil, "case 15 faction globals present")
+expect(RC .. "Forever hint: C_Seasons", "table", nil, "case 15 hint present")
+expect(RC .. "GetRealmID()", "1 values: number", nil, "case 15 realm ID is a type only")
+expect(RC .. "C_ServerInfo keys that are functions", "GetServerKind,Reload", nil, "case 15 server keys")
+expect(RC .. "C_ServerInfo other keys", "mode:number", nil, "case 15 server other keys")
+expect(RC .. "C_ServerInfo.GetServerKind() with no arguments", "1 values: string(known:rppvp)", nil, "case 15 server getter")
+expect(RC .. "C_RealmInfo.GetRealmID() with no arguments", "1 values: number", nil, "case 15 realm getter")
+expect(RC .. "equal: GetUnitName(true) vs UnitName value 1 .. hyphen .. UnitFullName value 2", "same", nil, "case 15 hyphen")
+expect(RC .. "equal: GetPlayerInfoByGUID name vs UnitName value 1 .. space .. UnitFullName value 2", "same", nil, "case 15 space")
+expect(RC .. "equal: GetUnitName(false) vs UnitName value 1", "same", nil, "case 15 false")
+T.check(outcome(RC .. "C_ServerInfo.Reload() with no arguments") == nil, "case 15: a function not named Get, Is or Has is not called")
+SlashCmdList.FATHOMPROBE("")
+do
+    local saved = allText()
+    for _, p in ipairs({ "Qzxvname", "Wvbnrealm", "4711" }) do
+        T.check(not saved:find(p, 1, true), "case 15: " .. p .. " in a saved line: " .. (saved:match("[^\n]*" .. p .. "[^\n]*") or ""))
+    end
+    T.check(not saved:find("PROBE BUG", 1, true), "case 15: no probe bug: " .. (saved:match("[^\n]*PROBE BUG[^\n]*") or ""))
+    T.check(not saved:find("ERROR", 1, true) or not saved:find(RC .. "[^\n]*ERROR"), "case 15: no realm check raised")
+end
+
+-- 16. Realm checks again: only listed getters are called, an unknown key in a
+--     table never reaches the saved lines, and hex runs in errors are masked.
+freshProbe()
+T.world.player = { name = "Qzxvname", realm = "Wvbnrealm", class = "PRIEST", level = 60 }
+_G.C_RealmInfo = {
+    GetRealmID = function() return 1 end,
+    GetRealmNames = function() error("must not be called") end,
+    GetCurrentRealmInfo = function() return { realmName = "Wvbnrealm", Kzqrealm = true, [7] = "Wvbnrealm" } end,
+}
+_G.C_ServerInfo = { GetServerKind = function() return "RP" end, IsSomething = function() error("must not be called") end }
+_G.UnitGUID = function() return "Player-4002-0A1B2C3D" end
+_G.GetPlayerInfoByGUID = function() error("bad guid Player-4002-0A1B2C3D end") end
+SlashCmdList.FATHOMPROBE("")
+expect(RC .. "C_RealmInfo.GetRealmID() with no arguments", "1 values: number", nil, "case 16 listed getter")
+expect(RC .. "C_ServerInfo.GetServerKind() with no arguments", "1 values: string(known:rp)", nil, "case 16 listed server getter")
+T.check(outcome(RC .. "C_RealmInfo.GetRealmNames() with no arguments") == nil, "case 16: an unlisted Get function is not called")
+T.check(outcome(RC .. "C_ServerInfo.IsSomething() with no arguments") == nil, "case 16: an unlisted Is function is not called")
+expect(RC .. "C_RealmInfo.GetCurrentRealmInfo()", "table [number]:string(words=1,hyphen=no,space=no,len=6-10),[string]:boolean(true),realmName:string(words=1,hyphen=no,space=no,len=6-10)", nil, "case 16 unknown keys masked")
+do
+    local saved = allText()
+    for _, p in ipairs({ "Kzqrealm", "Wvbnrealm", "0A1B2C3D" }) do
+        T.check(not saved:find(p, 1, true), "case 16: " .. p .. " in a saved line: " .. (saved:match("[^\n]*" .. p .. "[^\n]*") or ""))
+    end
+    T.check(saved:find("bad guid Player-#-# end", 1, true) ~= nil, "case 16: the hex run in an error is masked")
+end
+
 T.done("probe")

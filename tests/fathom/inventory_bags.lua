@@ -241,7 +241,11 @@ T.eq(out.chars["Player-1-Long"].realmDisplay, nil, "realmDisplay over 64 charact
 T.check(out.chars["Player-1-Long"] ~= nil, "(the character kept)")
 T.eq(out.chars["Player-1-NumDisp"].realmDisplay, nil, "realmDisplay that is no string dropped")
 T.eq(c and c.realmDisplay, nil, "no realmDisplay: nil")
-T.eq(out.chars["Player-1-NoRealm"], nil, "no realm: dropped")
+-- (Changed: a character with no realm used to be dropped. On the Forever
+-- client there is no realm to store, so the entry stays, without one.)
+T.check(out.chars["Player-1-NoRealm"] ~= nil, "no realm: kept")
+T.eq(out.chars["Player-1-NoRealm"] and out.chars["Player-1-NoRealm"].name, "X", "no realm: kept, with its name")
+T.eq(out.chars["Player-1-NoRealm"] and out.chars["Player-1-NoRealm"].realm, nil, "no realm: and no realm")
 T.eq(out.chars[42], nil, "a key that is no GUID string: dropped")
 T.eq(out.warband and out.warband.updated, 77, "the warband bank kept")
 T.eq(out.warband and out.warband.items[7004], 1, "with its items")
@@ -386,7 +390,8 @@ T.eq(db.chars[ME].realm, "AzjolNerubTwo", "normalized from the readable realm")
 T.eq(db.chars[ME].realmDisplay, "Azjol-Nerub Two", "the readable one kept as it is")
 _G.GetRealmName = function() return string.rep("y", 70) end
 Store.Snapshot()
-T.eq(db.chars[ME].realmDisplay, nil, "a readable realm over 64 characters: not kept")
+T.eq(db.chars[ME].realmDisplay, "Azjol-Nerub Two", "a readable realm over 64 characters: the stored one stays")
+T.eq(db.chars[ME].realm, "AzjolNerubTwo", "and so does the stored realm (one unreadable moment does not wipe it)")
 _G.GetRealmName = function() return Secret.new("Argent Dawn") end
 _G.GetNormalizedRealmName = function() return Secret.new("ArgentDawn") end
 ok0, err0 = pcall(Store.Snapshot)
@@ -1167,5 +1172,632 @@ T.eq(BW.Button(0, 1), nil, "and without building its item buttons")
 SlashCmdList.FATHOM("chars")
 T.check(not IW.IsShown(), "and closes it again")
 T.eq(BW.Frame() ~= nil and BW.Frame():IsShown(), false, "(still no bag window)")
+
+---------------------------------------------------------------------------
+-- 13. WoW Forever (interface 16001): UnitName's second value is a surname,
+--     not a realm, and the game has no realm name. A character is "First
+--     Surname"; its realm is the server in its GUID, never the surname.
+---------------------------------------------------------------------------
+-- A Forever client: the mock's Forever mode, the player "Tester Surname" on
+-- server 4001 (GUID "Player-4001-Tester"). (gameWorld() set a realm name;
+-- the Forever client has none.)
+local ME_F = "Player-4001-Tester"
+local function foreverSetup(opts)
+    opts = opts or {}
+    local before, beforeLogin = opts.before, opts.beforeLogin
+    opts.before = function()
+        T.installForever()
+        T.world.player.surname = "Surname"
+        if before then before() end
+    end
+    opts.beforeLogin = beforeLogin
+    local F2, ns2 = setup(opts)
+    T.eq(GetRealmName(), "", "(Forever: no realm name)")
+    T.eq(select(4, GetBuildInfo()), 16001, "(Forever: interface 16001)")
+    return F2, ns2
+end
+
+-- 13.1 SurnameClient: Forever yes, the default client no.
+F, ns = foreverSetup()
+Store = ns.InvStore
+T.eq(Store.SurnameClient(), true, "Forever: a surname client")
+F, ns = setup()
+T.eq(ns.InvStore.SurnameClient(), false, "the default client (120105): not a surname client")
+-- Only a number below 20000, with no realm name, counts. The answer is kept
+-- once it is readable, so each case starts a fresh world.
+do
+    local function client(iface, realm, normalized)
+        local _, n2 = setup({ before = function()
+            _G.GetBuildInfo = function() return "1", "2", "3", iface end
+            _G.GetRealmName = function() return realm end
+            _G.GetNormalizedRealmName = function() return normalized end
+        end })
+        return n2.InvStore
+    end
+    for _, case in ipairs({ { 19999, "", "", true }, { 19999, nil, nil, true }, { 20000, "", "", false },
+        { 120105, "", "", false }, { "16001", "", "", false }, { false, "", "", false },
+        { 19999, "Firemaw", "Firemaw", false }, { 19999, "", "Firemaw", false }, { 19999, "Firemaw", "", false } }) do
+        local St = client(case[1], case[2], case[3])
+        T.eq(St.SurnameClient(), case[4], "SurnameClient with interface " .. tostring(case[1]) .. ", realm " .. tostring(case[2])
+            .. "/" .. tostring(case[3]))
+    end
+    local St = client(Secret.new(16001), "", "")
+    T.eq(St.SurnameClient(), false, "a secret interface number: not a surname client, no error")
+    -- An unreadable answer is not kept: a later readable one counts.
+    local build = { Secret.new(16001) }
+    local _, n3 = setup({ before = function()
+        _G.GetBuildInfo = function() return "1", "2", "3", build[1] end
+        _G.GetRealmName = function() return "" end
+        _G.GetNormalizedRealmName = function() return "" end
+    end })
+    T.eq(n3.InvStore.SurnameClient(), false, "unreadable interface: false")
+    build[1] = 16001
+    T.eq(n3.InvStore.SurnameClient(), true, "a readable answer later: true, and kept")
+    build[1] = 120105
+    T.eq(n3.InvStore.SurnameClient(), true, "once readable, the answer is kept")
+    -- A secret realm name reads as empty for that call (it is not taken for
+    -- a realm) but the answer is not kept.
+    local realmNow = Secret.new("Firemaw")
+    local _, n4 = setup({ before = function()
+        _G.GetBuildInfo = function() return "1", "2", "3", 16001 end
+        _G.GetRealmName = function() return realmNow end
+        _G.GetNormalizedRealmName = function() return "" end
+    end })
+    T.eq(n4.InvStore.SurnameClient(), true, "a secret realm name: read as empty")
+    realmNow = "Firemaw"
+    T.eq(n4.InvStore.SurnameClient(), false, "a secret answer was not kept: a later plain realm name counts")
+    realmNow = ""
+    T.eq(n4.InvStore.SurnameClient(), false, "and that plain answer is kept")
+end
+
+-- 13.2 The stored name and realm on Forever.
+F, ns = foreverSetup()
+Store, db = ns.InvStore, _G.FathomInventoryDB
+T.eq(Store.CurrentGUID(), ME_F, "(Forever GUID carries the server)")
+local f = db.chars[ME_F]
+T.check(f ~= nil, "Forever: the character is stored")
+T.eq(f and f.name, "Tester Surname", "Forever: the stored name is 'First Surname'")
+T.eq(f and f.realm, nil, "Forever: no realm stored (the surname is not one)")
+T.eq(f and f.realmDisplay, nil, "Forever: no readable realm stored")
+T.eq(Store.PlayerName(), "Tester Surname", "PlayerName: first and surname")
+local idf = Store.Identity()
+T.eq(idf and idf.name, "Tester Surname", "Identity: the name")
+T.eq(idf and idf.realm, nil, "Identity: no realm")
+T.eq(idf and idf.realmDisplay, nil, "Identity: no readable realm")
+T.eq(idf and idf.faction, "Alliance", "Identity: the faction")
+T.eq(idf and idf.money, 123456, "Identity: the money")
+T.eq(idf and idf.class, "PRIEST", "Identity: the class")
+T.check(secretFree(db), "Forever: nothing secret stored")
+
+-- An old entry's surname-as-realm is cleared by the next snapshot.
+db.chars[ME_F].realm, db.chars[ME_F].realmDisplay = "Surname", "Surname"
+Store.Snapshot()
+T.eq(db.chars[ME_F].realm, nil, "a snapshot clears an old surname stored as realm")
+T.eq(db.chars[ME_F].realmDisplay, nil, "and as readable realm")
+T.eq(db.chars[ME_F].name, "Tester Surname", "and keeps the name")
+
+-- The surname from UnitFullName when UnitName gives none. Only UnitFullName
+-- can supply it here: GetUnitName is gone, so deleting the UnitFullName
+-- branch of Store.PlayerName fails this.
+F, ns = foreverSetup({ beforeLogin = function()
+    local un = _G.UnitName
+    _G.UnitName = function(u) return (un(u)) end -- the first value only
+    _G.UnitFullName = function() return "Tester", "Surname" end
+    _G.GetUnitName = nil
+end })
+Store, db = ns.InvStore, _G.FathomInventoryDB
+T.eq(select(2, UnitName("player")), nil, "(UnitName gives no second value)")
+T.eq(GetUnitName, nil, "(no GetUnitName)")
+T.eq(select(2, UnitFullName("player")), "Surname", "(UnitFullName gives the surname)")
+T.eq(db.chars[ME_F] and db.chars[ME_F].name, "Tester Surname", "UnitName v2 nil: the surname from UnitFullName")
+T.eq(Store.PlayerName(), "Tester Surname", "UnitName v2 nil: PlayerName from UnitFullName alone")
+-- A secret surname from UnitFullName and no GetUnitName: the first name.
+_G.UnitFullName = function() return "Tester", Secret.new("Surname") end
+T.eq(Store.PlayerName(), "Tester", "a secret UnitFullName surname, no GetUnitName: the first name")
+-- ... and with UnitFullName gone too, from GetUnitName.
+F, ns = foreverSetup({ beforeLogin = function()
+    local un = _G.UnitName
+    _G.UnitName = function(u) return (un(u)) end
+    _G.UnitFullName = nil
+end })
+Store, db = ns.InvStore, _G.FathomInventoryDB
+T.eq(UnitFullName, nil, "(no UnitFullName)")
+T.eq(db.chars[ME_F] and db.chars[ME_F].name, "Tester Surname", "UnitName v2 nil, no UnitFullName: the surname from GetUnitName")
+T.eq(db.chars[ME_F] and db.chars[ME_F].realm, nil, "(and no realm)")
+-- GetUnitName that does not start with the first name: not used.
+Store.Snapshot()
+local gun = _G.GetUnitName
+_G.GetUnitName = function() return "Other Surname" end
+T.eq(Store.PlayerName(), "Tester", "GetUnitName not starting with 'First ': no surname, the first name")
+_G.GetUnitName = function() return Secret.new("Tester Surname") end
+T.eq(Store.PlayerName(), "Tester", "a secret GetUnitName: the first name")
+_G.GetUnitName = gun
+
+-- No surname at all: the first name.
+F, ns = foreverSetup({ before = function() T.world.player.surname = nil end })
+Store, db = ns.InvStore, _G.FathomInventoryDB
+T.eq(db.chars[ME_F] and db.chars[ME_F].name, "Tester", "no surname: the first name")
+T.eq(db.chars[ME_F] and db.chars[ME_F].realm, nil, "no surname: no realm either")
+
+-- A name over 64 characters: the first name.
+F, ns = foreverSetup({ before = function() T.world.player.surname = string.rep("s", 60) end })
+Store, db = ns.InvStore, _G.FathomInventoryDB
+T.eq(Store.PlayerName(), "Tester", "'First Surname' over 64 characters: the first name")
+T.eq(db.chars[ME_F] and db.chars[ME_F].name, "Tester", "and that is what is stored")
+F, ns = foreverSetup({ before = function() T.world.player.surname = string.rep("s", 57) end })
+T.eq(ns.InvStore.PlayerName(), "Tester " .. string.rep("s", 57), "exactly 64 characters: kept")
+-- A "|" in the surname is taken out.
+F, ns = foreverSetup({ before = function() T.world.player.surname = "Sur|cffname" end })
+T.eq(ns.InvStore.PlayerName(), "Tester Surcffname", "a '|' in the surname is taken out")
+
+-- A secret UnitName: no identity, nothing stored.
+F, ns = foreverSetup({ before = function() T.world.sv.FathomInventoryDB = nil end, beforeLogin = function()
+    _G.UnitName = function() return Secret.new("Tester"), Secret.new("Surname") end
+end })
+Store, db = ns.InvStore, _G.FathomInventoryDB
+T.eq(Store.PlayerName(), nil, "a secret UnitName: no name")
+T.eq(Store.Identity(), nil, "a secret UnitName: no identity")
+T.eq(nkeys(db.chars), 0, "a secret UnitName: nothing stored")
+T.eq(Store.Snapshot(), false, "and a snapshot writes nothing")
+-- Only the surname secret: the first name.
+_G.UnitName = function() return "Tester", Secret.new("Surname") end
+_G.UnitFullName = function() return "Tester", Secret.new("Surname") end
+_G.GetUnitName = function() return Secret.new("Tester Surname") end
+T.eq(Store.PlayerName(), "Tester", "only the surname secret: the first name")
+T.check(secretFree(db), "nothing secret in the store")
+
+-- 13.3 The default client: the name is UnitName's first value only; the
+--      realm as before.
+F, ns = setup({ beforeLogin = function()
+    _G.GetUnitName = function() return "Tester Elsewhere" end -- (must be ignored)
+end })
+Store, db = ns.InvStore, _G.FathomInventoryDB
+T.eq(Store.PlayerName(), "Tester", "default: the name is UnitName's first value")
+T.eq(db.chars[ME].name, "Tester", "default: stored name")
+T.eq(db.chars[ME].realm, "ArgentDawn", "default: the normalized realm")
+T.eq(db.chars[ME].realmDisplay, "Argent Dawn", "default: the readable realm")
+-- No realm name anywhere: UnitFullName's second value (not a surname here).
+F, ns = setup({ beforeLogin = function()
+    _G.GetRealmName, _G.GetNormalizedRealmName = nil, nil
+end })
+T.eq(_G.FathomInventoryDB.chars[ME].realm, "Realm", "default, no realm API: UnitFullName's realm")
+-- Empty strings count as missing.
+F, ns = setup({ beforeLogin = function()
+    _G.GetRealmName = function() return "" end
+    _G.GetNormalizedRealmName = function() return "" end
+end })
+T.eq(_G.FathomInventoryDB.chars[ME].realm, "Realm", "default, empty realm names: UnitFullName's realm")
+T.eq(_G.FathomInventoryDB.chars[ME].realmDisplay, nil, "and no readable realm")
+
+-- 13.4 An old Forever file: the player's entry was { name = "Mira",
+--      realm = "Ashvale" } (the surname as realm). One login snapshot fixes
+--      it; another character's entry keeps its fields, but its realm is
+--      its GUID's server and the surname is no label.
+local MIRA, BRIN = "Player-4001-Mira", "Player-4002-Brin"
+F, ns = foreverSetup({
+    before = function()
+        T.world.player.name, T.world.player.surname = "Mira", "Ashvale"
+        local now = time()
+        T.world.sv.FathomInventoryDB = { version = 1, chars = {
+            [MIRA] = { name = "Mira", realm = "Ashvale", class = "PRIEST", updated = now - 600, bags = {}, bank = { [2589] = 4 }, bankUpdated = now - 900 },
+            [BRIN] = { name = "Brin", realm = "Kelso", class = "MAGE", faction = "Horde", money = 99, updated = now - 600,
+                bags = { [2589] = 6 } },
+        } }
+    end,
+})
+Store, db = ns.InvStore, _G.FathomInventoryDB
+T.eq(Store.CurrentGUID(), MIRA, "(the player is Mira)")
+T.eq(db.chars[MIRA].name, "Mira Ashvale", "old entry: the name is now 'Mira Ashvale'")
+T.eq(db.chars[MIRA].realm, nil, "old entry: the surname is no longer stored as the realm")
+T.eq(db.chars[MIRA].realmDisplay, nil, "old entry: no readable realm")
+T.eq(db.chars[MIRA].bank and db.chars[MIRA].bank[2589], 4, "old entry: the saved bank kept (it is the same entry, by GUID)")
+T.eq(nkeys(db.chars), 2, "no second entry for the same character")
+T.eq(db.chars[BRIN].name, "Brin", "another old entry: name as it was")
+T.eq(db.chars[BRIN].realm, "Kelso", "another old entry: the stored fields are kept as they are")
+T.eq(Store.RealmKey(BRIN, db.chars[BRIN]), "server:4002", "another old entry: grouped by the server in its GUID")
+local label, named = Store.RealmLabel(BRIN, db.chars[BRIN])
+T.eq(label, "Realm 4002", "another old entry: no surname label")
+T.eq(named, false, "another old entry: an unnamed label")
+local list13 = F.Inventory.Counts(2589)
+local by13 = {}
+for _, x in ipairs(list13) do by13[x.name] = x end
+T.eq(by13["Mira Ashvale"] and by13["Mira Ashvale"].realm, nil, "Counts: the fixed entry has no realm")
+T.eq(by13.Brin and by13.Brin.realm, nil, "Counts: another old entry has no realm either (not 'Kelso')")
+T.eq(by13.Brin and by13.Brin.realmKey, "server:4002", "Counts: its realmKey")
+T.eq(by13.Brin and by13.Brin.realmLabel, "Realm 4002", "Counts: its label")
+T.eq(by13.Brin and by13.Brin.sameRealm, false, "Counts: another server")
+T.eq(by13["Mira Ashvale"] and by13["Mira Ashvale"].sameRealm, true, "Counts: the player's own server")
+T.eq(by13["Mira Ashvale"] and by13["Mira Ashvale"].realmLabel, "This realm", "Counts: 'This realm'")
+T.eq(db.version, 1, "the file's version stays 1")
+T.eq(db.chars[MIRA].serverType, nil, "no serverType field")
+
+-- 13.5 RealmKey.
+F, ns = foreverSetup()
+Store = ns.InvStore
+T.eq(Store.RealmKey("Player-4001-0000ABCD", { name = "A", realm = "Ashvale" }), "server:4001",
+    "Forever: the server in the GUID, even with a stored realm")
+T.eq(Store.RealmKey("Player-4001-0000ABCD", { name = "A" }), "server:4001", "Forever: no realm: the server")
+T.eq(Store.RealmKey("x", { name = "A" }), "guid:x", "a GUID that is no GUID: 'guid:x'")
+T.eq(Store.RealmKey("x", { name = "A", realm = "Ashvale" }), "guid:x", "Forever: and a stored surname is no key")
+T.eq(Store.RealmKey("x", nil), "guid:x", "no entry: 'guid:x'")
+T.eq(Store.RealmKey("Player-4001-0000ABCD", nil), "server:4001", "no entry: the server")
+F, ns = setup()
+Store = ns.InvStore
+T.eq(Store.RealmKey("Player-9-0000ABCD", { name = "A", realm = "ArgentDawn" }), "realm:ArgentDawn",
+    "default: 'realm:' and the realm")
+T.eq(Store.RealmKey("Player-9-0000ABCD", { name = "A", realm = "Other" }), "realm:Other", "default: another realm, another key (same server)")
+T.eq(Store.RealmKey("Player-9-0000ABCD", { name = "A" }), "server:9", "default: no realm: the server in the GUID")
+T.eq(Store.RealmKey("x", { name = "A" }), "guid:x", "default: no realm, no GUID shape: 'guid:x'")
+T.eq(Store.RealmKey("x", { name = "A", realm = "ArgentDawn" }), "realm:ArgentDawn", "default: the realm wins over the GUID")
+
+-- 13.6 CurrentRealmKey and SameRealm.
+F, ns = foreverSetup()
+Store = ns.InvStore
+T.eq(Store.CurrentRealmKey(), "server:4001", "Forever: the current key is the player's server")
+T.eq(Store.SameRealm("Player-4001-Aaa", { name = "A", realm = "Other" }), true, "same server: the same realm")
+T.eq(Store.SameRealm("Player-4002-Aaa", { name = "A", realm = "Surname" }), false, "another server: not the same")
+T.eq(Store.SameRealm("Player-4002-Aaa", { name = "A", realm = "Surname" }), false, "(even with the same surname stored)")
+do
+    local addonChar = Fathom.AddonCharacter
+    Fathom.AddonCharacter = function() return nil end
+    T.eq(Store.CurrentRealmKey(), nil, "no current GUID: no current key")
+    T.eq(Store.SameRealm("Player-4001-Aaa", { name = "A" }), nil, "no current key: SameRealm is nil")
+    Fathom.AddonCharacter = addonChar
+end
+F, ns = setup()
+Store = ns.InvStore
+T.eq(Store.CurrentRealmKey(), "realm:ArgentDawn", "default: the current key is the player's realm")
+T.eq(Store.SameRealm("Player-9-Aaa", { name = "A", realm = "ArgentDawn" }), true, "default: same realm")
+T.eq(Store.SameRealm("Player-1-Aaa", { name = "A", realm = "Gehennas" }), false, "default: another realm on the same server id")
+
+-- 13.7 RealmLabel.
+F, ns = foreverSetup()
+Store = ns.InvStore
+local function lab(guid, c)
+    local l, n = Store.RealmLabel(guid, c)
+    return l .. "|" .. tostring(n)
+end
+T.eq(lab("Player-4002-A", { name = "A", realmDisplay = "Kelso" }), "Kelso|true", "Forever: a readable realm is a named label")
+T.eq(lab("Player-4001-A", { name = "A", realmDisplay = "Kelso" }), "Kelso|true", "Forever: even on this server")
+T.eq(lab("Player-4001-A", { name = "A", realm = "Surname" }), "This realm|false", "Forever: this server: 'This realm', not the surname")
+T.eq(lab("Player-4002-A", { name = "A", realm = "Surname" }), "Realm 4002|false", "Forever: another server: 'Realm 4002', not the surname")
+T.eq(lab("Player-4002-A", { name = "A" }), "Realm 4002|false", "Forever: no realm: 'Realm 4002'")
+T.eq(lab("x", { name = "A", realm = "Surname" }), "Another realm|false", "Forever: no server known: 'Another realm'")
+T.eq(lab("x", { name = "A" }), "Another realm|false", "Forever: no server, no realm: 'Another realm'")
+T.eq(lab("Player-4001-A", { name = "A" }), "This realm|false", "Forever: this server, no realm")
+for _, g in ipairs({ "Player-4001-A", "Player-4002-A", "x" }) do
+    T.check(Store.RealmLabel(g, { name = "A", realm = "Surname" }) ~= "Surname", "Forever: the stored surname is never the label (" .. g .. ")")
+end
+F, ns = setup()
+Store = ns.InvStore
+T.eq(lab("Player-9-A", { name = "A", realm = "ArgentDawn", realmDisplay = "Argent Dawn" }), "Argent Dawn|true", "default: the readable realm")
+T.eq(lab("Player-9-A", { name = "A", realm = "ArgentDawn" }), "ArgentDawn|true", "default: no readable realm: the realm, named")
+T.eq(lab("Player-1-A", { name = "A" }), "Realm 1|false", "default: no realm: the GUID's server (the current key is a realm key, so not 'This realm')")
+T.eq(lab("Player-9-A", { name = "A" }), "Realm 9|false", "default: no realm, another server id: 'Realm 9'")
+T.eq(lab("x", { name = "A" }), "Another realm|false", "default: no realm, no GUID shape: 'Another realm'")
+
+-- 13.8 FactionName.
+do
+    local had = { _G.FACTION_HORDE, _G.FACTION_ALLIANCE }
+    _G.FACTION_HORDE, _G.FACTION_ALLIANCE = nil, nil
+    T.eq(Store.FactionName("Horde"), "Horde", "FactionName: no localised global: the faction as it is")
+    _G.FACTION_HORDE, _G.FACTION_ALLIANCE = "Horda", "Allianz"
+    T.eq(Store.FactionName("Horde"), "Horda", "FactionName: the game's word for it")
+    T.eq(Store.FactionName("Alliance"), "Allianz", "FactionName: Alliance")
+    _G.FACTION_HORDE = 5
+    T.eq(Store.FactionName("Horde"), "Horde", "FactionName: a global that is no string is not used")
+    T.eq(Store.FactionName("Neutral"), "Neutral", "FactionName: a faction with no global")
+    T.eq(Store.FactionName(nil), nil, "FactionName: nil")
+    T.eq(Store.FactionName(""), nil, "FactionName: empty")
+    T.eq(Store.FactionName(5), nil, "FactionName: a number")
+    T.eq(Store.FactionName({}), nil, "FactionName: a table")
+    _G.FACTION_HORDE, _G.FACTION_ALLIANCE = had[1], had[2]
+end
+
+-- 13.9 Counts entries on Forever and on the default client.
+local function countsSeed()
+    local now = time()
+    return { version = 1, chars = {
+        [ME_F] = { name = "Tester", realm = "Surname", updated = now, bags = {} },
+        ["Player-4001-Mate"] = { name = "Mate Surname", updated = now, bags = { [2589] = 1 } },
+        ["Player-4002-Away"] = { name = "Away Surname", realm = "Surname", updated = now, bags = { [2589] = 2 } },
+        ["Player-4003-Named"] = { name = "Named Surname", realmDisplay = "Kelso", updated = now, bags = { [2589] = 3 } },
+        ["odd"] = { name = "Odd Surname", updated = now, bags = { [2589] = 4 } },
+    } }
+end
+F, ns = foreverSetup({ before = function() T.world.sv.FathomInventoryDB = countsSeed() end })
+Store = ns.InvStore
+local cl13 = {}
+for _, x in ipairs((F.Inventory.Counts(2589))) do cl13[x.name] = x end
+local function cnt(name, key, sameRealm, label, isNamed, realm)
+    local x = cl13[name]
+    T.check(x ~= nil, "Counts: " .. name .. " listed")
+    if not x then return end
+    T.eq(x.realmKey, key, "Counts: " .. name .. " realmKey")
+    T.eq(x.sameRealm, sameRealm, "Counts: " .. name .. " sameRealm")
+    T.eq(x.realmLabel, label, "Counts: " .. name .. " realmLabel")
+    T.eq(x.realmNamed, isNamed, "Counts: " .. name .. " realmNamed")
+    T.eq(x.realm, realm, "Counts: " .. name .. " realm (nil on Forever)")
+end
+cnt("Mate Surname", "server:4001", true, "This realm", false, nil)
+cnt("Away Surname", "server:4002", false, "Realm 4002", false, nil)
+cnt("Named Surname", "server:4003", false, "Kelso", true, nil)
+cnt("Odd Surname", "guid:odd", false, "Another realm", false, nil)
+T.eq(cl13["Away Surname"] and cl13["Away Surname"].realmDisplay, nil, "Counts: no readable realm where there is none")
+T.eq(cl13["Named Surname"] and cl13["Named Surname"].realmDisplay, "Kelso", "Counts: the readable realm kept")
+-- No current GUID: sameRealm unknown.
+do
+    local addonChar = Fathom.AddonCharacter
+    Fathom.AddonCharacter = function() return nil end
+    local l2 = Store.Counts(2589)
+    T.check(#l2 > 0, "(Counts without a current GUID)")
+    for _, x in ipairs(l2) do
+        T.eq(x.sameRealm, nil, "no current GUID: sameRealm is nil (" .. x.name .. ")")
+        T.eq(x.isCurrent, false, "no current GUID: nobody is current (" .. x.name .. ")")
+        T.eq(x.realmKey ~= nil, true, "no current GUID: still a realmKey (" .. x.name .. ")")
+    end
+    Fathom.AddonCharacter = addonChar
+end
+-- The default client: the realm is there.
+F, ns = setup({ before = function() T.world.sv.FathomInventoryDB = seeded() end })
+local cd13 = {}
+for _, x in ipairs((F.Inventory.Counts(2589))) do cd13[x.name] = x end
+T.eq(cd13.Brom and cd13.Brom.realm, "Gehennas", "default Counts: the realm")
+T.eq(cd13.Brom and cd13.Brom.realmKey, "realm:Gehennas", "default Counts: realmKey")
+T.eq(cd13.Brom and cd13.Brom.realmLabel, "Gehennas Old", "default Counts: the readable realm as label")
+T.eq(cd13.Brom and cd13.Brom.realmNamed, true, "default Counts: named")
+T.eq(cd13.Brom and cd13.Brom.sameRealm, false, "default Counts: another realm")
+T.eq(cd13.Tester and cd13.Tester.sameRealm, true, "default Counts: your own realm")
+
+-- 13.10 The All characters window on Forever. Stored entries from an older
+--       Fathom hold the surname as a realm; none of them may show.
+local FNOW = time()
+F, ns = foreverSetup({
+    before = function()
+        T.world.sv.FathomInventoryDB = { version = 1, chars = {
+            [ME_F] = { name = "Tester Surname", faction = "Alliance", updated = FNOW, bags = {} },
+            ["Player-4001-Mate"] = { name = "Aria Surname", realm = "Surname", faction = "Alliance", money = 5, updated = FNOW - 120, bags = { [2589] = 1 } },
+            ["Player-4002-Aria"] = { name = "Aria Surname", realm = "Surname", faction = "Horde", money = 7, updated = FNOW - 120, bags = { [2589] = 1 } },
+            ["Player-4002-Aria2"] = { name = "Aria Surname", updated = FNOW - 120, bags = {} }, -- same name, server, and no faction
+            ["Player-4003-Zed"] = { name = "zed Surname", realm = "Surname", realmDisplay = "Kelso", updated = FNOW - 7200, bags = {} },
+        } }
+    end,
+})
+Store, db = ns.InvStore, _G.FathomInventoryDB
+IW = ns.InvWindow
+local ok13, err13 = pcall(IW.Show)
+T.check(ok13, "Forever: the window opens with no realm on any entry: " .. tostring(err13))
+local rows13 = IW.Rows()
+local subs = {}
+for _, r in ipairs(rows13) do
+    subs[#subs + 1] = r.name:GetText() .. "/" .. (r.sub:IsShown() and r.sub:GetText() or "")
+end
+T.eq(table.concat(subs, "|"),
+    "Tester Surname/This realm · now|Aria Surname/This realm · 2 min|Aria Surname/Realm 4002 · 2 min|Aria Surname/Realm 4002 · 2 min|zed Surname/Kelso · 2 h|Warband bank/",
+    "Forever: current first, then name, then realm key (server 4001 before 4002), then GUID; the label under the name")
+-- (The two Arias on server 4002 are told apart by GUID.)
+local aria = {}
+for _, r in ipairs(rows13) do if r.name:GetText() == "Aria Surname" then aria[#aria + 1] = r.key end end
+T.eq(table.concat(aria, ","), "Player-4001-Mate,Player-4002-Aria,Player-4002-Aria2", "Forever: same name and server: by GUID")
+-- Header: name · label · faction; no faction: just name and label.
+IW.Pick("Player-4002-Aria")
+local h13 = IW.Header()
+T.eq(h13, "Aria Surname · Realm 4002 · Horde", "Forever: the header has the label and the faction")
+IW.Pick("Player-4002-Aria2")
+T.eq(IW.Header(), "Aria Surname · Realm 4002", "Forever: no faction: the header leaves it out")
+IW.Pick(ME_F)
+T.eq(IW.Header(), "Tester Surname · This realm · Alliance", "Forever: your own header: 'This realm'")
+IW.Pick("Player-4003-Zed")
+T.eq(IW.Header(), "zed Surname · Kelso", "Forever: a readable realm in the header (no faction)")
+-- The Forget question.
+IW.Pick("Player-4002-Aria")
+T.eq(IW.AskForget(), true, "Forever: Forget asks")
+local q13 = IW.Confirm().label:GetText()
+T.check(q13:find("Forget Aria Surname (Realm 4002)?", 1, true), "Forever: the question names the label: " .. q13)
+T.check(not q13:find("(Surname)", 1, true), "Forever: and never the stored surname as a realm: " .. q13)
+IW.Confirm().cancel:Click()
+IW.Pick("Player-4003-Zed")
+IW.AskForget()
+T.check(IW.Confirm().label:GetText():find("Forget zed Surname (Kelso)?", 1, true), "Forever: a readable realm in the question")
+IW.Confirm().cancel:Click()
+T.check(secretFree(db), "Forever: nothing secret in the store after the window")
+
+-- Default client: the same window, a name with no realm stored (kept now).
+F, ns = setup({ before = function()
+    T.world.sv.FathomInventoryDB = { version = 1, chars = {
+        ["Player-5-NoRealm"] = { name = "Nora", faction = "Horde", updated = FNOW - 60, bags = {} },
+    } }
+end })
+IW = ns.InvWindow
+local ok14, err14 = pcall(IW.Show)
+T.check(ok14, "default: the window opens with an entry with no realm: " .. tostring(err14))
+IW.Pick("Player-5-NoRealm")
+T.eq(IW.Header(), "Nora · Realm 5 · Horde", "default: no realm stored: the label from the GUID's server")
+
+-- 14. Hand-edited faction and a very long server id (security): a saved
+--     faction is checked like the other text fields (at most 64 characters,
+--     no "|"), FactionName checks its input the same way, and a server id of
+--     more than 10 digits is no server (the key falls back to the GUID).
+local ESC_ICON, ESC_COLOUR = "|TInterface\\Icons\\X:64|t", "|cffff0000Horde|r"
+local function noEscapes(s) return type(s) == "string" and not s:find("|", 1, true) end
+local BIG = "Player-" .. string.rep("9", 11) .. "-x"
+local TEN = "Player-" .. string.rep("9", 10) .. "-x"
+F, ns = foreverSetup({
+    before = function()
+        T.world.sv.FathomInventoryDB = { version = 1, chars = {
+            [ME_F] = { name = "Tester Surname", faction = "Alliance", updated = FNOW, bags = {} },
+            ["Player-4001-Icon"] = { name = "Icon Surname", faction = ESC_ICON, updated = FNOW - 60, bags = { [2589] = 1 } },
+            ["Player-4001-Col"] = { name = "Col Surname", faction = ESC_COLOUR, updated = FNOW - 60, bags = { [2589] = 1 } },
+            ["Player-4001-Max"] = { name = "Max Surname", faction = string.rep("f", 64), updated = FNOW - 60, bags = {} },
+            ["Player-4001-Long"] = { name = "Long Surname", faction = string.rep("f", 65), updated = FNOW - 60, bags = {} },
+            ["Player-4001-Pipe"] = { name = "Pipe Surname", faction = "||||", updated = FNOW - 60, bags = {} },
+            [BIG] = { name = "Big Surname", faction = "Horde", updated = FNOW - 60, bags = { [2589] = 3 } },
+            [TEN] = { name = "Ten Surname", faction = "Horde", updated = FNOW - 60, bags = { [2589] = 4 } },
+        } }
+    end,
+})
+Store, db = ns.InvStore, _G.FathomInventoryDB
+IW = ns.InvWindow
+-- 14.1 The stored faction has no "|".
+local icon, col = db.chars["Player-4001-Icon"], db.chars["Player-4001-Col"]
+T.check(icon ~= nil and noEscapes(icon.faction), "a saved faction with a texture code: no | left: " .. tostring(icon and icon.faction))
+T.check(col ~= nil and noEscapes(col.faction), "a saved faction with a colour code: no | left: " .. tostring(col and col.faction))
+T.eq(col and col.faction, "cffff0000Horder", "the colour code's text is kept, only the | taken out")
+T.eq(db.chars["Player-4001-Pipe"] and db.chars["Player-4001-Pipe"].faction, nil, "a faction of only | : nothing left, nil")
+T.check(db.chars["Player-4001-Pipe"] ~= nil, "(the character kept)")
+T.eq(db.chars[ME_F].faction, "Alliance", "a good faction unchanged")
+T.eq(Store.Check({ version = 1, chars = { a = { name = "A", faction = ESC_ICON, bags = {} } } }).chars.a.faction,
+    "TInterface\\Icons\\X:64t", "Check: the texture code loses its |")
+-- 14.2 At most 64 characters, like realmDisplay: 65 dropped, 64 kept.
+T.eq(db.chars["Player-4001-Max"].faction, string.rep("f", 64), "a faction of 64 characters kept")
+T.eq(db.chars["Player-4001-Long"].faction, nil, "a faction over 64 characters dropped, as realmDisplay is")
+T.check(db.chars["Player-4001-Long"] ~= nil, "(the character kept)")
+-- 14.3 FactionName on raw text.
+T.check(noEscapes(Store.FactionName(ESC_ICON)), "FactionName: a raw texture code has no |")
+T.check(noEscapes(Store.FactionName(ESC_COLOUR)), "FactionName: a raw colour code has no |")
+T.eq(Store.FactionName(ESC_COLOUR), "cffff0000Horder", "FactionName: cleaned like the stored value")
+T.eq(Store.FactionName("|Hitem:1|h"), "Hitem:1h", "FactionName: a link start loses its |")
+T.eq(Store.FactionName("||"), nil, "FactionName: only | : nil")
+T.eq(Store.FactionName(string.rep("f", 64)), string.rep("f", 64), "FactionName: 64 characters kept")
+T.eq(Store.FactionName(string.rep("f", 65)), nil, "FactionName: 65 characters: nil")
+T.eq(Store.FactionName(string.rep("|", 70)), nil, "FactionName: long: nil")
+do
+    local had = _G.FACTION_HORDE
+    _G.FACTION_HORDE = nil
+    T.eq(Store.FactionName("Horde"), "Horde", "FactionName: Horde without a global: Horde")
+    _G.FACTION_HORDE = "Horda"
+    T.eq(Store.FactionName("Horde"), "Horda", "FactionName: Horde with a global: the global")
+    T.eq(Store.FactionName("Hor|de"), "Horda", "FactionName: cleaned before the global is looked up")
+    _G.FACTION_HORDE = had
+    T.eq(Store.FactionName(nil), nil, "FactionName: nil")
+    T.eq(Store.FactionName(""), nil, "FactionName: empty")
+    T.eq(Store.FactionName(7), nil, "FactionName: a number")
+    T.eq(Store.FactionName({}), nil, "FactionName: a table")
+    T.eq(Store.FactionName(true), nil, "FactionName: a boolean")
+end
+-- 14.4 The All characters window: no | from a saved faction in the header.
+local function headerOf(guid)
+    IW.Pick(guid)
+    return (IW.Header())
+end
+IW.Show()
+for _, g in ipairs({ "Player-4001-Icon", "Player-4001-Col", "Player-4001-Max", "Player-4001-Long", "Player-4001-Pipe" }) do
+    local h = headerOf(g)
+    T.check(type(h) == "string" and not h:find("|", 1, true), "window header of " .. g .. " has no | (" .. tostring(h) .. ")")
+end
+T.eq(headerOf("Player-4001-Col"), "Col Surname · This realm · cffff0000Horder", "window header: the cleaned faction")
+T.eq(headerOf("Player-4001-Long"), "Long Surname · This realm", "window header: a too long faction leaves it out")
+-- 14.5 RealmKey and RealmLabel with a long server id.
+T.eq(Store.RealmKey(BIG, { name = "A" }), "guid:" .. BIG, "Forever: an 11-digit server id is no server: guid key")
+T.eq(Store.RealmKey(TEN, { name = "A" }), "server:" .. string.rep("9", 10), "Forever: a 10-digit id is a server")
+T.eq(Store.RealmKey("Player-9999-x", nil), "server:9999", "Forever: 4 digits unchanged")
+T.eq(Store.RealmKey("Player-" .. string.rep("9", 200) .. "-x", nil), "guid:Player-" .. string.rep("9", 200) .. "-x", "a very long id: guid key")
+T.eq(lab(BIG, { name = "A" }), "Another realm|false", "Forever: an 11-digit id: 'Another realm'")
+T.eq(lab(TEN, { name = "A" }), "Realm " .. string.rep("9", 10) .. "|false", "Forever: a 10-digit id: 'Realm <id>'")
+T.eq(lab("Player-4002-A", { name = "A" }), "Realm 4002|false", "Forever: 4 digits: 'Realm 4002'")
+T.check(not (Store.RealmLabel(BIG, nil)):find("Realm 9", 1, true), "Forever: no 'Realm 999...' label for an 11-digit id")
+-- The item count entries (Counts) for them.
+local big14 = {}
+for _, x in ipairs((F.Inventory.Counts(2589))) do big14[x.name] = x end
+T.eq(big14["Big Surname"] and big14["Big Surname"].realmKey, "guid:" .. BIG, "Counts: an 11-digit id: guid realmKey")
+T.eq(big14["Big Surname"] and big14["Big Surname"].realmLabel, "Another realm", "Counts: an 11-digit id: 'Another realm'")
+T.eq(big14["Big Surname"] and big14["Big Surname"].realmNamed, false, "Counts: and not a named label")
+T.eq(big14["Ten Surname"] and big14["Ten Surname"].realmLabel, "Realm " .. string.rep("9", 10), "Counts: a 10-digit id: 'Realm <id>'")
+for name, x in pairs(big14) do
+    if name ~= "Ten Surname" then
+        T.check(not tostring(x.realmLabel):find("Realm 9", 1, true), "Counts: no 'Realm 999...' label (" .. name .. ")")
+    end
+end
+-- The window's row and header for the 11-digit GUID.
+IW.Show()
+T.eq(headerOf(BIG), "Big Surname · Another realm · Horde", "window header: an 11-digit id: 'Another realm'")
+
+-- 15. Review fixes.
+-- 15.1 One unreadable realm does not wipe a stored one (default client).
+F, ns = setup()
+Store, db = ns.InvStore, _G.FathomInventoryDB
+T.eq(db.chars[ME].realm ~= nil, true, "(a realm is stored)")
+local realm15, display15 = db.chars[ME].realm, db.chars[ME].realmDisplay
+_G.GetRealmName = function() return Secret.new("Argent Dawn") end
+_G.GetNormalizedRealmName = function() return Secret.new("ArgentDawn") end
+_G.UnitFullName = function() return "Tester", Secret.new("Realm") end
+T.eq(Store.Identity().realm, nil, "(no realm is readable now)")
+Store.Snapshot()
+T.eq(db.chars[ME].realm, realm15, "an unreadable realm keeps the stored realm")
+T.eq(db.chars[ME].realmDisplay, display15, "and the stored readable realm")
+
+-- 15.2 An unreadable surname on Forever keeps a stored "First Surname".
+F, ns = foreverSetup()
+Store, db = ns.InvStore, _G.FathomInventoryDB
+T.eq(db.chars[ME_F].name, "Tester Surname", "(the full name is stored)")
+do
+    local un, ufn, gun = _G.UnitName, _G.UnitFullName, _G.GetUnitName
+    _G.UnitName = function() return "Tester", Secret.new("Surname") end
+    _G.UnitFullName = function() return "Tester", Secret.new("Surname") end
+    _G.GetUnitName = function() return Secret.new("Tester Surname") end
+    local pn, hidden = Store.PlayerName()
+    T.eq(pn, "Tester", "(the surname is unreadable: the first name)")
+    T.eq(hidden, true, "(and PlayerName says it was unreadable)")
+    Store.Snapshot()
+    T.eq(db.chars[ME_F].name, "Tester Surname", "an unreadable surname keeps the stored full name")
+    db.chars[ME_F].name = "Other Surname"
+    Store.Snapshot()
+    T.eq(db.chars[ME_F].name, "Tester", "a stored name that is not this first name + space is replaced")
+    db.chars[ME_F].name = "Testerson Surname"
+    Store.Snapshot()
+    T.eq(db.chars[ME_F].name, "Tester", "'Testerson Surname' does not start with 'Tester '")
+    -- A surname that reads as empty (not secret): the first name replaces it.
+    _G.UnitName = function() return "Tester" end
+    _G.UnitFullName = function() return "Tester", "" end
+    _G.GetUnitName = function() return "Tester" end
+    db.chars[ME_F].name = "Tester Surname"
+    pn, hidden = Store.PlayerName()
+    T.eq(hidden, false, "an empty surname is not 'unreadable'")
+    Store.Snapshot()
+    T.eq(db.chars[ME_F].name, "Tester", "a readable empty surname replaces the stored full name")
+    _G.UnitName, _G.UnitFullName, _G.GetUnitName = un, ufn, gun
+end
+
+-- 15.3 and 15.4 Faction from the game and control characters in a file.
+F, ns = setup({ before = function()
+    _G.UnitFactionGroup = function() return "Hor|cffff0000de\nX", "x" end
+end })
+Store, db = ns.InvStore, _G.FathomInventoryDB
+T.eq(db.chars[ME].faction, "Horcffff0000deX", "a snapshot's faction goes through the same cleaning")
+T.eq(Store.Identity().faction, "Horcffff0000deX", "and so does Identity's")
+do
+    local out = Store.Check({ version = 1, chars = {
+        ["Player-1-A"] = { name = "Bob\nTotal", realm = "Re\1al\127m\t", realmDisplay = "Real\r\nm", class = "MA\0GE",
+            faction = "Hor\nde", bags = {} },
+        ["Player-1-B"] = { name = "\n\t", realm = "R", bags = {} },
+    } })
+    local a = out.chars["Player-1-A"]
+    T.eq(a and a.name, "BobTotal", "a line break in a saved name is taken out")
+    T.eq(a and a.realm, "Realm", "control characters in a realm")
+    T.eq(a and a.realmDisplay, "Realm", "in the readable realm")
+    T.eq(a and a.class, "MAGE", "in the class")
+    T.eq(a and a.faction, "Horde", "in the faction")
+    T.eq(out.chars["Player-1-B"], nil, "a name that is only control characters: dropped")
+end
+
+-- 15.5 Gold is capped (the tooltip's total stays finite).
+do
+    local out = Store.Check({ version = 1, chars = {
+        ["Player-1-A"] = { name = "A", money = 1e300, bags = {} },
+        ["Player-1-B"] = { name = "B", money = 1e13, bags = {} },
+        ["Player-1-C"] = { name = "C", money = 1e13 + 5, bags = {} },
+        ["Player-1-D"] = { name = "D", money = math.huge, bags = {} },
+        ["Player-1-E"] = { name = "E", money = 12345.9, bags = {} },
+    } })
+    T.eq(out.chars["Player-1-A"].money, Store.MAX_MONEY, "a huge saved amount is clamped")
+    T.eq(out.chars["Player-1-B"].money, 1e13, "the cap itself is kept")
+    T.eq(out.chars["Player-1-C"].money, 1e13, "just above the cap is clamped")
+    T.eq(out.chars["Player-1-D"].money, nil, "infinity is dropped")
+    T.eq(out.chars["Player-1-E"].money, 12345, "an ordinary amount is floored")
+    local gm = _G.GetMoney
+    _G.GetMoney = function() return 1e20 end
+    T.eq(Store.LiveMoney(), Store.MAX_MONEY, "live gold is clamped the same way")
+    _G.GetMoney = gm
+end
 
 T.done("inventory_bags")

@@ -27,6 +27,14 @@
 -- with digits masked; never a name, text, ID or map. Search in Huddle first,
 -- then /probe.
 --
+-- Each run, and at PLAYER_ENTERING_WORLD, also records the "realmChecks:" lines
+-- (only an explicit list of read-only getters is called, and a table's keys
+-- are written only when they are known field names):
+-- on WoW Forever a character has a first and a last name, so what UnitName,
+-- UnitFullName, GetUnitName, GetRealmName, the GUID calls and the server type
+-- calls return is recorded as shapes only (type, word count, hyphen, same or
+-- different between two calls), never a name, realm, ID or GUID text.
+--
 -- Rule for this file: anything that may hold a secret is only touched inside
 -- a check closure, which runs under pcall. Code outside closures never
 -- compares, tests, indexes or iterates a value that came from the game.
@@ -600,6 +608,11 @@ local function errorText(err)
     local msg = describeOne(err) == "string" and err:gsub("^.-:%d+: ", "") or "non-string error"
     return msg:sub(1, 140)
 end
+-- Error text with every digit run and every run of six or more hex digits
+-- (a GUID's last part) masked, so no ID, map or GUID gets saved.
+local function maskedErrorText(err)
+    return (errorText(err):gsub("%x%x%x%x%x%x+", "#"):gsub("%d+", "#"))
+end
 local function secretNilCheck(label, get)
     local got, v = pcall(get)
     if not got then return record(label, "setup failed: " .. errorText(v)) end
@@ -655,8 +668,8 @@ local function locationChecks()
     local sampleIds, sampleCount = {}, 0 -- result IDs by position, only passed as arguments
     local infoReturns = {}               -- what GetSearchResultInfo returned, by position
 
-    -- Client error text with every digit run masked, so no ID or map gets saved.
-    local function maskedError(err) return (errorText(err):gsub("%d+", "#")) end
+    -- Client error text with digit and hex runs masked, so no ID or map gets saved.
+    local maskedError = maskedErrorText
     local function isReadable(kind) return kind == "table" or kind == "table(secret fields)" end
     local function isPlace(name) -- name is a string
         local low = name:lower()
@@ -860,8 +873,345 @@ local function locationChecks()
     end)
 end
 
+-- Realm checks: on WoW Forever a character has a first and a last name, and
+-- Fathom's realm read gives the last name. What does each name and realm call
+-- return, and how is the server type (PvE, PvP, RP, RP-PvP) read? Recorded as
+-- SHAPES only (type, empty or not, word count, hyphen, space, length bucket,
+-- same/different between two returns, compared in the closure), never a name,
+-- realm, ID or GUID text. Server type values are matched against a fixed word
+-- list and recorded as the word that matched, or "other".
+local SERVER_WORDS = { "pve", "pvp", "rp", "rppvp", "rppve", "normal", "pvprp", "pverp", "roleplaying" }
+local function realmChecks()
+    local G = _G
+    local PREFIX = "realmChecks: "
+    local got = {} -- what each call returned, by key; used for the equalities
+
+    local function bucket(n)
+        if n <= 5 then return "1-5" elseif n <= 10 then return "6-10" elseif n <= 20 then return "11-20" end
+        return "21+"
+    end
+    local function words(s)
+        local n = 0
+        for _ in s:gmatch("%S+") do n = n + 1 end
+        return n
+    end
+    -- vocab: a word list the value may be matched against; small whole
+    -- numbers are written as they are only then.
+    local function shapeOf(v, vocab)
+        local kind = describeOne(v)
+        if kind == "number" then
+            if vocab and v >= 0 and v <= 9 and v == math.floor(v) then return "number(" .. v .. ")" end
+            return "number"
+        end
+        if kind == "boolean" then return "boolean(" .. tostring(v) .. ")" end
+        if kind ~= "string" then return kind end
+        if v == "" then return "string(empty)" end
+        if vocab then
+            local low = (v:lower():gsub("[%s%-_]", ""))
+            for _, w in ipairs(vocab) do
+                if low == w then return "string(known:" .. w .. ")" end
+            end
+        end
+        return ("string(words=%d,hyphen=%s,space=%s,len=%s)"):format(words(v),
+            v:find("-", 1, true) and "yes" or "no", v:find(" ", 1, true) and "yes" or "no", bucket(#v))
+    end
+    local fieldShapes -- defined below; call() uses it for table values
+    local maskedError = maskedErrorText
+    local function line(label, fn)
+        local ok, out = pcall(fn)
+        if not ok then
+            out = "ERROR: " .. maskedError(out)
+        elseif type(out) ~= "string" then
+            out = "PROBE BUG: outcome is " .. describeOne(out)
+        end
+        record(PREFIX .. label, out)
+    end
+    -- Call fn(...) once, keep its values in got[key], record each value's shape.
+    local function call(label, key, vocab, fn, ...)
+        local args = { n = select("#", ...), ... }
+        line(label, function()
+            if type(fn) ~= "function" then return "missing" end
+            local packed = { n = 0 }
+            local function capture(ok, ...)
+                packed.n = select("#", ...)
+                for i = 1, packed.n do packed[i] = (select(i, ...)) end
+                return ok
+            end
+            if not capture(pcall(fn, unpack(args, 1, args.n))) then return "ERROR: " .. maskedError(packed[1]) end
+            got[key] = packed
+            if packed.n == 0 then return "0 values" end
+            local parts = {}
+            for i = 1, packed.n do
+                parts[#parts + 1] = describeOne(packed[i]) == "table" and fieldShapes(packed[i], vocab) or shapeOf(packed[i], vocab)
+            end
+            return packed.n .. " values: " .. table.concat(parts, ",")
+        end)
+    end
+    local function val(key, i)
+        local p = got[key]
+        return p and p[i]
+    end
+    -- "same" or "different" for two plain strings, else why not.
+    local function sameText(a, b)
+        local ka, kb = describeOne(a), describeOne(b)
+        if ka ~= "string" or kb ~= "string" then return "n/a (" .. ka .. " vs " .. kb .. ")" end
+        return a == b and "same" or "different"
+    end
+    local function lastWord(s)
+        if describeOne(s) ~= "string" then return s end
+        return s:match("(%S+)%s*$") or ""
+    end
+    local function joined(a, b)
+        if describeOne(a) ~= "string" or describeOne(b) ~= "string" then return nil end
+        return a .. "-" .. b
+    end
+    local function equal(label, fn)
+        line("equal: " .. label, function() return sameText(fn()) end)
+    end
+    local function exists(label, fn)
+        line(label .. " exists", function() return tostring(type(fn) == "function") end)
+    end
+    local function names(prefix, tbl, pattern)
+        local list = {}
+        for key, value in pairs(tbl) do
+            if type(key) == "string" and #key <= 60 and key:match("^[%a_][%w_]*$") and describeOne(value) == "function"
+                and (not pattern or key:lower():find(pattern)) then
+                list[#list + 1] = key
+            end
+        end
+        table.sort(list)
+        local more = #list > 60 and (" (+" .. (#list - 60) .. " more)") or ""
+        for i = #list, 61, -1 do list[i] = nil end
+        record(PREFIX .. prefix, #list == 0 and "none" or (table.concat(list, ",") .. more))
+    end
+    -- As they are, for values that are not personal (build, faction); text capped.
+    local function plain(v)
+        local kind = describeOne(v)
+        if kind == "number" or kind == "boolean" then return tostring(v) end
+        if kind == "string" then return '"' .. v:sub(1, 40) .. '"' end
+        return kind
+    end
+    -- A key is written only when it is a known field name of a realm table;
+    -- any other (a name or realm could be a key) shows as its type.
+    local KNOWN_FIELDS = {}
+    for _, k in ipairs({ "realmName", "realmID", "realmAddress", "name", "realm", "isPvP", "isRP", "isHome",
+        "isConnected", "isOnline", "isInstance", "faction", "type", "kind", "locale", "region", "timezone",
+        "population", "populationState", "battlegroup", "category", "serverType", "realmType" }) do
+        KNOWN_FIELDS[k] = true
+    end
+    function fieldShapes(t, vocab)
+        if describeOne(t) ~= "table" then return shapeOf(t, vocab) end
+        local list = {}
+        for key, value in pairs(t) do
+            if type(key) == "string" and KNOWN_FIELDS[key] then
+                list[#list + 1] = key .. ":" .. shapeOf(value, vocab)
+            else
+                list[#list + 1] = "[" .. type(key) .. "]:" .. shapeOf(value, vocab)
+            end
+        end
+        table.sort(list)
+        for i = #list, 21, -1 do list[i] = nil end
+        return "table " .. table.concat(list, ",")
+    end
+    local function guidShape(guid)
+        if describeOne(guid) ~= "string" then return shapeOf(guid) end
+        local KNOWN = { Player = true, Creature = true, Pet = true, Vehicle = true, GameObject = true, Item = true,
+            BattlePet = true, Vignette = true, Cast = true, Transport = true }
+        local parts, n = {}, 0
+        for part in (guid .. "-"):gmatch("([^-]*)-") do
+            n = n + 1
+            local kind
+            if part == "" then kind = "empty"
+            elseif part:find("^%d+$") then kind = "digits"
+            elseif part:find("^%x+$") then kind = "hex"
+            elseif part:find("^%a+$") then kind = "letters"
+            else kind = "mixed" end
+            if n == 1 then kind = KNOWN[part] and part or ("other-" .. kind) end
+            parts[#parts + 1] = kind .. (n == 1 and "" or ("/" .. #part))
+        end
+        return n .. " parts: " .. table.concat(parts, ",")
+    end
+
+    -- Names: the first and last name, and where each call puts them.
+    call('UnitName("player")', "unitName", nil, G.UnitName, "player")
+    call('UnitFullName("player")', "fullName", nil, G.UnitFullName, "player")
+    call('GetUnitName("player", true)', "unitNameTrue", nil, G.GetUnitName, "player", true)
+    call('GetUnitName("player", false)', "unitNameFalse", nil, G.GetUnitName, "player", false)
+    call("GetRealmName()", "realmName", nil, G.GetRealmName)
+    call("GetNormalizedRealmName()", "normRealm", nil, G.GetNormalizedRealmName)
+    call("GetRealmID()", "realmID", nil, G.GetRealmID) -- "number", never the value
+
+    -- Client and faction: not personal, recorded as they are.
+    line("GetBuildInfo()", function()
+        if type(G.GetBuildInfo) ~= "function" then return "missing" end
+        local packed = { pcall(G.GetBuildInfo) }
+        if not packed[1] then return "ERROR: " .. maskedError(packed[2]) end
+        local parts = {}
+        for i = 2, 5 do parts[#parts + 1] = plain(packed[i]) end
+        return "4 values: " .. table.concat(parts, ",")
+    end)
+    line('UnitFactionGroup("player")', function()
+        if type(G.UnitFactionGroup) ~= "function" then return "missing" end
+        local packed = { pcall(G.UnitFactionGroup, "player") }
+        if not packed[1] then return "ERROR: " .. maskedError(packed[2]) end
+        return "2 values: " .. plain(packed[2]) .. "," .. plain(packed[3])
+    end)
+    line("FACTION_HORDE / FACTION_ALLIANCE exist", function()
+        return type(G.FACTION_HORDE) .. "," .. type(G.FACTION_ALLIANCE)
+    end)
+    -- Names that exist only on some clients, to tell clients apart without the build number.
+    for _, hint in ipairs({ "C_Seasons", "C_SeasonInfo", "C_GameRules", "C_ClassicSeason" }) do
+        line("Forever hint: " .. hint, function() return describeOne(G[hint]) end)
+    end
+
+    -- The player's GUID and what the game says about it.
+    call('UnitGUID("player")', "guid", nil, G.UnitGUID, "player")
+    line('UnitGUID("player") parts', function()
+        if val("guid", 1) == nil then return "no GUID" end
+        return guidShape(val("guid", 1))
+    end)
+    call("GetPlayerInfoByGUID(guid)", "byGuid", nil, G.GetPlayerInfoByGUID, val("guid", 1))
+    local cpi = type(G.C_PlayerInfo) == "table" and G.C_PlayerInfo or nil
+    exists("C_PlayerInfo.GetPlayerInfoByGUID", cpi and cpi.GetPlayerInfoByGUID)
+    call("C_PlayerInfo.GetPlayerInfoByGUID(guid)", "cpiByGuid", nil, cpi and cpi.GetPlayerInfoByGUID, val("guid", 1))
+    exists("C_PlayerInfo.GetName", cpi and cpi.GetName)
+    line("C_PlayerInfo.GetName(PlayerLocation from guid)", function()
+        if not (cpi and type(cpi.GetName) == "function") then return "missing" end
+        local PL = G.PlayerLocation
+        if type(PL) ~= "table" or type(PL.CreateFromGUID) ~= "function" then return "no PlayerLocation:CreateFromGUID" end
+        local loc = PL:CreateFromGUID(val("guid", 1))
+        local name = cpi.GetName(loc)
+        got.cpiName = { name, n = 1 }
+        return "1 value: " .. shapeOf(name)
+    end)
+
+    -- Realm API: its keys, and what the current realm's info looks like.
+    local cri = type(G.C_RealmInfo) == "table" and G.C_RealmInfo or nil
+    -- The realm and server tables: their keys, and the read-only getters on
+    -- this explicit list that take no arguments, each called once. Nothing
+    -- else in them is called, whatever its name.
+    local REALM_TABLES = { "C_RealmInfo", "C_RealmList", "C_Realm", "C_ServerInfo" }
+    local REALM_GETTERS = {
+        C_RealmInfo = { "GetRealmID", "GetServerType", "GetRealmType" },
+        C_ServerInfo = { "GetServerKind", "GetServerType" },
+    }
+    for _, tname in ipairs(REALM_TABLES) do
+        local tbl = type(G[tname]) == "table" and G[tname] or nil
+        line(tname .. " keys that are functions", function()
+            if not tbl then return "missing" end
+            local list = {}
+            for key, value in pairs(tbl) do
+                if type(key) == "string" and #key <= 60 and key:match("^[%a_][%w_]*$") and describeOne(value) == "function" then
+                    list[#list + 1] = key
+                end
+            end
+            table.sort(list)
+            local more = #list > 60 and (" (+" .. (#list - 60) .. " more)") or ""
+            for i = #list, 61, -1 do list[i] = nil end
+            return #list == 0 and "none" or (table.concat(list, ",") .. more)
+        end)
+        if tbl then
+            line(tname .. " other keys", function()
+                local list = {}
+                for key, value in pairs(tbl) do
+                    if type(key) == "string" and #key <= 60 and key:match("^[%a_][%w_]*$") and describeOne(value) ~= "function" then
+                        list[#list + 1] = key .. ":" .. describeOne(value)
+                    end
+                end
+                table.sort(list)
+                for i = #list, 41, -1 do list[i] = nil end
+                return #list == 0 and "none" or table.concat(list, ",")
+            end)
+            for _, key in ipairs(REALM_GETTERS[tname] or {}) do
+                -- Small whole numbers are written only where they may be a server type, never an ID.
+                if type(tbl[key]) == "function" then
+                    call(tname .. "." .. key .. "() with no arguments", "realmGetter", (not key:find("ID")) and SERVER_WORDS or nil, tbl[key])
+                end
+            end
+        end
+    end
+    line("C_RealmInfo.GetCurrentRealmInfo()", function()
+        if not (cri and type(cri.GetCurrentRealmInfo) == "function") then return "missing" end
+        local packed = { pcall(cri.GetCurrentRealmInfo) }
+        if not packed[1] then return "ERROR: " .. maskedError(packed[2]) end
+        return fieldShapes(packed[2])
+    end)
+    line("C_RealmInfo.GetRealmInfoByID(GetRealmID())", function()
+        if not (cri and type(cri.GetRealmInfoByID) == "function") then return "missing" end
+        if describeOne(val("realmID", 1)) ~= "number" then return "no realm ID" end
+        local packed = { pcall(cri.GetRealmInfoByID, val("realmID", 1)) }
+        if not packed[1] then return "ERROR: " .. maskedError(packed[2]) end
+        return fieldShapes(packed[2])
+    end)
+
+    -- Server type candidates (PvE, PvP, RP, RP-PvP).
+    call("GetServerType()", "serverType", SERVER_WORDS, G.GetServerType)
+    call("GetRealmType()", "realmType", SERVER_WORDS, G.GetRealmType)
+    call("IsWarModeFeatureEnabled()", "warMode", nil, G.IsWarModeFeatureEnabled)
+    local cpvp = type(G.C_PvP) == "table" and G.C_PvP or nil
+    call("C_PvP.IsWarModeFeatureEnabled()", "cWarMode", nil, cpvp and cpvp.IsWarModeFeatureEnabled)
+    call("C_PvP.IsPVPMap()", "pvpMap", nil, cpvp and cpvp.IsPVPMap)
+    line("global REALM_TYPE_*/server type strings", function()
+        local list = {}
+        local KNOWN = { PVP = true, PVE = true, RP = true, RPPVP = true, NORMAL = true, PVPRP = true }
+        for key, value in pairs(G) do
+            if type(key) == "string" and #key <= 60 and key:match("^[%a_][%w_]*$")
+                and (key:find("^REALM_TYPE") or key:find("^SERVER_TYPE") or KNOWN[key])
+                and describeOne(value) == "string" then
+                list[#list + 1] = key .. "=" .. shapeOf(value)
+            end
+        end
+        table.sort(list)
+        return #list == 0 and "none" or table.concat(list, ";")
+    end)
+    names("global functions named *realm*", G, "realm")
+    names("global functions named *server*", G, "server")
+
+    -- The equalities that answer the question.
+    equal("UnitFullName value 2 vs GetNormalizedRealmName()", function() return val("fullName", 2), val("normRealm", 1) end)
+    equal("UnitFullName value 2 vs GetRealmName()", function() return val("fullName", 2), val("realmName", 1) end)
+    equal("GetRealmName() vs GetNormalizedRealmName()", function() return val("realmName", 1), val("normRealm", 1) end)
+    equal("UnitName value 1 vs UnitFullName value 1", function() return val("unitName", 1), val("fullName", 1) end)
+    equal("UnitName value 2 vs UnitFullName value 2", function() return val("unitName", 2), val("fullName", 2) end)
+    equal("GetUnitName(true) vs UnitName-UnitFullName value 2", function()
+        return val("unitNameTrue", 1), joined(val("unitName", 1), val("fullName", 2))
+    end)
+    equal("GetUnitName(true) vs UnitName-GetNormalizedRealmName()", function()
+        return val("unitNameTrue", 1), joined(val("unitName", 1), val("normRealm", 1))
+    end)
+    equal("GetUnitName(true) vs GetUnitName(false)", function() return val("unitNameTrue", 1), val("unitNameFalse", 1) end)
+    equal("GetUnitName(false) vs UnitName value 1", function() return val("unitNameFalse", 1), val("unitName", 1) end)
+    equal("GetPlayerInfoByGUID name vs UnitName value 1", function() return val("byGuid", 6), val("unitName", 1) end)
+    equal("last word of GetPlayerInfoByGUID name vs UnitFullName value 2", function()
+        return lastWord(val("byGuid", 6)), val("fullName", 2)
+    end)
+    equal("GetPlayerInfoByGUID realm vs UnitFullName value 2", function() return val("byGuid", 7), val("fullName", 2) end)
+    -- Does a call put the surname after a space, as "First Last"?
+    local function spaced(a, b)
+        if describeOne(a) ~= "string" or describeOne(b) ~= "string" then return nil end
+        return a .. " " .. b
+    end
+    for _, src in ipairs({
+        { "GetUnitName(true)", "unitNameTrue", 1 }, { "GetUnitName(false)", "unitNameFalse", 1 },
+        { "GetPlayerInfoByGUID name", "byGuid", 6 }, { "GetPlayerInfoByGUID realm", "byGuid", 7 },
+    }) do
+        local label, key, i = src[1], src[2], src[3]
+        equal(label .. " vs UnitName value 1 .. space .. UnitFullName value 2", function()
+            return val(key, i), spaced(val("unitName", 1), val("fullName", 2))
+        end)
+        equal(label .. " vs UnitName value 1 .. hyphen .. UnitFullName value 2", function()
+            return val(key, i), joined(val("unitName", 1), val("fullName", 2))
+        end)
+    end
+    equal("GetPlayerInfoByGUID realm vs UnitName value 1", function() return val("byGuid", 7), val("unitName", 1) end)
+    equal("GetPlayerInfoByGUID name vs GetUnitName(true)", function() return val("byGuid", 6), val("unitNameTrue", 1) end)
+    equal("C_PlayerInfo.GetName vs GetUnitName(true)", function() return val("cpiName", 1), val("unitNameTrue", 1) end)
+end
+
 local function runAll()
     pcall(generalChecks)
+    local realmOk, realmErr = pcall(realmChecks)
+    if not realmOk then record("realmChecks", "PROBE BUG: " .. tostring(realmErr):sub(1, 140)) end
     local calcOk, calcErr = pcall(calculatorChecks)
     if not calcOk then record("calculatorChecks", "PROBE BUG: " .. tostring(calcErr):sub(1, 140)) end
     local acOk, acErr = pcall(auraContainerChecks)
@@ -890,6 +1240,7 @@ end
 local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("PLAYER_LOGIN")
+events:RegisterEvent("PLAYER_ENTERING_WORLD")
 events:RegisterEvent("PLAYER_REGEN_DISABLED")
 events:RegisterEvent("ADDON_ACTION_BLOCKED")
 events:RegisterEvent("ADDON_ACTION_FORBIDDEN")
@@ -908,6 +1259,9 @@ events:SetScript("OnEvent", function(_, event, a1, a2)
         -- Is the spec known yet at login? (Fathom re-resolves the profile at
         -- the first PLAYER_ENTERING_WORLD in case it isn't.)
         try("GetSpecialization() at PLAYER_LOGIN", GetSpecialization)
+    elseif event == "PLAYER_ENTERING_WORLD" then
+        local ok, err = pcall(realmChecks)
+        if not ok then record("realmChecks", "PROBE BUG: " .. tostring(err):sub(1, 140)) end
     elseif event == "PLAYER_REGEN_DISABLED" then
         if autoNext or FathomProbeDB.auto then
             autoNext = false

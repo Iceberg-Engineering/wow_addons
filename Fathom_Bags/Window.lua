@@ -57,64 +57,117 @@ function ns.ClassRGB(class)
     return Kit.color(Kit.INK)
 end
 
--- The tooltip on the bag window's gold: every realm with its total, each
--- character under it (live gold for the one you play, the saved gold for
--- the others), then the total over all realms. Reads the store, never
--- writes it. Your own character comes from the game when the store has no
--- entry for it (a newer store file, a first login in combat).
+-- The tooltip on the bag window's gold: the gold of every character, in
+-- groups of realm and faction, each with its total, then the total over
+-- all. One group: just the characters. Reads the store, never writes it.
+-- Your own character comes from the game when the store has no entry for it
+-- (a newer store file, a first login in combat).
 function ns.GoldTooltip(tip)
     local Store = ns.InvStore
     local chars, me = Store.Chars(), Store.CurrentGUID()
-    local mine = me and chars[me]
     local id = Store.Identity()
     local live = Store.LiveMoney()
-    local realms, list, all = {}, {}, 0
-    local function add(c, gold)
+    local mineKey = Store.CurrentRealmKey()
+    -- No GUID to read: you are the one stored entry with your name (and, on
+    -- a client with realm names, your realm, when both are known). With the
+    -- surname unreadable, a stored "First Surname" counts as your name too,
+    -- the rule the snapshot keeps names by. Two or more match: not guessed,
+    -- the stored entries only. None: you come from the game's own identity.
+    local ambiguous = false
+    if not me and id then
+        local found, n = nil, 0
+        local prefix = id.surnameUnreadable and (id.name .. " ")
+        for guid, c in pairs(chars) do
+            local sameName = c.name == id.name
+                or (prefix and c.name:sub(1, #prefix) == prefix)
+            if sameName and (Store.SurnameClient() or not id.realm or not c.realm or c.realm == id.realm) then
+                found, n = guid, n + 1
+            end
+        end
+        if n == 1 then
+            me = found
+            mineKey = Store.RealmKey(me, chars[me])
+        elseif n > 1 then
+            ambiguous = true
+        else
+            mineKey = Store.RealmKey(nil, id)
+        end
+    end
+    local mine = me and chars[me]
+    -- Your own faction, decided once: the stored one, else the game's.
+    local myFaction = (mine and mine.faction) or (id and id.faction)
+    local groups, list, all = {}, {}, 0
+    local function add(guid, c, gold)
         if type(gold) ~= "number" then return end
         gold = math.floor(gold)
-        local key = c.realm or ""
-        local r = realms[key]
-        if not r then
-            r = { key = key, name = c.realmDisplay or c.realm or "", gold = 0, chars = {} }
-            realms[key] = r
-            list[#list + 1] = r
+        local realmKey = Store.RealmKey(guid, c)
+        local faction = c.faction
+        if guid == me then faction = myFaction end
+        local key = realmKey .. "|" .. (faction or "")
+        local g = groups[key]
+        if not g then
+            g = { key = key, realmKey = realmKey, faction = faction, gold = 0, chars = {} }
+            groups[key] = g
+            list[#list + 1] = g
         end
-        if c.realmDisplay then r.name = c.realmDisplay end
-        r.gold = r.gold + gold
-        r.chars[#r.chars + 1] = { name = c.name or "", class = c.class, gold = gold }
+        -- One label per group, whatever order the characters come in: the
+        -- higher rank wins (readable name, bare realm, stand-in), then the
+        -- smaller text.
+        local label, _, rank = Store.RealmLabel(guid, c, mineKey)
+        if not g.label or rank > g.rank
+            or (rank == g.rank and (label:lower() < g.label:lower()
+                or (label:lower() == g.label:lower() and label < g.label))) then
+            g.label, g.rank = label, rank
+        end
+        g.gold = g.gold + gold
+        g.chars[#g.chars + 1] = { name = c.name or "", class = c.class, gold = gold }
         all = all + gold
     end
     for guid, c in pairs(chars) do
-        add(c, guid == me and type(live) == "number" and live or c.money)
+        add(guid, c, guid == me and type(live) == "number" and live or c.money)
     end
-    local first = mine and mine.realm or nil
-    if not mine then
-        if id then
-            add(id, live)
-            first = id.realm
-        end
-    end
+    if not mine and id and not ambiguous then add(me, id, live) end
+    local first = mineKey and (mineKey .. "|" .. (myFaction or "")) or nil
     table.sort(list, function(a, b)
-        if (a.key == first) ~= (b.key == first) then return a.key == first end
-        local na, nb = a.name:lower(), b.name:lower()
+        if first and (a.key == first) ~= (b.key == first) then return a.key == first end
+        local ma, mb = a.realmKey == mineKey, b.realmKey == mineKey
+        if ma ~= mb then return ma end
+        local na, nb = a.label:lower(), b.label:lower()
         if na ~= nb then return na < nb end
-        return a.key < b.key
+        if a.realmKey ~= b.realmKey then return a.realmKey < b.realmKey end
+        return (a.faction or "") < (b.faction or "")
     end)
-    -- Title and amounts in the text colour (Kit.INK), realm headings and
+    local onlyHere = true
+    for _, g in ipairs(list) do
+        if g.realmKey ~= mineKey then onlyHere = false end
+    end
+    local function heading(g)
+        local f = Store.FactionName(g.faction)
+        if onlyHere then return f or L["This realm"] end
+        if not f then return g.label end
+        return L["%s, %s"]:format(g.label, f)
+    end
+    -- Title and amounts in the text colour (Kit.INK), group headings and
     -- the total's label in the muted one (Kit.MUTED), as the item count
     -- tooltip does.
     local tr, tg, tb = Kit.color(Kit.INK)
     local mr, mg, mb = Kit.color(Kit.MUTED)
     tip:SetText(L["Gold on all characters"], tr, tg, tb, 1, true)
-    for _, r in ipairs(list) do
-        tip:AddDoubleLine(r.name, moneyText(r.gold), mr, mg, mb, tr, tg, tb)
-        table.sort(r.chars, function(a, b)
+    local indent = #list > 1 and "  " or ""
+    for _, g in ipairs(list) do
+        if #list > 1 then
+            tip:AddDoubleLine(heading(g), moneyText(g.gold), mr, mg, mb, tr, tg, tb)
+        end
+        table.sort(g.chars, function(a, b)
             if a.gold ~= b.gold then return a.gold > b.gold end
-            return a.name:lower() < b.name:lower()
+            local la, lb = a.name:lower(), b.name:lower()
+            if la ~= lb then return la < lb end
+            if a.name ~= b.name then return a.name < b.name end
+            return tostring(a.class) < tostring(b.class)
         end)
-        for _, c in ipairs(r.chars) do
+        for _, c in ipairs(g.chars) do
             local cr, cg, cb = ns.ClassRGB(c.class)
-            tip:AddDoubleLine("  " .. c.name, moneyText(c.gold), cr, cg, cb, tr, tg, tb)
+            tip:AddDoubleLine(indent .. c.name, moneyText(c.gold), cr, cg, cb, tr, tg, tb)
         end
     end
     tip:AddDoubleLine(L["Total"], moneyText(all), mr, mg, mb, tr, tg, tb)

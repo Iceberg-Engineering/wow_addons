@@ -25,6 +25,7 @@ local Secret = T.Secret
 local DOT = " · " -- between the bags and the bank count (U+00B7)
 
 local F, ns, tip, host
+local realmCalls = 0
 local calls -- AddDoubleLine and AddLine calls on the main tooltip since the last show()
 
 -- A fresh world with the tooltip module loaded; overlap: an addon name
@@ -51,8 +52,10 @@ local function boot(overlap)
     rawset(RAID_CLASS_COLORS, "DRUID", { r = 1, g = 0.49, b = 0.04, colorStr = "ffff7d0a" })
     rawset(RAID_CLASS_COLORS, "HUNTER", { r = 0.67, g = 0.83, b = 0.45, colorStr = "ffabd473" })
     T.world.player.name, T.world.player.realm, T.world.player.class = "Linus", "Realm", "MAGE"
-    -- The current realm as the client gives it (the mock has none).
-    _G.GetNormalizedRealmName = function() return "Realm" end
+    -- On Forever GetNormalizedRealmName gives "" and UnitName's second
+    -- value is a surname; the module must never ask. A spy records calls.
+    realmCalls = 0
+    _G.GetNormalizedRealmName = function() realmCalls = realmCalls + 1 return "" end
     if overlap then
         T.world.addons[overlap] = {}
         T.world.loaded[overlap] = true
@@ -90,7 +93,8 @@ local function setSource()
             if src.fail then error("source broke") end
             local out = {}
             for i, c in ipairs(src.lists[id] or {}) do
-                out[i] = { name = c.name, realm = c.realm, realmDisplay = c.realmDisplay, class = c.class, bags = c.bags or 0, bank = c.bank or 0,
+                out[i] = { name = c.name, realm = c.realm, realmDisplay = c.realmDisplay, realmKey = c.realmKey, sameRealm = c.sameRealm,
+                    realmLabel = c.realmLabel, realmNamed = c.realmNamed, class = c.class, bags = c.bags or 0, bank = c.bank or 0,
                     isCurrent = c.isCurrent == true }
             end
             return out, src.warband[id]
@@ -98,6 +102,15 @@ local function setSource()
         Generation = function() return src.gen end,
     })
 end
+
+-- An entry on another realm with a real name (the source says so).
+local function named(c, label)
+    c.sameRealm, c.realmNamed, c.realmLabel = false, true, label or c.realm
+    c.realmKey = c.realmKey or ("realm:" .. c.realmLabel)
+    return c
+end
+-- An entry on the current realm.
+local function here(c) c.sameRealm = true return c end
 
 local function strip(s)
     return (tostring(s or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
@@ -176,8 +189,8 @@ T.eq(show(ITEM)[1].count, "bank 40", "bank only: 'bank 40'")
 -- Another realm: "-Realm" in dim; every realm is shown.
 src.lists[ITEM] = {
     { name = "Linus", realm = "Realm", class = "MAGE", bags = 12, bank = 40, isCurrent = true },
-    { name = "Anna", realm = "Argent Dawn", class = "WARRIOR", bags = 0, bank = 8 },
-    { name = "Brom", realm = "Realm", class = "ROGUE", bags = 3 },
+    named({ name = "Anna", realm = "Argent Dawn", class = "WARRIOR", bags = 0, bank = 8 }),
+    here({ name = "Brom", realm = "Realm", class = "ROGUE", bags = 3 }),
 }
 src.warband[ITEM] = 12
 src.gen = 4
@@ -211,7 +224,7 @@ for i, l in ipairs(lines) do T.eq(l.kind, "double", "line " .. i .. " is an AddD
 -- The design's example: the readable realm (realmDisplay) in the suffix.
 src.lists[ITEM] = {
     { name = "Linus", realm = "Realm", class = "MAGE", bags = 12, bank = 40, isCurrent = true },
-    { name = "Anna", realm = "ArgentDawn", realmDisplay = "Argent Dawn", class = "WARRIOR", bags = 0, bank = 8 },
+    named({ name = "Anna", realm = "ArgentDawn", realmDisplay = "Argent Dawn", class = "WARRIOR", bags = 0, bank = 8 }, "Argent Dawn"),
 }
 src.warband[ITEM] = 12
 src.gen = 5
@@ -221,21 +234,24 @@ T.eq(lines[#lines].count, "72", "Total 72")
 local annaHex = tostring(lines[2].left):match("|c%x%x(%x%x%x%x%x%x)%-Argent Dawn|r")
 T.eq(annaHex and annaHex:lower(), themeHex("dim"), "'-Argent Dawn' (realmDisplay) in dim: " .. tostring(lines[2].left))
 
--- No realmDisplay: the stored realm in the suffix.
+-- CHANGED (encoded the old behaviour: the stored realm shown as the suffix
+-- when there is no realmDisplay). Now the module shows only the source's
+-- realmLabel and never falls back to the stored realm.
 src.lists[ITEM] = {
     { name = "Linus", realm = "Realm", class = "MAGE", bags = 12, isCurrent = true },
-    { name = "Anna", realm = "ArgentDawn", class = "WARRIOR", bags = 3 },
+    { name = "Anna", realm = "ArgentDawn", sameRealm = false, class = "WARRIOR", bags = 3 },
 }
 src.warband[ITEM] = nil
 src.gen = 51
 lines = show(ITEM)
-T.eq(names(lines), "Linus, Anna-ArgentDawn, Total", "no realmDisplay: the realm as stored")
+T.eq(names(lines), "Linus, Anna, Total", "no realmLabel: no suffix, the stored realm isn't used")
 
 -- The current character never gets a suffix, even when its stored realm
 -- is in another form than the client's normalized one.
 src.lists[ITEM] = {
-    { name = "Linus", realm = "The Realm", realmDisplay = "The Realm", class = "MAGE", bags = 2, isCurrent = true },
-    { name = "Anna", realm = "ArgentDawn", realmDisplay = "Argent Dawn", class = "WARRIOR", bags = 3 },
+    { name = "Linus", realm = "The Realm", realmDisplay = "The Realm", sameRealm = false, realmNamed = true, realmLabel = "The Realm",
+        class = "MAGE", bags = 2, isCurrent = true },
+    named({ name = "Anna", realm = "ArgentDawn", realmDisplay = "Argent Dawn", class = "WARRIOR", bags = 3 }, "Argent Dawn"),
 }
 src.gen = 52
 lines = show(ITEM)
@@ -243,7 +259,7 @@ T.eq(names(lines), "Linus, Anna-Argent Dawn, Total", "the current character: no 
 T.check(not tostring(find(lines, "Linus").left):find("-", 1, true), "no dim suffix on the current character")
 
 -- Total only with two lines or more.
-src.lists[ITEM] = { { name = "Anna", realm = "Argent Dawn", class = "WARRIOR", bags = 5 } }
+src.lists[ITEM] = { named({ name = "Anna", realm = "Argent Dawn", class = "WARRIOR", bags = 5 }) }
 src.warband[ITEM] = nil
 src.gen = 6
 lines = show(ITEM)
@@ -278,7 +294,7 @@ src.lists[ITEM] = {
     { name = "Warband", realm = "Realm", class = "HUNTER", bags = 1 },
     { name = "Amy", realm = "Realm", class = "DRUID", bags = 10 },
     { name = "Linus", realm = "Realm", class = "MAGE", bags = 1, isCurrent = true },
-    { name = "Bob", realm = "Other", class = "WARRIOR", bags = 0, bank = 30 },
+    named({ name = "Bob", realm = "Other", class = "WARRIOR", bags = 0, bank = 30 }),
     { name = "Cid", realm = "Realm", class = "PRIEST", bags = 10 },
 }
 src.warband[ITEM] = 100
@@ -326,11 +342,122 @@ T.eq(strip(one.left):match("^%+1 more"), "+1 more", "9 characters: one left out 
 T.eq(one.count, "30", "with its count")
 
 ---------------------------------------------------------------------------
+-- The suffix comes from the source's fields, never from the client's realm
+---------------------------------------------------------------------------
+local function dimOf(text, suffix)
+    local code = tostring(text):match("|c%x%x(%x%x%x%x%x%x)" .. suffix:gsub("%p", "%%%0") .. "|r")
+    return code and code:lower()
+end
+local function withOther(c)
+    src.lists[ITEM] = { { name = "Linus", realm = "Realm", class = "MAGE", bags = 1, isCurrent = true }, c }
+    src.warband[ITEM] = nil
+    src.gen = src.gen + 1
+    local l = show(ITEM)
+    return l[2] or { left = "", name = "", count = "" }, l
+end
+
+-- 1. A real realm name: "-Argent Dawn" in dim, directly after the name.
+local l1 = withOther({ name = "Anna", class = "WARRIOR", bags = 1, sameRealm = false, realmNamed = true, realmLabel = "Argent Dawn", realmKey = "realm:ArgentDawn" })
+T.eq(l1.name, "Anna-Argent Dawn", "a named realm: 'Anna' plus '-Argent Dawn'")
+T.eq(dimOf(l1.left, "-Argent Dawn"), themeHex("dim"), "'-Argent Dawn' in dim: " .. tostring(l1.left))
+T.eq(leftHex(l1), classHex("WARRIOR"), "the name keeps its class colour")
+
+-- 2. No real name (a surname-era client): " (label)" in dim, with a space.
+local l2 = withOther({ name = "Bo Reed", class = "ROGUE", bags = 1, sameRealm = false, realmNamed = false, realmLabel = "Realm 4002", realmKey = "server:4002" })
+T.eq(l2.name, "Bo Reed (Realm 4002)", "an unnamed realm: 'Bo Reed' plus ' (Realm 4002)'")
+T.eq(dimOf(l2.left, " (Realm 4002)"), themeHex("dim"), "' (Realm 4002)' in dim: " .. tostring(l2.left))
+T.check(not l2.name:find("-", 1, true), "no hyphen")
+local l2b = withOther({ name = "Bo Reed", class = "ROGUE", bags = 1, sameRealm = false, realmLabel = "Another realm", realmKey = "guid:Player-1-0A" })
+T.eq(l2b.name, "Bo Reed (Another realm)", "realmNamed absent counts as not named: ' (Another realm)'")
+local l2c = withOther({ name = "Bo Reed", class = "ROGUE", bags = 1, sameRealm = false, realmNamed = false, realmLabel = "Another realm" })
+T.eq(l2c.name, "Bo Reed (Another realm)", "realmNamed false, no realmKey: ' (Another realm)'")
+
+-- 3. No suffix.
+local function bare(why, c)
+    c.name, c.class, c.bags = c.name or "Cy Dun", "ROGUE", 1
+    local row = withOther(c)
+    T.eq(row.name, c.name, why .. ": no suffix")
+    T.check(not tostring(row.left):find("|c%x%x%x%x%x%x%x%x[ %-(]"), why .. ": no dim text after the name: " .. tostring(row.left))
+end
+bare("sameRealm true", { sameRealm = true, realmNamed = true, realmLabel = "Argent Dawn", realmKey = "realm:ArgentDawn" })
+bare("sameRealm nil", { realmNamed = true, realmLabel = "Argent Dawn", realmKey = "realm:ArgentDawn" })
+bare("fields absent", { realm = "Whatever", realmDisplay = "Whatever Else" })
+bare("an empty label", { sameRealm = false, realmNamed = true, realmLabel = "", realmKey = "realm:X" })
+bare("an empty label, not named", { sameRealm = false, realmNamed = false, realmLabel = "", realmKey = "server:1" })
+bare("no label", { sameRealm = false, realmNamed = true, realmKey = "realm:X" })
+bare("a label that isn't text", { sameRealm = false, realmNamed = true, realmLabel = 4002, realmKey = "server:4002" })
+bare("a secret label", { sameRealm = false, realmNamed = true, realmLabel = Secret.new("Argent Dawn"), realmKey = "realm:X" })
+-- The current character, even with sameRealm false.
+src.lists[ITEM] = {
+    { name = "Linus", realm = "Realm", class = "MAGE", bags = 1, isCurrent = true, sameRealm = false, realmNamed = true, realmLabel = "Argent Dawn", realmKey = "realm:ArgentDawn" },
+    { name = "Bo Reed", class = "ROGUE", bags = 1, sameRealm = false, realmLabel = "Realm 4002", realmKey = "server:4002" },
+}
+src.gen = src.gen + 1
+lines = show(ITEM)
+T.eq(names(lines), "Linus, Bo Reed (Realm 4002), Total", "the current character never gets a suffix, another does")
+
+-- 4. The client's realm is never asked.
+T.eq(realmCalls, 0, "GetNormalizedRealmName is never called")
+-- (and no file of the module names it: the source scan further down.)
+
+-- 5. Same name and total: ordered by realmKey (not by label or source order).
+src.lists[ITEM] = {
+    { name = "Linus", realm = "Realm", class = "MAGE", bags = 1, isCurrent = true },
+    { name = "Sam", class = "ROGUE", bags = 4, sameRealm = false, realmNamed = true, realmLabel = "Zulu", realmKey = "realm:B" },
+    { name = "Sam", class = "ROGUE", bags = 4, sameRealm = false, realmNamed = true, realmLabel = "Alpha", realmKey = "server:A" },
+    { name = "Sam", class = "ROGUE", bags = 4, sameRealm = false, realmNamed = false, realmLabel = "Mid" },
+    { name = "Sam", class = "ROGUE", bags = 4, sameRealm = false, realmNamed = true, realmLabel = "Beta", realmKey = "guid:C" },
+}
+src.gen = src.gen + 1
+lines = show(ITEM)
+T.eq(names(lines), "Linus, Sam (Mid), Sam-Beta, Sam-Zulu, Sam-Alpha, Total", "same name and total: by realmKey as a string (nil first, then guid:, realm:, server:)")
+-- Total still first, name before key.
+src.lists[ITEM] = {
+    { name = "Linus", realm = "Realm", class = "MAGE", bags = 1, isCurrent = true },
+    { name = "Bea", class = "ROGUE", bags = 4, sameRealm = false, realmNamed = true, realmLabel = "Q", realmKey = "realm:Z" },
+    { name = "Abe", class = "ROGUE", bags = 4, sameRealm = false, realmNamed = true, realmLabel = "Q", realmKey = "realm:Z" },
+    { name = "Zoe", class = "ROGUE", bags = 9, sameRealm = false, realmNamed = true, realmLabel = "Q", realmKey = "realm:Z" },
+}
+src.gen = src.gen + 1
+T.eq(names(show(ITEM)), "Linus, Zoe-Q, Abe-Q, Bea-Q, Total", "total first, then name, before the key")
+
+-- 6. The cache still empties when the generation changes.
+src.lists[ITEM] = { { name = "Linus", realm = "Realm", class = "MAGE", bags = 1, isCurrent = true },
+    { name = "Bo Reed", class = "ROGUE", bags = 1, sameRealm = false, realmLabel = "Realm 4002", realmKey = "server:4002" } }
+src.gen = src.gen + 1
+T.eq(names(show(ITEM)), "Linus, Bo Reed (Realm 4002), Total", "before the change")
+src.lists[ITEM][2].realmLabel, src.lists[ITEM][2].realmNamed = "Argent Dawn", true
+local askedBefore = src.asked
+show(ITEM)
+T.eq(src.asked, askedBefore, "same generation: cached, the old label")
+src.gen = src.gen + 1
+T.eq(names(show(ITEM)), "Linus, Bo Reed-Argent Dawn, Total", "a new generation: the new label")
+
+-- 7. Nothing secret in any line or colour.
+src.lists[ITEM] = {
+    { name = "Linus", realm = "Realm", class = "MAGE", bags = 1, isCurrent = true },
+    { name = "Bo Reed", class = "ROGUE", bags = 1, sameRealm = false, realmLabel = "Realm 4002", realmKey = "server:4002" },
+    { name = "Anna", class = "WARRIOR", bags = 1, sameRealm = false, realmNamed = true, realmLabel = Secret.new("Argent Dawn"), realmKey = "realm:X" },
+    { name = "Cy", class = "WARRIOR", bags = 1, sameRealm = Secret.new(false), realmNamed = Secret.new(true), realmLabel = "Hidden", realmKey = "realm:Y" },
+}
+src.gen = src.gen + 1
+do
+    local okS, got = pcall(ns.Counts.Lines, ITEM)
+    T.check(okS, "secret fields raise nothing: " .. tostring(got))
+    for i, l in ipairs(okS and got or {}) do
+        T.check(not Secret.is(l.left) and not Secret.is(l.right), "line " .. i .. ": no secret text")
+        for _, col in ipairs({ l.leftColour, l.rightColour }) do
+            for k = 1, 3 do T.check(type(col[k]) == "number" and not Secret.is(col[k]), "line " .. i .. ": a plain colour") end
+        end
+    end
+end
+
+---------------------------------------------------------------------------
 -- Class colours
 ---------------------------------------------------------------------------
 src.lists[ITEM] = {
     { name = "Linus", realm = "Realm", class = "MAGE", bags = 2, isCurrent = true },
-    { name = "Anna", realm = "Argent Dawn", class = "WARRIOR", bags = 1 },
+    named({ name = "Anna", realm = "Argent Dawn", class = "WARRIOR", bags = 1 }),
 }
 src.warband[ITEM] = nil
 src.gen = 15
@@ -504,6 +631,7 @@ do
         f:close()
         seen = seen + 1
         T.check(not text:find("FathomInventoryDB", 1, true), path .. " never reads FathomInventoryDB")
+        T.check(not text:find("GetNormalizedRealmName", 1, true), path .. " never names GetNormalizedRealmName")
     end
     p:close()
     T.check(seen > 0, "the module's files were read")
