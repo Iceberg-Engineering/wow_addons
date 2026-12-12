@@ -30,7 +30,7 @@ Every frame Fathom can replace gives you one choice: **Fathom's**, **the game's*
 | Part | What it gives you |
 | --- | --- |
 | Core | The settings window (`/fathom`) with search, a first-run setup guide, two looks plus your own themes, fonts and text sizes, window size, profiles per character, spec and role with import and export, Edit Mode positions, a minimap button, `/fathom perf`, and moving your settings over from the separate Hubbub, Huddle and Larder |
-| Unit frames | Player, target, target-of-target, focus and pet frames, cast bars, class power, a personal resource bar, heal prediction and absorbs, and the target's and focus's buffs and debuffs |
+| Unit frames | Player, target, target-of-target, focus and pet frames, cast bars, class power, a shot timer for ranged attacks, a personal resource bar, heal prediction and absorbs, and the target's and focus's buffs and debuffs |
 | Party and raid frames | Party, and raid for up to 40 sorted by group or role, with your heals over time, the debuffs that matter, a dispel outline, range fading, ready check and status icons, heal prediction, and click-casting (the game's Click Bindings or Clique) |
 | Action bars | Bars 1 to 10, pet and stance bars, show rules (combat, mouseover, your own macro conditions), range and mana colours, cooldown numbers, and a keybind mode |
 | Bags | One bag window with search, item level, upgrade arrows, sell junk, sorting and categories, a bank window, and an All characters window with every character's bags and bank and your warband bank. It steps aside for Bagnon and other bag addons |

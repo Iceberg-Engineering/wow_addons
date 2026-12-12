@@ -34,6 +34,19 @@
 -- UnitFullName, GetUnitName, GetRealmName, the GUID calls and the server type
 -- calls return is recorded as shapes only (type, word count, hyphen, same or
 -- different between two calls), never a name, realm, ID or GUID text.
+-- Each run also records the shot timer inputs (weapon speed,
+-- C_Spell.IsCurrentSpell and C_Spell.IsAutoRepeatSpell by ID and by name;
+-- in combat also whether a secret speed can be a bar's range). From login
+-- on the probe listens for UNIT_SPELLCAST_START/STOP/FAILED/INTERRUPTED/
+-- SUCCEEDED (player), UNIT_RANGEDDAMAGE and START/STOP_AUTOREPEAT_SPELL,
+-- and records what each carries, in and out of combat, plus the time between
+-- ranged shots and how other casts move the next Auto Shot. To fill it:
+--   hunter: Auto Shot on and off out of combat and in combat; some Aimed
+--     Shots and Multi-Shots during a run; move during the last half second
+--     of a shot once; /reload in the middle of a run with Auto Shot on;
+--   wand user: Shoot on and off;
+--   warrior or rogue: Shoot Bow/Gun or Throw, if you can;
+-- then /probe in combat, and /probe show.
 --
 -- Rule for this file: anything that may hold a secret is only touched inside
 -- a check closure, which runs under pcall. Code outside closures never
@@ -1213,6 +1226,177 @@ local function realmChecks()
     equal("C_PlayerInfo.GetName vs GetUnitName(true)", function() return val("cpiName", 1), val("unitNameTrue", 1) end)
 end
 
+-- Shot timer checks. What a shot timer needs, in and out of combat: the cast
+-- event for Auto Shot, wand Shoot and Shoot Bow/Gun/Crossbow/Throw, the
+-- auto-repeat events, and the ranged weapon speed reads. Event handlers
+-- record only kinds and plain values built here; every game value is read
+-- inside a pcall'd closure.
+local SHOT_SPELLS = {
+    [75] = "Auto Shot", [5019] = "Shoot", [2480] = "Shoot Bow", [7918] = "Shoot Gun",
+    [7919] = "Shoot Crossbow", [2764] = "Throw",
+}
+local SHOT_SPELL_ORDER = { 75, 5019, 2480, 7918, 7919, 2764 }
+
+-- The last readable ranged weapon speed (UnitRangedDamage's first return),
+-- kept from out of combat, where it is plain; in combat it is secret and the
+-- cache is left alone.
+local rangedSpeed
+local function cacheSpeed()
+    pcall(function()
+        local speed = UnitRangedDamage("player")
+        if describeOne(speed) == "number" then rangedSpeed = speed end
+    end)
+end
+
+-- C_Spell.IsAutoRepeatSpell and IsCurrentSpell for Auto Shot and Shoot, by
+-- ID and by name. Recorded while Auto Shot is on and while it is off, in and
+-- out of combat, the lines say whether IsAutoRepeatSpell means "is on right
+-- now" or "is an auto-repeat spell". The prefix names the moment.
+local STATE_SPELLS = { { 75, "Auto Shot" }, { 5019, "Shoot" } }
+local function spellState(prefix)
+    for _, spell in ipairs(STATE_SPELLS) do
+        for _, fn in ipairs({ "IsAutoRepeatSpell", "IsCurrentSpell" }) do
+            for _, arg in ipairs(spell) do
+                local text = type(arg) == "string" and ('"' .. arg .. '"') or tostring(arg)
+                tryValues(prefix .. "C_Spell." .. fn .. "(" .. text .. ")", function() return C_Spell[fn](arg) end)
+            end
+        end
+    end
+end
+
+-- In combat: can a secret ranged speed be a status bar's range? A bar from
+-- the widget pool; the speed is only read inside the closure.
+local function secretBarRange()
+    local ok, out = pcall(function()
+        local bar = widget("StatusBar", "speedrange")
+        local speed = UnitRangedDamage("player")
+        local kind = describeOne(speed)
+        bar:SetMinMaxValues(0, speed)
+        bar:SetValue(1)
+        return kind
+    end)
+    record("StatusBar:SetMinMaxValues(0, UnitRangedDamage speed), SetValue(1)",
+        ok and ("ok (speed was " .. out .. ")") or ("ERROR: " .. errorText(out)))
+end
+
+local function shotChecks()
+    for _, name in ipairs({ "CombatLogGetCurrentEventInfo", "UnitAttackSpeed", "UnitRangedDamage", "IsCurrentSpell",
+        "IsAutoRepeatSpell", "IsAutoRepeatAction", "GetTime" }) do
+        record(name .. " exists", tostring(type(_G[name]) == "function"))
+    end
+    record("C_Spell.IsCurrentSpell exists", tostring(C_Spell ~= nil and type(C_Spell.IsCurrentSpell) == "function"))
+    record("C_Spell.IsAutoRepeatSpell exists", tostring(C_Spell ~= nil and type(C_Spell.IsAutoRepeatSpell) == "function"))
+    -- The ranged weapon's speed.
+    cacheSpeed()
+    tryValues("UnitRangedDamage(player)", UnitRangedDamage, "player")
+    spellState("")
+    if InCombatLockdown() then secretBarRange() end
+    -- Whether the id or the name works, for the spells that make a ranged shot.
+    for _, id in ipairs(SHOT_SPELL_ORDER) do
+        tryValues("C_Spell.GetSpellName(" .. id .. ")", function() return C_Spell.GetSpellName(id) end)
+        tryValues("IsPlayerSpell(" .. id .. ") known to this character", function() return IsPlayerSpell(id) end)
+    end
+    try("GetTime()", GetTime)
+end
+
+local shotFrame = CreateFrame("Frame")
+local shotRegistered = false
+local function registerShotEvents()
+    if shotRegistered then return end
+    shotRegistered = true
+    for _, event in ipairs({ "START_AUTOREPEAT_SPELL", "STOP_AUTOREPEAT_SPELL" }) do
+        local ok, err = pcall(shotFrame.RegisterEvent, shotFrame, event)
+        record("RegisterEvent(" .. event .. ")", ok and "ok" or ("ERROR: " .. errorText(err)))
+    end
+    for _, event in ipairs({ "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_FAILED",
+        "UNIT_SPELLCAST_INTERRUPTED", "UNIT_SPELLCAST_SUCCEEDED", "UNIT_RANGEDDAMAGE" }) do
+        local ok, err = pcall(shotFrame.RegisterUnitEvent, shotFrame, event, "player")
+        record("RegisterUnitEvent(" .. event .. ", player)", ok and "ok" or ("ERROR: " .. errorText(err)))
+    end
+end
+
+-- Ranged shots: the time since the previous one of the same spell, and the
+-- other casts that came between. Times are plain numbers from GetTime(),
+-- shown to 0.01 s; only the first 12 of each per context.
+local CAST_EVENTS = {
+    UNIT_SPELLCAST_START = true, UNIT_SPELLCAST_STOP = true, UNIT_SPELLCAST_FAILED = true,
+    UNIT_SPELLCAST_INTERRUPTED = true, UNIT_SPELLCAST_SUCCEEDED = true,
+}
+local MAX_TIMED = 12
+local lastShot = {}      -- [spell id text] = GetTime() of its last SUCCEEDED
+local lastAutoShot       -- GetTime() of the last Auto Shot SUCCEEDED
+local sinceAutoShot = {} -- other casts since the last Auto Shot, as text
+local timedCount = {}    -- [context|kind] = lines recorded
+
+local function shortEvent(event) return (event:gsub("^UNIT_SPELLCAST_", "")) end
+
+local function shotTiming(label, now)
+    cacheSpeed()
+    local previous = lastShot[label]
+    lastShot[label] = now
+    local between = label == "75" and table.concat(sinceAutoShot, "; ") or ""
+    if label == "75" then
+        lastAutoShot = now
+        wipe(sinceAutoShot)
+    end
+    if not previous then return end
+    local key = context() .. "|shot " .. label
+    timedCount[key] = (timedCount[key] or 0) + 1
+    if timedCount[key] > MAX_TIMED then return end
+    local outcome = ("%.2f s since the previous, cached UnitRangedDamage speed %s"):format(
+        now - previous, rangedSpeed and ("%.2f"):format(rangedSpeed) or "none yet")
+    if between ~= "" then outcome = outcome .. ", between: " .. between end
+    record(("shot interval spell %s #%02d"):format(label, timedCount[key]), outcome)
+end
+
+local function otherCast(event, id, now)
+    local name
+    pcall(function()
+        local got = C_Spell.GetSpellName(id)
+        if describeOne(got) == "string" then name = got:sub(1, 40) end
+    end)
+    local after = lastAutoShot and ("%.2f"):format(now - lastAutoShot)
+    local key = context() .. "|other"
+    timedCount[key] = (timedCount[key] or 0) + 1
+    if timedCount[key] <= MAX_TIMED then
+        record(("other cast #%02d"):format(timedCount[key]), ("%s %s, %s"):format(shortEvent(event),
+            name or "name unreadable", after and (after .. " s after the last Auto Shot") or "no Auto Shot yet"))
+    end
+    if after and #sinceAutoShot < 4 then
+        sinceAutoShot[#sinceAutoShot + 1] = ("%s %s +%s"):format(name or "?", shortEvent(event), after)
+    end
+end
+
+-- A player cast event: the payload kinds, whether it is a ranged shot spell
+-- (the ID is only compared inside a pcall), and the timing.
+local function castEvent(event, a1, a2, a3)
+    record(event .. " payload (player)", describe(a1, a2, a3))
+    local ok, label = pcall(function()
+        if SHOT_SPELLS[a3] then return tostring(a3) end -- secret-ok: inside this pcall; an error is the answer
+        return false
+    end)
+    if not ok then return record(event .. " spell id lookup", "ERROR: " .. errorText(label)) end
+    local now = safe(GetTime)
+    if label then
+        record(event .. " spell " .. label .. " (" .. SHOT_SPELLS[tonumber(label)] .. ")", "seen")
+        if event == "UNIT_SPELLCAST_SUCCEEDED" and now then shotTiming(label, now) end
+    elseif now then
+        otherCast(event, a3, now)
+    end
+end
+
+shotFrame:SetScript("OnEvent", function(_, event, a1, a2, a3)
+    if CAST_EVENTS[event] then
+        castEvent(event, a1, a2, a3)
+    elseif event == "UNIT_RANGEDDAMAGE" then
+        record(event, "fired")
+        cacheSpeed()
+    elseif event == "START_AUTOREPEAT_SPELL" or event == "STOP_AUTOREPEAT_SPELL" then
+        record(event, "fired")
+        spellState(event .. ": ")
+    end
+end)
+
 local function runAll()
     pcall(generalChecks)
     local realmOk, realmErr = pcall(realmChecks)
@@ -1223,6 +1407,8 @@ local function runAll()
     if not acOk then record("auraContainerChecks", "PROBE BUG: " .. tostring(acErr):sub(1, 140)) end
     local locOk, locErr = pcall(locationChecks)
     if not locOk then record("locationChecks", "PROBE BUG: " .. tostring(locErr):sub(1, 140)) end
+    local shOk, shErr = pcall(shotChecks)
+    if not shOk then record("shotChecks", "PROBE BUG: " .. tostring(shErr):sub(1, 140)) end
     for _, unit in ipairs(units()) do
         local ok, err = pcall(unitChecks, unit)
         if not ok then record("unitChecks(" .. unit .. ")", "PROBE BUG: " .. tostring(err):sub(1, 140)) end
@@ -1252,7 +1438,14 @@ events:RegisterEvent("ADDON_ACTION_FORBIDDEN")
 events:RegisterUnitEvent("UNIT_AURA", "player", "target", "party1", "raid1")
 events:RegisterUnitEvent("UNIT_IN_RANGE_UPDATE", "party1", "raid1")
 events:SetScript("OnEvent", function(_, event, a1, a2)
-    if event == "ADDON_LOADED" and a1 == "Fathom_Probe" then
+    if event == "PLAYER_ENTERING_WORLD" then
+        -- A /reload in the middle of a run: is Auto Shot still on?
+        record(event, ("fired, isInitialLogin=%s, isReloadingUi=%s"):format(shown(a1), shown(a2)))
+        cacheSpeed()
+        spellState("PLAYER_ENTERING_WORLD: ")
+        local ok, err = pcall(realmChecks)
+        if not ok then record("realmChecks", "PROBE BUG: " .. tostring(err):sub(1, 140)) end
+    elseif event == "ADDON_LOADED" and a1 == "Fathom_Probe" then
         FathomProbeDB = FathomProbeDB or {}
         local _, _, _, build = GetBuildInfo()
         if FathomProbeDB.build ~= build then
@@ -1264,9 +1457,7 @@ events:SetScript("OnEvent", function(_, event, a1, a2)
         -- Is the spec known yet at login? (Fathom re-resolves the profile at
         -- the first PLAYER_ENTERING_WORLD in case it isn't.)
         try("GetSpecialization() at PLAYER_LOGIN", GetSpecialization)
-    elseif event == "PLAYER_ENTERING_WORLD" then
-        local ok, err = pcall(realmChecks)
-        if not ok then record("realmChecks", "PROBE BUG: " .. tostring(err):sub(1, 140)) end
+        registerShotEvents()
     elseif event == "PLAYER_REGEN_DISABLED" then
         if autoNext or FathomProbeDB.auto then
             autoNext = false

@@ -57,6 +57,9 @@ local SECRET_APIS = {
     ["C_SpellBook.IsSpellKnown"] = true, IsPlayerSpell = true,
     -- The player's position can be restricted (instances).
     ["C_Map.GetPlayerMapPosition"] = true,
+    -- The shot timer (Fathom_Units/ShotBar.lua): the ranged speed is secret in
+    -- combat, and whether a spell is on auto-repeat is treated the same.
+    UnitRangedDamage = true, UnitAttackSpeed = true, ["C_Spell.IsAutoRepeatSpell"] = true,
 }
 
 -- Item data, for the bag module only (roadmap 3.8): not secret today, but

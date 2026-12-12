@@ -4,6 +4,11 @@ All notable changes to Fathom. Versions follow [Semantic Versioning](https://sem
 
 ## 0.4.0 (unreleased)
 
+### Unit frames
+
+- A new shot timer: one bar for your repeating ranged attacks, Auto Shot, wands, and Shoot or Throw. It shows while one of them is on, fills from one shot to the next and fades out when you stop. When a shot is late (you are moving, casting or out of range), the bar stays full and dims until the shot goes. On WoW Forever, for hunters, it marks the last half second before each Auto Shot with a band and a line: moving then delays the shot. The seconds to your next shot can show at the bar's right end too (off until you tick it). On by default; set its size or turn it off on the Shot timer tab of the Unit frames page, and move it in Edit Mode. The clip mark and the seconds need your shot speed, which is known out of combat; after a reload in combat they may take a few shots to show.
+- There is no timer for melee swings: the game doesn't tell addons when you swing, and in combat it hides your attack speed.
+
 ### Bags and bank
 
 - A bag icon in the bag window's search row, left of Sort, shows or hides a row under the search box with your backpack, your bags and your reagent bag (where the game has one). Drop a bag on a slot to put it on, or drag one off to pick it up; point at a slot to see the bag. In combat the row shows or hides when combat ends, and a line in chat says so. It stays as you left it until you log out or reload. Bank bags aren't in the row.

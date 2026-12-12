@@ -163,7 +163,7 @@ Options.Show("Units")
 local page = Options.pages.Units
 local tabs = page.controls.tabs
 T.check(tabs ~= nil, "Unit frames page has tabs")
-T.eq(table.concat(tabs.labels, ","), "Player,Target,Target buffs and debuffs,Target of target,Focus,Focus buffs and debuffs,Pet,Player cast bar,Target cast bar,Focus cast bar,Class power,Heals and absorbs,Personal resource bar", "the tabs")
+T.eq(table.concat(tabs.labels, ","), "Player,Target,Target buffs and debuffs,Target of target,Focus,Focus buffs and debuffs,Pet,Player cast bar,Target cast bar,Focus cast bar,Shot timer,Class power,Heals and absorbs,Personal resource bar", "the tabs")
 local subs = {}
 for _, s in ipairs(Options.subButtons) do if s:IsShown() then subs[#subs + 1] = s.label.text end end
 T.eq(table.concat(subs, ","), table.concat(tabs.labels, ","), "listed under the page in the side list")
@@ -217,9 +217,9 @@ end
 Kit.ShowTip = realTip
 T.check(tipText and tipText:find("totem", 1, true) and tipText:find("reload", 1, true), "hide switch tooltip: what else goes, and the reload")
 -- Settings still work inside a tab: class power's frame choice.
-Options.subButtons[11]:Click()
+Options.subButtons[12]:Click() -- (after the Shot timer tab, which has a "Bar shown" of its own)
 for i, e in ipairs(page.entries) do
-    if e.label == "Bar shown" then
+    if e.label == "Bar shown" and e.key ~= "shot.enabled" then
         T.check(page.controls[i]:IsVisible(), "class power's choice visible in its tab")
         e.set("none")
     end

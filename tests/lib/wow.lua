@@ -737,7 +737,13 @@ function Frame:RegisterEvent(e)
     end
     self.events[e] = true
 end
-function Frame:RegisterUnitEvent(e, ...) self.events[e] = { ... } end
+-- The same for RegisterUnitEvent.
+function Frame:RegisterUnitEvent(e, ...)
+    if T.world and T.world.unknownEvents and T.world.unknownEvents[e] then
+        error(("RegisterUnitEvent: unknown event %s"):format(tostring(e)), 2)
+    end
+    self.events[e] = { ... }
+end
 function Frame:UnregisterEvent(e) self.events[e] = nil end
 function Frame:UnregisterAllEvents() self.events = {} end
 function Frame:IsEventRegistered(e) return self.events[e] ~= nil end
@@ -966,7 +972,12 @@ function Frame:SetVertexColorFromBoolean(b, ifTrue, ifFalse)
     self.color = { c:GetRGBA() }
     if rawget(self, "kind") == "FontString" then self.textColor = { c:GetRGBA() } end
 end
+-- W.barRefusesSecretRange: a StatusBar that raises when its range is a
+-- secret (a client that doesn't take one there).
 function Frame:SetMinMaxValues(lo, hi)
+    if T.world and T.world.barRefusesSecretRange and (Secret.is(lo) or Secret.is(hi)) then
+        error("SetMinMaxValues: secret values are not accepted here", 2)
+    end
     if Secret.is(lo) or Secret.is(hi) then self.secretAspects.BarValue = true end
     self.min, self.max = Secret.reveal(lo), Secret.reveal(hi)
     -- Also lets go of a timer duration (the game's EncounterTimeline resets
@@ -2249,6 +2260,16 @@ function T.reset()
         return m(c.name), m(c.name), m(c.icon), m(c.startMs), m(c.endMs), false,
             m(c.notInterruptible or false), m(c.spellID or 1), c.empowered or false, c.stages or 0, 1
     end
+    -- UnitRangedDamage(unit): speed, minDamage, maxDamage, minOffHand,
+    -- maxOffHand, percent, as the probe saw them. Only the player, and only
+    -- with W.player.rangedSpeed set (nil returns nothing). Every value is
+    -- secret in combat, unless W.rangedReadableInCombat.
+    _G.UnitRangedDamage = function(u)
+        if u ~= "player" or not W.player.rangedSpeed then return nil end
+        local secret = W.combat and not W.rangedReadableInCombat
+        local m = function(v) return Secret.maybe(secret, v) end
+        return m(W.player.rangedSpeed), m(16.18), m(19.18), m(0), m(0), m(1)
+    end
     -- Cast duration objects (12.x): only methods, no fields. Built from
     -- secret times the object is still a plain object that says so
     -- (HasSecretValues); W.castDurationSecret hands it out as a secret
@@ -2824,6 +2845,19 @@ function T.reset()
         GetSpellName = function(spellID) return W.spellNames[spellID] end,
         RequestLoadSpellData = function() end,
         IsPressHoldReleaseSpell = function(spellID) return (W.holdSpells or {})[spellID] == true end,
+        -- W.autoRepeat: the spell ID of the auto-repeat spell that is on
+        -- (T.autoRepeat). W.autoRepeatError makes the call raise;
+        -- W.autoRepeatSecret makes the answer a secret boolean in combat;
+        -- T.noAutoRepeatApi() leaves the function out. The game's
+        -- IsCurrentSpell and IsAutoRepeatSpell globals are not mocked, and
+        -- neither is C_Spell.IsCurrentSpell, though the 2026-12-06 probe found
+        -- both C_Spell functions on Forever (DESIGN, "Shot timer"): the shot
+        -- timer only needs this one.
+        IsAutoRepeatSpell = function(spellID)
+            if W.autoRepeatError then error("IsAutoRepeatSpell: restricted", 2) end
+            if W.autoRepeatSecret and W.combat then return Secret.new(W.autoRepeat == spellID) end
+            return W.autoRepeat == spellID
+        end,
     }
     -- Where the player is: W.resting, W.mapID, W.zone; W.player.taxi and
     -- W.player.dead; W.xpDisabled (XP turned off at a vendor).
@@ -3117,6 +3151,24 @@ function T.nextFrame(elapsed)
     end
     T.advance(elapsed or 0.016)
     return #due
+end
+
+-- Auto-repeat spells (Auto Shot 75, wand 5019, ...): T.autoRepeat(id) turns
+-- one on and fires START_AUTOREPEAT_SPELL; T.autoRepeat(nil) turns it off and
+-- fires STOP_AUTOREPEAT_SPELL (neither event has a payload worth reading).
+function T.autoRepeat(id)
+    T.world.autoRepeat = id
+    T.fire(id and "START_AUTOREPEAT_SPELL" or "STOP_AUTOREPEAT_SPELL")
+end
+-- A client without C_Spell.IsAutoRepeatSpell, from now on.
+function T.noAutoRepeatApi()
+    _G.C_Spell.IsAutoRepeatSpell = nil
+end
+-- A spell of the player's goes off: UNIT_SPELLCAST_SUCCEEDED, for any spell.
+-- id may be Secret.new(75).
+function T.castSucceeded(id, guid)
+    T.world.shotCount = (T.world.shotCount or 0) + 1
+    T.fire("UNIT_SPELLCAST_SUCCEEDED", "player", guid or ("Cast-3-1-1-" .. T.world.shotCount), id)
 end
 
 function T.enterCombat()

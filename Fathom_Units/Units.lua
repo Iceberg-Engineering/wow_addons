@@ -61,6 +61,9 @@ local function apply()
     local cp = ns.classPower
     cp:Layout()
     cp:Enable(db.classPower.enabled)
+    ns.shot:Layout()
+    ns.shot:Enable(db.shot.enabled)
+    if Fathom.EditMode.UpdateOverlay then Fathom.EditMode.UpdateOverlay("Units.shot") end
     shown.classPower = db.classPower.hideGame
     if ns.range then ns.range:Enable() end
     ns.Hide.Apply(shown)
@@ -92,6 +95,13 @@ ns.classPower = ns.NewClassPower()
 host:AddMovable(ns.classPower.frame, "classPower", { label = "Class power", point = "CENTER", x = -180, y = -172,
     presets = presets({ healer = { -340, -25 }, tank = { -160, -172 } }) })
 
+-- The shot timer, below the middle of the screen; Healer moves it up to the
+-- left, out of the group frames' way. Shown in Edit Mode only while on.
+ns.shot = ns.NewShotBar()
+host:AddMovable(ns.shot.frame, "shot", { label = host.L["Shot timer"], point = "CENTER", x = 0, y = -164,
+    presets = { Healer = { "CENTER", -240, -46 } },
+    visible = function() return host:GetDB().shot.enabled == true end })
+
 apply()
 host:On("PROFILE_CHANGED", apply)
 host:On("LIMITS_CHANGED", apply) -- a limit clamped a setting (Host:SetLimits)
@@ -99,6 +109,7 @@ host:On("THEME_CHANGED", function()
     for _, uf in pairs(frames) do uf:Style() end
     for _, cb in pairs(casts) do cb:Style() end
     ns.classPower:Style()
+    ns.shot:Style()
     ns.range:Style()
     ns.Personal.Style()
     ns.Auras.Style()
@@ -219,6 +230,30 @@ for _, def in ipairs(CASTS) do
         { type = "toggle", label = "Time left (when the game shares it)", key = key .. ".showTime" },
     })) do options[#options + 1] = e end
 end
+
+-- The shot timer: its settings after the bar's own are greyed out while it
+-- is off.
+local function shotNeeds(e)
+    e.enabledWhen = function() return host:GetDB().shot.enabled == true end
+    e.whyNot = L["Only while \"%s\" is on."]:format(L["Bar shown"])
+    return e
+end
+for _, e in ipairs({
+    { type = "tab", text = L["Shot timer"] },
+    { type = "text", text = L["Times your repeating ranged attacks: Auto Shot, wands, and Shoot or Throw. The bar shows while one of them is on and fades out when it stops. Move it in Edit Mode."] },
+    { type = "text", text = L["Melee swings are not shown. The game doesn't tell addons when you swing, and in combat it hides your attack speed, so a melee timer could only guess. Ranged shots are reported one by one, so this bar times real shots."] },
+    { type = "toggle", label = L["Bar shown"], key = "shot.enabled",
+        tip = L["The bar fills from one shot to the next. When a shot is late (you are moving, casting or out of range), the bar stays full and dims until the shot goes. Ranged only: the game doesn't let addons time melee swings."] },
+    shotNeeds({ type = "slider", label = L["Width"], key = "shot.width", step = 2 }),
+    shotNeeds({ type = "slider", label = L["Height"], key = "shot.height", step = 1 }),
+}) do options[#options + 1] = e end
+-- The clip window is for WoW Forever only: on other clients the option is not shown.
+if ns.ShotBar.ClipAvailable() then
+    options[#options + 1] = shotNeeds({ type = "toggle", label = L["Auto Shot clip window"], key = "shot.clipMark",
+        tip = L["Hunters only. Marks the last half second before each Auto Shot with a band and a line where it starts. Moving in that part delays the shot, so be standing still by the time the bar reaches the line. It needs your shot speed, which is known out of combat. After a reload in combat it may take a few shots before it shows."] })
+end
+options[#options + 1] = shotNeeds({ type = "toggle", label = L["Time left (when known)"], key = "shot.showTime",
+    tip = L["Seconds to your next shot, at the right end of the bar. It shows only when your shot speed is known."] })
 
 local CLASS_POWER = which("classPower", "Bar shown", L["The game's class power bar stays when you hide the game's player frame. A game bar you hide comes back only after a reload."], true)
 for _, e in ipairs({

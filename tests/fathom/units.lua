@@ -394,7 +394,8 @@ T.check(db.targettarget.enabled, "target of target on again")
 -- Cast bars and class power offer all four, with the reload note.
 local seen = {}
 for _, e in ipairs(F.settingsPages.Units.options) do
-    if e.label == "Cast bar shown" or e.label == "Bar shown" then
+    -- (The shot timer's "Bar shown" is a plain toggle, not a frame choice.)
+    if (e.label == "Cast bar shown" or e.label == "Bar shown") and e.key ~= "shot.enabled" then
         seen[#seen + 1] = e
         T.eq(#e.choices, 4, e.label .. ": four choices")
         T.check(e.tip and e.tip:find("reload", 1, true), e.label .. ": reload note")

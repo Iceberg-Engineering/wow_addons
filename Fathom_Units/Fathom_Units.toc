@@ -13,6 +13,7 @@ Frame.lua
 Range.lua
 Auras.lua
 CastBar.lua
+ShotBar.lua
 ClassPower.lua
 Hide.lua
 Personal.lua
