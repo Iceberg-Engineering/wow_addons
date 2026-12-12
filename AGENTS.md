@@ -4,7 +4,7 @@ Instructions for coding agents working in this repository. People should start w
 
 ## Project Profile
 
-Every agent role reads this section. It holds the project-specific facts, so the role definitions in `~/.claude/team/agents/` stay generic. It was written on 2026-12-01 from the repository as it was then (README, `docs/fathom/DESIGN.md`, the TOC files, `tools/`, `tests/` and `.github/workflows/`). Items marked "unknown — ask user" were not settled by anything in the repository.
+Every team member reads this section. It holds the project-specific facts; the member texts are in `team/members/` (see "Team" below). It was written on 2026-12-01 from the repository as it was then (README, `docs/fathom/DESIGN.md`, the TOC files, `tools/`, `tests/` and `.github/workflows/`). Items marked "unknown — ask user" were not settled by anything in the repository.
 
 This is one git repository (a monorepo) of World of Warcraft addons for the WoW Forever client, written in Lua 5.1. `docs/fathom/DESIGN.md` is the design of record. Where this profile and the design disagree, the design is right and this profile needs fixing.
 
@@ -74,7 +74,7 @@ What cannot run locally, or not without something extra:
 - **In the game.** Anything a player sees or does needs the WoW Forever client and a person. The design lists a checklist per module change: login, `/reload`, combat, Edit Mode open/save/revert, profile switch, spec change, group and raid, vehicle. Agents cannot run it.
 - **CurseForge upload.** Needs the repository secret `CF_API_KEY`. It runs only in `release.yml`.
 - **GitHub Release and the pull-request title check.** They run only in GitHub Actions.
-- **This machine (checked 2026-12-01).** `lua5.1` and `luacheck` are not on PATH. `lua` is 5.5.1 and `luajit` is 2.1. `luajit tools/check.lua` ran 99 checks and 5 failed (`tests/build.lua`, `tests/rename.lua`, `tests/fathom/bank.lua`, `tests/fathom/harness.lua`, `tests/fathom/raid.lua`); the build and rename failures are child processes calling `lua5.1`, and the other three were not looked into. Which interpreter the checks are meant to run with on this machine: unknown — ask user.
+- **The maintainer's machine (checked 2026-12-12).** `lua5.1` and `luacheck` 1.2.0 are installed, the same as CI, and `lua5.1 tools/check.lua` passes every check. Run the checks with `lua5.1`, not `luajit`.
 
 ### Verification matrix
 
@@ -150,7 +150,7 @@ No addon sends addon messages to other players, as far as a search on 2026-12-01
 | Changelogs | `Fathom/CHANGELOG.md`, `Hubbub/CHANGELOG.md`, `Huddle/CHANGELOG.md`, `Larder/CHANGELOG.md`, `SealBark/CHANGELOG.md` | Every change a player can notice. New entries go under `## X.Y.Z (unreleased)` at the top. A fix in shared module code gets an entry in Fathom's changelog and in the standalone's. |
 | Store texts | `*/CURSEFORGE.md`, `*/DESCRIPTION.md` | The CurseForge pages |
 | Screenshots | `docs/huddle/*.png` | The UI they show |
-| Agent instructions | `AGENTS.md` (the team itself is user-level: `~/.claude/team/`) | The code and the checks |
+| Agent instructions | `AGENTS.md`; the team in `team/` (`.claude/agents/` and `.github/agents/` are generated from it) | The code and the checks |
 
 Rules that apply to these documents:
 
@@ -163,15 +163,23 @@ Rules that apply to these documents:
 
 Every one of these needs the user's explicit approval, every time:
 
-- Commit, push, and opening or merging a pull request.
+- Merging a pull request. Committing, pushing a branch and opening a pull request need no approval (2026-12-12).
 - Releases and tags: changing a TOC `## Version:`, dating a changelog heading, pushing a tag `<addon>-vX.Y.Z`, or running the Release workflow by hand.
 - Deploys: anything that uploads to CurseForge or publishes a GitHub Release.
 - Changing repository settings, secrets or variables (`CF_API_KEY`, `CURSEFORGE_GAME_VERSIONS`).
 - Deleting data: files outside `dist/` and temporary folders, branches, tags, releases, and anything in a player's `WTF` or saved variables folders.
-- Database migrations against shared environments: there are none. A change to a saved-variables schema or migration is the nearest thing; treat it as a contract change (it goes through the integration role), and it needs an in-game pass by the user before release.
+- Database migrations against shared environments: there are none. A change to a saved-variables schema or migration is the nearest thing; treat it as a contract change (it goes through Torsten, the integration member), and it needs an in-game pass by the user before release.
 - Running `tools/rename.lua` without `--dry-run`. It rewrites the whole tree.
 - Writing into a game installation's `Interface/AddOns` folder (`tools/build.lua --install`, or copying by hand). The user has told Claude Code that installing or replacing addons in their own Forever AddOns folder needs no confirmation (2026-11-22). Whether that standing approval also covers the agents in this team: unknown — ask user. Until confirmed, ask.
 
-## Agent Names
+## Team
 
-The team is installed for the user, not for this repository. It is defined in `~/.claude/team/agents/`, one file per role; those files are the single source of truth. `~/.claude/team/agent-names.md` lists each role's name, model tier, permissions and concrete model, and the Claude Code files generated from the role files (`~/.claude/agents/`).
+This project has an agent team led by Börje.
+
+- Start with plain `claude`. Börje is the default agent here. With Copilot, start with `copilot --agent borje`.
+- The team is defined in `team/`: `team/team.toml` has the roster, the checks and the finish mode, and `team/members/<id>.md` has each member's text.
+- The files under `.claude/agents/` and `.github/agents/` are generated from `team/`. Do not edit them by hand.
+- Plans are written to `docs/plans/<date>-<topic>.md`.
+- Routines run as `general-purpose` on purpose.
+- Finish is `pr`. The team may commit, push branches and open pull requests without asking. The user merges (rebase-merge only).
+- Members: Börje (leader), Algot (developer), Gudrun (reviewer), Ester (tester), Torsten (integration), Barbro (security reviewer).
