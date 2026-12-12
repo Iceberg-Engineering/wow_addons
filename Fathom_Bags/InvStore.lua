@@ -314,9 +314,15 @@ local function readBags(ids, out, n)
     return slots, n
 end
 
+-- The gold last read this session, outside logout (a snapshot or a
+-- PLAYER_MONEY). At logout the game may already report 0 (WoW Forever,
+-- logging out to the character list), so logout writes this instead.
+local sessionMoney
+
 -- This character's entry, made or refreshed (name, realm, class, faction,
 -- money). nil when the file is newer or the character is not known yet.
-local function current()
+-- logout: money from the session, not read from the game now.
+local function current(logout)
     if not data or newer then return nil end
     local guid = Store.CurrentGUID()
     local id = Store.Identity()
@@ -339,7 +345,11 @@ local function current()
     end
     c.class = id.class or c.class
     c.faction = id.faction or c.faction
-    if id.money then c.money = id.money end
+    if logout then
+        if sessionMoney then c.money = sessionMoney end
+    elseif id.money then
+        c.money, sessionMoney = id.money, id.money
+    end
     c.updated = time()
     trim(data.chars, guid)
     return c
@@ -348,11 +358,12 @@ end
 -- The bags and money now. Returns true when written. Bags that read as no
 -- slots at all (not loaded yet at login, or gone at logout) leave the last
 -- snapshot as it was. quiet: the caller reports the write (wrote()).
-function Store.Snapshot(quiet)
+-- logout: the gold is the session's last (see sessionMoney).
+function Store.Snapshot(quiet, logout)
     if not data or newer then return false end
     local items = {}
     local slots = readBags((ns.BagIDs()), items, 0)
-    local c = current()
+    local c = current(logout)
     if not c then return false end
     if slots > 0 then c.bags = items end
     if not quiet then wrote() end
@@ -528,8 +539,10 @@ end
 local events = CreateFrame("Frame")
 pcall(events.RegisterEvent, events, "BAG_UPDATE_DELAYED")
 pcall(events.RegisterEvent, events, "PLAYER_MONEY")
-events:SetScript("OnEvent", function()
+events:SetScript("OnEvent", function(_, event)
     if not data then return end
+    -- The gold now, for logout: the snapshot it schedules may not run first.
+    if event == "PLAYER_MONEY" then sessionMoney = Store.LiveMoney() or sessionMoney end
     -- A bank tab is a bag too: what moves in or out of it at the banker
     -- comes as BAG_UPDATE, then this.
     Store.Schedule(ns.Bank.atBanker)
@@ -539,4 +552,4 @@ host:OnLoaded(function()
     Store.Load()
     host:OnReady(function() host:RunOutOfCombat(Store.Snapshot, "inventory") end)
 end)
-host:OnLogout(function() Store.Snapshot() end)
+host:OnLogout(function() Store.Snapshot(nil, true) end)
