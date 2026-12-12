@@ -375,8 +375,36 @@ T.eq(db.chars[ME].bags[118], 7, "after combat: taken")
 
 -- Logout: at once.
 T.world.bags[0][5] = nil
+T.world.money = 0 -- WoW Forever reports 0 gold at a logout to the character list
 T.fire("PLAYER_LOGOUT")
 T.eq(db.chars[ME].bags[118], 2, "at logout, at once")
+T.eq(db.chars[ME].money, 99, "at logout: the session's gold, not the 0 the game reports then")
+-- Gold that changes just before logout, its snapshot not run yet: the
+-- logout keeps the new amount, and a real 0 (all spent) is kept too.
+F, ns = setup({ before = function() T.world.sv.FathomInventoryDB = seeded() end })
+Store, db = ns.InvStore, _G.FathomInventoryDB
+T.world.money = 555
+T.fire("PLAYER_MONEY")
+T.world.money = 0
+T.fire("PLAYER_LOGOUT")
+T.eq(db.chars[ME].money, 555, "logout before the money snapshot ran: the PLAYER_MONEY gold")
+F, ns = setup({ before = function() T.world.sv.FathomInventoryDB = seeded() end })
+Store, db = ns.InvStore, _G.FathomInventoryDB
+T.world.money = 0
+T.fire("PLAYER_MONEY")
+T.fire("PLAYER_LOGOUT")
+T.eq(db.chars[ME].money, 0, "all gold spent in the session: 0 at logout")
+-- Nothing read this session (login in combat, logout before it ended):
+-- the stored gold stays.
+F, ns = setup({ before = function()
+    T.world.sv.FathomInventoryDB = seeded()
+    T.world.sv.FathomInventoryDB.chars[ME].money = 777
+    T.enterCombat()
+end })
+Store, db = ns.InvStore, _G.FathomInventoryDB
+T.world.money = 0
+T.fire("PLAYER_LOGOUT")
+T.eq(db.chars[ME].money, 777, "no gold read this session: the stored gold stays at logout")
 -- (Logout ends the session: a new one for the rest.)
 F, ns = setup({ before = function() T.world.sv.FathomInventoryDB = seeded() end })
 Store, db = ns.InvStore, _G.FathomInventoryDB
