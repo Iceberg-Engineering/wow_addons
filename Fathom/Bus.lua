@@ -13,9 +13,11 @@
 -- interface"): READY, PROFILE_CHANGED (name), THEME_CHANGED (theme), and
 -- LIMITS_CHANGED, fired to one module only (FireOwner; Host:SetLimits).
 -- Core-only: SETTINGS_PAGE_ADDED (key), MODULE_LOADED (key, status),
--- EDIT_MODE (true/false), LAYOUT_CHANGED (layout name), WHICH_CHANGED (a
--- frame's Fathom.Which choice changed; the settings window refreshes),
--- COLOURBLIND_CHANGED (on: the game's colour-blind mode, ColourBlind.lua).
+-- EDIT_MODE (true/false), EDIT_SELECT (key, movable: the movable picked in Edit Mode, or nil),
+-- LAYOUT_CHANGED (layout name), SIZES_CHANGED (window scale: it was set),
+-- TAKEOVER (count: standalone settings were taken over), WHICH_CHANGED (a frame's Fathom.Which choice changed; the settings
+-- window refreshes), COLOURBLIND_CHANGED (on: the game's colour-blind mode,
+-- ColourBlind.lua).
 
 local _, ns = ...
 
