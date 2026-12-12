@@ -25,7 +25,8 @@
 -- "held" cycle (the shot was late, with a plain duration known) is not
 -- learned. Only when two late intervals in a row agree within LATE_AGREE
 -- seconds is the longer one learned, so a real attack-speed slow still
--- adjusts the bar.
+-- adjusts the bar, up to the cap (a quarter over the cached speed in
+-- combat); a stronger slow is never learned, and the bar holds each cycle.
 --
 -- A shot that arrives within STOP_GRACE seconds after STOP_AUTOREPEAT_SPELL,
 -- for the run's own spell, is that run's last shot, not a new run.
@@ -69,7 +70,9 @@ local SPELLS, CLIP, HOLD, FADE = ShotBar.SPELLS, ShotBar.CLIP, ShotBar.HOLD, Sho
 local MIN_SHOT, MAX_SHOT = ShotBar.MIN_SHOT, ShotBar.MAX_SHOT
 local CAP_CACHED, CAP_MEASURED = ShotBar.CAP_CACHED, ShotBar.CAP_MEASURED
 local LATE_SLACK, LATE_AGREE, STOP_GRACE = ShotBar.LATE_SLACK, ShotBar.LATE_AGREE, ShotBar.STOP_GRACE
-local WEAPON_SLOTS = { [16] = true, [17] = true, [18] = true } -- main hand, off hand, ranged
+-- Main hand, off hand, ranged, and the bag slots (20-23): on WoW Forever a
+-- quiver or ammo pouch there changes the ranged speed.
+local WEAPON_SLOTS = { [16] = true, [17] = true, [18] = true, [20] = true, [21] = true, [22] = true, [23] = true }
 local AUTO_SHOT = 75
 local TEXT_EVERY = 0.1 -- seconds between time text updates
 local CHECK_EVERY = 0.25 -- seconds between "is it still on?" checks
@@ -495,8 +498,8 @@ function ShotBar:OnEvent(event, unit, _, id)
     elseif event == "PLAYER_ENTERING_WORLD" then
         self:Reset()
     elseif event == "PLAYER_EQUIPMENT_CHANGED" then
-        -- Only the weapon slots (main hand, off hand, ranged) matter; a
-        -- trinket or armour change leaves everything alone. An unreadable
+        -- Only the weapon and bag slots (WEAPON_SLOTS) matter; a trinket
+        -- or armour change leaves everything alone. An unreadable
         -- slot is taken as a weapon one.
         local slot = number(unit)
         if slot and not WEAPON_SLOTS[slot] then return end
