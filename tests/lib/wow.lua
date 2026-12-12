@@ -2847,11 +2847,15 @@ function T.reset()
         IsPressHoldReleaseSpell = function(spellID) return (W.holdSpells or {})[spellID] == true end,
         -- W.autoRepeat: the spell ID of the auto-repeat spell that is on
         -- (T.autoRepeat). W.autoRepeatError makes the call raise;
-        -- T.noAutoRepeatApi() leaves the function out. The game's IsCurrentSpell and
-        -- IsAutoRepeatSpell globals and C_Spell.IsCurrentSpell don't exist on
-        -- Forever and are not mocked: code must not depend on them.
+        -- W.autoRepeatSecret makes the answer a secret boolean in combat;
+        -- T.noAutoRepeatApi() leaves the function out. The game's
+        -- IsCurrentSpell and IsAutoRepeatSpell globals are not mocked, and
+        -- neither is C_Spell.IsCurrentSpell, though the 2026-12-06 probe found
+        -- both C_Spell functions on Forever (DESIGN, "Shot timer"): the shot
+        -- timer only needs this one.
         IsAutoRepeatSpell = function(spellID)
             if W.autoRepeatError then error("IsAutoRepeatSpell: restricted", 2) end
+            if W.autoRepeatSecret and W.combat then return Secret.new(W.autoRepeat == spellID) end
             return W.autoRepeat == spellID
         end,
     }

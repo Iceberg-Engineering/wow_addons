@@ -11,6 +11,9 @@ _G.PlayerCastingBarFrame = T.newObject("Frame", "PlayerCastingBarFrame", UIParen
 _G.GetUnitEmpowerHoldAtMaxTime = function() return 500 end
 T.world.units.player = { name = "Tester", class = "HUNTER", isPlayer = true, health = 10, maxHealth = 10 }
 T.world.player.rangedSpeed = 2.091
+-- The clip mark is for WoW Forever, so the suite runs on that client (16001);
+-- the default client (120105) has its own world at the end.
+T.installForever()
 T.addon("Fathom_Units")
 local F = T.loadAddon("Fathom", { modulesOn = true })
 T.login()
@@ -44,7 +47,8 @@ local function theme(name) return rgb(F.theme[name]) end
 -- the speed read again.
 local function fresh()
     W.combat = false
-    W.autoRepeat, W.autoRepeatError, W.unknownEvents = nil, nil, nil
+    W.autoRepeat, W.autoRepeatError, W.autoRepeatSecret, W.unknownEvents = nil, nil, nil, nil
+    W.forever = true
     sw.bar.secretAspects = {}
     W.barRefusesSecretRange = nil
     W.rangedReadableInCombat = nil
@@ -150,6 +154,7 @@ case("out of combat", function()
     step(0.15)
     near(tonumber(text()), 2.091 - 1.166, "the text counts down", 0.15)
     T.check(clip():IsShown(), "the clip band shows on Auto Shot")
+    T.eq(select(4, GetBuildInfo()), 16001, "(on WoW Forever, interface 16001)")
     local barWidth = sw.frame:GetWidth() - 2
     near(clip():GetWidth(), barWidth * 0.5 / 2.091, "its width is the last 0.5 s of the bar")
     near(bar().value / bar().max, 1.166 / 2.091, "the bar is filled by the time passed", 0.05)
@@ -259,13 +264,48 @@ case("an interval below the minimum", function()
 end)
 case("an interval above the cap", function()
     twoShots()
-    -- cached 2.091: the cap is 1.25 times that, 2.614.
-    secs(2.5)
-    T.castSucceeded(AUTO)
-    near(sw.measured, 2.5, "2.5 s is under the cap")
+    -- measured 1.8, cached 2.091: the cap is 1.25 times the cached, 2.614.
     secs(2.7)
     T.castSucceeded(AUTO)
-    near(sw.measured, 2.5, "2.7 s is over it: the old one kept")
+    near(sw.measured, 1.8, "2.7 s is over the cap: the old one kept")
+    secs(2.6)
+    T.castSucceeded(AUTO)
+    T.check(sw.measured ~= nil and sw.measured < 2.0, "2.6 s is a late shot: not learned on its own")
+end)
+case("a late shot is not learned; two that agree are", function()
+    twoShots()
+    -- One late interval (2.5 s against 1.8 s, held in between): not learned.
+    step(2.5)
+    T.eq(sw.state, "held", "set up: held")
+    T.castSucceeded(AUTO)
+    near(sw.measured, 1.8, "a single late 2.5 s interval is not learned")
+    near(sw.duration, 1.8, "the bar keeps its length")
+    -- An on-time shot forgets it: a late one after it is a first again.
+    secs(1.8)
+    T.castSucceeded(AUTO)
+    near(sw.measured, 1.8, "an on-time shot")
+    secs(2.4)
+    T.castSucceeded(AUTO)
+    near(sw.measured, 1.8, "one late interval again: not learned (the on-time one reset the count)")
+    -- Two late ones in a row that agree within LATE_AGREE (0.2 s): the longer.
+    secs(2.5)
+    T.castSucceeded(AUTO)
+    near(sw.measured, 2.5, "2.4 s then 2.5 s: the longer one is learned")
+    near(sw.duration, 2.5, "and the bar follows")
+    -- Two late ones that disagree: neither.
+    fresh()
+    twoShots()
+    secs(2.2)
+    T.castSucceeded(AUTO)
+    secs(2.55)
+    T.castSucceeded(AUTO)
+    near(sw.measured, 1.8, "2.2 s then 2.55 s: they disagree, nothing learned")
+    -- An interval just over the duration (jitter) is not late.
+    fresh()
+    twoShots()
+    secs(1.9)
+    T.castSucceeded(AUTO)
+    near(sw.measured, 1.9, "1.9 s against 1.8 s: within the slack, learned at once")
 end)
 case("the cap with no cached speed", function()
     combatRun()
@@ -282,16 +322,24 @@ case("the cap with no cached speed", function()
     -- With a measured interval (and no cached speed) the cap is 1.5 times it,
     -- and MAX_SHOT no longer applies. Measured 4.0: the cap is 6.0.
     -- 5.5 is over MAX_SHOT (5.0) but under 6.0: accepted only by the 1.5 rule.
+    -- Both are late shots, so two in a row are needed (a slower cycle).
     secs(5.5)
     T.castSucceeded(AUTO)
-    near(sw.measured, 5.5, "5.5 s: over MAX_SHOT but under 1.5 x 4.0, accepted")
+    near(sw.measured, 4.0, "5.5 s: late, not learned yet")
+    secs(5.5)
+    T.castSucceeded(AUTO)
+    near(sw.measured, 5.5, "5.5 s twice: over MAX_SHOT but under 1.5 x 4.0, accepted")
     -- Measured 5.5: the cap is 8.25. 8.0 is under it and 8.5 over it.
+    secs(8.5)
+    T.castSucceeded(AUTO)
     secs(8.5)
     T.castSucceeded(AUTO)
     near(sw.measured, 5.5, "8.5 s: over 1.5 x 5.5 (8.25), rejected")
     secs(8.0)
     T.castSucceeded(AUTO)
-    near(sw.measured, 8.0, "8.0 s: under 8.25, accepted")
+    secs(8.0)
+    T.castSucceeded(AUTO)
+    near(sw.measured, 8.0, "8.0 s twice: under 8.25, accepted")
 end)
 case("the 1.5 times cap below MAX_SHOT", function()
     combatRun()
@@ -308,7 +356,10 @@ case("the 1.5 times cap below MAX_SHOT", function()
     near(sw.measured, 2.0, "3.5 s: under MAX_SHOT, over 1.5 x 2.0, rejected")
     secs(2.9)
     T.castSucceeded(AUTO)
-    near(sw.measured, 2.9, "2.9 s: under 3.0, accepted")
+    near(sw.measured, 2.0, "2.9 s: late, not learned yet")
+    secs(2.9)
+    T.castSucceeded(AUTO)
+    near(sw.measured, 2.9, "2.9 s twice: under 3.0, accepted")
 end)
 case("a wand shot and an Auto Shot are not one pair", function()
     combatRun(WAND)
@@ -515,6 +566,46 @@ case("ending", function()
     T.eq(sw.state, "running", "running")
 end)
 
+case("a last shot just after STOP", function()
+    T.autoRepeat(AUTO)
+    T.castSucceeded(AUTO)
+    secs(1.9)
+    T.autoRepeat(nil)
+    T.eq(sw.state, "ending", "STOP ends it")
+    secs(0.2)
+    T.castSucceeded(AUTO)
+    T.eq(sw.state, "ending", "the last shot 0.2 s after STOP is not a new run")
+    near(sw.lastShot, GetTime(), "but it is recorded as the last shot")
+    -- Just inside and just outside the window.
+    fresh()
+    T.autoRepeat(AUTO)
+    T.castSucceeded(AUTO)
+    T.autoRepeat(nil)
+    secs(S.STOP_GRACE - 0.01)
+    T.castSucceeded(AUTO)
+    T.eq(sw.state, "ending", "inside the window")
+    fresh()
+    T.autoRepeat(AUTO)
+    T.castSucceeded(AUTO)
+    T.autoRepeat(nil)
+    secs(S.STOP_GRACE + 0.01)
+    T.castSucceeded(AUTO)
+    T.eq(sw.state, "running", "outside it: a new run")
+    -- Another spell's shot after STOP is a new run.
+    fresh()
+    T.autoRepeat(AUTO)
+    T.castSucceeded(AUTO)
+    T.autoRepeat(nil)
+    secs(0.1)
+    T.castSucceeded(WAND)
+    T.eq(sw.state, "running", "a different spell: a new run")
+    T.eq(sw.spell, WAND, "with its spell")
+    -- No STOP at all (a missed START after a reload): a shot starts a run.
+    fresh()
+    T.castSucceeded(AUTO)
+    T.eq(sw.state, "running", "a shot with no STOP before it starts a run")
+end)
+
 -- 12. Loading screen -----------------------------------------------------------------------
 case("a loading screen", function()
     T.autoRepeat(AUTO)
@@ -715,6 +806,30 @@ case("equipment changed", function()
     near(sw.cached, 2.0, "a secret speed doesn't touch the cache")
 end)
 
+case("a trinket swap keeps the cache", function()
+    combatRun()
+    secs(1.8)
+    T.castSucceeded(AUTO)
+    near(sw.measured, 1.8, "set up: measured")
+    near(sw.cached, 2.091, "set up: cached")
+    secs(1.8)
+    T.fire("PLAYER_EQUIPMENT_CHANGED", 13, false)
+    near(sw.cached, 2.091, "a trinket (slot 13): the cache stays, in combat")
+    near(sw.measured, 1.8, "and the measurement")
+    T.castSucceeded(AUTO)
+    near(sw.measured, 1.8, "and the next interval still measures")
+    for _, slot in ipairs({ 16, 17, 18 }) do
+        fresh()
+        combatRun()
+        T.fire("PLAYER_EQUIPMENT_CHANGED", slot, false)
+        T.eq(sw.cached, nil, "slot " .. slot .. ": the cache goes")
+    end
+    fresh()
+    combatRun()
+    T.fire("PLAYER_EQUIPMENT_CHANGED", Secret.new(13), false)
+    T.eq(sw.cached, nil, "an unreadable slot is taken as a weapon")
+end)
+
 -- 15. Turning off ---------------------------------------------------------------------------------
 case("turning off", function()
     T.autoRepeat(AUTO)
@@ -743,6 +858,33 @@ case("turning off", function()
     F.bus.Fire("LIMITS_CHANGED")
     T.eq(sw.frame:GetWidth(), 200, "and a limit change")
     T.eq(ns.shot.frame:GetHeight() > 0, true, "the frame has a size while hidden")
+end)
+case("turned on while a ranged spell is on", function()
+    db.shot.enabled = false
+    ns.Apply()
+    T.autoRepeat(AUTO)
+    T.eq(sw.state, "hidden", "set up: off, Auto Shot on")
+    db.shot.enabled = true
+    ns.Apply()
+    T.check(sw.frame:IsShown(), "turned on: the bar is there at once")
+    T.eq(sw.state, "waiting", "waiting for the shot")
+    T.eq(sw.spell, AUTO, "for Auto Shot")
+    -- A profile switch to one with the bar on does the same.
+    T.autoRepeat(nil)
+    db.shot.enabled = false
+    ns.Apply()
+    T.autoRepeat(WAND)
+    db.shot.enabled = true
+    F.bus.Fire("PROFILE_CHANGED")
+    T.eq(sw.state, "waiting", "a profile switch: waiting")
+    T.eq(sw.spell, WAND, "for the wand")
+    -- Nothing on: nothing shown.
+    T.autoRepeat(nil)
+    db.shot.enabled = false
+    ns.Apply()
+    db.shot.enabled = true
+    ns.Apply()
+    T.eq(sw.state, "hidden", "nothing on: hidden")
 end)
 case("a client without UNIT_RANGEDDAMAGE", function()
     W.unknownEvents = { UNIT_RANGEDDAMAGE = true }
@@ -803,6 +945,108 @@ case("missing globals", function()
             T.check(at == nil, "ShotBar.lua doesn't use " .. name)
         end
     end
+end)
+
+-- 17b. Secret answers, no speed, Forever -------------------------------------------------------------
+case("IsAutoRepeatSpell secret in combat", function()
+    W.autoRepeatSecret = true
+    T.enterCombat()
+    T.autoRepeat(AUTO) -- raises here if the secret answer is used
+    T.castSucceeded(AUTO)
+    T.eq(sw.state, "running", "the shot runs it: the events are enough")
+    T.eq(sw.spell, AUTO, "with its spell")
+    W.autoRepeat = nil -- the STOP never came, and the game's answer is hidden
+    step(3.0)
+    T.eq(sw.state, "held", "nothing says it ended: held after the duration")
+    step(6.5)
+    T.eq(sw.state, "held", "still held 9.5 s after the shot")
+    step(1.0)
+    T.check(over(), "ended by QUIET_MAX, got " .. sw.state)
+    -- START alone: the spell is not known, the run waits, then ends the same way.
+    fresh()
+    W.autoRepeatSecret = true
+    T.enterCombat()
+    T.autoRepeat(AUTO)
+    T.eq(sw.state, "waiting", "START alone: waiting")
+    T.eq(sw.spell, nil, "the spell is not known from a secret answer")
+    W.autoRepeat = nil
+    step(9.5)
+    T.eq(sw.state, "waiting", "waiting at 9.5 s")
+    step(1.0)
+    T.check(over(), "ended by QUIET_MAX, got " .. sw.state)
+end)
+case("every spell ID secret in a whole combat run", function()
+    -- Documented behaviour: with no readable spell ID there is no shot to
+    -- time. START opens the bar (waiting, empty); it never fills; a STOP or
+    -- QUIET_MAX ends it. Nothing raises.
+    T.enterCombat()
+    T.autoRepeat(AUTO)
+    T.eq(sw.state, "waiting", "START opens the bar")
+    for _ = 1, 5 do
+        secs(1.8)
+        T.castSucceeded(Secret.new(AUTO))
+        T.fire("UNIT_SPELLCAST_START", "player", "G9", Secret.new(AIMED))
+    end
+    T.eq(sw.state, "waiting", "no shot is ever seen: still waiting")
+    T.eq(sw.lastShot, nil, "no shot recorded")
+    T.eq(bar().value, 0, "the bar stays empty")
+    T.autoRepeat(nil)
+    T.eq(sw.state, "ending", "STOP ends it")
+    -- A missed STOP: QUIET_MAX ends it.
+    fresh()
+    T.enterCombat()
+    T.autoRepeat(AUTO)
+    T.castSucceeded(Secret.new(AUTO))
+    W.autoRepeat = nil
+    step(0.5)
+    T.check(over(), "a plain false ends it as before, got " .. sw.state)
+end)
+case("a ranged speed of 0 (no ranged weapon)", function()
+    W.player.rangedSpeed = 0
+    T.fire("PLAYER_EQUIPMENT_CHANGED", 18, false)
+    T.eq(sw.cached, nil, "0 is not cached")
+    T.autoRepeat(AUTO)
+    T.castSucceeded(AUTO)
+    T.eq(sw.state, "running", "the bar runs")
+    T.eq(sw.source, nil, "no source")
+    T.eq(sw.duration, nil, "no duration")
+    step(0.5)
+    T.eq(bar().value, 0, "an empty bar, no error")
+    T.check(not clip():IsShown(), "no clip band")
+    secs(1.4)
+    T.castSucceeded(AUTO)
+    near(sw.measured, 1.9, "two shots still measure a length")
+    T.eq(sw.source, "measured", "which the bar then uses")
+end)
+case("WoW Forever", function()
+    T.eq(select(4, GetBuildInfo()), 16001, "interface 16001")
+    T.eq(S.ClipAvailable(), true, "the clip mark is available")
+    T.autoRepeat(AUTO)
+    T.castSucceeded(AUTO)
+    T.check(clip():IsShown(), "the clip band draws on Auto Shot")
+    db.shot.clipMark = false
+    ns.Apply()
+    T.check(not clip():IsShown(), "and goes with the setting")
+end)
+case("the clip mark never draws on the default client", function()
+    W.forever = false
+    T.eq(select(4, GetBuildInfo()), 120105, "interface 120105")
+    T.eq(S.ClipAvailable(), false, "not available")
+    T.eq(db.shot.clipMark, true, "set up: the saved setting is on")
+    T.autoRepeat(AUTO)
+    T.castSucceeded(AUTO)
+    T.eq(sw.state, "running", "running")
+    near(sw.duration, 2.091, "with a plain duration")
+    T.check(not clip():IsShown(), "no clip band, whatever the setting")
+    step(1.0)
+    T.check(not clip():IsShown(), "still none")
+    -- An unreadable interface number counts as not Forever.
+    local getBuildInfo = _G.GetBuildInfo
+    _G.GetBuildInfo = function() return "1", "1", "x", Secret.new(16001) end
+    T.eq(S.ClipAvailable(), false, "a secret interface number: not available, no error")
+    _G.GetBuildInfo = nil
+    T.eq(S.ClipAvailable(), false, "no GetBuildInfo: not available")
+    _G.GetBuildInfo = getBuildInfo
 end)
 
 -- 18. Settings and Edit Mode --------------------------------------------------------------------------------
@@ -904,5 +1148,32 @@ case("font cap", function()
     T.eq(s30, 13, "a tall bar lets the 130% text grow")
     Th.SetFrameText(was)
 end)
+
+-- 20. The default client (120105): no clip option ------------------------------------------------
+-- A world of its own: the settings page is built when the addon loads.
+do
+    T.reset()
+    _G.GameTooltip = T.newObject("GameTooltip", "GameTooltip")
+    _G.PlayerCastingBarFrame = T.newObject("Frame", "PlayerCastingBarFrame", UIParent)
+    _G.GetUnitEmpowerHoldAtMaxTime = function() return 500 end
+    T.world.units.player = { name = "Tester", class = "HUNTER", isPlayer = true, health = 10, maxHealth = 10 }
+    T.world.player.rangedSpeed = 2.091
+    T.addon("Fathom_Units")
+    local F2 = T.loadAddon("Fathom", { modulesOn = true })
+    T.login()
+    local ns2 = T.world.addons.Fathom_Units.ns
+    T.eq(select(4, GetBuildInfo()), 120105, "the default client")
+    local keys = {}
+    for _, o in ipairs(F2.settingsPages.Units.options) do
+        if o.key and o.key:find("^shot%.") then keys[#keys + 1] = o.key end
+    end
+    T.eq(table.concat(keys, ","), "shot.enabled,shot.width,shot.height,shot.showTime",
+        "the clip option is not on the settings page")
+    T.eq(ns2.host:GetDB().shot.clipMark, true, "the saved setting stays on")
+    T.autoRepeat(75)
+    T.castSucceeded(75)
+    T.eq(ns2.shot.state, "running", "running")
+    T.check(not ns2.shot.band:IsShown(), "and no clip band")
+end
 
 T.done("shot")
