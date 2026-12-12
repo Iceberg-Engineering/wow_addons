@@ -818,7 +818,7 @@ case("a trinket swap keeps the cache", function()
     near(sw.measured, 1.8, "and the measurement")
     T.castSucceeded(AUTO)
     near(sw.measured, 1.8, "and the next interval still measures")
-    for _, slot in ipairs({ 16, 17, 18 }) do
+    for _, slot in ipairs({ 16, 17, 18, 20, 23 }) do
         fresh()
         combatRun()
         T.fire("PLAYER_EQUIPMENT_CHANGED", slot, false)
