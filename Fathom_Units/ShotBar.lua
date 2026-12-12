@@ -21,6 +21,18 @@
 -- yet), "running", "held" (full, waiting for a late shot) and "ending"
 -- (held for a moment, then faded out).
 --
+-- A shot learned as the shot speed must be on time: an interval that ends a
+-- "held" cycle (the shot was late, with a plain duration known) is not
+-- learned. Only when two late intervals in a row agree within LATE_AGREE
+-- seconds is the longer one learned, so a real attack-speed slow still
+-- adjusts the bar.
+--
+-- A shot that arrives within STOP_GRACE seconds after STOP_AUTOREPEAT_SPELL,
+-- for the run's own spell, is that run's last shot, not a new run.
+--
+-- The clip mark is for WoW Forever only (interface below 20000): on the
+-- 12.x client it never draws, whatever the saved setting.
+--
 -- A missed STOP event must not leave the bar up. While waiting, held, or
 -- running without a plain duration, every CHECK_EVERY seconds the game is
 -- asked whether the spell is still on (a plain false ends the run), and a run
@@ -49,10 +61,15 @@ ShotBar.MIN_SHOT = 0.5 -- the shortest interval accepted as a measurement
 ShotBar.MAX_SHOT = 5.0 -- the cap used only when nothing is cached or measured
 ShotBar.CAP_CACHED = 1.25 -- an interval may be this many times the cached speed
 ShotBar.CAP_MEASURED = 1.5 -- an interval may be this many times the last measured one
+ShotBar.LATE_SLACK = 0.15 -- an interval this many seconds over the known duration is a late shot
+ShotBar.LATE_AGREE = 0.2 -- two late intervals this close (seconds) agree: the longer one is learned
+ShotBar.STOP_GRACE = 0.5 -- a shot this soon after a STOP is that run's last shot
 
 local SPELLS, CLIP, HOLD, FADE = ShotBar.SPELLS, ShotBar.CLIP, ShotBar.HOLD, ShotBar.FADE
 local MIN_SHOT, MAX_SHOT = ShotBar.MIN_SHOT, ShotBar.MAX_SHOT
 local CAP_CACHED, CAP_MEASURED = ShotBar.CAP_CACHED, ShotBar.CAP_MEASURED
+local LATE_SLACK, LATE_AGREE, STOP_GRACE = ShotBar.LATE_SLACK, ShotBar.LATE_AGREE, ShotBar.STOP_GRACE
+local WEAPON_SLOTS = { [16] = true, [17] = true, [18] = true } -- main hand, off hand, ranged
 local AUTO_SHOT = 75
 local TEXT_EVERY = 0.1 -- seconds between time text updates
 local CHECK_EVERY = 0.25 -- seconds between "is it still on?" checks
@@ -64,6 +81,23 @@ local EVENTS = {
     "START_AUTOREPEAT_SPELL", "STOP_AUTOREPEAT_SPELL", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED",
     "PLAYER_EQUIPMENT_CHANGED",
 }
+
+-- The clip mark is for WoW Forever only (interface below 20000). The build's
+-- interface number is read through the secret helpers; unreadable counts as
+-- not Forever. Read each time: it is cheap, and a client never changes.
+function ShotBar.ClipAvailable()
+    local get = _G.GetBuildInfo
+    if type(get) ~= "function" then return false end
+    local iface = number(select(4, get()))
+    return iface ~= nil and iface < 20000
+end
+
+-- The player's ranged speed as the game gives it: a number, a secret, or nil
+-- (no ranged weapon, or no such function).
+local function rangedSpeed()
+    if type(UnitRangedDamage) ~= "function" then return nil end
+    return UnitRangedDamage("player")
+end
 
 -- Is this spell on auto-repeat? true or false when the game says so as a
 -- plain boolean, nil when it can't be asked or the answer is unclear.
@@ -184,7 +218,7 @@ end
 -- Reads the ranged speed; keeps it as the cache when it is a readable number
 -- above 0. Returns that number, or nil.
 function ShotBar:Cache()
-    local speed = number(UnitRangedDamage and UnitRangedDamage("player"))
+    local speed = number(rangedSpeed())
     if speed and speed > 0 then
         self.cached = speed
         return speed
@@ -197,7 +231,7 @@ end
 -- and is never compared, stored or formatted.
 function ShotBar:Pick()
     local bar = self.bar
-    local speed = UnitRangedDamage and UnitRangedDamage("player")
+    local speed = rangedSpeed()
     local plain = number(speed)
     if plain and plain > 0 then
         self.cached = plain
@@ -221,12 +255,33 @@ function ShotBar:Pick()
 end
 
 -- An interval between two shots that counts as the shot speed (nil if not).
+-- A late shot (the interval is over the known plain duration by LATE_SLACK,
+-- as when the bar was held) is not learned on its own: the first one is
+-- remembered (lateInterval); a second in a row within LATE_AGREE of it
+-- teaches the longer of the two. An on-time shot forgets the remembered one.
 function ShotBar:Interval(now)
-    if not (self.prevOK and self.lastShot) or self.foreign then return nil end
+    if not (self.prevOK and self.lastShot) or self.foreign then
+        self.lateInterval = nil
+        return nil
+    end
     local interval = now - self.lastShot
     local cap = self.cached and self.cached * CAP_CACHED or self.measured and self.measured * CAP_MEASURED or MAX_SHOT
-    if interval >= MIN_SHOT and interval <= cap then return interval end
-    return nil
+    if not (interval >= MIN_SHOT and interval <= cap) then
+        self.lateInterval = nil
+        return nil
+    end
+    local d = self.duration
+    if d and interval > d + LATE_SLACK then
+        local before = self.lateInterval
+        if before and math.abs(interval - before) <= LATE_AGREE then
+            self.lateInterval = nil
+            return math.max(interval, before)
+        end
+        self.lateInterval = interval
+        return nil
+    end
+    self.lateInterval = nil
+    return interval
 end
 
 ---------------------------------------------------------------------------
@@ -237,7 +292,7 @@ end
 -- the cycle shows.
 function ShotBar:Marks()
     local state = self.state
-    local on = self:Settings().clipMark and self.spell == AUTO_SHOT and self.duration ~= nil
+    local on = ShotBar.ClipAvailable() and self:Settings().clipMark and self.spell == AUTO_SHOT and self.duration ~= nil
         and (state == "running" or state == "held")
     on = on and true or false
     self.band:SetShown(on)
@@ -347,6 +402,7 @@ end
 function ShotBar:StartRun(spell)
     local previous = self.spell
     self.measured, self.prevOK, self.foreign, self.dim = nil, false, false, false
+    self.lateInterval, self.stoppedAt = nil, nil
     self.frame:SetAlpha(1)
     self.spell = spell
     if not spell then self.spell = activeSpell() end
@@ -379,11 +435,15 @@ end
 -- A shot went. The interval to the one before it is used only when nothing
 -- else was cast in between (Aimed Shot, Multi-Shot) and it is plausible.
 function ShotBar:Shot(id)
-    local state = self.state
+    local state, now = self.state, GetTime()
+    if state == "ending" and self.stoppedAt and id == self.spell and now - self.stoppedAt <= STOP_GRACE then
+        -- The run's last shot, arriving just after the STOP: not a new run.
+        self.lastShot, self.quietSince, self.prevOK, self.foreign = now, now, true, false
+        return
+    end
     if state == "hidden" or state == "ending" then self:StartRun(id) end
-    local now = GetTime()
     local same = self.spell == id
-    if not same then self.measured = nil end
+    if not same then self.measured, self.lateInterval = nil, nil end
     local interval = same and self:Interval(now) or nil
     if interval then self.measured = interval end
     self.foreign, self.prevOK = false, true
@@ -409,7 +469,7 @@ function ShotBar:Refresh()
     self:Paint()
 end
 
-function ShotBar:OnEvent(event, _, _, id)
+function ShotBar:OnEvent(event, unit, _, id)
     if event == "UNIT_SPELLCAST_SUCCEEDED" then
         if readable(id) and SPELLS[id] then -- secret-ok: checked first
             self:Shot(id)
@@ -429,17 +489,24 @@ function ShotBar:OnEvent(event, _, _, id)
             self:Marks()
         end
     elseif event == "STOP_AUTOREPEAT_SPELL" then
+        local state = self.state
+        if state == "waiting" or state == "running" or state == "held" then self.stoppedAt = GetTime() end
         self:End()
     elseif event == "PLAYER_ENTERING_WORLD" then
         self:Reset()
     elseif event == "PLAYER_EQUIPMENT_CHANGED" then
+        -- Only the weapon slots (main hand, off hand, ranged) matter; a
+        -- trinket or armour change leaves everything alone. An unreadable
+        -- slot is taken as a weapon one.
+        local slot = number(unit)
+        if slot and not WEAPON_SLOTS[slot] then return end
         -- The weapon may have changed: the measured interval is the old
         -- weapon's, so it always goes. The cached speed is replaced by the
         -- new one when it can be read, and dropped when it can't (the old
         -- weapon's speed would be wrong).
         -- prevOK goes too: the gap between the last old-weapon shot and the
         -- first new one is never measured.
-        self.measured, self.prevOK = nil, false
+        self.measured, self.prevOK, self.lateInterval = nil, false, nil
         if not self:Cache() then self.cached = nil end
         self:Refresh()
     else -- PLAYER_REGEN_ENABLED, UNIT_RANGEDDAMAGE
@@ -451,6 +518,7 @@ end
 function ShotBar:Reset()
     self:Hide()
     self.lastShot, self.measured, self.spell, self.prevOK, self.foreign = nil, nil, nil, false, false
+    self.lateInterval, self.stoppedAt = nil, nil
     self:Refresh()
     local id = activeSpell()
     if id then self:StartRun(id) end
@@ -469,6 +537,9 @@ function ShotBar:Enable(on)
             self.enabled = true
             self:Hide()
             self:Refresh()
+            -- Turned on while a ranged spell is already on: a run at once.
+            local id = activeSpell()
+            if id then self:StartRun(id) end
         end
     else
         self.enabled = false

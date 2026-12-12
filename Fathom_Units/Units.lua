@@ -246,11 +246,14 @@ for _, e in ipairs({
         tip = L["The bar fills from one shot to the next. When a shot is late (you are moving, casting or out of range), the bar stays full and dims until the shot goes. Ranged only: the game doesn't let addons time melee swings."] },
     shotNeeds({ type = "slider", label = L["Width"], key = "shot.width", step = 2 }),
     shotNeeds({ type = "slider", label = L["Height"], key = "shot.height", step = 1 }),
-    shotNeeds({ type = "toggle", label = L["Auto Shot clip window"], key = "shot.clipMark",
-        tip = L["Hunters only. Marks the last half second before each Auto Shot with a band and a line where it starts. Moving in that part delays the shot, so be standing still by the time the bar reaches the line. It needs your shot speed, which is known out of combat. After a reload in combat it may take a few shots before it shows."] }),
-    shotNeeds({ type = "toggle", label = L["Time left (when known)"], key = "shot.showTime",
-        tip = L["Seconds to your next shot, at the right end of the bar. Like the clip window, it shows only when your shot speed is known."] }),
 }) do options[#options + 1] = e end
+-- The clip window is for WoW Forever only: on other clients the option is not shown.
+if ns.ShotBar.ClipAvailable() then
+    options[#options + 1] = shotNeeds({ type = "toggle", label = L["Auto Shot clip window"], key = "shot.clipMark",
+        tip = L["Hunters only. Marks the last half second before each Auto Shot with a band and a line where it starts. Moving in that part delays the shot, so be standing still by the time the bar reaches the line. It needs your shot speed, which is known out of combat. After a reload in combat it may take a few shots before it shows."] })
+end
+options[#options + 1] = shotNeeds({ type = "toggle", label = L["Time left (when known)"], key = "shot.showTime",
+    tip = L["Seconds to your next shot, at the right end of the bar. It shows only when your shot speed is known."] })
 
 local CLASS_POWER = which("classPower", "Bar shown", L["The game's class power bar stays when you hide the game's player frame. A game bar you hide comes back only after a reload."], true)
 for _, e in ipairs({
