@@ -45,15 +45,6 @@ function Counts.Overlap()
     return nil
 end
 
--- The current character's realm, when readable.
-local function myRealm()
-    local fn = _G.GetNormalizedRealmName
-    if not fn then return nil end
-    local ok, realm = pcall(fn)
-    realm = ok and Plain(realm) or nil
-    return type(realm) == "string" and realm or nil
-end
-
 local function count(v)
     v = Plain(v)
     if type(v) == "number" and v > 0 and v < math.huge then return math.floor(v) end
@@ -61,9 +52,10 @@ local function count(v)
 end
 
 -- The rows for an item, as plain data (no colours, so a theme change needs
--- no new rows): { kind = "character", name, realm (another realm's
--- normalized name, for sorting; else nil), realmLabel (the readable one
--- for the suffix, else realm), class, bags, bank, total }, { kind = "more", n, total },
+-- no new rows): { kind = "character", name, realmKey (the source's grouping
+-- key, for sorting), realmLabel (the suffix text), realmNamed (true when the
+-- label is a real realm name), class, bags, bank, total }; the three realm
+-- fields are nil when there is no suffix. Also { kind = "more", n, total },
 -- { kind = "warband", total }, { kind = "total", total }. Kept by item and
 -- the source's generation: a write to the counts empties the cache.
 local cache, cached, cacheGen = {}, 0, nil
@@ -74,13 +66,12 @@ local function before(a, b)
     if a.isCurrent ~= b.isCurrent then return a.isCurrent end
     if a.total ~= b.total then return a.total > b.total end
     if a.name ~= b.name then return a.name < b.name end
-    return (a.realm or "") < (b.realm or "")
+    return (a.realmKey or "") < (b.realmKey or "")
 end
 
 local function build(itemID)
     local list, warband = Fathom.Inventory.Counts(itemID)
     if list == nil then return nil end
-    local here = myRealm()
     local chars = {}
     for _, c in ipairs(list) do
         local name = type(c) == "table" and Plain(c.name)
@@ -88,13 +79,22 @@ local function build(itemID)
             local bags, bank = count(c.bags), count(c.bank)
             if bags + bank > 0 then
                 local isCurrent = c.isCurrent == true
-                local realm = Plain(c.realm)
-                if isCurrent or type(realm) ~= "string" or realm == "" or realm == here or not here then realm = nil end
-                local label = realm and Plain(c.realmDisplay)
-                if type(label) ~= "string" or label == "" then label = realm end
+                -- A suffix only when the source says the realm differs and
+                -- gave a label to show; the source decides, not this file.
+                local key, label, named
+                if not isCurrent and Plain(c.sameRealm) == false then
+                    label = Plain(c.realmLabel)
+                    if type(label) == "string" and label ~= "" then
+                        named = Plain(c.realmNamed) == true
+                        key = Plain(c.realmKey)
+                        if type(key) ~= "string" or key == "" then key = nil end
+                    else
+                        label = nil
+                    end
+                end
                 local class = Plain(c.class)
                 chars[#chars + 1] = {
-                    kind = "character", name = name, realm = realm, realmLabel = label,
+                    kind = "character", name = name, realmKey = key, realmLabel = label, realmNamed = label and named or nil,
                     class = type(class) == "string" and class or nil,
                     bags = bags, bank = bank, total = bags + bank, isCurrent = isCurrent,
                 }
@@ -171,7 +171,10 @@ function Counts.Lines(itemID)
         local line
         if r.kind == "character" then
             local left = r.name
-            if r.realmLabel then left = left .. ns.Code(dim[1], dim[2], dim[3]) .. "-" .. r.realmLabel .. "|r" end
+            if r.realmLabel then
+                local suffix = r.realmNamed and ("-" .. r.realmLabel) or (" (" .. r.realmLabel .. ")")
+                left = left .. ns.Code(dim[1], dim[2], dim[3]) .. suffix .. "|r"
+            end
             line = { left = left, right = where(r.bags, r.bank), leftColour = classColour(r.class), rightColour = text }
         elseif r.kind == "more" then
             local label = r.n == 1 and L["+1 more character"] or L["+%d more characters"]:format(r.n)

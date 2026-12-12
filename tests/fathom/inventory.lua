@@ -56,6 +56,34 @@ list, warband = Inv.Counts(2589)
 T.eq(list and #list, 1, "list without a warband count")
 T.eq(warband, nil, "no warband count: nil")
 
+-- Entries from a Forever client's store: no realm, but the realm key, its
+-- label, whether it is a name and whether it is this realm. The core passes
+-- every field through unchanged, nil included.
+Inv.SetSource({
+    Counts = function()
+        return {
+            { name = "Aria Surname", realm = nil, realmKey = "server:4001", sameRealm = true, realmLabel = "This realm",
+                realmNamed = false, class = "MAGE", bags = 1, bank = 0, isCurrent = true },
+            { name = "Brom Surname", realm = nil, realmKey = "server:4002", sameRealm = false, realmLabel = "Realm 4002",
+                realmNamed = false, class = "WARRIOR", bags = 0, bank = 2, isCurrent = false },
+            { name = "Cael Surname", realmKey = "server:4003", realmLabel = "Kelso", realmNamed = true, bags = 3, bank = 0 },
+        }, nil
+    end,
+    Generation = function() return 0 end,
+})
+list = Inv.Counts(2589)
+T.eq(list and #list, 3, "Forever entries: every character in the list")
+T.eq(list[1].realm, nil, "Forever entries: no realm")
+T.eq(list[1].realmKey, "server:4001", "Forever entries: the realm key passes through")
+T.eq(list[1].sameRealm, true, "Forever entries: sameRealm true passes through")
+T.eq(list[1].realmLabel, "This realm", "Forever entries: the label passes through")
+T.eq(list[1].realmNamed, false, "Forever entries: realmNamed false passes through (not turned into nil)")
+T.eq(list[2].realmKey, "server:4002", "Forever entries: another server's key")
+T.eq(list[2].sameRealm, false, "Forever entries: sameRealm false passes through (not turned into nil)")
+T.eq(list[2].realmLabel, "Realm 4002", "Forever entries: another server's label")
+T.eq(list[3].realmNamed, true, "Forever entries: a named label")
+T.eq(list[3].sameRealm, nil, "Forever entries: sameRealm nil (no current character) stays nil")
+
 -- Generation follows the source as it goes up.
 Inv.SetSource(first)
 gen = 1

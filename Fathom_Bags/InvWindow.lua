@@ -77,12 +77,6 @@ function W.CountText(n)
     return ""
 end
 
-local function factionName(f)
-    if type(f) ~= "string" then return nil end
-    local loc = _G["FACTION_" .. f:upper()]
-    return type(loc) == "string" and loc or f
-end
-
 ---------------------------------------------------------------------------
 -- Item data
 ---------------------------------------------------------------------------
@@ -145,12 +139,13 @@ end
 -- The list's entries in order: { key, c } (c nil for the warband bank).
 local function entries()
     local out, me = {}, Store.CurrentGUID()
-    for guid, c in pairs(Store.Chars()) do out[#out + 1] = { key = guid, c = c } end
+    for guid, c in pairs(Store.Chars()) do
+        out[#out + 1] = { key = guid, c = c, realmKey = Store.RealmKey(guid, c), lname = c.name:lower() }
+    end
     table.sort(out, function(a, b)
         if (a.key == me) ~= (b.key == me) then return a.key == me end
-        local na, nb = a.c.name:lower(), b.c.name:lower()
-        if na ~= nb then return na < nb end
-        if a.c.realm ~= b.c.realm then return a.c.realm < b.c.realm end
+        if a.lname ~= b.lname then return a.lname < b.lname end
+        if a.realmKey ~= b.realmKey then return a.realmKey < b.realmKey end
         return a.key < b.key
     end)
     if hasWarband() then out[#out + 1] = { key = W.WARBAND } end
@@ -459,6 +454,7 @@ local function drawList(listW)
     local now = time()
     local h = Kit.px(34)
     local list0, n = entries(), 0
+    local mineKey = Store.CurrentRealmKey()
     local others = 0
     for i, e in ipairs(list0) do
         n = i
@@ -488,7 +484,7 @@ local function drawList(listW)
             others = others + (e.key == Store.CurrentGUID() and 0 or 1)
             r.name:SetText(e.c.name)
             classColour(r.name, e.c.class)
-            fitSub(r.sub, e.c.realmDisplay or e.c.realm, W.Age(e.c.updated, now), textW)
+            fitSub(r.sub, (Store.RealmLabel(e.key, e.c, mineKey)), W.Age(e.c.updated, now), textW)
             r.sub:Show()
         else
             r.name:SetText(L["Warband bank"])
@@ -592,8 +588,8 @@ end
 local function drawHeader()
     local c = picked ~= W.WARBAND and Store.Chars()[picked] or nil
     if c then
-        local parts = { c.name, c.realmDisplay or c.realm }
-        local f = factionName(c.faction)
+        local parts = { c.name, (Store.RealmLabel(picked, c)) }
+        local f = Store.FactionName(c.faction)
         if f then parts[#parts + 1] = f end
         header:SetText(table.concat(parts, " · "))
         headerMoney:SetText(c.money and ns.MoneyText(c.money) or "")
@@ -696,7 +692,7 @@ function W.AskForget()
     if not c or picked == Store.CurrentGUID() then return false end
     confirm.guid = picked
     confirm.label:SetText(L["Forget %s (%s)? {name} drops this character's bags and bank until you log in on it again."]
-        :format(c.name, c.realmDisplay or c.realm))
+        :format(c.name, (Store.RealmLabel(picked, c))))
     confirm:SetHeight((confirm.label:GetStringHeight() or 32) + 56)
     confirm:Show()
     return true

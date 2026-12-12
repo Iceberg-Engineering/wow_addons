@@ -6,7 +6,10 @@
 --   FathomInventoryDB = { version = 1, chars = { [guid] = C }, warband = W|nil }
 --   C = { name, realm, realmDisplay, class, faction, money, updated,
 --         bags = Items, bank = Items|nil, bankUpdated }
---         (realm: normalized, no spaces or hyphens, the key compared;
+--         (name: required, the full name where characters have a surname;
+--          realm: optional, normalized, no spaces or hyphens, nil on the
+--          Forever client, which has no realm name (an old entry may hold a
+--          surname there; readers ignore it on that client);
 --          realmDisplay: readable, optional; bank nil: never at a banker)
 --   W = { updated, items = Items }          (the warband bank, stored once)
 --   Items = { [itemID] = count }            (IDs and whole counts only)
@@ -34,6 +37,7 @@ Store.VERSION = 1
 Store.MAX_CHARS = 100
 Store.MAX_ITEMS = 2000
 Store.MAX_COUNT = 1000000
+Store.MAX_MONEY = 1e13 -- copper; a larger saved value is clamped to this
 Store.DELAY = 1 -- seconds: one snapshot for a burst of bag events
 
 local data      -- the checked file (the saved variable itself, unless newer)
@@ -70,25 +74,25 @@ local function checkItems(t)
 end
 Store.CheckItems = checkItems
 
-local function str(v) return type(v) == "string" and v or nil end
 local function time0(v) return finite(v) and v or 0 end
--- A name, realm or class shown in the window and tooltips: a string of at
--- most 64 characters, else nil, with every "|" taken out (no colour codes,
--- textures or links from a hand-edited file). nil when nothing is left.
+-- A name, realm, class or faction shown in the window and tooltips: a string
+-- of at most 64 characters, else nil, with every "|" and control character
+-- taken out (no colour codes, textures, links or line breaks from a
+-- hand-edited file). nil when nothing is left.
 local function text(v)
     if type(v) ~= "string" or #v > 64 then return nil end
-    v = v:gsub("|", "")
+    v = v:gsub("[|%c]", "")
     return v ~= "" and v or nil
 end
 
 local function checkChar(c)
     if type(c) ~= "table" then return nil end
     local name, realm = text(c.name), text(c.realm)
-    if not name or not realm then return nil end
+    if not name then return nil end
     local out = {
         name = name, realm = realm, realmDisplay = text(c.realmDisplay),
-        class = text(c.class), faction = str(c.faction),
-        money = finite(c.money) and c.money >= 0 and math.floor(c.money) or nil,
+        class = text(c.class), faction = text(c.faction),
+        money = finite(c.money) and c.money >= 0 and math.min(Store.MAX_MONEY, math.floor(c.money)) or nil,
         updated = time0(c.updated),
         bags = checkItems(c.bags),
     }
@@ -170,39 +174,115 @@ local function readableRealm()
     return type(realm) == "string" and realm ~= "" and realm or nil
 end
 
--- The normalized realm ("ArgentDawn"): the key realms are compared by.
+-- True on a client where a character has a first name and a surname (the
+-- Forever client): the interface number is below 20000 and the game gives
+-- no realm name (an out-of-date addon on Classic Era is not taken for it).
+-- UnitName's second value is then the surname, not a realm. A realm name
+-- reading "" or nil, or a missing function, counts as empty. Worked out
+-- once and kept only when both realm names were plain (readable) reads; a
+-- secret one counts as empty for that call but is not kept, nor is an
+-- unreadable interface number.
+local surnameClient
+function Store.SurnameClient()
+    if surnameClient ~= nil then return surnameClient end
+    local get = _G.GetBuildInfo
+    if type(get) ~= "function" then return false end
+    local _, _, _, iface = get()
+    iface = plain(iface)
+    if type(iface) ~= "number" then return false end
+    local result, readable = false, true
+    if iface < 20000 then
+        result = true
+        for _, name in ipairs({ "GetNormalizedRealmName", "GetRealmName" }) do
+            local f = _G[name]
+            if type(f) == "function" then
+                local raw = f()
+                if Fathom.Secret.IsSecret(raw) then
+                    readable = false
+                elseif raw ~= nil and raw ~= "" then
+                    result = false
+                end
+            end
+        end
+    end
+    if readable then surnameClient = result end
+    return result
+end
+
+local function plainString(v)
+    v = plain(v)
+    return type(v) == "string" and v ~= "" and v or nil
+end
+
+-- The character's name: first name, and on a surname client the surname too
+-- ("First Surname"). nil when the first name cannot be read. The second
+-- value is true when no surname was found and a read of it was secret (not
+-- merely empty).
+function Store.PlayerName()
+    local first = plainString((UnitName("player")))
+    if not first then return nil end
+    if not Store.SurnameClient() then return text(first), false end
+    local hidden = false
+    local function read(v)
+        if Fathom.Secret.IsSecret(v) then hidden = true end
+        return plainString(v)
+    end
+    local _, second = UnitName("player")
+    local surname = read(second)
+    if not surname and type(UnitFullName) == "function" then
+        local _, s2 = UnitFullName("player")
+        surname = read(s2)
+    end
+    if not surname and type(_G.GetUnitName) == "function" then
+        local full = read(_G.GetUnitName("player", true))
+        local prefix = first .. " "
+        if full and full:sub(1, #prefix) == prefix then
+            surname = plainString(full:sub(#prefix + 1))
+        end
+    end
+    if surname then return text(first .. " " .. surname) or text(first), false end
+    return text(first), hidden
+end
+
+-- The normalized realm ("ArgentDawn"): nil when there is none. On a surname
+-- client UnitFullName's second value is a surname, so it is not used.
 local function realmName()
     local realm
-    if type(GetNormalizedRealmName) == "function" then realm = plain(GetNormalizedRealmName()) end
-    if type(realm) ~= "string" or realm == "" then
+    if type(GetNormalizedRealmName) == "function" then realm = plainString(GetNormalizedRealmName()) end
+    if not realm then
         realm = readableRealm()
-        realm = realm and (realm:gsub("[%s%-]", "")) or nil
+        realm = realm and plainString((realm:gsub("[%s%-]", ""))) or nil
     end
-    if (type(realm) ~= "string" or realm == "") and type(UnitFullName) == "function" then
-        realm = plain((select(2, UnitFullName("player"))))
+    if not realm and not Store.SurnameClient() and type(UnitFullName) == "function" then
+        realm = plainString((select(2, UnitFullName("player"))))
     end
-    return type(realm) == "string" and realm or ""
+    return realm
 end
 
 -- The money the game reports now, in copper: plain, finite, not negative,
--- whole. nil when it cannot be read. Independent of the character's name.
+-- whole, at most MAX_MONEY. nil when it cannot be read. Independent of the
+-- character's name.
 function Store.LiveMoney()
     local money = type(GetMoney) == "function" and plain(GetMoney()) or nil
-    return finite(money) and money >= 0 and math.floor(money) or nil
+    return finite(money) and money >= 0 and math.min(Store.MAX_MONEY, math.floor(money)) or nil
 end
 
 -- The character as the game reports it now, as the entry current() would
--- make but not stored anywhere: { name, class, realm, realmDisplay, money },
--- or nil when the name is not readable. For a reader whose own character is
--- missing from the store (a newer file; a first login in combat).
+-- make but not stored anywhere: { name, surnameUnreadable, class, realm, realmDisplay, faction,
+-- money }, or nil when the name is not readable. For a reader whose own
+-- character is missing from the store (a newer file; a first login in
+-- combat).
 function Store.Identity()
-    local name = text(plain(UnitName("player")))
-    if not name or name == "" then return nil end
+    local name, unreadable = Store.PlayerName()
+    if not name then return nil end
+    local factionOf = _G.UnitFactionGroup
+    local faction = type(factionOf) == "function" and text(plainString((factionOf("player")))) or nil
     return {
-        name = name,
+        name = name, surnameUnreadable = unreadable,
         class = text(plain((select(2, UnitClass("player"))))),
-        realm = text(realmName()) or "",
+        realm = text(realmName()),
         realmDisplay = text(readableRealm()),
+        faction = faction,
         money = Store.LiveMoney(),
     }
 end
@@ -246,11 +326,19 @@ local function current()
         c = { bags = {} }
         data.chars[guid] = c
     end
-    c.name, c.realm, c.realmDisplay = id.name, id.realm, id.realmDisplay
+    -- An unreadable surname leaves only the first name: keep a stored
+    -- "First Surname" rather than cut it down to "First".
+    local prefix = id.name .. " "
+    if not (id.surnameUnreadable and c.name and c.name:sub(1, #prefix) == prefix) then
+        c.name = id.name
+    end
+    -- One unreadable realm does not wipe a good one (a surname client has
+    -- none, and clears what an old entry held).
+    if id.realm or Store.SurnameClient() then
+        c.realm, c.realmDisplay = id.realm, id.realmDisplay
+    end
     c.class = id.class or c.class
-    local factionOf = _G.UnitFactionGroup
-    local faction = type(factionOf) == "function" and plain((factionOf("player"))) or nil
-    c.faction = type(faction) == "string" and faction or c.faction
+    c.faction = id.faction or c.faction
     if id.money then c.money = id.money end
     c.updated = time()
     trim(data.chars, guid)
@@ -313,20 +401,79 @@ end
 -- Reading (Fathom.Inventory's source, and the window)
 ---------------------------------------------------------------------------
 
--- A new list of { name, realm, realmDisplay, class, bags, bank, isCurrent } per character
--- holding the item, and the warband bank's count or nil.
+local L = host.L
+
+-- The key characters are told apart by realm with; never stored. c may be
+-- nil. On a surname client a stored realm is a surname and is never used.
+function Store.RealmKey(guid, c)
+    local realm = text(c and c.realm)
+    if not Store.SurnameClient() and realm then return "realm:" .. realm end
+    if type(guid) == "string" then
+        local id = guid:match("^Player%-(%d+)%-")
+        if id and #id <= 10 then return "server:" .. id end
+    end
+    return "guid:" .. tostring(guid)
+end
+
+function Store.CurrentRealmKey()
+    local me = Store.CurrentGUID()
+    if not me then return nil end
+    return Store.RealmKey(me, Store.Chars()[me] or Store.Identity())
+end
+
+-- true: the same realm as the character you play; false: another; nil: not
+-- known. currentKey: the current key, when the caller has it already.
+function Store.SameRealm(guid, c, currentKey)
+    currentKey = currentKey or Store.CurrentRealmKey()
+    if currentKey == nil then return nil end
+    return Store.RealmKey(guid, c) == currentKey
+end
+
+-- The realm as text, and whether it is a real name (true) or a stand-in.
+-- A third value ranks the label: 3 a readable realmDisplay, 2 the bare
+-- stored realm, 1 a stand-in.
+function Store.RealmLabel(guid, c, currentKey)
+    local display = text(c and c.realmDisplay)
+    if display then return display, true, 3 end
+    local realm = text(c and c.realm)
+    if not Store.SurnameClient() and realm then return realm, true, 2 end
+    if Store.SameRealm(guid, c, currentKey) == true then return L["This realm"], false, 1 end
+    local id = Store.RealmKey(guid, c):match("^server:(%d+)$")
+    if id then return L["Realm %s"]:format(id), false, 1 end
+    return L["Another realm"], false, 1
+end
+
+-- The faction as the player reads it ("Horde"), or the value itself.
+function Store.FactionName(f)
+    f = text(f)
+    if not f then return nil end
+    local loc = _G["FACTION_" .. f:upper()]
+    return type(loc) == "string" and loc or f
+end
+
+-- A new list of { name, realm, realmDisplay, realmKey, sameRealm, realmLabel,
+-- realmNamed, class, bags, bank, isCurrent } per character holding the item,
+-- and the warband bank's count or nil. realm is nil on a surname client.
+
 function Store.Counts(itemID)
     local list = {}
     itemID = tonumber(itemID)
     if not data or not itemID then return list, nil end
     local me = Store.CurrentGUID()
+    local surname = Store.SurnameClient()
+    local mineKey = Store.CurrentRealmKey()
     for guid, c in pairs(data.chars) do
         local b = c.bags[itemID] or 0
         local k = c.bank and c.bank[itemID] or 0
         if b + k > 0 then
+            local key = Store.RealmKey(guid, c)
+            local label, named = Store.RealmLabel(guid, c, mineKey)
+            local same
+            if mineKey ~= nil then same = key == mineKey end
             list[#list + 1] = {
-                name = c.name, realm = c.realm, realmDisplay = c.realmDisplay, class = c.class,
-                bags = b, bank = k, isCurrent = guid == me,
+                name = c.name, realm = (not surname) and c.realm or nil, realmDisplay = c.realmDisplay,
+                realmKey = key, sameRealm = same, realmLabel = label, realmNamed = named,
+                class = c.class, bags = b, bank = k, isCurrent = guid == me,
             }
         end
     end

@@ -26,7 +26,7 @@ local SECRET_APIS = {
     UnitCastingInfo = { except = { [6] = true, [10] = true, [11] = true } },
     UnitChannelInfo = { except = { [6] = true, [9] = true, [10] = true, [11] = true } },
     UnitCastingDuration = true, UnitChannelDuration = true,
-    UnitName = true, UnitFullName = true, UnitClass = { [1] = true, [2] = true }, UnitGroupRolesAssigned = true,
+    UnitName = true, UnitFullName = true, GetUnitName = true, UnitClass = { [1] = true, [2] = true }, UnitGroupRolesAssigned = true,
     UnitGUID = true, UnitIsUnit = true, UnitRace = true, GetGuildInfo = true,
     UnitThreatSituation = true, UnitDetailedThreatSituation = true, GetRaidTargetIndex = true,
     UnitPowerType = { [1] = true },

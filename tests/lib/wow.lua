@@ -1584,6 +1584,7 @@ function T.reset()
         editModeSetup = {},   -- EditModeFrameSetup's steps, in order (T.enterEditMode)
         hiders = {},          -- every Fathom.HideGame hider made (T.checkHeldParents)
         loggedIn = false,
+        forever = false,      -- WoW Forever's name API (T.installForever)
         secureCalls = {},     -- calls to protected functions while in combat
         auraContainers = {},  -- every AuraContainer made (newAuraContainer)
         auraButtons = {},     -- every button they made
@@ -2090,7 +2091,11 @@ function T.reset()
         return f
     end
     _G.GetFonts = nil
-    _G.GetBuildInfo = function() return "12.0.5", "1", "Nov 2026", 120105 end
+    -- W.forever (T.installForever) is the WoW Forever client: read at call time.
+    _G.GetBuildInfo = function()
+        if W.forever then return "1.60.1", "71309", "Dec  4 2026", 16001 end
+        return "12.0.5", "1", "Nov 2026", 120105
+    end
 
     -- Units
     local function unit(u) return W.units[u] end
@@ -2107,15 +2112,27 @@ function T.reset()
         local d = unit(u) or (u == "player" and W.player)
         if not d then return nil end
         local secret = W.identitySecret and u ~= "player"
+        -- Forever: value 2 is the surname (nil without one), not a realm.
+        if W.forever then
+            return Secret.maybe(secret, d.name), d.surname ~= nil and Secret.maybe(secret, d.surname) or nil
+        end
         return Secret.maybe(secret, d.name), Secret.maybe(secret, d.realm)
     end
     _G.UnitGUID = function(u)
         local d = unit(u) or (u == "player" and W.player)
         if not d then return nil end
         -- d.guid, or one made from the name.
+        if W.forever then
+            return Secret.maybe(W.identitySecret and u ~= "player",
+                d.guid or ("Player-" .. (d.serverID or 4001) .. "-" .. tostring(d.name)))
+        end
         return Secret.maybe(W.identitySecret and u ~= "player", d.guid or ("Player-1-" .. tostring(d.name)))
     end
-    _G.UnitFullName = function(u) local n, r = _G.UnitName(u) return n, r or W.player.realm end
+    _G.UnitFullName = function(u)
+        local n, r = _G.UnitName(u)
+        if W.forever then return n, r end
+        return n, r or W.player.realm
+    end
     _G.UnitClass = function(u)
         local d = unit(u) or (u == "player" and W.player)
         if not d then return nil end
@@ -3543,6 +3560,29 @@ function T.loadStandalone(name, opts)
         return spec.module .. "/" .. file
     end
     return T.loadAddon(name, o)
+end
+
+-- The WoW Forever client's name API (interface 16001); call it after
+-- T.reset. W.forever = true; UnitName and UnitFullName give the name and
+-- the surname (W.player.surname, d.surname on a unit; value 2 is not a
+-- realm); GetUnitName gives "Name Surname" (or the name) whatever
+-- showServer is; GetRealmName and GetNormalizedRealmName give "";
+-- GetBuildInfo and UnitGUID answer as Forever's. The next T.reset puts
+-- the default client back; the three globals installed here are cleared like
+-- any other global a suite sets (T.reset removes every global not in the base).
+function T.installForever()
+    local W = T.world
+    W.forever = true
+    _G.GetUnitName = function(u)
+        local d = W.units[u] or (u == "player" and W.player)
+        if not d then return nil end
+        local secret = W.identitySecret and u ~= "player"
+        local full = d.name
+        if d.surname ~= nil and d.name ~= nil then full = d.name .. " " .. d.surname end
+        return Secret.maybe(secret, full)
+    end
+    _G.GetRealmName = function() return "" end
+    _G.GetNormalizedRealmName = function() return "" end
 end
 
 -- Game frames a module meets that only some suites need (each one changes
