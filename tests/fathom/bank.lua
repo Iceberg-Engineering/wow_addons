@@ -135,6 +135,8 @@ T.check(Bank.atBanker, "at the banker")
 T.check(W.IsShown(), "and the bags with it")
 local views = Bank.GetViews()
 T.eq(#views, 3, "two character tabs and one warband tab")
+T.eq(ns.BankSlots.Toggle(), nil, "a bank with tabs has no bank bag slots icon")
+T.eq(ns.BankSlots.Row(), nil, "and no row of bank bag slots")
 T.eq(views[1].label, "Gear", "a tab's own name")
 T.eq(views[2].label, "Tab 2", "a tab without a name")
 T.eq(views[3].label, "Warband tab 1", "the warband tab")
@@ -831,5 +833,263 @@ T.eq(ns.BankWindow.slots, 98, "the reagent bank's slots")
 T.eq(ns.BankWindow.Button(-3, 1):GetParent():GetID(), -3, "under its own parent")
 T.banker(false)
 _G.IsReagentBankUnlocked, _G.DepositReagentBank = nil, nil
+
+---------------------------------------------------------------------------
+-- An older client: the bank's bag slots row, and buying a slot
+---------------------------------------------------------------------------
+local G = { cursor = nil, calls = {}, bought = 2, cost = { [2] = 10000, [3] = 25000 }, purchases = 0,
+    worn = { [106] = 7001 }, sizes = { [7001] = 12, [7002] = 6 }, colors = {} }
+local P
+F, ns = setup({ before = function()
+    classic()
+    _G.GameTooltip = T.installTooltip()
+    GameTooltip.SetInventoryItem = function(self, unit, inv) self.lines = { "inventory " .. unit .. " " .. inv } end
+    local addLine = GameTooltip.AddLine
+    GameTooltip.AddLine = function(self, text, r, g, b)
+        addLine(self, text)
+        G.colors[text] = r and { r, g, b } or nil
+    end
+    dofile("tests/lib/staticpopup.lua")(T)
+    P = T.installStaticPopup()
+    -- The bank bags' inventory slots: bag + 100. Bank bags 6 to 12, two bought.
+    T.world.bags[6] = bag(12)
+    T.world.bags[7] = { size = 0 }
+    for b = 8, 12 do T.world.bags[b] = { size = 0 } end
+    C_Container.ContainerIDToInventoryID = function(b) return b + 100 end
+    _G.CursorHasItem = function() return G.cursor ~= nil end
+    local function resize(inv, tex)
+        T.world.bags[inv - 100] = { size = tex and G.sizes[tex] or 0 }
+        T.fire("PLAYERBANKBAGSLOTS_CHANGED")
+    end
+    _G.PutItemInBag = function(inv)
+        G.calls[#G.calls + 1] = "PutItemInBag(" .. inv .. ")"
+        G.worn[inv], G.cursor = G.cursor, G.worn[inv] -- (a swap when one is worn)
+        resize(inv, G.worn[inv])
+    end
+    _G.PickupBagFromSlot = function(inv)
+        G.calls[#G.calls + 1] = "PickupBagFromSlot(" .. inv .. ")"
+        G.cursor, G.worn[inv] = G.worn[inv], nil
+        resize(inv, nil)
+    end
+    _G.GetInventoryItemTexture = function(unit, inv) return unit == "player" and G.worn[inv] or nil end
+    _G.IsInventoryItemLocked = function() return false end
+    _G.GetNumBankSlots = function() return G.bought, G.bought >= 7 end
+    _G.GetBankSlotCost = function(n) return G.cost[n] end
+    _G.PurchaseSlot = function()
+        G.purchases = G.purchases + 1
+        T.world.money = T.world.money - G.cost[G.bought]
+        G.bought = G.bought + 1
+        T.fire("PLAYERBANKBAGSLOTS_CHANGED")
+    end
+end })
+BW, Bank = ns.BankWindow, ns.Bank
+local BS = ns.BankSlots
+T.world.money = 50000
+T.banker(true)
+bwin = BW.Frame()
+local toggle = BS.Toggle()
+T.check(toggle ~= nil and toggle:GetParent() == bwin, "a bank bag slots icon in the bank window")
+T.check(not BS.Row():IsShown(), "the row starts hidden")
+local btn = BS.Buttons()
+T.eq(#btn, 7, "a button per bank bag slot")
+T.eq(btn[1].bag, 6, "the first is the first bank bag")
+T.eq(btn[7].bag, 12, "the last is the seventh")
+toggle:Click()
+T.check(BS.Row():IsShown() and BS.Wanted(), "the icon shows the row")
+T.eq(btn[1].icon.texture, 7001, "a worn bank bag shows its icon")
+T.eq(btn[2].icon.texture, nil, "a bought empty slot shows no icon")
+T.check(btn[3].locked and btn[3].next, "the next slot is locked, and the next")
+T.check(btn[4].locked and not btn[4].next, "the slots after it are locked")
+T.check(not btn[1].locked and not btn[2].locked, "bought slots are not locked")
+T.eq(btn[3].icon.texture, "Interface\\Buttons\\LockButton-Locked-Up", "a lock on a slot not bought")
+local slotsNow = BW.slots
+
+-- Putting on, swapping and taking off a bank bag.
+G.cursor = 7001
+btn[2]:Click()
+T.eq(table.concat(G.calls, ","), "PutItemInBag(107)", "a bag put on an empty bank slot")
+G.calls = {}
+T.advance(Bank.THROTTLE)
+T.eq(BW.slots, slotsNow + 12, "the bank grid shows the new bank bag's slots")
+T.eq(btn[2].icon.texture, 7001, "and the slot its icon")
+G.cursor = 7002
+btn[2]:Click()
+T.eq(table.concat(G.calls, ","), "PutItemInBag(107)", "a swap puts the bag on")
+G.calls = {}
+T.advance(Bank.THROTTLE)
+T.eq(G.cursor, 7001, "the old bag is on the cursor")
+T.eq(BW.slots, slotsNow + 6, "the grid has the new bag's size")
+T.eq(btn[2].icon.texture, 7002, "and its icon")
+G.cursor = nil
+btn[2]:Click()
+T.eq(table.concat(G.calls, ","), "PickupBagFromSlot(107)", "a click with nothing on the cursor picks the bag up")
+G.calls = {}
+T.advance(Bank.THROTTLE)
+T.eq(BW.slots, slotsNow, "the bag's slots leave the grid")
+T.eq(btn[2].icon.texture, nil, "and its icon")
+G.cursor = nil
+btn[1].scripts.OnDragStart(btn[1])
+T.eq(table.concat(G.calls, ","), "PickupBagFromSlot(106)", "a drag picks the bag up")
+G.calls = {}
+G.cursor = nil
+G.worn[106] = 7001
+T.world.bags[6] = bag(12)
+T.fire("PLAYERBANKBAGSLOTS_CHANGED")
+T.advance(Bank.THROTTLE)
+-- A locked slot takes no bag.
+G.cursor = 7001
+btn[4]:Click()
+T.eq(#G.calls, 0, "a bag dropped on a locked slot goes nowhere")
+btn[4].scripts.OnReceiveDrag(btn[4])
+T.eq(#G.calls, 0, "nor by a drop")
+G.cursor = nil
+
+-- The tooltips of the locked slots.
+local coin = ns.MoneyText(10000)
+btn[3].scripts.OnEnter(btn[3])
+T.check(GameTooltip:Text():find("Buy a bank bag slot", 1, true), "the next slot's tooltip says what it is")
+T.check(GameTooltip:Text():find(coin, 1, true), "and its price: " .. GameTooltip:Text())
+T.check(GameTooltip:Text():find("Click to buy.", 1, true), "and that a click buys it")
+T.check(G.colors[coin] and G.colors[coin][1] == 1, "the price is plain when you can pay it")
+btn[4].scripts.OnEnter(btn[4])
+T.check(GameTooltip:Text():find("Buy the slot before it first.", 1, true), "a later slot says to buy the one before")
+T.check(not GameTooltip:Text():find(coin, 1, true), "and shows no price")
+btn[1].scripts.OnEnter(btn[1])
+T.eq(GameTooltip:Text(), "inventory player 106", "a worn bag shows its own tooltip")
+btn[2].scripts.OnEnter(btn[2])
+T.check(GameTooltip:Text():find("Empty bag slot", 1, true), "an empty bought slot says to drop a bag")
+T.world.money = 5000
+btn[3].scripts.OnEnter(btn[3])
+local br, bg, bb = ns.host:Color("bad")
+T.check(G.colors[coin] and G.colors[coin][1] == br and G.colors[coin][2] == bg and G.colors[coin][3] == bb,
+    "the price is red when you can't pay it")
+T.check(GameTooltip:Text():find("You don't have enough gold.", 1, true), "and says so")
+T.world.money = 50000
+
+-- Buying: nothing before Yes.
+local function visiblePopup() return StaticPopup_FindVisible(BS.POPUP) end
+T.check(BS.POPUP:find("BUY_BANK_SLOT", 1, true), "a popup name of its own")
+btn[3]:Click()
+local dlg = visiblePopup()
+T.check(dlg ~= nil, "a click on the next slot asks")
+T.check(dlg.Text:GetText():find(coin, 1, true), "with the price: " .. tostring(dlg.Text:GetText()))
+T.eq(G.purchases, 0, "nothing bought before Yes")
+P.clickYes(dlg)
+T.eq(G.purchases, 1, "Yes buys the slot")
+T.eq(G.bought, 3, "one more bought")
+T.eq(T.world.money, 40000, "and the gold is gone")
+T.check(not btn[3].locked and btn[4].next, "the next slot is now the one after")
+-- No.
+btn[4]:Click()
+dlg = visiblePopup()
+T.check(dlg ~= nil, "the next slot asks again")
+dlg.Button2:Click()
+T.eq(G.purchases, 1, "No buys nothing")
+-- The slot changed behind the popup.
+btn[4]:Click()
+dlg = visiblePopup()
+G.bought = 4
+P.clickYes(dlg)
+T.eq(G.purchases, 1, "a slot bought meanwhile: nothing")
+G.bought = 3
+-- The price changed behind the popup: asks again with the new one.
+btn[4]:Click()
+dlg = visiblePopup()
+G.cost[3] = 30000
+P.clickYes(dlg)
+T.eq(G.purchases, 1, "a price changed: nothing bought")
+T.advance(0.01)
+dlg = visiblePopup()
+T.check(dlg ~= nil and dlg.Text:GetText():find(ns.MoneyText(30000), 1, true), "it asks again with the new price")
+dlg:Hide()
+-- Not enough gold.
+T.world.money = 100
+btn[4]:Click()
+T.check(visiblePopup() == nil, "too little gold: no popup")
+T.check(printed():find("enough gold", 1, true), "it says so: " .. printed())
+-- ... or the gold went before Yes.
+T.world.money = 40000
+btn[4]:Click()
+dlg = visiblePopup()
+T.world.money = 100
+P.clickYes(dlg)
+T.eq(G.purchases, 1, "gold spent behind the popup: nothing bought")
+T.world.money = 40000
+-- A slot beyond the next one only says to buy the one before.
+btn[5]:Click()
+T.check(visiblePopup() == nil and printed():find("Buy the slot before it first.", 1, true), "a later slot buys nothing")
+-- Away from the banker.
+btn[4]:Click()
+dlg = visiblePopup()
+T.banker(false)
+P.clickYes(dlg)
+T.eq(G.purchases, 1, "the banker closed behind the popup: nothing bought")
+btn[4]:Click()
+T.check(visiblePopup() == nil and printed():find("banker", 1, true), "not at a banker: it says so")
+T.eq(G.purchases, 1, "and buys nothing")
+T.banker(true)
+-- In combat: no popup.
+T.enterCombat()
+btn[4]:Click()
+T.check(visiblePopup() == nil, "no popup in combat")
+T.eq(G.purchases, 1, "nothing bought in combat")
+-- The slots themselves work in combat.
+G.cursor = 7001
+G.calls = {}
+btn[2]:Click()
+T.eq(table.concat(G.calls, ","), "PutItemInBag(107)", "a bank bag can be put on in combat")
+G.cursor = nil
+btn[2]:Click()
+G.calls = {}
+T.leaveCombat()
+T.advance(Bank.THROTTLE)
+
+-- The row's icon in combat: the layout waits.
+toggle:Click()
+T.check(not BS.Wanted() and not BS.Row():IsShown(), "off again")
+T.enterCombat()
+toggle:Click()
+T.check(BS.Wanted(), "turned on in combat")
+T.check(not BS.Row():IsShown(), "the row waits for combat to end")
+T.check(printed():find("when combat ends", 1, true), "and says so")
+T.leaveCombat()
+T.check(BS.Row():IsShown(), "the row shows when combat ends")
+
+-- The price's colour follows your gold only while the row shows.
+T.check(BS.Row():IsEventRegistered("PLAYER_MONEY"), "PLAYER_MONEY while the row shows")
+toggle:Click()
+T.check(not BS.Row():IsShown() and not BS.Row():IsEventRegistered("PLAYER_MONEY"), "and not while it is hidden")
+toggle:Click()
+
+-- Without the buying calls: every slot plain, nothing to buy.
+local info, ps, cost = _G.GetNumBankSlots, _G.PurchaseSlot, _G.GetBankSlotCost
+_G.GetNumBankSlots = nil
+BS.Row().scripts.OnShow(BS.Row())
+T.check(not btn[5].locked, "no GetNumBankSlots: no locked slots")
+G.purchases = 0
+btn[5]:Click()
+T.check(visiblePopup() == nil and G.purchases == 0, "and no buying")
+_G.GetNumBankSlots = info
+_G.PurchaseSlot, _G.GetBankSlotCost = nil, nil
+BS.Row().scripts.OnShow(BS.Row())
+btn[4]:Click()
+T.check(visiblePopup() == nil, "no PurchaseSlot: no popup")
+btn[4].scripts.OnEnter(btn[4])
+T.check(not GameTooltip:Text():find("Click to buy", 1, true), "and no price")
+_G.PurchaseSlot, _G.GetBankSlotCost = ps, cost
+-- All seven bought: none locked.
+G.bought = 7
+BS.Row().scripts.OnShow(BS.Row())
+T.check(not btn[7].locked, "all bought: none locked")
+T.banker(false)
+
+-- A client with no ContainerIDToInventoryID: BankButtonIDToInvSlotID.
+C_Container.ContainerIDToInventoryID = nil
+_G.ContainerIDToInventoryID = nil
+_G.BankButtonIDToInvSlotID = function(index, isBag) return isBag and index + 105 or nil end
+T.eq(ns.Slots.InvSlot(7, 2), 107, "the bank's own call finds a bank bag's inventory slot")
+_G.BankButtonIDToInvSlotID = nil
+T.eq(ns.Slots.InvSlot(7, 2), nil, "none without either call")
+
 
 T.done("bank")

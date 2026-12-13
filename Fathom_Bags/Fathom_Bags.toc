@@ -13,11 +13,13 @@ InvStore.lua
 Upgrade.lua
 Item.lua
 Category.lua
+Slots.lua
 Window.lua
 InvWindow.lua
 Sort.lua
 Junk.lua
 Hide.lua
 Deposit.lua
+BankSlots.lua
 Bank.lua
 Bags.lua

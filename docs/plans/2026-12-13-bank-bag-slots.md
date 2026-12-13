@@ -2,7 +2,7 @@
 feature: bank-bag-slots
 phase: building
 parts_total: 1
-parts_done: 0
+parts_done: 1
 checks: check=pending build=pending
 needs_you:
 finish: pr
