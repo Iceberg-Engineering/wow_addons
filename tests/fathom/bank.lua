@@ -1037,30 +1037,32 @@ btn[3].scripts.OnLeave(btn[3])
 T.fire("PLAYER_MONEY")
 T.check(not GameTooltip.shown or GameTooltip.owner == nil, "no tooltip after the pointer left")
 
--- Buying: a Purchase button under the row. Fathom never buys itself: over
--- the picture lies a secure button that clicks the game's own button.
+-- Buying: a Purchase button under the row. Fathom never buys itself: the
+-- button is an InsecureActionButtonTemplate button (as the dialogue key's
+-- proxy) whose click is the game's own purchase button's.
 local pv, costText = BS.Purchase(), BS.CostText()
-local ov = BS.Secure()
+-- Usable: shown, type click and clickbutton set, and not greyed.
+local function usable(target)
+    return pv ~= nil and pv:IsShown() and not pv.off and pv:GetAttribute("type") == "click"
+        and pv:GetAttribute("clickbutton") == (target or G.gameButton)
+end
+-- Off: greyed (or gone) with no type and no clickbutton.
+local function off()
+    return pv:GetAttribute("type") == nil and pv:GetAttribute("clickbutton") == nil and (not pv:IsShown() or pv.off)
+end
 T.check(pv and pv:IsShown() and pv:GetParent() == BS.Row(), "a Purchase button under the slots, in the row")
+T.eq(pv.template, "InsecureActionButtonTemplate", "made from InsecureActionButtonTemplate, as the dialogue key's proxy")
 T.eq(pv.label.text, "Purchase", "named as in the game's bank")
 T.check(costText:IsShown() and costText.text:find(coin, 1, true), "with the cost beside it: " .. tostring(costText.text))
-T.check(ov ~= nil and ov:IsShown(), "the secure button is on")
-T.eq(ov.template, "SecureActionButtonTemplate", "a secure action button")
-T.eq(ov:GetAttribute("type"), "click", "type click")
-T.eq(ov:GetAttribute("clickbutton"), G.gameButton, "its clickbutton is the game's BankPanel.PurchaseButton")
-T.check(ov:GetParent() == UIParent, "a child of UIParent, not of the bank window")
-local anchoredElsewhere = false
-for _, pt in ipairs(ov.points) do if pt[2] ~= UIParent then anchoredElsewhere = true end end
-T.check(not anchoredElsewhere, "anchored to UIParent only (the bank window never becomes protected)")
-T.check(not T.protectedAt(bwin) and not T.protectedAt(BS.Row()), "so neither the window nor the row is protected")
-T.eq(ov.points[1][4], pv:GetLeft(), "placed over the picture")
-T.check(not ov.attributes.onclick and ov.scripts.OnClick == nil, "no click script of Fathom's on it: the click is the template's")
+T.check(usable(), "type click, clickbutton the game's BankPanel.PurchaseButton")
+T.eq(pv.scripts.OnClick, nil, "no click script of Fathom's: the click is the template's")
+T.check(not T.protectedAt(bwin) and not T.protectedAt(BS.Row()) and not T.protectedAt(pv), "no frame of the window, the row or the button is protected")
 T.eq(S.calls, 0, "nothing has called PurchaseBankTab")
--- Hovering the secure button shows the price and what it does.
-ov.scripts.OnEnter(ov)
+-- Hovering shows the price and what it does.
+pv.scripts.OnEnter(pv)
 T.check(GameTooltip:Text():find("Buy a bank bag slot", 1, true) and GameTooltip:Text():find(coin, 1, true), "its tooltip: the slot and the price: " .. GameTooltip:Text())
 T.check(GameTooltip:Text():find("The game asks you to confirm.", 1, true), "and that the game asks to confirm")
-ov.scripts.OnLeave(ov)
+pv.scripts.OnLeave(pv)
 -- A click on the locked slot buys nothing: it points to the button.
 T.world.printed = {}
 btn[3]:Click()
@@ -1071,18 +1073,17 @@ T.eq(G.gameClicks, 0, "Fathom never clicked the game's button")
 -- The line takes room in the window, and fits at its narrowest.
 local withLine = bwin.height
 T.check(costText.width + pv.width + 8 <= bwin.width - 20, "the cost and the button fit the window's width")
--- The slot bought by the game's own button (its confirmation is the game's).
+-- The slot bought through the game's own button (its confirmation is the game's).
 S.answer()
 T.advance(Bank.THROTTLE)
 T.eq(#S.bought, 4, "(the game bought a slot)")
 T.check(not btn[3].locked and btn[4].next, "the next slot is now the one after")
 T.eq(S.calls, 0, "and Fathom made no call to buy it")
 T.eq(G.popupsMade + G.popupsShown, 0, "none of the game's popups is made or shown")
--- Not enough gold: the picture greys out with the reason, the secure button is off.
+-- Not enough gold: greyed with the reason, no attributes.
 T.world.money = 100
 T.fire("PLAYER_MONEY")
-T.check(pv:IsShown() and pv.off, "too little gold: the Purchase button shows greyed")
-T.check(not ov:IsShown() and ov:GetAttribute("clickbutton") == nil and ov:GetAttribute("type") == nil, "the secure button is hidden with no attributes")
+T.check(pv:IsShown() and pv.off and off(), "too little gold: greyed, no type, no clickbutton")
 pv.scripts.OnEnter(pv)
 T.check(GameTooltip:Text():find("You don't have enough gold.", 1, true), "and the tooltip says why: " .. GameTooltip:Text())
 pv.scripts.OnLeave(pv)
@@ -1090,32 +1091,32 @@ T.eq(costText.token, "bad", "the cost is red")
 btn[4]:Click()
 T.check(printed():find("enough gold", 1, true), "a click on the slot says so: " .. printed())
 pv:Click()
-T.eq(G.gameClicks, 0, "the greyed picture clicks nothing")
+T.eq(G.gameClicks, 0, "the greyed button clicks nothing")
 T.world.money = 50000
 T.fire("PLAYER_MONEY")
-T.check(ov:IsShown() and ov:GetAttribute("clickbutton") == G.gameButton and costText.token == "text", "gold back: on again")
+T.check(usable() and costText.token == "text", "gold back: on again")
 -- canAfford false counts too.
 S.afford = false
 T.fire("PLAYER_MONEY")
-T.check(not ov:IsShown() and pv.off, "canAfford false: off")
+T.check(pv.off and off(), "canAfford false: off")
 S.afford = nil
 T.fire("PLAYER_MONEY")
-T.check(ov:IsShown(), "and on again")
+T.check(usable(), "and on again")
 -- The bank can't buy a tab, or has the most: no line at all.
 S.canPurchase = false
 BS.Draw()
-T.check(not pv:IsShown() and not costText:IsShown() and not ov:IsShown(), "CanPurchaseBankTab false: no Purchase line")
+T.check(not pv:IsShown() and not costText:IsShown() and off(), "CanPurchaseBankTab false: no Purchase line")
 T.check(bwin.height < withLine, "and no room for it in the window")
 btn[4].scripts.OnEnter(btn[4])
 T.check(not GameTooltip:Text():find("Purchase", 1, true), "the slot doesn't offer it")
 btn[4].scripts.OnLeave(btn[4])
 S.canPurchase = true
 BS.Draw()
-T.check(pv:IsShown() and ov:IsShown() and bwin.height == withLine, "back with it")
+T.check(usable() and bwin.height == withLine, "back with it")
 local hasMax = C_Bank.HasMaxBankTabs
 C_Bank.HasMaxBankTabs = function() return true end
 BS.Draw()
-T.check(not pv:IsShown() and not ov:IsShown(), "HasMaxBankTabs: nothing to buy")
+T.check(not pv:IsShown() and off(), "HasMaxBankTabs: nothing to buy")
 C_Bank.HasMaxBankTabs = hasMax
 BS.Draw()
 -- No price from the client: no line, no error.
@@ -1123,21 +1124,20 @@ local nextData = C_Bank.FetchNextPurchasableBankTabData
 C_Bank.FetchNextPurchasableBankTabData = function() return nil end
 local okPrice, errPrice = pcall(function() BS.Draw(); btn[4]:Click() end)
 T.check(okPrice, "no price: no error " .. tostring(errPrice))
-T.check(not pv:IsShown() and not ov:IsShown(), "and no Purchase line")
+T.check(not pv:IsShown() and off(), "and no Purchase line")
 C_Bank.FetchNextPurchasableBankTabData = nextData
 BS.Draw()
 -- The game's button: the fallback in its purchase prompt, then none.
 local panelButton = _G.BankPanel.PurchaseButton
 _G.BankPanel.PurchaseButton = nil
 BS.Draw()
-T.eq(ov:GetAttribute("clickbutton"), G.promptButton, "no BankPanel.PurchaseButton: the one in its purchase prompt")
-T.check(ov:IsShown(), "and it is on")
+T.check(usable(G.promptButton), "no BankPanel.PurchaseButton: the one in its purchase prompt")
 _G.BankPanel.PurchasePrompt.TabCostFrame.PurchaseButton = {}
 BS.Draw()
-T.check(not ov:IsShown() and ov:GetAttribute("clickbutton") == nil, "a field that is no button: none")
+T.check(pv.off and off(), "a field that is no button: none")
 _G.BankPanel.PurchasePrompt = nil
 BS.Draw()
-T.check(pv:IsShown() and pv.off and not ov:IsShown(), "no game button: the picture greyed, the secure button off")
+T.check(pv:IsShown() and pv.off and off(), "no game button: greyed, no attributes")
 pv.scripts.OnEnter(pv)
 T.check(GameTooltip:Text():find("Buy it in the game's bank window.", 1, true), "and it says to buy it in the game's bank window")
 pv.scripts.OnLeave(pv)
@@ -1145,56 +1145,44 @@ btn[4]:Click()
 T.check(printed():find("Buy it in the game's bank window.", 1, true), "so does a click on the slot")
 local savedPanel = _G.BankPanel
 _G.BankPanel = nil
-BS.Draw()
-T.check(pcall(BS.Draw) and not ov:IsShown(), "no BankPanel yet (the bank never opened): no error, off")
+T.check(pcall(BS.Draw) and off(), "no BankPanel yet (the bank never opened): no error, off")
 _G.BankPanel = savedPanel
 _G.BankPanel.PurchaseButton = panelButton
 _G.BankPanel.PurchasePrompt = { TabCostFrame = { PurchaseButton = G.promptButton } }
 BS.Draw()
-T.eq(ov:GetAttribute("clickbutton"), G.gameButton, "the game's button found again: on, the first choice")
--- Following the window: it moves or scales, the secure button follows.
-pv.left, pv.bottom = 321, 123
-T.nextFrame(BS.WATCH + 0.1)
-T.eq(ov.points[1][4], 321, "the window moved: the secure button follows")
-T.eq(ov.points[1][5], 123, "(both ways)")
+T.check(usable(), "the game's button found again: on, the first choice")
 -- Away from the banker: off with the window.
 T.banker(false)
-T.check(not ov:IsShown() and ov:GetAttribute("clickbutton") == nil, "the bank closed: the secure button is off")
+T.check(not pv:IsShown() and off(), "the bank closed: no Purchase button")
 T.banker(true)
-T.check(ov:IsShown() and ov:GetAttribute("clickbutton") == G.gameButton, "and on again with the bank")
--- Combat: nothing of the secure button changes, a shield takes the mouse,
--- and it returns after combat.
-local cov = BS.Cover()
-T.check(not cov:IsShown(), "no shield out of combat")
+T.check(usable(), "and on again with the bank")
+-- Combat: greyed, "Not in combat.", nothing protected touched; back after.
 T.world.secureCalls = {}
 T.enterCombat()
-T.check(cov:IsShown(), "combat starts: the shield takes the mouse")
-T.check(ov:IsShown() and ov:GetAttribute("clickbutton") == G.gameButton, "the secure button isn't touched in combat")
+T.check(pv:IsShown() and pv.off and off(), "combat starts: greyed, no attributes")
+pv.scripts.OnEnter(pv)
+T.check(GameTooltip:Text():find("Not in combat.", 1, true), "the tooltip says: " .. GameTooltip:Text())
+pv.scripts.OnLeave(pv)
+btn[4]:Click()
+T.check(printed():find("Not in combat.", 1, true), "a click on the slot says so too")
 T.world.money = 100
 T.fire("PLAYER_MONEY")
 S.canPurchase = false
 BS.Draw()
-T.check(ov:IsShown() and ov:GetAttribute("clickbutton") == G.gameButton, "the gold going in combat changes nothing on it")
-T.eq(costText.token, "bad", "(the plain cost does follow)")
 T.banker(false)
 T.banker(true)
-pv.left = 5
-T.nextFrame(BS.WATCH + 0.1)
-T.check(ov.points[1][4] ~= 5, "it isn't moved in combat")
 T.eq(#T.world.secureCalls, 0, "no protected call in combat")
 T.eq(S.calls, 0, "no purchase call either")
 T.leaveCombat()
-T.check(not cov:IsShown(), "after combat the shield goes")
-T.check(not ov:IsShown() and ov:GetAttribute("clickbutton") == nil, "and the secure button follows what changed (off: no gold, no slot to buy)")
-T.eq(#T.world.secureCalls, 0, "(out of combat now)")
+T.check(not pv:IsShown() and off(), "after combat it follows what changed (no slot to buy)")
 S.canPurchase = true
 T.world.money = 50000
 BS.Draw()
-T.check(ov:IsShown(), "back on")
+T.check(usable(), "back on")
 T.enterCombat()
 T.leaveCombat()
-T.check(ov:IsShown() and ov:GetAttribute("clickbutton") == G.gameButton, "combat that changed nothing: still on")
--- A bank opened in combat: no secure button is made there.
+T.check(usable(), "combat that changed nothing: on again")
+-- A bank opened in combat: the line shows greyed, and is on after combat.
 F, ns = setup({ before = forever })
 Bank, BW, BS = ns.Bank, ns.BankWindow, ns.BankSlots
 T.world.money = 50000
@@ -1203,10 +1191,10 @@ T.enterCombat()
 T.banker(true)
 bwin = BW.Frame()
 BS.Toggle():Click()
-T.eq(BS.Secure(), nil, "the bank opened in combat: no secure button made")
-T.eq(#T.world.secureCalls, 0, "no protected call")
+T.eq(#T.world.secureCalls, 0, "the bank opened in combat: no protected call")
 T.leaveCombat()
-T.check(BS.Secure() ~= nil and BS.Secure():IsShown(), "made when combat ends")
+pv = BS.Purchase()
+T.check(usable(), "on when combat ends")
 T.banker(false)
 F, ns = setup({ before = forever })
 Bank, BW, BS = ns.Bank, ns.BankWindow, ns.BankSlots
@@ -1214,29 +1202,27 @@ T.world.money = 50000
 T.banker(true)
 bwin = BW.Frame()
 btn, toggle = BS.Buttons(), BS.Toggle()
-pv, costText, ov = BS.Purchase(), BS.CostText(), BS.Secure()
-T.eq(ov, nil, "(a fresh bank: the row isn't shown, so no secure button yet)")
+pv, costText = BS.Purchase(), BS.CostText()
+T.check(not pv:IsShown() and off(), "(a fresh bank: the row isn't shown, so no Purchase button)")
 toggle:Click()
-ov = BS.Secure()
-T.check(ov ~= nil and ov:IsShown(), "the row shown: the secure button on")
+T.check(usable(), "the row shown: the Purchase button on")
 -- The view changing: the Purchase line goes with the row.
 local wbtn = findButton(bwin, "Warband tab 1")
 wbtn:Click()
-T.check(not ov:IsShown() and not pv:IsShown(), "on the warband view: no Purchase button")
+T.check(not pv:IsShown() and off(), "on the warband view: no Purchase button")
 findButton(bwin, "Bank"):Click()
-T.check(ov:IsShown() and pv:IsShown(), "back on the character bank: both")
+T.check(usable(), "back on the character bank: it is back")
 T.enterCombat()
 wbtn:Click()
-T.check(not toggle:IsShown() and not BS.Row():IsShown() and not pv:IsShown(), "in combat, on the warband view: the picture goes at once")
-T.check(cov:IsShown() or BS.Cover():IsShown(), "(and the shield holds the secure button's place)")
+T.check(not toggle:IsShown() and not BS.Row():IsShown() and not pv:IsShown(), "in combat, on the warband view: it goes at once")
 findButton(bwin, "Bank"):Click()
 T.leaveCombat()
-T.check(toggle:IsShown() and BS.Row():IsShown() and ov:IsShown(), "after combat: icon, row and button")
+T.check(toggle:IsShown() and BS.Row():IsShown() and usable(), "after combat: icon, row and button")
 -- Hiding the row hides the button.
 toggle:Click()
-T.check(not ov:IsShown() and not pv:IsShown(), "the row hidden: no secure button")
+T.check(not pv:IsShown() and off(), "the row hidden: no Purchase button")
 toggle:Click()
-T.check(ov:IsShown(), "the row shown: it is back")
+T.check(usable(), "the row shown: it is back")
 -- The slots themselves work in combat.
 G.cursor = 7001
 G.calls = {}
@@ -1256,10 +1242,10 @@ toggle:Click()
 btn[3].scripts.OnEnter(btn[3])
 btn[3]:Click()
 btn[3].scripts.OnLeave(btn[3])
-ov = BS.Secure()
-ov.scripts.OnEnter(ov)
-ov.scripts.OnLeave(ov)
-BS.Purchase():Click()
+pv = BS.Purchase()
+pv.scripts.OnEnter(pv)
+pv.scripts.OnLeave(pv)
+pv:Click()
 T.banker(false)
 T.eq(S.calls, 0, "open, hover, click and close: C_Bank.PurchaseBankTab is never called by Fathom")
 T.eq(G.popupsMade + G.popupsShown, 0, "no popup made or shown")
@@ -1307,14 +1293,14 @@ C_Bank.FetchPurchasedBankTabIDs = nil
 BS.Row().scripts.OnShow(BS.Row())
 T.check(not btn[5].locked, "no FetchPurchasedBankTabIDs: no locked slots")
 btn[5]:Click()
-T.check(not BS.Purchase():IsShown() and not BS.Secure():IsShown(), "and no Purchase button")
+T.check(not BS.Purchase():IsShown() and BS.Purchase():GetAttribute("clickbutton") == nil, "and no Purchase button")
 C_Bank.FetchPurchasedBankTabIDs = ids
 BS.Row().scripts.OnShow(BS.Row())
 -- A client without PurchaseBankTab buys the same way: Fathom doesn't use it.
 local purchase = C_Bank.PurchaseBankTab
 C_Bank.PurchaseBankTab = nil
 BS.Draw()
-T.check(BS.Purchase():IsShown() and BS.Secure():IsShown(), "no PurchaseBankTab needed: the line shows")
+T.check(BS.Purchase():IsShown() and BS.Purchase():GetAttribute("clickbutton") == G.gameButton, "no PurchaseBankTab needed: the line shows")
 C_Bank.PurchaseBankTab = purchase
 T.eq(S.calls, 0, "no call to buy, with or without it")
 -- Every slot bought: none locked.
@@ -1323,7 +1309,7 @@ BS.Row().scripts.OnShow(BS.Row())
 T.check(not btn[8].locked and not btn[1].locked, "all eight bought: none locked")
 T.check(not btn[8].next, "and none next")
 btn[8]:Click()
-T.check(not BS.Purchase():IsShown() and not BS.Secure():IsShown(), "and nothing to buy: no Purchase button")
+T.check(not BS.Purchase():IsShown() and BS.Purchase():GetAttribute("clickbutton") == nil, "and nothing to buy: no Purchase button")
 setBought(2)
 
 ---------------------------------------------------------------------------
@@ -1397,14 +1383,14 @@ S.bought = { 6, 7, 8 }
 T.world.money = 50000
 T.banker(true)
 BS.Toggle():Click()
-T.check(BS.Secure():IsShown(), "the Purchase button is on")
+T.eq(BS.Purchase():GetAttribute("clickbutton"), G.gameButton, "the Purchase button is on")
 ns.SetBankLayout("tabs")
-T.check(BS.Secure():IsShown() and BS.Purchase():IsShown(), "switching the layout keeps it")
+T.check(BS.Purchase():GetAttribute("clickbutton") == G.gameButton and BS.Purchase():IsShown(), "switching the layout keeps it")
 -- R1 (Ester): the bank can't buy any more.
 S.canPurchase = false
 T.fire("BANK_TABS_CHANGED")
 T.advance(Bank.THROTTLE)
-T.check(not BS.Secure():IsShown() and not BS.Purchase():IsShown(), "CanPurchaseBankTab turns false: it goes")
+T.check(BS.Purchase():GetAttribute("clickbutton") == nil and not BS.Purchase():IsShown(), "CanPurchaseBankTab turns false: it goes")
 S.canPurchase = true
 T.eq(S.calls, 0, "(no purchase call)")
 -- The profile's share string carries the profile modules only, and Bags is
