@@ -242,7 +242,7 @@ Later, for other players switching from Enhance QoL: Gear on the inspect frame, 
 
 Built since, unreleased: gold across characters and item counts in tooltips, as Bags' All characters window (every character's bags and bank, and the warband bank), the gold tooltip on the bag window's gold (per realm and faction, and in total; on WoW Forever full names and realms by server number) and Tooltip's count lines, through `FathomInventoryDB` and `Fathom.Inventory` (DESIGN, Bags and Tooltip).
 
-Built since, unreleased: a shot timer in Units, for ranged attacks and wands only (Auto Shot, Shoot, Throw), with the Auto Shot clip mark on WoW Forever (DESIGN, "Shot timer"). Its in-game probe run is still to do (DESIGN, Probe findings, 2026-12-06). A melee swing timer is not possible on Forever: addons get no combat log, and the attack speed is secret in combat.
+Built since, unreleased: a shot timer in Units, for ranged attacks and wands only (Auto Shot, Shoot, Throw), with the Auto Shot clip mark on WoW Forever (DESIGN, "Shot timer"). Its wand probe run was done on 2026-12-13 (DESIGN, Probe findings): `C_Spell.IsAutoRepeatSpell` means "on now", so the release is no longer blocked; a hunter's run (Auto Shot, and how other shots move it) and Shoot Bow, Gun or Throw are still open. A melee swing timer is not possible on Forever: addons get no combat log, and the attack speed is secret in combat.
 
 ## Huddle: where listed players are
 
