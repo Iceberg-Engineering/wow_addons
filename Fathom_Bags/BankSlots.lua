@@ -22,8 +22,9 @@
 -- locked; the next one's tooltip shows its price,
 -- C_Bank.FetchNextPurchasableBankTabData(type).tabCost (red when it can't
 -- be paid: canAfford false, or less gold than that), and says to use the
--- Purchase button. Under the row, as in the game's own bank, are the cost
--- and a Purchase button: a button of Fathom's made from
+-- Purchase button. On the slots' own line, at its right end and centred on it (under
+-- the slots when the window is too narrow for both), as in the game's own
+-- bank, are the cost and a Purchase button: a button of Fathom's made from
 -- InsecureActionButtonTemplate (as the dialogue key's proxy,
 -- Fathom_QoL/DialogKey.lua; not protected, so it sits in the bank window
 -- like any other button) through Kit.Button's template option, so it looks
@@ -67,6 +68,7 @@ local wanted = false
 local row, toggle
 local visual, costText, events -- the Purchase button, the cost beside it, the combat listener
 local placedLine = false -- the last layout made room for the Purchase line
+local oneLine = false -- ... on the slots' own line (else on a line under them)
 local needLayout = false -- the line changed in combat: lay out when it ends
 local laying = false
 local attrTarget -- the game's button the Purchase button's clickbutton is now
@@ -303,6 +305,7 @@ function BankSlots.Update()
         why = reason(d)
         costText.token = poor(d) and Kit.BAD or Kit.INK
         costText:SetTextColor(host:Color(costText.token))
+        costText:SetWidth(0) -- (a width set before would cap the measure)
         costText:SetText(L["Cost: %s"]:format(ns.MoneyText(d.cost)))
         Kit.SetEnabled(visual, why == nil, why)
     end
@@ -410,19 +413,44 @@ function BankSlots.RowButtons()
     return {}
 end
 
--- Place the row (out of combat, from the window's Layout); its height.
+-- Place the row (out of combat, from the window's Layout); its height. The
+-- cost and the Purchase button go on the slots' own line, right-aligned to the
+-- window's right edge and centred on the slots, when the slots, a gap, the
+-- cost and the button all fit in the width; otherwise on a line of their own
+-- under the slots. Measured again at every layout (a resize, a text size
+-- change, the line showing or hiding all lay the window out again).
+local GAP, PAD = 4, 12 -- between the slots; between the slots and the cost
 function BankSlots.Anchor(win, y, width, size)
     if not row then return 0 end
     local show = onBank()
     toggle:SetShown(show)
     laying = true
-    placedLine = show and lineWanted(read())
-    visual:ClearAllPoints()
-    visual:SetPoint("TOPRIGHT", row.frame, "BOTTOMRIGHT", 0, -4)
-    costText:SetWidth(math.max(40, width - visual:GetWidth() - 8))
+    local info, d = read()
+    placedLine = show and lineWanted(info, d)
     local h = Slots.Place(row, win, y, width, size, wanted and show)
+    oneLine = false
+    if h > 0 and placedLine then
+        local slot = h - 6
+        local n = #row.buttons
+        costText:SetWidth(0) -- (a width set before would cap the measure)
+        costText:SetText(L["Cost: %s"]:format(ns.MoneyText(d.cost)))
+        local costW, btnW, btnH = costText:GetStringWidth(), visual:GetWidth(), visual:GetHeight()
+        local slotsW = n * slot + (n - 1) * GAP
+        visual:ClearAllPoints()
+        if slotsW + PAD + costW + 8 + btnW <= width then
+            oneLine = true
+            visual:SetPoint("RIGHT", row.frame, "TOPRIGHT", 0, -slot / 2)
+            costText:SetWidth(math.max(1, costW))
+            h = math.max(h, math.ceil((slot + btnH) / 2) + 6)
+        else
+            visual:SetPoint("TOPRIGHT", row.frame, "BOTTOMRIGHT", 0, -4)
+            costText:SetWidth(math.max(40, width - btnW - 8))
+            h = h + btnH + 4
+        end
+    else
+        placedLine = false
+    end
     laying = false
-    if h > 0 and placedLine then h = h + visual:GetHeight() + 4 else placedLine = false end
     BankSlots.Update()
     return h
 end
@@ -464,5 +492,6 @@ function BankSlots.Buttons() return row and row.buttons or {} end
 function BankSlots.Toggle() return toggle end
 function BankSlots.Row() return row and row.frame end
 function BankSlots.Listening() return listening end -- the combat events are registered
+function BankSlots.OneLine() return oneLine end
 function BankSlots.Purchase() return visual end -- the Purchase button
 function BankSlots.CostText() return costText end
