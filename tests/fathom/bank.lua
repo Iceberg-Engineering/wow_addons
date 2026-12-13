@@ -901,7 +901,7 @@ local BS = ns.BankSlots
 T.world.money = 50000
 T.check(Bank.BagSlotBank() and Bank.IsModern(), "WoW Forever's bank is a bag-slot bank")
 T.eq(Bank.Layout(), "one", "the default there is one grid")
-T.eq(ns.host:GetDB().bank.layout, nil, "and nothing is stored until the player chooses")
+T.eq(ns.host:GetDB().bank.layout, "auto", "the setting is auto until the player chooses")
 T.banker(true)
 bwin = BW.Frame()
 v = Bank.GetViews()
@@ -1231,10 +1231,18 @@ T.check(BS.Pending(), "events without a higher count don't end the wait")
 T.world.printed = {}
 T.advance(BS.PENDING_SECONDS + 0.5)
 T.check(not BS.Pending(), "the wait ends after a few seconds")
-T.check(printed():find("Buy it in the game's bank window", 1, true), "and says to buy it in the game's bank: " .. printed())
+T.check(printed():find("No answer from the game yet", 1, true), "and says there is no answer yet: " .. printed())
+T.check(BS.Unanswered(), "and asks nothing more until it has one")
+-- After a timeout: no question and no Yes until the count has risen, so a
+-- late answer can't let a second Yes buy at the old price.
+btn[5]:Click()
+T.check(not asked(), "no question after a timeout")
+BS.Confirm({ slot = BS.Info().next, cost = 10000 }) -- (the very slot and price that were asked)
+T.eq(S.purchases, 3, "and Yes buys nothing")
 S.answer() -- (the late answer)
 T.advance(Bank.THROTTLE)
 T.eq(#S.bought, 6, "the late answer")
+T.check(not BS.Unanswered(), "the late answer lets the next question through")
 -- The first purchase's timer doesn't end the second's wait (a slow game).
 btn[6]:Click()
 panel.yes:Click()
@@ -1250,6 +1258,26 @@ T.advance(3.2)
 T.check(BS.Pending(), "the earlier purchase's timer leaves it pending")
 T.advance(2)
 T.check(not BS.Pending(), "its own timer ends it")
+T.check(BS.Unanswered(), "with no answer, no more questions")
+btn[8]:Click()
+T.check(not asked(), "(none asked)")
+T.banker(false)
+T.banker(true)
+T.check(not BS.Unanswered(), "the bank closed and opened again: asking is allowed")
+S.delay = false
+setBought(3)
+T.world.money = 40000
+-- The answer comes without an event Fathom heard: at the timeout the count
+-- is read again, and all is quiet.
+S.delay = true
+T.world.printed = {}
+btn[4]:Click()
+panel.yes:Click()
+T.check(BS.Pending(), "pending")
+S.bought[#S.bought + 1] = 6 + #S.bought -- (bought, no event)
+T.advance(BS.PENDING_SECONDS + 0.5)
+T.check(not BS.Pending() and not BS.Unanswered(), "a higher count at the timeout: nothing pending, nothing refused")
+T.check(not printed():find("No answer", 1, true), "and nothing said")
 S.delay = false
 setBought(3)
 T.world.money = 40000
@@ -1262,7 +1290,10 @@ T.check(okBlocked, "a blocked purchase: no error " .. tostring(errBlocked))
 T.eq(T.world.money, 40000, "and no gold spent")
 T.advance(BS.PENDING_SECONDS + 0.5)
 T.check(not BS.Pending(), "the wait ends")
+T.check(printed():find("No answer from the game yet", 1, true), "and says so")
 S.blocked = false
+T.banker(false)
+T.banker(true)
 -- A call that throws: no error out of Fathom, the wait ends at once.
 S.throw = true
 btn[4]:Click()
@@ -1352,6 +1383,10 @@ T.eq(pageEntry.choices[1].value, "one", "all in one")
 T.eq(pageEntry.choices[2].value, "tabs", "and tabs")
 T.eq(pageEntry.choices[1].text, "All in one", "named plainly")
 T.eq(pageEntry.get(), "one", "it shows the default for this client")
+pageEntry.set("auto")
+T.eq(ns.host:GetDB().bank.layout, "auto", "auto is accepted")
+pageEntry.set("nonsense")
+T.eq(ns.host:GetDB().bank.layout, "auto", "anything else is auto")
 -- Tabs: a view per bag with slots, as on any bank with tabs.
 pageEntry.set("tabs")
 T.eq(ns.host:GetDB().bank.layout, "tabs", "the choice is stored")
@@ -1390,9 +1425,62 @@ T.eq(Bank.DepositKind(), "character", "the deposit button deposits into the char
 T.banker(false)
 -- Nothing stored but the player's choice.
 ns.host:GetDB().bank.layout = nil
-T.eq(Bank.Layout(), "one", "unset again: the client's default")
+T.eq(Bank.Layout(), "one", "a saved nil reads as auto: the client's default")
+ns.host:GetDB().bank.layout = "auto"
+T.eq(Bank.Layout(), "one", "auto is one grid on this bank")
 ns.host:GetDB().bank.layout = "sideways"
-T.eq(Bank.Layout(), "one", "an unknown value counts as unset")
+T.eq(Bank.Layout(), "one", "an unknown value counts as auto")
+
+-- The layout switch closes an open question (it was asked in the old views).
+F, ns = setup({ before = forever })
+Bank, BW, BS = ns.Bank, ns.BankWindow, ns.BankSlots
+S.bought = { 6, 7, 8 }
+T.world.money = 50000
+T.banker(true)
+BS.Toggle():Click()
+BS.Buttons()[3]:Click()
+T.check(BS.Panel():IsShown(), "a question is open")
+ns.SetBankLayout("tabs")
+T.check(not BS.Panel():IsShown(), "switching the layout closes it")
+BS.Buttons()[3]:Click()
+-- R1 (Ester): the bank can't buy any more while the question is open.
+T.check(BS.Panel():IsShown(), "asked again")
+S.canPurchase = false
+T.fire("BANK_TABS_CHANGED")
+T.advance(Bank.THROTTLE)
+T.check(not BS.Panel():IsShown(), "the question closes when CanPurchaseBankTab turns false")
+S.canPurchase = true
+-- The profile's share string carries the profile modules only, and Bags is
+-- account-wide: the setting stays as it is across an export and import.
+ns.SetBankLayout("tabs")
+local text = Fathom.Share.Export("Default")
+T.check(text ~= nil, "a share string is made")
+local decoded = Fathom.Share.Decode(text)
+T.check(decoded ~= nil, "and read back")
+Fathom.Share.Import(decoded, "Imported")
+T.eq(ns.host:GetDB().bank.layout, "tabs", "the bank layout survives an export and an import")
+T.eq(Bank.Layout(), "tabs", "and still applies")
+T.banker(false)
+
+-- R2 (Ester): the character bank can't be used: the warband view alone.
+F, ns = setup({ before = function() forever(); C_Bank.CanUseBank = function(t) return t ~= 0 end end })
+T.banker(true)
+local vs = ns.Bank.GetViews()
+T.check(#vs == 1 and vs[1].kind == "account", "the character bank unusable: the warband view only (" .. #vs .. ")")
+T.banker(false)
+
+-- R3 (Ester): the call answers for the character bank type only, and an
+-- answer that is no inventory slot (below the equipment's end) is none.
+F, ns = setup({ before = forever })
+T.eq(ns.Slots.InvSlot(7, 1), 69, "the character bank type is passed: slot 69")
+local slotCall = C_Bank.BankBagTypeAndIDToInvSlot
+C_Bank.BankBagTypeAndIDToInvSlot = function() return 12 end
+T.eq(ns.Slots.InvSlot(7, 1), nil, "an answer inside the equipment slots is none")
+C_Bank.BankBagTypeAndIDToInvSlot = function() return 19 end
+T.eq(ns.Slots.InvSlot(7, 1), nil, "19 too")
+C_Bank.BankBagTypeAndIDToInvSlot = function() return "x" end
+T.eq(ns.Slots.InvSlot(7, 1), nil, "and a non-number")
+C_Bank.BankBagTypeAndIDToInvSlot = slotCall
 
 -- The normal client (bank tabs, no bag slots): tabs by default, no row.
 F, ns = setup()
@@ -1402,13 +1490,14 @@ T.eq(Bank.Layout(), "tabs", "the default there is tabs")
 T.banker(true)
 T.eq(#Bank.GetViews(), 3, "a view per tab, as before")
 T.eq(ns.BankSlots.Toggle(), nil, "and no bank bag slots icon")
-T.eq(entry(F, "Bank layout").get(), "tabs", "the page shows tabs")
--- The choice works there too.
-entry(F, "Bank layout").set("one")
+T.eq(entry(F, "Bank layout"), nil, "no Bank layout choice on the normal client")
+-- A stored "one" (from a shared profile, say) is ignored there.
+ns.host:GetDB().bank.layout = "one"
+T.eq(Bank.Layout(), "tabs", "a stored one is tabs on the normal client")
+Bank.UpdateViews()
 v = Bank.GetViews()
-T.eq(#v, 2, "all in one: the character tabs as one view, and the warband tab")
-T.eq(table.concat(v[1].bags, ","), "6,7", "the bought tabs' bags")
-T.eq(ns.BankSlots.Toggle(), nil, "still no bank bag slots icon")
+T.eq(#v, 3, "a view per tab still")
+ns.host:GetDB().bank.layout = "auto"
 T.banker(false)
 
 -- An older client: no C_Bank, so not a bag-slot bank; no row.

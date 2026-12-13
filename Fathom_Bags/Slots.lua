@@ -42,7 +42,8 @@ function Slots.InvSlot(bag, bankIndex)
         local f = C_Bank and C_Bank.BankBagTypeAndIDToInvSlot
         if type(f) ~= "function" then return nil end
         local id = ns.plain(f(ns.BankType("character"), bag))
-        return type(id) == "number" and id or nil
+        -- Past the equipment slots (WoW Forever gives 69 and 70), else none.
+        return type(id) == "number" and id > 19 and id or nil
     end
     local f = api("ContainerIDToInventoryID")
     if f then

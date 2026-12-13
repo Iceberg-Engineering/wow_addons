@@ -442,4 +442,37 @@ T.eq(table.concat(_G.NumberFontNormal.font, ","), "Fonts\\ARIALN.TTF,14,OUTLINE"
 T.raises(function() T.mockKit({ frames = {}, keys = {} }).fontObject("NoSuchFont") end, "not in tests/lib/fonts.lua",
     "a font object live doesn't list needs its own size")
 
+-- The bag-slot bank mode (T.bagSlotBank): WoW Forever's bank.
+do
+    T.reset()
+    local B = T.bagSlotBank()
+    T.world.money = 50000
+    T.check(Enum.BagIndex.CharacterBankTab_9 == 14 and Enum.BagIndex.AccountBankTab_1 == nil, "tabs 1 to 9 are bags 6 to 14, no warband")
+    T.eq(C_Bank.FetchNumPurchasedBankTabs(0), 2, "two tabs bought")
+    T.eq(C_Bank.BankBagTypeAndIDToInvSlot(0, 7), 69, "bag 7 is inventory slot 69")
+    T.eq(C_Bank.BankBagTypeAndIDToInvSlot(2, 7), nil, "the call answers for the character bank only")
+    T.eq(C_Bank.FetchNextPurchasableBankTabData(0).tabCost, 10000, "the next tab's price")
+    -- Answered at once.
+    C_Bank.PurchaseBankTab(0)
+    T.check(B.purchases == 1 and #B.bought == 3 and T.world.money == 40000, "a purchase answered at once: bought, paid")
+    -- Answered late.
+    B.delay = true
+    C_Bank.PurchaseBankTab(0)
+    T.check(B.purchases == 2 and #B.bought == 3 and T.world.money == 30000, "a delayed purchase: paid, not bought yet")
+    B.answer()
+    T.eq(#B.bought, 4, "and bought when answered")
+    B.delay = false
+    -- Blocked: no gold, no tab, no error.
+    B.blocked = true
+    local ok = pcall(C_Bank.PurchaseBankTab, 0)
+    T.check(ok and B.purchases == 2 and #B.bought == 4 and T.world.money == 30000, "a blocked purchase does nothing")
+    B.blocked = false
+    -- Throwing.
+    B.throw = true
+    T.check(not pcall(C_Bank.PurchaseBankTab, 0) and #B.bought == 4, "a throwing purchase errors and buys nothing")
+    B.throw = false
+    B.cost, B.afford = 99999, nil
+    T.eq(C_Bank.FetchNextPurchasableBankTabData(0).canAfford, false, "canAfford follows the gold")
+end
+
 T.done("harness")
