@@ -1885,6 +1885,7 @@ do
     -- The purchase, done by the game: the empty view gives way to the bank.
     T.world.bags[6] = bag(48, {})
     S.answer()
+    T.check(not Bank.GetViews()[1].empty, "the empty view gives way at once, before the throttle")
     T.advance(Bank.THROTTLE)
     T.eq(#S.bought, 1, "(the game bought tab 1)")
     T.eq(table.concat(Bank.GetViews()[1].bags, ","), "6", "the views are read again: the bank itself")
