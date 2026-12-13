@@ -840,7 +840,7 @@ _G.IsReagentBankUnlocked, _G.DepositReagentBank = nil, nil
 -- slots), as one grid with the bag slots row, and buying a slot
 ---------------------------------------------------------------------------
 local G = { cursor = nil, calls = {}, colors = {}, popupsMade = 0, popupsShown = 0,
-    worn = { [69] = 7001 }, sizes = { [7001] = 8, [7002] = 6 } }
+    worn = { [65] = 7001 }, sizes = { [7001] = 8, [7002] = 6 } }
 local S
 local function forever()
     S = T.bagSlotBank({ warband = true })
@@ -866,12 +866,17 @@ local function forever()
     -- confirmations).
     _G.StaticPopupDialogs = setmetatable({}, { __newindex = function() G.popupsMade = G.popupsMade + 1 end })
     _G.StaticPopup_Show = function() G.popupsShown = G.popupsShown + 1 end
-    -- A bank bag's inventory slot is 62 + its bag ID (69 for bag 7).
-    C_Container.ContainerIDToInventoryID = function(id) return id + 100 end -- (not used for a bank bag)
+    -- A bank bag is worn at 58 + its bag ID (65 for bag 7; the mock's
+    -- C_Bank call says 69 there, where nothing is worn). Your own bags: id + 100.
+    local bankBagSlot = C_Container.ContainerIDToInventoryID
+    C_Container.ContainerIDToInventoryID = function(id)
+        if id >= 7 and id <= 14 then return bankBagSlot(id) end
+        return id + 100
+    end
     _G.CursorHasItem = function() return G.cursor ~= nil end
     local function resize(inv, tex)
-        T.world.bags[inv - 62] = { size = tex and G.sizes[tex] or 0 }
-        T.fire("PLAYERBANKSLOTS_CHANGED", inv - 62)
+        T.world.bags[inv - 58] = { size = tex and G.sizes[tex] or 0 }
+        T.fire("PLAYERBANKSLOTS_CHANGED", inv - 58)
         T.fire("BAG_CONTAINER_UPDATE")
     end
     _G.PutItemInBag = function(inv)
@@ -927,7 +932,7 @@ T.eq(btn[1].bag, 7, "the first is character tab 2")
 T.eq(btn[8].bag, 14, "the last is character tab 9")
 toggle:Click()
 T.check(BS.Row():IsShown() and BS.Wanted(), "the icon shows the row")
-T.eq(btn[1].icon.texture, 7001, "a worn bank bag shows its icon (read at its inventory slot, 69)")
+T.eq(btn[1].icon.texture, 7001, "a worn bank bag shows its icon (read at its inventory slot, 65)")
 T.eq(btn[2].icon.texture, nil, "a bought empty slot shows no icon")
 T.check(btn[3].locked and btn[3].next, "the next slot is locked, and the next")
 T.check(btn[4].locked and not btn[4].next, "the slots after it are locked")
@@ -938,22 +943,23 @@ for _, e in ipairs({ "BAG_CONTAINER_UPDATE", "ITEM_LOCK_CHANGED", "PLAYER_EQUIPM
     T.check(BS.Row():IsEventRegistered(e), "the row listens to " .. e .. " while it shows")
 end
 
--- The inventory slot comes from C_Bank.BankBagTypeAndIDToInvSlot.
-T.eq(ns.Slots.InvSlot(7, 1), 69, "bank bag slot 1: inventory slot 69")
-T.eq(ns.Slots.InvSlot(8, 2), 70, "slot 2: 70")
-T.eq(ns.Slots.InvSlot(9, 3), 71, "and one not bought too")
+-- The inventory slot comes from ContainerIDToInventoryID (65 for bag 7),
+-- not from C_Bank.BankBagTypeAndIDToInvSlot (69 there, nothing worn).
+T.eq(ns.Slots.InvSlot(7, 1), 65, "bank bag slot 1: inventory slot 65")
+T.eq(ns.Slots.InvSlot(8, 2), 66, "slot 2: 66")
+T.eq(ns.Slots.InvSlot(9, 3), 67, "and one not bought too")
 
 -- Putting on, swapping and taking off a bank bag.
 G.cursor = 7001
 btn[2]:Click()
-T.eq(table.concat(G.calls, ","), "PutItemInBag(70)", "a bag put on an empty bank slot, at its inventory slot")
+T.eq(table.concat(G.calls, ","), "PutItemInBag(66)", "a bag put on an empty bank slot, at its inventory slot")
 G.calls = {}
 T.advance(Bank.THROTTLE)
 T.eq(BW.slots, slotsNow + 8, "the bank grid shows the new bank bag's slots")
 T.eq(btn[2].icon.texture, 7001, "and the slot its icon")
 G.cursor = 7002
 btn[2]:Click()
-T.eq(table.concat(G.calls, ","), "PutItemInBag(70)", "a swap puts the bag on")
+T.eq(table.concat(G.calls, ","), "PutItemInBag(66)", "a swap puts the bag on")
 G.calls = {}
 T.advance(Bank.THROTTLE)
 T.eq(G.cursor, 7001, "the old bag is on the cursor")
@@ -961,17 +967,17 @@ T.eq(BW.slots, slotsNow + 6, "the grid has the new bag's size")
 T.eq(btn[2].icon.texture, 7002, "and its icon")
 G.cursor = nil
 btn[2]:Click()
-T.eq(table.concat(G.calls, ","), "PickupBagFromSlot(70)", "a click with nothing on the cursor picks the bag up")
+T.eq(table.concat(G.calls, ","), "PickupBagFromSlot(66)", "a click with nothing on the cursor picks the bag up")
 G.calls = {}
 T.advance(Bank.THROTTLE)
 T.eq(BW.slots, slotsNow, "the bag's slots leave the grid")
 T.eq(btn[2].icon.texture, nil, "and its icon")
 G.cursor = nil
 btn[1].scripts.OnDragStart(btn[1])
-T.eq(table.concat(G.calls, ","), "PickupBagFromSlot(69)", "a drag picks the bag up")
+T.eq(table.concat(G.calls, ","), "PickupBagFromSlot(65)", "a drag picks the bag up")
 G.calls = {}
 G.cursor = nil
-G.worn[69] = 7001
+G.worn[65] = 7001
 T.world.bags[7] = bag(8, { [1] = item(7010, "Tin Ore", 1, { count = 4, classID = 7 }) })
 T.fire("PLAYERBANKSLOTS_CHANGED", 7)
 T.advance(Bank.THROTTLE)
@@ -1000,7 +1006,7 @@ btn[4].scripts.OnEnter(btn[4])
 T.check(GameTooltip:Text():find("Buy the slot before it first.", 1, true), "a later slot says to buy the one before")
 T.check(not GameTooltip:Text():find(coin, 1, true), "and shows no price")
 btn[1].scripts.OnEnter(btn[1])
-T.eq(GameTooltip:Text(), "inventory player 69", "a worn bag shows its own tooltip")
+T.eq(GameTooltip:Text(), "inventory player 65", "a worn bag shows its own tooltip")
 btn[2].scripts.OnEnter(btn[2])
 T.check(GameTooltip:Text():find("Empty bag slot", 1, true), "an empty bought slot says to drop a bag")
 -- Gold spent while the pointer is on the slot: the tooltip follows.
@@ -1174,7 +1180,7 @@ T.eq(S.purchases, 1, "nothing bought in combat")
 G.cursor = 7001
 G.calls = {}
 btn[2]:Click()
-T.eq(table.concat(G.calls, ","), "PutItemInBag(70)", "a bank bag can be put on in combat")
+T.eq(table.concat(G.calls, ","), "PutItemInBag(66)", "a bank bag can be put on in combat")
 G.cursor = nil
 btn[2]:Click()
 G.cursor = nil -- (the bag picked up is put down again)
@@ -1370,7 +1376,7 @@ setBought(2)
 ---------------------------------------------------------------------------
 -- The bank layout setting: one grid or tabs
 ---------------------------------------------------------------------------
-G.worn[70], G.cursor = nil, nil
+G.worn[66], G.cursor = nil, nil
 T.world.bags[8] = { size = 0 }
 T.world.bags[7] = bag(8, { [1] = item(7010, "Tin Ore", 1, { count = 4, classID = 7 }) })
 T.banker(true)
@@ -1469,18 +1475,23 @@ local vs = ns.Bank.GetViews()
 T.check(#vs == 1 and vs[1].kind == "account", "the character bank unusable: the warband view only (" .. #vs .. ")")
 T.banker(false)
 
--- R3 (Ester): the call answers for the character bank type only, and an
--- answer that is no inventory slot (below the equipment's end) is none.
+-- R3 (Ester): the bag is worn at ContainerIDToInventoryID (65 for bag 7);
+-- the bank call (69, nothing worn there) only serves when that gives none,
+-- for the character bank type only, and past the equipment slots.
 F, ns = setup({ before = forever })
-T.eq(ns.Slots.InvSlot(7, 1), 69, "the character bank type is passed: slot 69")
-local slotCall = C_Bank.BankBagTypeAndIDToInvSlot
+T.eq(ns.Slots.InvSlot(7, 1), 65, "the bag is worn at ContainerIDToInventoryID: slot 65, not 69")
+local slotCall, containerCall = C_Bank.BankBagTypeAndIDToInvSlot, C_Container.ContainerIDToInventoryID
+C_Container.ContainerIDToInventoryID = function() return nil end
+T.eq(ns.Slots.InvSlot(7, 1), 69, "without it the bank call's slot, with the character bank type passed")
+C_Container.ContainerIDToInventoryID = function() return 12 end
+T.eq(ns.Slots.InvSlot(7, 1), 69, "an answer inside the equipment slots is not taken: the bank call")
 C_Bank.BankBagTypeAndIDToInvSlot = function() return 12 end
-T.eq(ns.Slots.InvSlot(7, 1), nil, "an answer inside the equipment slots is none")
+T.eq(ns.Slots.InvSlot(7, 1), nil, "and an answer from the bank call inside the equipment slots is none")
 C_Bank.BankBagTypeAndIDToInvSlot = function() return 19 end
 T.eq(ns.Slots.InvSlot(7, 1), nil, "19 too")
 C_Bank.BankBagTypeAndIDToInvSlot = function() return "x" end
 T.eq(ns.Slots.InvSlot(7, 1), nil, "and a non-number")
-C_Bank.BankBagTypeAndIDToInvSlot = slotCall
+C_Bank.BankBagTypeAndIDToInvSlot, C_Container.ContainerIDToInventoryID = slotCall, containerCall
 
 -- The normal client (bank tabs, no bag slots): tabs by default, no row.
 F, ns = setup()

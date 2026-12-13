@@ -39,10 +39,17 @@ Slots.BACKPACK_ICON = BACKPACK_ICON
 function Slots.InvSlot(bag, bankIndex)
     if bag == 0 then return nil end
     if bankIndex then
-        local f = C_Bank and C_Bank.BankBagTypeAndIDToInvSlot
-        if type(f) ~= "function" then return nil end
-        local id = ns.plain(f(ns.BankType("character"), bag))
-        -- Past the equipment slots (WoW Forever gives 69 and 70), else none.
+        -- The bag worn in a bank bag slot is at ContainerIDToInventoryID(bag)
+        -- (WoW Forever: bag 7 is 65, checked in game). The bank call
+        -- BankBagTypeAndIDToInvSlot gives another number there (69), where
+        -- nothing is worn, so it only serves when the first gives none.
+        -- Either counts only past the equipment slots (above 19).
+        local f = api("ContainerIDToInventoryID")
+        local id = f and ns.plain(f(bag))
+        if type(id) == "number" and id > 19 then return id end
+        local g = C_Bank and C_Bank.BankBagTypeAndIDToInvSlot
+        if type(g) ~= "function" then return nil end
+        id = ns.plain(g(ns.BankType("character"), bag))
         return type(id) == "number" and id > 19 and id or nil
     end
     local f = api("ContainerIDToInventoryID")

@@ -3384,7 +3384,8 @@ end
 -- FetchMaxNumBankTabs (9), CanPurchaseBankTab, HasMaxBankTabs,
 -- FetchNextPurchasableBankTabData ({ tabCost, canAfford }),
 -- BankBagTypeAndIDToInvSlot (bag 7 -> 69, 8 -> 70, also for tabs not
--- bought) and PurchaseBankTab. It returns the state S, which the suite
+-- bought; nothing is worn there), ContainerIDToInventoryID (bag 7 -> 65,
+-- 8 -> 66: where a bank bag is worn) and PurchaseBankTab. It returns the state S, which the suite
 -- changes: S.bought (bag IDs bought, in order), S.cost, S.canPurchase,
 -- S.afford (nil: money >= cost), S.delay (PurchaseBankTab answers only when
 -- S.answer() is called), S.purchases (calls made), S.throw (the call
@@ -3416,7 +3417,17 @@ function T.bagSlotBank(o)
         if afford == nil then afford = W.money >= S.cost end
         return { tabCost = S.cost, canAfford = afford }
     end
+    -- As in game: the bank call answers 69 for bag 7 (nothing is worn
+    -- there), and the bag is worn at ContainerIDToInventoryID(7) = 65.
     B.BankBagTypeAndIDToInvSlot = function(kind, id) if kind == 0 then return 62 + id end end -- (the character bank only)
+    local container, own = _G.C_Container, nil
+    if container then
+        own = container.ContainerIDToInventoryID
+        container.ContainerIDToInventoryID = function(id)
+            if id >= 7 and id <= 14 then return 58 + id end
+            if own then return own(id) end
+        end
+    end
     B.PurchaseBankTab = function()
         if S.throw then error("purchase refused") end
         if S.blocked then return end
