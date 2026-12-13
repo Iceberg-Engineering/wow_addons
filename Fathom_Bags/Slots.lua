@@ -183,13 +183,16 @@ function Slots.NewRow(win, specs, opts)
         draw(row)
     end)
     frame:SetScript("OnHide", function(self) self:UnregisterAllEvents() end)
-    frame:SetScript("OnEvent", function()
+    -- Drawn again, and the tooltip under the pointer follows the change
+    -- (gold spent, a slot bought): only while the tooltip is still this
+    -- slot's, so a slot the pointer left without a leave doesn't reopen it.
+    local function redraw()
         draw(row)
-        -- The tooltip under the pointer follows the change (gold spent, a
-        -- slot bought).
-        if row.hover and row.hover:IsShown() then enter(row.hover) end
-    end)
-    function row.Draw() draw(row) end
+        local h = row.hover
+        if h and type(GameTooltip.IsOwned) == "function" and GameTooltip:IsOwned(h) then enter(h) end
+    end
+    frame:SetScript("OnEvent", redraw)
+    row.Draw = redraw
     return row
 end
 
