@@ -55,6 +55,7 @@ end
 local function calls()
     local s = table.concat(G.calls, ",")
     G.calls = {}
+    T.advance(0.1) -- (the next action is another frame: one put per slot per frame)
     return s
 end
 
@@ -516,6 +517,13 @@ T.eq(calls(), "PutItemInBackpack", "a click on the backpack with an item puts it
 G.cursor = true
 back.scripts.OnReceiveDrag(back)
 T.eq(calls(), "PutItemInBackpack", "and a drop")
+-- A drop that arrives as a receive-drag and a click both puts once (a second
+-- put would swap the old bag straight back).
+G.cursor = true
+bag1.scripts.OnReceiveDrag(bag1)
+G.cursor = true -- (a swap leaves the old bag on the cursor)
+bag1.scripts.OnClick(bag1, "LeftButton")
+T.eq(calls(), "PutItemInBag(31)", "a drop and a click in one frame put once")
 -- Nothing on the cursor: a click or a drag picks the bag up.
 G.cursor = false
 bag1:Click()

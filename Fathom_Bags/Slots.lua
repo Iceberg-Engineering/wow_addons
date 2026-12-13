@@ -53,21 +53,32 @@ local function cursorHasItem()
     return f ~= nil and f() and true or false
 end
 
+-- One put per slot per frame: a drop can reach a button as OnReceiveDrag and
+-- as OnClick both, and a second put on a slot that was just swapped would
+-- swap the old bag straight back (the dropped bag ends up in your bags again).
+local function putOnce(self)
+    local now = type(GetTime) == "function" and GetTime() or nil
+    if now and self.putAt == now then return false end
+    self.putAt = now
+    return true
+end
+
 -- Put the item on the cursor into this slot, or pick its bag up.
 function Slots.Put(self)
     if self.bag == 0 then
         local put = api("PutItemInBackpack")
-        if put and cursorHasItem() then put() end
+        if put and cursorHasItem() and putOnce(self) then put() end
         return
     end
     local inv = Slots.InvSlot(self.bag, self.bank)
     if not inv then return end
     if cursorHasItem() then
         local put = api("PutItemInBag")
-        if put then put(inv) end
+        if put and putOnce(self) then put(inv) end
     else
         local pickup = api("PickupBagFromSlot")
-        if pickup then pickup(inv) end
+        local now = type(GetTime) == "function" and GetTime() or nil
+        if pickup and not (now and self.putAt == now) then pickup(inv) end
     end
 end
 
