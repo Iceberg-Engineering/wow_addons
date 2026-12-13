@@ -278,7 +278,8 @@ local function showTip(owner)
     local info, d = read()
     if not buyable(info, d) then return end
     GameTooltip:SetOwner(owner, "ANCHOR_TOP")
-    GameTooltip:SetText(L["Buy a bank bag slot"], 1, 1, 1, 1, true)
+    -- (in the empty view the click buys the bank itself)
+    GameTooltip:SetText(BankSlots.EmptyShown() and L["Open your bank"] or L["Buy a bank bag slot"], 1, 1, 1, 1, true)
     priceLine(d)
     GameTooltip:AddLine(reason(d) or L["The game asks you to confirm."], nil, nil, nil, true)
     GameTooltip:Show()
@@ -297,17 +298,39 @@ end
 -- character bank, and a slot can be bought)? info, d: what read() gave.
 local function lineWanted(info, d)
     if not (row and wanted and toggle and bank().Current()) then return false end
-    if bank().Current().kind ~= "character" then return false end
+    local v = bank().Current()
+    if v.kind ~= "character" or v.empty then return false end
     return buyable(info, d)
 end
 
+-- Can the bank itself be bought now (a bag-slot bank, no character tab
+-- bought, the bank can buy one, its price is known)? Read from the game
+-- alone, so Bank.Views can ask before the row is built.
+function BankSlots.OpenWanted()
+    if not (C_Bank and C_Bank.FetchPurchasedBankTabIDs) then return false end
+    local set = bank().PurchasedIDs()
+    if not set or numBought(set) ~= 0 then return false end
+    if C_Bank.HasMaxBankTabs and ns.plain(C_Bank.HasMaxBankTabs(charType())) == true then return false end
+    if C_Bank.CanPurchaseBankTab and ns.plain(C_Bank.CanPurchaseBankTab(charType())) == false then return false end
+    return nextData() ~= nil
+end
+
 -- Does the Purchase line belong in the empty view (a bag-slot bank with no
--- character tab bought, so no view, and the first can be bought)? Its price
--- may be 0 (Free).
+-- character tab bought, and the first can be bought)? That view is the
+-- character bank's own, empty, first among the views (Bank.Views), or the
+-- only one, or no view at all when the bank can't be bought. Its price may
+-- be 0 (Free).
 local function emptyWanted(info, d)
     if not (row and window and bank().BagSlotBank()) then return false end
-    if #bank().GetViews() > 0 then return false end
+    local v = bank().Current()
+    if v and not v.empty then return false end
     return info ~= nil and info.bought == 0 and buyable(info, d)
+end
+
+-- Is the empty view the one in view?
+function BankSlots.EmptyShown()
+    local v = bank().Current()
+    return v ~= nil and v.empty == true
 end
 
 -- Which place the line is for now: "empty", "row" or nil.
@@ -483,10 +506,11 @@ function BankSlots.Build(win)
     paint()
 end
 
--- Is a view of the character bank (not the warband bank) in view?
+-- Is a view of the character bank (not the warband bank, not the empty view
+-- of a bank not bought yet) in view?
 local function onBank()
     local v = bank().Current()
-    return v ~= nil and v.kind == "character"
+    return v ~= nil and v.kind == "character" and not v.empty
 end
 
 -- The search row's icon, when there is one to show now.

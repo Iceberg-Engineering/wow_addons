@@ -60,9 +60,9 @@ end
 -- swap into an occupied slot (the game drops the dragged bag back into the
 -- bags), and the game's own bank window puts on, swaps and picks up with
 -- C_Container.PickupContainerItem(-2, n): with an item on the cursor it drops
--- or swaps, without one it picks up. Returns n, or nil for a slot of the bag
--- window's row, and on a client without the container or the call (those keep
--- PutItemInBag and PickupBagFromSlot).
+-- or swaps, without one it picks up. Returns container, n and the pickup
+-- function; nil for a slot of the bag window's row, and on a client without
+-- the container or the call (those keep PutItemInBag and PickupBagFromSlot).
 local function bankTab(self)
     if not self.bank then return nil end
     local f = api("PickupContainerItem")

@@ -1807,14 +1807,14 @@ do
     T.check(Bank.BagSlotBank(), "(a bag-slot bank)")
     T.banker(true)
     bwin = BW.Frame()
+    -- (the warband bank has tabs: its view comes after the empty one)
     local views0 = Bank.GetViews()
-    T.eq(#views0, 1, "no character view; the warband bank's only")
-    -- (the warband bank is not used here: take it away so the view is empty)
-    T.banker(false)
-    T.world.bankUnusable = T.world.bankUnusable or {}
-    for id = 15, 19 do Enum.BagIndex["AccountBankTab_" .. (id - 14)] = nil end
-    T.banker(true)
-    T.eq(#Bank.GetViews(), 0, "no tab bought: no view")
+    T.eq(#views0, 2, "the empty bank view and the warband tab")
+    T.check(views0[1].empty and views0[1].kind == "character", "the empty character view is first")
+    T.eq(views0[2].kind, "account", "then the warband tab")
+    T.eq(Bank.Current(), views0[1], "and in view")
+    T.check(Bank.TabButtons()[1] and Bank.TabButtons()[1]:IsShown(), "with its tab, as the character bank has")
+    T.check(BS.Toggle() and not BS.Toggle():IsShown(), "no bag slots icon on it")
     local pv, costText = BS.Purchase(), BS.CostText()
     local function note() return findText(bwin, "Your bank isn't open yet.") end
     T.check(note() and note():IsShown(), "the empty view says: Your bank isn't open yet.")
@@ -1856,6 +1856,8 @@ do
     pv.scripts.OnEnter(pv)
     T.check(GameTooltip:Text():find("Free", 1, true) and GameTooltip:Text():find("The game asks you to confirm.", 1, true),
         "the tooltip says Free and that the game asks: " .. GameTooltip:Text())
+    T.check(GameTooltip:Text():find("Open your bank", 1, true) and not GameTooltip:Text():find("bank bag slot", 1, true),
+        "the empty view's tooltip says it opens the bank: " .. GameTooltip:Text())
     pv.scripts.OnLeave(pv)
     -- Nothing from the addon calls the purchase; a click is the game's.
     pv:Click()
@@ -1886,6 +1888,7 @@ do
     T.advance(Bank.THROTTLE)
     T.eq(#S.bought, 1, "(the game bought tab 1)")
     T.eq(table.concat(Bank.GetViews()[1].bags, ","), "6", "the views are read again: the bank itself")
+    T.check(not Bank.GetViews()[1].empty, "(no longer the empty view)")
     T.eq(BW.slots, 48, "the one-grid bank shows")
     T.check(not pv:IsShown() and not costText:IsShown(), "the Purchase line is gone")
     T.check(note() == nil or not note():IsShown(), "and so is the note")
@@ -1895,6 +1898,23 @@ do
     T.eq(BS.Buttons()[1].bag, 7, "with the bank bag slots")
     T.check(BS.Buttons()[1].locked and BS.Buttons()[1].next, "the next one is the Purchase line's, as before")
     T.eq(S.calls, 0, "still no PurchaseBankTab call")
+    T.banker(false)
+    -- No warband bank at all: the empty view is the only one, no tab row.
+    F, ns = setup({ before = function()
+        firstForever()
+        S = T.bagSlotBank({ noTabs = true })
+        T.world.bags[6] = { size = 0 }
+        T.world.bags[7], T.world.bags[8] = { size = 0 }, { size = 0 }
+        for i = 1, 5 do Enum.BagIndex["AccountBankTab_" .. i] = nil end
+    end })
+    BW, Bank, BS = ns.BankWindow, ns.Bank, ns.BankSlots
+    T.banker(true)
+    bwin = BW.Frame()
+    T.eq(#Bank.GetViews(), 1, "no warband: the empty view alone")
+    T.check(Bank.GetViews()[1].empty, "(the empty one)")
+    T.check(findText(bwin, "Your bank isn't open yet.") ~= nil, "it says the bank isn't open")
+    T.check(BS.Purchase():IsShown(), "with the Purchase line")
+    T.check(not (Bank.TabButtons()[1] and Bank.TabButtons()[1]:IsShown()), "and no tab row")
     T.banker(false)
     -- Another client: the old note, unchanged.
     F, ns = setup({})
