@@ -62,6 +62,7 @@ In Fathom's bank window, put bags on, swap and take off the bank's bag slots, an
 15. A bag in your first bought bank bag slot shows in Fathom's row (icon and tooltip); take it off and put it on again: the right slot is used, in the row and in the bank grid.
 16. With both banks shown and the game's bank window on another bank (the warband bank, if there is one), and again with the game's bank hidden, press Purchase and read the game's confirmation, its text and its cost. It must be a character bank slot at Fathom's price. If the game's window shows the warband bank, Fathom's Purchase button should be greyed with "Show the character bank in the game's bank window."; note what it does and what `BankPanel:GetActiveBankType()` answers (`/dump BankPanel:GetActiveBankType()`).
 17. With the confirmation open, run `/run for i=1,4 do local f=_G["StaticPopup"..i] if f and f:IsShown() then print(i,f.which) end end`. Record the popup's name (`which`).
+18. A character with no bank bought: the window shows the Purchase line with Free; Purchase opens the game's confirmation; after Yes the bank shows. (Which of the game's two purchase buttons is shown there, and whether the click works with the bank unbought, are for the game to settle.)
 
 ## Revision (2026-12-13): WoW Forever's bank
 

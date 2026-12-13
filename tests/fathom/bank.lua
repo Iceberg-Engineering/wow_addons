@@ -1053,7 +1053,7 @@ end
 local function off()
     return pv:GetAttribute("type") == nil and pv:GetAttribute("clickbutton") == nil and (not pv:IsShown() or pv.off)
 end
-T.check(pv and pv:IsShown() and pv:GetParent() == BS.Row(), "a Purchase button under the slots, in the row")
+T.check(pv and pv:IsShown() and pv:GetParent() == bwin, "a Purchase button under the slots, in the bank window")
 T.eq(pv.template, "InsecureActionButtonTemplate", "made from InsecureActionButtonTemplate, as the dialogue key's proxy")
 T.eq(pv.label.text, "Purchase", "named as in the game's bank")
 T.check(costText:IsShown() and costText.text:find(coin, 1, true), "with the cost beside it: " .. tostring(costText.text))
@@ -1750,5 +1750,121 @@ T.fire("PLAYER_REGEN_ENABLED")
 T.check(usable(), "(on again)")
 T.banker(false)
 
+---------------------------------------------------------------------------
+-- WoW Forever, a character with no bank bought: the bank itself (tab 1)
+-- is free but has to be "bought" first
+---------------------------------------------------------------------------
+do
+    local firstForever = forever
+    local function noBank()
+        firstForever()
+        -- (forever() made the mock with tabs; start over with none bought)
+        S = T.bagSlotBank({ warband = true, noTabs = true })
+        T.world.bags[6] = { size = 0 } -- (the bank has no slots until bought)
+        T.world.bags[7], T.world.bags[8] = { size = 0 }, { size = 0 }
+    end
+    F, ns = setup({ before = noBank })
+    BW, Bank, BS = ns.BankWindow, ns.Bank, ns.BankSlots
+    T.world.money = 50000
+    local panelButton, promptButton = G.gameButton, G.promptButton
+    T.check(Bank.BagSlotBank(), "(a bag-slot bank)")
+    T.banker(true)
+    bwin = BW.Frame()
+    local views0 = Bank.GetViews()
+    T.eq(#views0, 1, "no character view; the warband bank's only")
+    -- (the warband bank is not used here: take it away so the view is empty)
+    T.banker(false)
+    T.world.bankUnusable = T.world.bankUnusable or {}
+    for id = 15, 19 do Enum.BagIndex["AccountBankTab_" .. (id - 14)] = nil end
+    T.banker(true)
+    T.eq(#Bank.GetViews(), 0, "no tab bought: no view")
+    local pv, costText = BS.Purchase(), BS.CostText()
+    local function note() return findText(bwin, "Your bank isn't open yet.") end
+    T.check(note() and note():IsShown(), "the empty view says: Your bank isn't open yet.")
+    T.check(findText(bwin, "You have no bank tabs yet.") == nil, "not the old note")
+    T.check(pv:IsShown() and costText:IsShown(), "with the Purchase line")
+    T.eq(pv:GetParent(), bwin, "the button is a child of the window")
+    T.check(costText.text:find("Free", 1, true) and not costText.text:find("0", 1, true), "a cost of 0 reads Free: " .. tostring(costText.text))
+    T.eq(BS.Cost({ next = 1 }), 0, "the price is 0 and that is a price")
+    T.check(pv.points[1][1] == "TOPRIGHT" and pv.points[1][2] == note() and pv.points[1][3] == "BOTTOMRIGHT", "under the note, right-aligned")
+    T.check(BW.Grid().height >= note():GetStringHeight() + 8 + pv:GetHeight(), "the grid is tall enough for note and button")
+    -- Which of the game's buttons: neither shown, the panel's first.
+    promptButton:Hide()
+    panelButton:Hide()
+    BS.Update()
+    T.eq(pv:GetAttribute("type"), "click", "type click")
+    T.eq(pv:GetAttribute("clickbutton"), panelButton, "neither shown: the bank panel's button")
+    -- Only the prompt's shown (a bank with nothing bought): that one.
+    panelButton:Hide()
+    promptButton:Show()
+    BS.Update()
+    T.eq(pv:GetAttribute("clickbutton"), promptButton, "only the prompt's shown: the prompt's button")
+    -- Both shown: the first.
+    panelButton:Show()
+    BS.Update()
+    T.eq(pv:GetAttribute("clickbutton"), panelButton, "both shown: the bank panel's")
+    -- Only the panel's shown.
+    promptButton:Hide()
+    BS.Update()
+    T.eq(pv:GetAttribute("clickbutton"), panelButton, "only the panel's shown: the panel's")
+    -- Neither shown, the panel's missing: the prompt's.
+    panelButton:Hide()
+    _G.BankPanel.PurchaseButton = nil
+    BS.Update()
+    T.eq(pv:GetAttribute("clickbutton"), promptButton, "neither shown, no panel button: the prompt's")
+    _G.BankPanel.PurchaseButton = panelButton
+    promptButton:Show()
+    BS.Update()
+    -- Free is a price: tooltip, no "can't buy".
+    pv.scripts.OnEnter(pv)
+    T.check(GameTooltip:Text():find("Free", 1, true) and GameTooltip:Text():find("The game asks you to confirm.", 1, true),
+        "the tooltip says Free and that the game asks: " .. GameTooltip:Text())
+    pv.scripts.OnLeave(pv)
+    -- Nothing from the addon calls the purchase; a click is the game's.
+    pv:Click()
+    T.eq(S.calls, 0, "PurchaseBankTab never called")
+    -- Combat: greyed, no attributes, nothing protected.
+    T.world.secureCalls = {}
+    T.enterCombat()
+    T.check(pv:IsShown() and pv.off and pv:GetAttribute("type") == nil and pv:GetAttribute("clickbutton") == nil, "combat: greyed, no attributes")
+    T.eq(#T.world.secureCalls, 0, "no protected call in combat")
+    T.leaveCombat()
+    T.check(not pv.off and pv:GetAttribute("type") == "click", "after combat: on again")
+    -- Away from the banker and back.
+    T.banker(false)
+    T.check(not pv:IsShown(), "the bank closed: no button")
+    T.banker(true)
+    T.check(pv:IsShown() and not pv.off, "and back")
+    -- Not buyable: the line is gone and the old note says what to do.
+    S.canPurchase = false
+    BS.Draw()
+    T.check(not pv:IsShown(), "the bank can't buy: no line")
+    T.check(findText(bwin, "You have no bank tabs yet. Buy one in the game's bank, which shows next to this window unless you picked Fathom's bank alone under Bags in /fathom.") ~= nil, "the old note is back")
+    S.canPurchase = true
+    BS.Draw()
+    T.check(pv:IsShown() and note(), "and the line again")
+    -- The purchase, done by the game: the empty view gives way to the bank.
+    T.world.bags[6] = bag(48, {})
+    S.answer()
+    T.advance(Bank.THROTTLE)
+    T.eq(#S.bought, 1, "(the game bought tab 1)")
+    T.eq(table.concat(Bank.GetViews()[1].bags, ","), "6", "the views are read again: the bank itself")
+    T.eq(BW.slots, 48, "the one-grid bank shows")
+    T.check(not pv:IsShown() and not costText:IsShown(), "the Purchase line is gone")
+    T.check(note() == nil or not note():IsShown(), "and so is the note")
+    T.check(BS.Toggle():IsShown(), "the bag slots icon is there")
+    BS.Toggle():Click()
+    T.check(BS.Row():IsShown(), "the row shows")
+    T.eq(BS.Buttons()[1].bag, 7, "with the bank bag slots")
+    T.check(BS.Buttons()[1].locked and BS.Buttons()[1].next, "the next one is the Purchase line's, as before")
+    T.eq(S.calls, 0, "still no PurchaseBankTab call")
+    T.banker(false)
+    -- Another client: the old note, unchanged.
+    F, ns = setup({})
+    T.banker(true)
+    ns.BankWindow.Frame()
+    T.check(findText(ns.BankWindow.Frame(), "Your bank isn't open yet.") == nil, "not a bag-slot bank: no such line")
+    T.banker(false)
+end
 
 T.done("bank")

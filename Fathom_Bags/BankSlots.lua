@@ -40,6 +40,10 @@
 -- be paid, the game's button exists, and the game's own bank panel shows
 -- the character bank (BankPanel:GetActiveBankType, read only; the game's
 -- button buys for the bank it shows; a panel that can't say is let be).
+-- With no character tab bought (the bank itself, tab 1, is the first one to
+-- "buy" and costs 0, shown as "Free") the bank has no view: the empty view
+-- shows the same cost and button under its note (AnchorEmpty), and the game's
+-- button is the first of its two that is shown.
 -- Otherwise it is greyed, with
 -- type and clickbutton cleared and the reason in its tooltip ("Not in
 -- combat.", ...); with no slot to buy the line isn't there. A click on a
@@ -67,6 +71,8 @@ BankSlots.DEFAULT_SLOTS = 8 -- bank bag slots, when the client doesn't say (tabs
 local wanted = false
 local row, toggle
 local visual, costText, events -- the Purchase button, the cost beside it, the combat listener
+local window -- the bank window (the Purchase line is a child of it)
+local emptyPlaced = false -- the last layout made room for the line in the empty view
 local placedLine = false -- the last layout made room for the Purchase line
 local oneLine = false -- ... on the slots' own line (else on a line under them)
 local needLayout = false -- the line changed in combat: lay out when it ends
@@ -123,11 +129,19 @@ local function nextData()
     return { cost = c, afford = afford }
 end
 
--- The next slot's price in copper, nil when the client can't say.
+-- A price as text: "Free" for 0 (the first character tab on WoW Forever, the
+-- bank itself, costs nothing but must be "bought"), else the money string.
+function BankSlots.PriceText(cost)
+    if cost == 0 then return L["Free"] end
+    return ns.MoneyText(cost)
+end
+
+-- The next slot's price in copper (0 is a price), nil when the client can't say.
 function BankSlots.Cost(info)
     if not (info and info.next) then return nil end
     local d = nextData()
-    return d and d.cost or nil
+    if d == nil then return nil end
+    return d.cost
 end
 
 local function money()
@@ -151,18 +165,28 @@ local function read()
     return info, info and info.next and nextData() or nil
 end
 
--- The game's own purchase button, which the Purchase button clicks: the bank
--- panel's, else the one in its purchase prompt. nil while the game has made
--- neither (BankPanel may not exist until the bank first opens). Only read.
+-- The game's own purchase button, which the Purchase button clicks. The game
+-- has two: the bank panel's and the one in its purchase prompt (which a bank
+-- with nothing bought yet shows). The first of the two that is shown; if
+-- neither is, the bank panel's, else the prompt's. nil while the game has
+-- made neither (BankPanel may not exist until the bank first opens). Only
+-- read.
 local function isButton(b) return type(b) == "table" and type(b.Click) == "function" and b or nil end
+local function isShown(b)
+    if type(b.IsShown) ~= "function" then return false end
+    local ok, r = pcall(b.IsShown, b)
+    return ok and ns.plain(r) == true
+end
 function BankSlots.GameButton()
     local panel = _G.BankPanel
     if type(panel) ~= "table" then return nil end
-    local b = isButton(panel.PurchaseButton)
-    if b then return b end
     local prompt = panel.PurchasePrompt
     local cost = type(prompt) == "table" and prompt.TabCostFrame
-    return type(cost) == "table" and isButton(cost.PurchaseButton) or nil
+    local first = isButton(panel.PurchaseButton)
+    local second = type(cost) == "table" and isButton(cost.PurchaseButton) or nil
+    if first and isShown(first) then return first end
+    if second and isShown(second) then return second end
+    return first or second
 end
 
 -- Which bank the game's panel shows now (BankPanel:GetActiveBankType, only
@@ -208,7 +232,7 @@ end
 local function priceLine(d)
     local r, g, bl
     if poor(d) then r, g, bl = host:Color("bad") else r, g, bl = 1, 1, 1 end
-    GameTooltip:AddLine(ns.MoneyText(d.cost), r, g, bl)
+    GameTooltip:AddLine(BankSlots.PriceText(d.cost), r, g, bl)
 end
 
 -- Can this next slot be bought at all (the bank can, a price is known)?
@@ -276,6 +300,22 @@ local function lineWanted(info, d)
     return buyable(info, d)
 end
 
+-- Does the Purchase line belong in the empty view (a bag-slot bank with no
+-- character tab bought, so no view, and the first can be bought)? Its price
+-- may be 0 (Free).
+local function emptyWanted(info, d)
+    if not (row and window and bank().BagSlotBank()) then return false end
+    if #bank().GetViews() > 0 then return false end
+    return info ~= nil and info.bought == 0 and buyable(info, d)
+end
+
+-- Which place the line is for now: "empty", "row" or nil.
+local function lineMode(info, d)
+    if emptyWanted(info, d) then return "empty" end
+    if lineWanted(info, d) then return "row" end
+    return nil
+end
+
 -- The combat events matter only while the line can show (or a layout waits
 -- for the end of combat).
 local function listen(on)
@@ -285,7 +325,9 @@ local function listen(on)
     if on then
         events:RegisterEvent("PLAYER_REGEN_DISABLED")
         events:RegisterEvent("PLAYER_REGEN_ENABLED")
+        events:RegisterEvent("PLAYER_MONEY") -- (the empty view has no row to listen)
     else
+        events:UnregisterEvent("PLAYER_MONEY")
         events:UnregisterEvent("PLAYER_REGEN_DISABLED")
         events:UnregisterEvent("PLAYER_REGEN_ENABLED")
     end
@@ -299,10 +341,10 @@ local placedSlot, placedN, placedWidth = 0, 0, 0
 -- the line it is on. Returns the text's width.
 function BankSlots.MeasureCost(d)
     costText:SetWidth(0)
-    costText:SetText(L["Cost: %s"]:format(ns.MoneyText(d.cost)))
+    costText:SetText(L["Cost: %s"]:format(BankSlots.PriceText(d.cost)))
     local costW = costText:GetStringWidth()
-    if placedLine then
-        if oneLine then
+    if placedLine or emptyPlaced then
+        if oneLine or emptyPlaced then
             costText:SetWidth(math.max(1, costW))
         else
             costText:SetWidth(math.max(40, placedWidth - visual:GetWidth() - 8))
@@ -326,8 +368,11 @@ end
 function BankSlots.Update()
     if not visual then return end
     local info, d = read()
-    local line = lineWanted(info, d)
-    local shown = line and placedLine and row.frame:IsVisible()
+    local mode = lineMode(info, d)
+    local inEmpty = mode == "empty"
+    local placed = inEmpty and emptyPlaced or (mode == "row" and placedLine)
+    local host_ = inEmpty and window or row.frame
+    local shown = mode ~= nil and placed and host_:IsVisible() and true or false
     local relayout = false
     visual:SetShown(shown)
     costText:SetShown(shown)
@@ -340,13 +385,15 @@ function BankSlots.Update()
         -- line still fit where Anchor put it?)
         local costW = BankSlots.MeasureCost(d)
         Kit.SetEnabled(visual, why == nil, why)
-        if not laying and oneLine ~= fitsOneLine(costW) then relayout = true end
+        if mode == "row" and not laying and oneLine ~= fitsOneLine(costW) then relayout = true end
     end
     setAttributes(shown and why == nil and BankSlots.GameButton() or nil)
-    if (line ~= placedLine or relayout) and not laying and row.frame:IsVisible() then
+    local stale = ((mode == "row") ~= placedLine and row.frame:IsVisible())
+        or ((inEmpty) ~= emptyPlaced and window:IsVisible())
+    if (stale or relayout) and not laying then
         if InCombatLockdown() then needLayout = true else needLayout = false; ns.BankWindow.Layout() end
     end
-    listen(line or needLayout)
+    listen(mode ~= nil or needLayout)
 end
 
 -- The Purchase button: Kit.Button made from InsecureActionButtonTemplate,
@@ -377,10 +424,11 @@ local function makeButton(parent)
     return b
 end
 
-local function buildLine()
-    visual = makeButton(row.frame)
+local function buildLine(win)
+    window = win
+    visual = makeButton(win) -- (a child of the window: the row is hidden in the empty view)
     visual:Hide()
-    costText = Kit.text(row.frame, "body", 12, Kit.INK, "RIGHT")
+    costText = Kit.text(win, "body", 12, Kit.INK, "RIGHT")
     costText:SetPoint("RIGHT", visual, "LEFT", -8, 0)
     costText:Hide()
     -- Combat greys the button (and ends it): plain updates. The events are
@@ -430,7 +478,7 @@ function BankSlots.Build(win)
         function() return wanted and L["Hide bank bag slots"] or L["Show bank bag slots"] end,
         L["Shows or hides your bank's bag slots, so you can swap a bag or buy a slot."],
         function() BankSlots.ToggleWanted() end, Slots.ToggleLeave(paint))
-    buildLine()
+    buildLine(win)
     paint()
 end
 
@@ -481,6 +529,26 @@ function BankSlots.Anchor(win, y, width, size)
     end
     laying = false
     BankSlots.Update()
+    return h
+end
+
+-- The empty view's line (no character tab bought, the first can be): placed
+-- under the note, right-aligned. Called at every layout from the window's
+-- minGridHeight, whatever the views; its height (0 when there is no line).
+-- Not Update: the layout's Anchor calls it next.
+function BankSlots.AnchorEmpty(note)
+    if not (visual and note) then return 0 end
+    laying = true
+    local info, d = read()
+    emptyPlaced = emptyWanted(info, d)
+    local h = 0
+    if emptyPlaced then
+        visual:ClearAllPoints()
+        visual:SetPoint("TOPRIGHT", note, "BOTTOMRIGHT", 0, -6)
+        BankSlots.MeasureCost(d)
+        h = visual:GetHeight() + 6
+    end
+    laying = false
     return h
 end
 
