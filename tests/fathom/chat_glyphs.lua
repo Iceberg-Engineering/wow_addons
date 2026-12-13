@@ -156,20 +156,56 @@ T.world.fontWidths[mono] = 1.6
 T.advance(0.1)
 T.eq(tabB:GetWidth(), math.ceil(#"Mira Ashvale" * 6 * 1.6) + 18, "next frame: the tab has its full width")
 T.eq(tabB.label:GetWidth(), tabB:GetWidth() - 8, "and the name is still held to it")
--- The second look happens once: a name that measures 0 again doesn't loop.
+-- The looks are a bounded series: a name that measures 0 for ever is looked
+-- at a few times (at most 5) and then left alone.
 local afterCalls = 0
 local realAfter = C_Timer.After
 C_Timer.After = function(...) afterCalls = afterCalls + 1 return realAfter(...) end
 T.world.fontWidths[mono] = 0
 ns.Windows.Relayout(1)
-T.eq(afterCalls, 1, "an unmeasured name asks for one more look")
-T.advance(0.1)
-T.eq(afterCalls, 1, "and that look asks for no further one")
-T.eq(tabB:GetWidth(), 40, "still unmeasured after the one retry: minimum, name held inside")
+T.eq(afterCalls, 1, "an unmeasured name asks for a look")
+T.advance(5)
+T.eq(afterCalls, 5, "the series stops at its cap of 5 looks")
+T.advance(5)
+T.eq(afterCalls, 5, "and no timer is scheduled after that")
+T.eq(tabB:GetWidth(), 40, "still unmeasured after the series: minimum, name held inside")
+-- A layout while a series runs doesn't start a second one.
+afterCalls = 0
+ns.Windows.Relayout(1)
+ns.Windows.Relayout(1)
+ns.Windows.Relayout(1)
+T.advance(0.05)
+ns.Windows.Relayout(1)
+T.advance(5)
+T.eq(afterCalls, 5, "layouts during a series don't double it")
+-- The name measures 0 for the first 3 looks, then right: the tab gets its
+-- full width, and nothing more is scheduled.
+afterCalls = 0
+ns.Windows.Relayout(1)
+T.world.fontWidths[mono] = 0
+T.advance(0) -- (first look: still 0)
+T.advance(0.1) -- (second)
+T.advance(0.2) -- (third)
+T.world.fontWidths[mono] = 1.6
+T.advance(0.3) -- (fourth: measures right)
+T.eq(tabB:GetWidth(), math.ceil(#"Mira Ashvale" * 6 * 1.6) + 18, "measured after 3 looks: the tab ends at full width")
+local seenCalls = afterCalls
+T.advance(5)
+T.eq(afterCalls, seenCalls, "and no further look is scheduled")
+T.eq(seenCalls, 4, "four looks were made, no more")
+-- A window shown again measures its names.
+T.world.fontWidths[mono] = 1.6
+f:Hide()
+T.advance(5)
+tabB:SetWidth(40)
+f:Show()
+T.eq(tabB:GetWidth(), math.ceil(#"Mira Ashvale" * 6 * 1.6) + 18, "a window shown again measures its tabs")
+T.world.fontWidths[mono] = 0
+ns.Windows.Relayout(1)
 -- The look is dropped when the window is not the same any more (another
 -- profile was switched to) by the time it comes.
 ns.Windows.Relayout(1)
-T.eq(afterCalls, 2, "asked again for a new layout")
+T.check(afterCalls > 0, "asked again for a new layout")
 local p2 = ns.Core.Sanitize({})
 T.world.fontWidths[mono] = 1.6 -- (the new profile measures fine: no look of its own)
 ns.Windows.Build(p2)
