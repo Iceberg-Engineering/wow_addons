@@ -157,19 +157,49 @@ T.advance(0.1)
 T.eq(tabB:GetWidth(), math.ceil(#"Mira Ashvale" * 6 * 1.6) + 18, "next frame: the tab has its full width")
 T.eq(tabB.label:GetWidth(), tabB:GetWidth() - 8, "and the name is still held to it")
 -- The second look happens once: a name that measures 0 again doesn't loop.
+local afterCalls = 0
+local realAfter = C_Timer.After
+C_Timer.After = function(...) afterCalls = afterCalls + 1 return realAfter(...) end
 T.world.fontWidths[mono] = 0
 ns.Windows.Relayout(1)
+T.eq(afterCalls, 1, "an unmeasured name asks for one more look")
 T.advance(0.1)
-local function waiting()
-    local n = 0
-    for _, t in ipairs(T.world.timers) do if not t.cancelled then n = n + 1 end end
-    return n
-end
-local after = waiting()
-T.advance(0.1)
-T.eq(waiting(), after, "no endless re-layout: the retry asks for no further one")
+T.eq(afterCalls, 1, "and that look asks for no further one")
 T.eq(tabB:GetWidth(), 40, "still unmeasured after the one retry: minimum, name held inside")
+-- The look is dropped when the window is not the same any more (another
+-- profile was switched to) by the time it comes.
+ns.Windows.Relayout(1)
+T.eq(afterCalls, 2, "asked again for a new layout")
+local p2 = ns.Core.Sanitize({})
+T.world.fontWidths[mono] = 1.6 -- (the new profile measures fine: no look of its own)
+ns.Windows.Build(p2)
+local widthSets = 0
+local realSetWidth = tabB.SetWidth
+tabB.SetWidth = function(...) widthSets = widthSets + 1 return realSetWidth(...) end
+T.advance(0.1)
+T.eq(widthSets, 0, "after a profile switch the look does nothing to the old tabs")
+tabB.SetWidth = nil
+ns.Windows.Build(profile)
+C_Timer.After = realAfter
 T.world.fontWidths[mono] = 1.6
+
+-- The tab's name has its font set again just before it is measured (a text
+-- is never measured before its font).
+do
+    w1.tabs = { ns.Core.NewTab("Mira Ashvale", { "SAY" }) }
+    ns.Windows.Relayout(1)
+    local label = f.tabs[1].label
+    label:SetFont("Fonts\\FRIZQT__.TTF", 7, "") -- (not the theme's font)
+    local seen
+    local realWidth = label.GetUnboundedStringWidth
+    label.GetUnboundedStringWidth = function(self, ...)
+        seen = { self:GetFont() }
+        return realWidth(self, ...)
+    end
+    ns.Windows.Relayout(1)
+    label.GetUnboundedStringWidth = nil
+    T.check(seen and seen[1] ~= "Fonts\\FRIZQT__.TTF" and seen[2] ~= 7, "the font is set before the name is measured")
+end
 
 w1.tabs = saved
 Th.ResetFonts()

@@ -65,4 +65,72 @@ T.eq(new:IsShown(), false, "and isn't the open one")
 T.eq(ann:IsShown(), true, "the open tab is still shown")
 T.check(wf.tabs[2]:IsShown(), "the tab button is there")
 
+
+-- A plain tab in the whisper window that shows whispers still gets the new
+-- person's line, and is marked unread.
+ww.tabs[#ww.tabs + 1] = Core.NewTab("All whispers", { "WHISPER" })
+W.AddTab(2)
+local allIdx = #ww.tabs
+W.Select(2, 1)
+whisper("Dana Pike", "first from Dana")
+local allView = wf.views[allIdx]
+T.eq(ww.tabs[allIdx].name, "All whispers", "the plain tab is still last before Dana's tab")
+allIdx = nil
+for i, t in ipairs(ww.tabs) do if t.name == "All whispers" then allIdx = i end end
+allView = wf.views[allIdx]
+local n0 = #allView.smfLines
+whisper("Eli Marsh", "hello from Eli")
+local lastTab = #ww.tabs
+T.eq(ww.tabs[lastTab].whisper, "Eli Marsh", "Eli has the last tab")
+T.check(#allView.smfLines == n0 + 1, "the plain tab got Eli's line")
+T.check(wf.unread[allIdx], "and is marked unread")
+T.check(#wf.views[lastTab].smfLines == 1, "Eli's own tab has the line once")
+T.eq(ww.selected, 1, "the selected tab stays selected")
+local danaIdx
+for i, t in ipairs(ww.tabs) do if t.whisper == "Dana Pike" then danaIdx = i end end
+T.check(wf.unread[danaIdx], "Dana's tab keeps its unread mark")
+T.check(wf.unread[lastTab], "Eli's tab is marked unread")
+T.eq(#wf.views, #ww.tabs, "a view for each tab")
+
+-- Moving a person to the window ("Move to whisper window") into the
+-- existing window: the open tab stays faded, the new tab is selected.
+T.fadeOut(wf.views[1])
+local cf = wf.views[1] -- one of Hubbub's own views, as the menu passes it
+W.PopOutWhisper("WHISPER", "Gus Rowe", cf)
+T.eq(#wf.views, #ww.tabs, "a view for each tab")
+local gus = #ww.tabs
+T.eq(ww.tabs[gus].whisper, "gus rowe", "the new tab is the last")
+T.eq(ww.selected, gus, "and selected")
+T.check(wf.views[gus]:IsShown() and not wf.views[1]:IsShown(), "and shown")
+local faded1 = T.fadedLines(wf.views[1])
+T.check(faded1 == #wf.views[1].smfLines, "the tab that was open keeps its lines faded")
+W.Select(2, 1)
+
+-- A tab removed first leaves a spare view: a new person still doesn't
+-- redraw the others.
+ww.tabs[#ww.tabs] = nil -- Gus's tab goes
+W.Build(profile)
+wf = W.Frame(2)
+T.check(#wf.views > #ww.tabs, "a spare view is left")
+T.fadeOut(wf.views[1])
+local first = wf.views[1]
+local spare = wf.views[#ww.tabs + 1]
+whisper("Hana Voss", "hi")
+T.eq(wf.views[#ww.tabs], spare, "the spare view is used for the new tab")
+T.eq(wf.views[1], first, "the open view is kept")
+T.eq((T.fadedLines(first)), #first.smfLines, "and stays faded after a tab was removed")
+T.eq(#wf.views[#ww.tabs].smfLines >= 1, true, "the new tab has the line")
+
+-- Windows hidden (hideAll): a new whisper doesn't show the window, and the
+-- new tab is marked unread.
+W.hideAll = true
+W.Build(profile)
+wf = W.Frame(2)
+T.check(not wf:IsShown(), "the window is hidden")
+whisper("Ivo Lane", "psst")
+T.check(not wf:IsShown(), "a new whisper doesn't show it")
+T.check(wf.unread[#ww.tabs], "the new tab is marked unread")
+W.hideAll = false
+W.Build(profile)
+
 T.done("chat_fade")

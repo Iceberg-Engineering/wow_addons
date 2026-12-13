@@ -225,7 +225,7 @@ function Windows.Add(text, r, g, b, rec)
     local e = { text = text, r = r or 1, g = g or 1, b = b or 1, rec = rec, time = time() }
     remember(e)
     if not profile then return end
-    local madeWi, whisperWi
+    local madeWi, whisperWi, newTi
     if rec and rec.whisper ~= nil and profile.whisperWindows ~= "off" then
         -- Unknown partner (secret name): a tab of its own ("?").
         local wi, ti, made, added = Core.WhisperTarget(profile, profile.whisperWindows,
@@ -238,7 +238,7 @@ function Windows.Add(text, r, g, b, rec)
             -- A new person's tab in "One window": that window again (its
             -- other tabs keep their unread marks), this line included.
             Windows.AddTab(wi)
-            madeWi = wi
+            madeWi, newTi = nil, ti -- the new tab's view has the line; the window's other tabs still get it below
             local f = frames[wi]
             if f and (ti ~= profile.windows[wi].selected or not f:IsShown()) then
                 f.unread[ti] = true
@@ -249,7 +249,7 @@ function Windows.Add(text, r, g, b, rec)
     for wi, w in ipairs(profile.windows) do
         local f = wi ~= madeWi and frames[wi]
         for ti, tab in ipairs(w.tabs) do
-            if Core.Matches(tab, rec, profile) and f and f.views[ti] then
+            if Core.Matches(tab, rec, profile) and f and f.views[ti] and not (wi == whisperWi and ti == newTi) then
                 safeDisplay(f.views[ti], e)
                 if ti ~= w.selected or not f:IsShown() then
                     f.unread[ti] = true
@@ -554,7 +554,8 @@ local function layoutTabs(f, w, again)
         local b = f.tabs[ti] or makeTabButton(f, ti)
         f.tabs[ti] = b
         b.label:SetWordWrap(false)
-        UI.FontAgain(b.label)
+        -- (set the font again first: a text is never measured before its font)
+        UI.setFontKey(b.label, b.label.fontKey, b.label.fontSize, b.label.fixedSize)
         b.label:SetWidth(0) -- (unbounded while measured)
         b.label:SetText(tab.name)
         local lw = UI.LineWidth(b.label)
@@ -769,14 +770,15 @@ end
 
 -- A tab added at the end of window `wi`: only its view is made and filled;
 -- the other views are not cleared and drawn again, so the lines that have
--- faded in the open tab stay faded. Falls back to drawing the whole window
--- when the tabs and views don't line up.
+-- faded in the open tab stay faded. A spare view (left by a tab that was
+-- removed or moved) is reused. Falls back to drawing the whole window when
+-- there are fewer views than tabs before this one.
 function Windows.AddTab(wi)
     local f, w = frames[wi], profile and profile.windows[wi]
     if not (f and w) then return Windows.Redraw(wi) end
     local ti = #w.tabs
-    if ti < 1 or #f.views ~= ti - 1 then return Windows.Redraw(wi) end
-    local v = makeView(f)
+    if ti < 1 or #f.views < ti - 1 then return Windows.Redraw(wi) end
+    local v = f.views[ti] or makeView(f)
     f.views[ti] = v
     replay(v, w.tabs[ti])
     layoutTabs(f, w)
