@@ -645,7 +645,8 @@ events:SetScript("OnEvent", function(_, event, a1)
             -- The first tab bought: the empty view gives way to the bank
             -- (the views are read again here, so the line's layout and the
             -- bank's are one).
-            if #views == 0 and Bank.UpdateViews() then BankWindow.MarkStale() end
+            local first = #views == 0 or (views[current] and views[current].empty)
+            if first and Bank.UpdateViews() then BankWindow.MarkStale() end
             ns.BankSlots.Draw() -- (a slot bought: the row, the price and the Purchase button)
         end
         BankWindow.MarkAll()
