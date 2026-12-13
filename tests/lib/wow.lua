@@ -3416,7 +3416,7 @@ function T.bagSlotBank(o)
         if afford == nil then afford = W.money >= S.cost end
         return { tabCost = S.cost, canAfford = afford }
     end
-    B.BankBagTypeAndIDToInvSlot = function(_, id) return 62 + id end
+    B.BankBagTypeAndIDToInvSlot = function(kind, id) if kind == 0 then return 62 + id end end -- (the character bank only)
     B.PurchaseBankTab = function()
         if S.throw then error("purchase refused") end
         if S.blocked then return end

@@ -96,12 +96,16 @@ function Bank.BagSlotBank()
 end
 
 -- How the character bank is laid out: "one" (every bought tab's bag in
--- one grid) or "tabs" (a view per tab). The player's choice when set (nil
--- until then), else "one" on a bag-slot bank and "tabs" elsewhere.
+-- one grid) or "tabs" (a view per tab). Only a bag-slot bank has the
+-- choice: on another client one grid would be far too tall, so a stored
+-- "one" (say from a shared profile) is ignored there. The setting
+-- bank.layout is "auto" (the default; "one" on a bag-slot bank), "one" or
+-- "tabs".
 function Bank.Layout()
+    if not Bank.BagSlotBank() then return "tabs" end
     local v = db().bank.layout
     if v == "one" or v == "tabs" then return v end
-    return Bank.BagSlotBank() and "one" or "tabs"
+    return "one"
 end
 
 local function canUse(kind)
@@ -493,6 +497,7 @@ function Bank.OnClose()
     if not Bank.atBanker then return end
     Bank.atBanker = false
     ns.BankSlots.Cancel()
+    ns.BankSlots.BankClosed()
     ns.Deposit.Update()
     hide()
     ns.CloseBagsFor(Bank.OPENER)
@@ -544,7 +549,8 @@ function Bank.Apply()
         -- combat: the buttons move under their bags out of combat only,
         -- and the views must not change before they do.
         local function refresh()
-            Bank.UpdateViews()
+            -- A question about a slot goes with the views it was asked in.
+            if Bank.UpdateViews() then ns.BankSlots.SyncView() end
             if BankWindow.IsLaidOut() then
                 BankWindow.MarkStale()
                 if BankWindow.IsShown() then BankWindow.Layout() end

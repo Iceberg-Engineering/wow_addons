@@ -30,8 +30,11 @@
 -- the last purchase (FetchNumPurchasedBankTabs higher than at the purchase,
 -- signalled by BANK_TABS_CHANGED or PLAYERBANKSLOTS_CHANGED; or a few
 -- seconds). The call is wrapped so a refusal can't throw; if the game
--- blocks it for an addon it shows ADDON_ACTION_BLOCKED and buys nothing,
--- and after the wait Fathom says to buy the slot in the game's bank. The
+-- blocks it for an addon it shows ADDON_ACTION_BLOCKED and buys nothing.
+-- After the wait the count is read again: higher, all is well; else Fathom
+-- says there is no answer yet and asks nothing more until the count rises
+-- or the bank is closed and opened again (a late answer can't let a second
+-- Yes buy at the old price). The
 -- question goes away when the bank closes, the view changes, the slot or
 -- its price changes, or combat starts; Esc closes it. A later locked slot
 -- only says to buy the one before it first. A client that can't say which
@@ -59,6 +62,10 @@ local row, toggle, panel
 local pendingToken = 0
 local pendingFrom = 0 -- FetchNumPurchasedBankTabs' count when the purchase was made
 local pending = false -- PurchaseBankTab was called and the game hasn't answered yet
+-- The wait ran out with no answer: no new question or purchase until the
+-- count of bought tabs is above pendingFrom or the bank has closed, so a
+-- late answer can't let a second Yes buy at the old price.
+local unanswered = false
 
 local function bank() return ns.Bank end
 local function charType() return ns.BankType("character") end
@@ -229,7 +236,7 @@ end
 
 -- From a click on the next slot: say why not, or ask. Buys nothing itself.
 function BankSlots.Ask(index)
-    if not (panel and canBuy()) or pending then return false end
+    if not (panel and canBuy()) or pending or unanswered then return false end
     if InCombatLockdown() then
         host:Print(L["You can't buy a bank slot in combat."])
         return false
@@ -256,7 +263,7 @@ end
 -- Yes was clicked: look again, then buy.
 function BankSlots.Confirm(data)
     if panel then panel:Hide() end
-    if type(data) ~= "table" or not canBuy() or pending then return false end
+    if type(data) ~= "table" or not canBuy() or pending or unanswered then return false end
     if InCombatLockdown() then
         host:Print(L["You can't buy a bank slot in combat."])
         return false
@@ -278,10 +285,15 @@ function BankSlots.Confirm(data)
     local token = pendingToken
     C_Timer.After(BankSlots.PENDING_SECONDS, function()
         if pendingToken ~= token or not pending then return end
-        -- No answer: the game bought nothing (a call blocked for addons
-        -- shows ADDON_ACTION_BLOCKED and does nothing else).
         pending = false
-        host:Print(L["The game did not buy the bank slot. Buy it in the game's bank window."])
+        -- The answer may have come without an event we heard.
+        local now = BankSlots.Info()
+        if now and now.bought > pendingFrom then return end
+        -- No answer (yet): a call blocked for addons shows
+        -- ADDON_ACTION_BLOCKED and does nothing else; a slow game may still
+        -- answer, so nothing is asked until it has or the bank closes.
+        unanswered = true
+        host:Print(L["No answer from the game yet; check the game's bank window."])
     end)
     -- Never an error from the call, whatever the game does with it.
     if not pcall(C_Bank.PurchaseBankTab, charType()) then
@@ -297,12 +309,17 @@ end
 -- Bank.lua). Only a higher count of bought tabs than at the purchase is
 -- the answer; the timer ends the wait if none comes.
 function BankSlots.Answered()
-    if not pending then return end
+    if not (pending or unanswered) then return end
     local info = BankSlots.Info()
     if not (info and info.bought > pendingFrom) then return end
-    pending = false
+    pending, unanswered = false, false
     pendingToken = pendingToken + 1
 end
+-- The banker closed: a purchase never answered is let go.
+function BankSlots.BankClosed()
+    unanswered = false
+end
+function BankSlots.Unanswered() return unanswered end
 function BankSlots.Pending() return pending end
 
 local function click(b)
