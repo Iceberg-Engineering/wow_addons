@@ -328,13 +328,16 @@ end
 -- Controls
 ---------------------------------------------------------------------------
 
--- opts: width, primary (accent button), plain (no box), tooltip.
+-- opts: width, primary (accent button), plain (no box), tooltip, template
+-- (a frame template the button is made from, as InsecureActionButtonTemplate;
+-- then the button has no click script of its own, and onClick is not used:
+-- the template's OnClick stays, and the caller hooks PostClick).
 -- Without opts.width it is as wide as its label plus room on each side
 -- (never under 24), and without opts.height at least as tall as the label;
 -- a font change measures it again (fonts change live).
 function Kit.Button(parent, label, onClick, opts)
     opts = opts or {}
-    local b = CreateFrame("Button", nil, parent)
+    local b = CreateFrame("Button", nil, parent, opts.template)
     b:SetHeight(Kit.px(opts.height or 24))
     local bg = not opts.plain and Kit.Fill(b, opts.primary and "accent" or "surface2") or nil
     if bg then bg:SetAllPoints() end
@@ -373,10 +376,12 @@ function Kit.Button(parent, label, onClick, opts)
             b.label:SetTextColor(c(on and "text" or "muted"))
         end
     end
-    b:SetScript("OnClick", function(self, button)
-        if self.off then return end -- greyed out (Kit.SetEnabled)
-        if onClick then onClick(self, button) end
-    end)
+    if not opts.template then
+        b:SetScript("OnClick", function(self, button)
+            if self.off then return end -- greyed out (Kit.SetEnabled)
+            if onClick then onClick(self, button) end
+        end)
+    end
     -- Greyed out (Kit.SetEnabled): no hover highlight.
     b:SetScript("OnEnter", function(self)
         if not self.off then hover(true) end
