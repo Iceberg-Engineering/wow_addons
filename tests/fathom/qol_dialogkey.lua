@@ -184,6 +184,20 @@ for _, which in ipairs({ "CONFIRM_SUMMON", "DUEL_REQUESTED", "RESURRECT", "PARTY
     T.check(d:IsShown(), which .. " stays")
     P.cancel(d)
 end
+-- Purchases: skipped by default, pressed when the group is off, and on for
+-- an old saved profile that has no such key.
+T.check(DK.Skipped("CONFIRM_BUY_BANK_TAB"), "CONFIRM_BUY_BANK_TAB is skipped by default")
+d = popup("CONFIRM_BUY_BANK_TAB", "10g")
+T.eq(D.press("SPACE"), "game", "the bank tab purchase is left alone")
+T.check(d:IsShown(), "and stays")
+P.cancel(d)
+db().dialogSkip.purchases = nil
+T.check(DK.Skipped("CONFIRM_BUY_BANK_TAB"), "an old profile without the key skips purchases")
+db().dialogSkip.purchases = true
+change("dialogSkip.purchases", false)
+d = popup("CONFIRM_BUY_BANK_TAB", "10g")
+T.eq(D.press("SPACE"), "click", "purchases unticked: the purchase is accepted")
+change("dialogSkip.purchases", true)
 -- A group unticked: pressed.
 change("dialogSkip.summons", false)
 d = popup("CONFIRM_SUMMON", "Someone wants to summon you.")

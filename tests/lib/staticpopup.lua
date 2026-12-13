@@ -145,6 +145,7 @@ return function(T)
         defs.PARTY_INVITE = plain("%s has invited you to join a group.")
         defs.ADDON_ACTION_FORBIDDEN = plain("%s has been blocked from an action only available to the Blizzard UI.")
         defs.SHARD_TRANSFER_IMMEDIATE = plain("You are being moved to another shard.")
+        defs.CONFIRM_BUY_BANK_TAB = plain("Buy a bank tab for %s?")
         defs.CONFIRM_LOOT_ROLL = plain("Rolling on %s will bind it to you.")
         defs.CAMP = { text = "%d seconds until logout.", button2 = "Cancel", timeout = 20, OnAccept = function() end }
         defs.BATTLEFIELD_DELAYED = plain("Enter the battle?", { acceptDelay = 5 })

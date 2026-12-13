@@ -34,7 +34,7 @@ for key, on in pairs(Fathom.Modules.byKey.QoL.helpers) do ns.DEFAULTS[key] = on 
 ns.DEFAULTS.dialogKeyBind = "SPACE"
 ns.DEFAULTS.dialogNumbers = true
 ns.DEFAULTS.dialogSkip = { summons = true, duels = true, death = true, invites = true, votes = true, loot = true,
-    travel = true }
+    travel = true, purchases = true }
 -- Fishing: its key, the louder splash, the double right-click, the
 -- sessions, and the list window's character filter.
 ns.DEFAULTS.fishingBind = "SPACE"
