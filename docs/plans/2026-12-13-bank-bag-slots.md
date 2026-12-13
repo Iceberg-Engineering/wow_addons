@@ -1,9 +1,9 @@
 ---
 feature: bank-bag-slots
-phase: checking
-parts_total: 2
+phase: building
+parts_total: 3
 parts_done: 2
-checks: check=pass build=pass review=pass tests=pass security=pass
+checks: check=pending build=pending review=pending tests=pending security=pending
 needs_you:
 finish: pr
 ---
@@ -94,3 +94,19 @@ The first build targeted the older bank's API (`GetNumBankSlots`, `GetBankSlotCo
 
 1. **Algot:** the bag-slot bank: detection, the bag slot row on `C_Bank`, and buying. Tests use a mock of this bank.
 2. **Algot, after part 1:** the `bank.layout` setting and the one-grid view, with tests and the settings page.
+
+## Revision 2 (2026-12-13): buying through the game's own button
+
+**What the game did.** In game on WoW Forever, Yes in Fathom's panel gave `ADDON_ACTION_FORBIDDEN` from Fathom_Bags for `C_Bank.PurchaseBankTab`. The call is protected, and the `pcall` didn't stop the game from counting the forbidden call. Nothing was bought, and "No answer" followed. So addon code never calls `C_Bank.PurchaseBankTab`.
+
+**The game's buttons.** These were found in game with the game's bank open, both Buttons, both shown: `BankPanel.PurchaseButton` and `BankPanel.PurchasePrompt.TabCostFrame.PurchaseButton`. `BankFramePurchaseButton` doesn't exist.
+
+**Decision (maintainer): a secure click.**
+- **The button.** A click on the next locked slot presses the game's own Purchase button through a `SecureActionButtonTemplate` button with `type = "click"` and `clickbutton` set to that button. This is how QoL's dialogue key presses popups (`Fathom_QoL/DialogKey.lua`).
+- **The confirmation is the game's.** The game shows its own confirmation and buys the slot. Fathom's Yes/No panel and its pending and unanswered states go.
+- **No StaticPopup code from Fathom.**
+- **Where the button sits.** A single secure button is placed over the next locked slot, out of combat only. It is hidden in combat, and when the game's button can't be found, or the slot can't be bought or afforded. A locked slot without it says to buy in the game's bank window.
+- **The price.** The tooltip keeps the price from `FetchNextPurchasableBankTabData`.
+
+### Part 3 (Algot): the secure click
+Replace the confirm panel in `Fathom_Bags/BankSlots.lua` with the secure button, and update the tests, changelog and DESIGN to match. Every check runs again after it.
