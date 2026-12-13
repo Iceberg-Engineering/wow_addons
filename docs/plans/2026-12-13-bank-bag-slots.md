@@ -1,9 +1,9 @@
 ---
 feature: bank-bag-slots
-phase: checking
-parts_total: 1
-parts_done: 1
-checks: check=pass build=pass review=pass tests=pass security=pass
+phase: planning
+parts_total: 2
+parts_done: 0
+checks: check=pending build=pending review=pending tests=pending security=pending
 needs_you:
 finish: pr
 ---
@@ -58,3 +58,39 @@ In Fathom's bank window, put bags on, swap and take off the bank's bag slots, an
 11. Show the bag window's row and the bank's row together: both work and neither covers the other.
 12. With QoL's dialogue key on, press Space with the question open: nothing is bought.
 13. The bank's Reagents view: no bag icon and no row; back on the bank view: both again (also in combat).
+
+## Revision (2026-12-13): WoW Forever's bank
+
+The first build targeted the older bank's API (`GetNumBankSlots`, `GetBankSlotCost`, `PurchaseSlot`). WoW Forever doesn't have it. The maintainer checked in game:
+
+- **What exists.** `Enum.BagIndex.CharacterBankTab_1` is 6, and none of the older bank's functions exist. `C_Bank` has the tab API, plus `BankBagTypeAndIDToInvSlot`.
+- **The game's own bank window** shows the bank ("Page 1", 48 slots) and a "Bag Slots" row of 8: one bag on, 7 locked. Under it are "Cost: 1 gold" and a Purchase button.
+- **`C_Bank` for `Enum.BankType.Character` (0).**
+  - `FetchNumPurchasedBankTabs` gives 2 and `FetchMaxNumBankTabs` gives 9. `CanPurchaseBankTab` is true and `HasMaxBankTabs` is false.
+  - `FetchNextPurchasableBankTabData` gives `tabCost` 10000 (1 gold) and `canAfford`.
+  - `FetchPurchasedBankTabIDs` gives 6 (48 slots) and 7 (8 slots, the bag that is on).
+- **What it means.** On WoW Forever, bank "tab" 1 (bag 6) is the bank itself, and tabs 2 to 9 (bags 7 to 14) are the 8 bank bag slots. Buying a "tab" buys a bag slot, and the bag worn in that slot gives the tab its size. Fathom shows them as tabs today, which is wrong for this bank.
+
+### Decisions (maintainer)
+
+- **One grid.** No tabs for this bank: a "one bag" bank, with the bank and every bank bag in one grid, like the bag window. It may be a setting, but "one bag" is the default on this bank.
+
+### Revised design
+
+- **Telling the banks apart.** A "bag-slot bank": `C_Bank.BankBagTypeAndIDToInvSlot` exists and the client is WoW Forever (interface below 20000). On it, character tab 1 is the bank and the other character tabs are bag slots. Every other client keeps today's behaviour.
+- **Layout setting.** `bank.layout`, either "one" (one grid) or "tabs". The default is "one" on a bag-slot bank and "tabs" elsewhere. The setting goes on the Bags settings page. The warband bank, where a client has one, stays as its own view.
+- **Bag slots row** (the approved row, reused from `Slots.lua`):
+  - It shows character tabs 2 to max as slots; a slot is bought when its tab ID is in `FetchPurchasedBankTabIDs`.
+  - Its inventory slot comes from `C_Bank.BankBagTypeAndIDToInvSlot(Enum.BankType.Character, bagID)`, used for `PutItemInBag`, `PickupBagFromSlot`, the icon and the tooltip.
+  - The next locked slot's price is `FetchNextPurchasableBankTabData(type).tabCost`.
+  - Buying goes through the in-window Yes/No panel. It calls `C_Bank.PurchaseBankTab(type)` only after the same rechecks as before (banker, slot, price, gold, combat, pending). The pending state ends when the purchased count goes up, which `BANK_TABS_CHANGED` and `PLAYERBANKSLOTS_CHANGED` signal.
+- **The older-bank API code from the first build** (`GetNumBankSlots` and so on) is replaced, because no supported client has that bank.
+- **Not known yet:**
+  - whether `C_Bank.PurchaseBankTab` is protected for addons on WoW Forever. If it is blocked, the slot falls back to "Buy it in the game's bank window";
+  - whether `BankBagTypeAndIDToInvSlot` takes `(bankType, bagID)`;
+  - which event comes after a bag swap.
+
+### Parts
+
+1. **Algot:** the bag-slot bank: detection, the bag slot row on `C_Bank`, and buying. Tests use a mock of this bank.
+2. **Algot, after part 1:** the `bank.layout` setting and the one-grid view, with tests and the settings page.
