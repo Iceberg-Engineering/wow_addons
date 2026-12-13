@@ -19,6 +19,10 @@ All notable changes to Fathom. Versions follow [Semantic Versioning](https://sem
 - Item tooltips now say how many of the item you have on all your characters: one line per character (bags and bank), the warband bank, and a total. A character on another realm has the realm after their name, such as "-Argent Dawn", or on WoW Forever the server number, such as "(Realm 4002)". It is on by default and works whichever tooltip you show, Fathom's or the game's. The lines need the bags part on, and don't show while Bagnon, Baganator, Syndicator or ElvUI is loaded, as those show their own counts.
 - Note: these lines show your other characters' full names and realms or server numbers on item tooltips, the game's own tooltip too, for example on a stream. To turn them off, untick How many you have on all characters in Tooltips, Items and spells.
 
+### Quality of life
+
+- One key for dialogues now leaves the bank tab purchase popup alone, so Space can't spend your gold. It is a new Purchases switch under the helper, on by default (also for settings you already have); untick it to let the key accept purchases.
+
 ### Chat, group finder and Larder
 
 - Larder's group buff reminder now casts the buffs it lists. Out of combat, left-click the box to cast the next missing buff on the next person in range who is missing it, at a rank that suits their level; with 3 or more of one group missing it and the reagent in your bags, it casts the group version instead (Prayer of Fortitude, Arcane Brilliance, Gift of the Wild). Point at the box to see what the next click will cast. Right-drag the box to move it; a left click never moves it. In combat the box no longer hides: it stays on screen greyed out, and clicks go through it to whatever is under it.

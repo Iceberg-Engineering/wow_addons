@@ -73,6 +73,9 @@ DialogKey.SKIP = {
             "REPLACE_ENCHANT", "CONFIRM_LOOT_DISTRIBUTION" } },
     { key = "travel", label = L["Instance locks and shard moves"],
         which = { "INSTANCE_LOCK", "SHARD_TRANSFER_IMMINENT_EVENT", "SHARD_TRANSFER_IMMEDIATE" } },
+    -- Gold-spending confirmations. Only names read in game are listed;
+    -- add others here once seen in Blizzard_StaticPopup_Game (forever).
+    { key = "purchases", label = L["Purchases"], which = { "CONFIRM_BUY_BANK_TAB" } },
 }
 DialogKey.ALWAYS_SKIP = { TOO_MANY_LUA_ERRORS = true, ADDON_ACTION_FORBIDDEN = true, DELETE_GOOD_ITEM = true,
     DELETE_GOOD_QUEST_ITEM = true }
