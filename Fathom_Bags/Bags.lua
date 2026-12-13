@@ -276,6 +276,12 @@ local bankWhich = {
     wasHidden = function() return false end,
 }
 function ns.BankWhich() return Which.Get(db().bank) end
+-- The character bank as one grid or as tabs (Bank.Layout); nil goes back
+-- to the client's default. Not in combat: the views change when combat ends.
+function ns.SetBankLayout(v)
+    db().bank.layout = (v == "one" or v == "tabs") and v or nil
+    apply()
+end
 local eitherWindow = { any = { which, bankWhich } }
 function ns.SetBankWhich(v) Which.Change(bankWhich, v) end
 
@@ -299,6 +305,14 @@ local function addPage()
         Which.Needs(which, { type = "slider", label = L["Slots per row"], key = "columns", step = 1 }),
         Which.Needs(eitherWindow, { type = "slider", label = L["Slot size"], key = "size", step = 1 }),
         Which.Needs(eitherWindow, { type = "slider", label = L["Spacing"], key = "spacing", step = 1 }),
+        Which.Needs(bankWhich, { type = "dropdown", label = L["Bank layout"],
+            choices = {
+                { value = "one", text = L["All in one"] },
+                { value = "tabs", text = L["Tabs"] },
+            },
+            tip = L["How {name}'s bank window shows your character bank. All in one puts the bank and every bank bag or tab in one grid. Tabs shows one tab at a time, with a button for each. On WoW Forever, where the bank's bag slots are tabs 2 to 9, All in one is the default. The warband bank, where there is one, is always a view of its own."],
+            get = function() return Bank.Layout() end,
+            set = function(v) ns.SetBankLayout(v) end }),
         Which.Needs(which, { type = "button", label = L["Put the window back"], onClick = function() Window.ResetPosition() end }),
         Which.Needs(which, { type = "button", label = L["Put the All characters window back"], onClick = function() ns.InvWindow.ResetPosition() end }),
         { type = "tab", text = L["Categories"] },

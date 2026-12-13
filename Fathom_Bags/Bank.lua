@@ -7,9 +7,12 @@
 --   - bank tabs (Enum.BagIndex.CharacterBankTab_1 and on): one tab at a
 --     time, with a row of tab buttons, and the warband bank's tabs
 --     (AccountBankTab_1 and on) after them where this character can use it.
---     WoW Forever's bank is a "bag-slot bank" (Bank.BagSlotBank): tab 1
---     is the bank itself and tabs 2 to 9 are its bank bag slots
---     (BankSlots.lua has the row of bag slots);
+--     The setting bank.layout ("one" or "tabs") can instead put every
+--     bought character tab in one grid, in one view, with no tab buttons
+--     for the character bank (the warband bank stays its own view). WoW
+--     Forever's bank is a "bag-slot bank" (Bank.BagSlotBank): tab 1 is
+--     the bank itself and tabs 2 to 9 are its bank bag slots, so there
+--     "one" is the default (BankSlots.lua has the row of bag slots);
 --   - an older bank: the bank itself (-1) and the bank bag slots after your
 --     bags, in one grid, and the reagent bank as a second view where it is
 --     unlocked.
@@ -92,6 +95,15 @@ function Bank.BagSlotBank()
     return type(iface) == "number" and iface < 20000
 end
 
+-- How the character bank is laid out: "one" (every bought tab's bag in
+-- one grid) or "tabs" (a view per tab). The player's choice when set (nil
+-- until then), else "one" on a bag-slot bank and "tabs" elsewhere.
+function Bank.Layout()
+    local v = db().bank.layout
+    if v == "one" or v == "tabs" then return v end
+    return Bank.BagSlotBank() and "one" or "tabs"
+end
+
 local function canUse(kind)
     if not (C_Bank and C_Bank.CanUseBank) then return true end
     return ns.plain(C_Bank.CanUseBank(bankType(kind))) ~= false
@@ -151,6 +163,18 @@ function Bank.PurchasedIDs()
     return set
 end
 
+-- "one": every bought character tab's bag in one view, in order (the bank
+-- itself, then the bank bags), and no tab buttons. A bag with no slots (a
+-- slot bought, no bag in it yet) adds none.
+local function addOne(out)
+    if not canUse("character") then return end
+    local bought, ids = Bank.PurchasedIDs(), {}
+    for _, id in ipairs(tabIDs("CharacterBankTab_")) do
+        if (bought and bought[id]) or numSlots(id) > 0 then ids[#ids + 1] = id end
+    end
+    if #ids > 0 then out[#out + 1] = { kind = "character", bags = ids, label = L["Bank"] } end
+end
+
 -- An older client's bank: the bank (-1), then NUM_BANKBAGSLOTS bank bag
 -- slots after your own bags (NUM_TOTAL_EQUIPPED_BAG_SLOTS, which counts a
 -- reagent bag, or NUM_BAG_SLOTS where there is none).
@@ -193,7 +217,11 @@ end
 function Bank.Views()
     local out = {}
     if Bank.IsModern() then
-        addTabs(out, "CharacterBankTab_", "character", L["Tab %d"])
+        if Bank.Layout() == "one" then
+            addOne(out)
+        else
+            addTabs(out, "CharacterBankTab_", "character", L["Tab %d"])
+        end
         addTabs(out, "AccountBankTab_", "account", L["Warband tab %d"])
     else
         out[1] = { kind = "bank", bags = Bank.ClassicBags(), label = L["Bank"] }
@@ -512,9 +540,20 @@ function Bank.IsHidePending() return pendingHide end
 function Bank.Apply()
     Bank.ApplyHide()
     if ns.BankActive() then
-        if BankWindow.IsLaidOut() then
-            BankWindow.MarkStale()
-            if BankWindow.IsShown() then BankWindow.Layout() end
+        -- The views follow the layout setting (one grid or tabs). Not in
+        -- combat: the buttons move under their bags out of combat only,
+        -- and the views must not change before they do.
+        local function refresh()
+            Bank.UpdateViews()
+            if BankWindow.IsLaidOut() then
+                BankWindow.MarkStale()
+                if BankWindow.IsShown() then BankWindow.Layout() end
+            end
+        end
+        if BankWindow.IsLaidOut() and InCombatLockdown() then
+            host:RunOutOfCombat(refresh, "bankViews")
+        else
+            refresh()
         end
         if Bank.atBanker and not BankWindow.IsShown() then show() end
     else

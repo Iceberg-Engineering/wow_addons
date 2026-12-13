@@ -24,6 +24,9 @@ ns.DEFAULTS = {
     -- The bank window: the same four-way choice for the game's BankFrame.
     -- Both by default: hiding the game's bank is not yet confirmed in game
     -- (right-click deposits through it, DESIGN.md hide table).
+    -- bank.layout ("one" or "tabs": the character bank as one grid or a
+    -- view per tab) is not here: it stays nil until the player chooses, so
+    -- the default can follow the client (Bank.Layout).
     bank = { enabled = true, hideGame = false },
     bankColumns = 14,      -- bank slots per row (a modern bank tab holds 98: 7 rows)
     -- point = { point, relPoint, x, y, scale }: where the window was left
