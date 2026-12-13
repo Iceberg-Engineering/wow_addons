@@ -291,6 +291,36 @@ local function listen(on)
     end
 end
 
+-- What Anchor placed against: the slots' size and count, the window's width.
+local placedSlot, placedN, placedWidth = 0, 0, 0
+
+-- Set the cost text and measure it (the one place a width is cleared, as a
+-- width set before would cap the measure), then give it its width again for
+-- the line it is on. Returns the text's width.
+function BankSlots.MeasureCost(d)
+    costText:SetWidth(0)
+    costText:SetText(L["Cost: %s"]:format(ns.MoneyText(d.cost)))
+    local costW = costText:GetStringWidth()
+    if placedLine then
+        if oneLine then
+            costText:SetWidth(math.max(1, costW))
+        else
+            costText:SetWidth(math.max(40, placedWidth - visual:GetWidth() - 8))
+        end
+    end
+    return costW
+end
+
+local PAD = 12 -- between the slots and the cost
+
+-- Do the slots, a gap, the cost and the button fit on one line? Not when the
+-- button is taller than the slots (it would spill into the row above).
+local function fitsOneLine(costW)
+    local slotsW = placedN * placedSlot + (placedN - 1) * Slots.GAP
+    return visual:GetHeight() <= placedSlot
+        and slotsW + PAD + costW + 8 + visual:GetWidth() <= placedWidth
+end
+
 -- Bring the Purchase line up to date: the button, the cost, its attributes.
 -- The game is read once here.
 function BankSlots.Update()
@@ -298,6 +328,7 @@ function BankSlots.Update()
     local info, d = read()
     local line = lineWanted(info, d)
     local shown = line and placedLine and row.frame:IsVisible()
+    local relayout = false
     visual:SetShown(shown)
     costText:SetShown(shown)
     local why
@@ -305,13 +336,15 @@ function BankSlots.Update()
         why = reason(d)
         costText.token = poor(d) and Kit.BAD or Kit.INK
         costText:SetTextColor(host:Color(costText.token))
-        costText:SetWidth(0) -- (a width set before would cap the measure)
-        costText:SetText(L["Cost: %s"]:format(ns.MoneyText(d.cost)))
+        -- (the text may be longer now, or the button another size: does the
+        -- line still fit where Anchor put it?)
+        local costW = BankSlots.MeasureCost(d)
         Kit.SetEnabled(visual, why == nil, why)
+        if not laying and oneLine ~= fitsOneLine(costW) then relayout = true end
     end
     setAttributes(shown and why == nil and BankSlots.GameButton() or nil)
-    if line ~= placedLine and not laying and row.frame:IsVisible() then
-        if InCombatLockdown() then needLayout = true else ns.BankWindow.Layout() end
+    if (line ~= placedLine or relayout) and not laying and row.frame:IsVisible() then
+        if InCombatLockdown() then needLayout = true else needLayout = false; ns.BankWindow.Layout() end
     end
     listen(line or needLayout)
 end
@@ -419,7 +452,6 @@ end
 -- cost and the button all fit in the width; otherwise on a line of their own
 -- under the slots. Measured again at every layout (a resize, a text size
 -- change, the line showing or hiding all lay the window out again).
-local GAP, PAD = 4, 12 -- between the slots; between the slots and the cost
 function BankSlots.Anchor(win, y, width, size)
     if not row then return 0 end
     local show = onBank()
@@ -431,22 +463,19 @@ function BankSlots.Anchor(win, y, width, size)
     oneLine = false
     if h > 0 and placedLine then
         local slot = h - 6
-        local n = #row.buttons
-        costText:SetWidth(0) -- (a width set before would cap the measure)
-        costText:SetText(L["Cost: %s"]:format(ns.MoneyText(d.cost)))
-        local costW, btnW, btnH = costText:GetStringWidth(), visual:GetWidth(), visual:GetHeight()
-        local slotsW = n * slot + (n - 1) * GAP
+        placedSlot, placedN, placedWidth = slot, #row.buttons, width
+        local costW = BankSlots.MeasureCost(d)
+        local btnH = visual:GetHeight()
         visual:ClearAllPoints()
-        if slotsW + PAD + costW + 8 + btnW <= width then
+        if fitsOneLine(costW) then
             oneLine = true
             visual:SetPoint("RIGHT", row.frame, "TOPRIGHT", 0, -slot / 2)
-            costText:SetWidth(math.max(1, costW))
             h = math.max(h, math.ceil((slot + btnH) / 2) + 6)
         else
             visual:SetPoint("TOPRIGHT", row.frame, "BOTTOMRIGHT", 0, -4)
-            costText:SetWidth(math.max(40, width - btnW - 8))
             h = h + btnH + 4
         end
+        BankSlots.MeasureCost(d) -- (the widths for the line it is on)
     else
         placedLine = false
     end

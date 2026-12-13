@@ -1124,7 +1124,7 @@ do
     local frame = BS.Row()
     local slot = 37
     local function need()
-        return 8 * slot + 7 * 4 + 12 + costText:GetStringWidth() + 8 + pv:GetWidth()
+        return 8 * slot + 7 * 4 + 12 + costText:GetUnboundedStringWidth() + 8 + pv:GetWidth()
     end
     T.check(BS.OneLine(), "a wide window: the Purchase line is on the slots' line")
     local pt = pv.points[1]
@@ -1159,6 +1159,56 @@ do
     ns.host:GetDB().bankColumns = 14
     F.settingsPages.Bags.onChange(ns.host, "bankColumns", 14)
     T.check(BS.OneLine(), "the widest again: one line")
+    -- A purchase changes the cost (usually a longer text): with nothing else
+    -- laying the window out, the line is measured again and moves to its own
+    -- line when it no longer fits (the window at exactly the boundary width).
+    do
+        local realLayout, layouts, W = ns.BankWindow.Layout, 0, nil
+        ns.BankWindow.Layout = function() layouts = layouts + 1; BS.Anchor(bwin, 60, W, slot) end
+        local oldCost = S.cost
+        S.cost = 10000
+        BS.Draw()
+        W = need()
+        BS.Anchor(bwin, 60, W, slot)
+        T.check(BS.OneLine(), "a cost that just fits: one line")
+        layouts = 0
+        S.cost = 1000000000 -- the next slot costs far more
+        BS.Draw()
+        T.check(layouts == 1 and not BS.OneLine(), "the purchase made the cost longer: laid out again, two lines (" .. layouts .. ")")
+        T.check(pv.points[1][1] == "TOPRIGHT" and costText.width >= 40, "and the cost has the width for its line")
+        layouts = 0
+        BS.Draw()
+        T.eq(layouts, 0, "nothing changed: no layout again")
+        -- In combat: the layout waits for its end.
+        S.cost = 10000
+        BS.Draw()
+        BS.Anchor(bwin, 60, need(), slot)
+        W = need()
+        T.check(BS.OneLine(), "(fits again)")
+        layouts = 0
+        T.enterCombat()
+        S.cost = 1000000000
+        BS.Draw()
+        T.eq(layouts, 0, "in combat: no layout")
+        T.leaveCombat()
+        T.eq(layouts, 1, "laid out when combat ends")
+        T.check(not BS.OneLine(), "on two lines")
+        S.cost = oldCost
+        ns.BankWindow.Layout = realLayout
+        BS.Draw()
+        BS.Anchor(bwin, 60, 590, slot)
+    end
+    -- A Purchase button taller than the slots would spill into the row above
+    -- on one line: it goes on a line of its own.
+    do
+        local h = pv:GetHeight()
+        pv:SetHeight(slot + 10)
+        BS.Anchor(bwin, 60, 590, slot)
+        T.check(not BS.OneLine() and pv.points[1][3] == "BOTTOMRIGHT", "a button taller than the slots: its own line")
+        pv:SetHeight(h)
+        BS.Anchor(bwin, 60, 590, slot)
+        T.check(BS.OneLine(), "back to the usual height: one line")
+    end
     -- The line hidden: no room, and the row is the slots' height only.
     S.canPurchase = false
     BS.Draw()

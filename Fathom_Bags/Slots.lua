@@ -53,9 +53,12 @@ local function cursorHasItem()
     return f ~= nil and f() and true or false
 end
 
--- One put per slot per frame: a drop can reach a button as OnReceiveDrag and
--- as OnClick both, and a second put on a slot that was just swapped would
--- swap the old bag straight back (the dropped bag ends up in your bags again).
+-- One put per slot per frame, as a guard against a possible double event: a
+-- drop might reach a button as OnReceiveDrag and as OnClick both, and a
+-- second put on a slot that was just swapped would swap the old bag straight
+-- back. Not confirmed as the cause of the failed swap on WoW Forever (in game
+-- the dragged bag went back into the bags, where a double put would leave it
+-- on the cursor); the in-game pass settles it.
 local function putOnce(self)
     local now = type(GetTime) == "function" and GetTime() or nil
     if now and self.putAt == now then return false end
@@ -207,6 +210,8 @@ function Slots.NewRow(win, specs, opts)
     return row
 end
 
+Slots.GAP = 4 -- between the slots (the Purchase line measures with it too)
+
 -- Place the row under y (out of combat, from the window's Layout); returns
 -- its height, 0 while not wanted.
 function Slots.Place(row, win, y, width, size, wanted)
@@ -214,7 +219,7 @@ function Slots.Place(row, win, y, width, size, wanted)
         row.frame:Hide()
         return 0
     end
-    local n, gap, pad = #row.buttons, 4, 10
+    local n, gap, pad = #row.buttons, Slots.GAP, 10
     size = math.max(16, math.min(size, math.floor((width - gap * (n - 1)) / math.max(1, n))))
     row.frame:ClearAllPoints()
     row.frame:SetPoint("TOPLEFT", win, "TOPLEFT", pad, -y)
