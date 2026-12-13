@@ -139,3 +139,7 @@ Read in game by the maintainer: on WoW Forever `PutItemInBag(65)` works on an em
 - **Decision.** On a bag-slot bank, put, swap and pick-up on a bank bag slot call `PickupContainerItem(Enum.BagIndex.Characterbanktab, n)` (with an item on the cursor it drops or swaps, without one it picks up). `CharacterBankTab` is tried as a fallback name; without either the old `PutItemInBag` and `PickupBagFromSlot` stay, as they do for the bag window's own slots. Icons and tooltips stay on the inventory slot, which works.
 - **The once-per-frame guard stays** (cheap, and a double drop-plus-click would still swap back); it was not the cause of the failed swap.
 - **Mock.** `T.bagSlotBank` models container -2; `PutItemInBag` on an occupied bank bag slot does nothing, as in game.
+
+## In-game pass (2026-12-14)
+
+The maintainer passed the rows on WoW Forever. The combat rows were skipped at the maintainer's choice. Row 21 doesn't apply, as WoW Forever has no warband bank. For row 20 the game gave matching pairs: container -2 slots 2, 3 and 4 hold the same items as inventory slots 65, 66 and 67. The no-bank character's `BankPanel:GetActiveBankType()` gave 0.
