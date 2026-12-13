@@ -197,6 +197,7 @@ db().dialogSkip.purchases = true
 change("dialogSkip.purchases", false)
 d = popup("CONFIRM_BUY_BANK_TAB", "10g")
 T.eq(D.press("SPACE"), "click", "purchases unticked: the purchase is accepted")
+T.check(not d:IsShown(), "and closes")
 change("dialogSkip.purchases", true)
 -- A group unticked: pressed.
 change("dialogSkip.summons", false)
