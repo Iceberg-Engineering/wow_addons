@@ -138,7 +138,39 @@ T.check(last:GetWidth() < 40 + #"A long tab name 4" * 10, "long tabs were cut")
 T.eq(last.label:GetWidth(), last:GetWidth() - 8, "their names cut short inside them")
 -- A wider window gives the names their room back.
 f:SetWidth(2000)
-T.eq(last.label:GetWidth(), 0, "wide enough again: names whole")
+T.eq(last.label:GetWidth(), last:GetWidth() - 8, "wide enough again: names held to their tabs, not cut")
+T.check(last.label:GetUnboundedStringWidth() <= last.label:GetWidth(), "and whole")
+
+-- A long name whose first measurement comes back 0 (the font isn't ready):
+-- the name never draws wider than its tab, and the next frame gives the
+-- tab its real width.
+w1.tabs = { ns.Core.NewTab("Mira Ashvale", { "SAY" }) }
+f:SetWidth(440)
+T.world.fontWidths[mono] = 0
+ns.Windows.Relayout(1)
+local tabB = f.tabs[1]
+T.eq(tabB:GetWidth(), 40, "unmeasured: the tab is at its minimum")
+T.check(tabB.label:GetWidth() > 0 and tabB.label:GetWidth() <= tabB:GetWidth(), "its name is held inside it")
+T.eq(tabB.label:GetWidth(), tabB:GetWidth() - 8, "bound to the tab less its margin")
+T.world.fontWidths[mono] = 1.6
+T.advance(0.1)
+T.eq(tabB:GetWidth(), math.ceil(#"Mira Ashvale" * 6 * 1.6) + 18, "next frame: the tab has its full width")
+T.eq(tabB.label:GetWidth(), tabB:GetWidth() - 8, "and the name is still held to it")
+-- The second look happens once: a name that measures 0 again doesn't loop.
+T.world.fontWidths[mono] = 0
+ns.Windows.Relayout(1)
+T.advance(0.1)
+local function waiting()
+    local n = 0
+    for _, t in ipairs(T.world.timers) do if not t.cancelled then n = n + 1 end end
+    return n
+end
+local after = waiting()
+T.advance(0.1)
+T.eq(waiting(), after, "no endless re-layout: the retry asks for no further one")
+T.eq(tabB:GetWidth(), 40, "still unmeasured after the one retry: minimum, name held inside")
+T.world.fontWidths[mono] = 1.6
+
 w1.tabs = saved
 Th.ResetFonts()
 ns.Windows.Relayout(1)

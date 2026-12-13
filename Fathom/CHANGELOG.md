@@ -33,6 +33,7 @@ All notable changes to Fathom. Versions follow [Semantic Versioning](https://sem
 
 ### Chat
 
+- A chat tab's name no longer spills out past the window's left edge when it is longer than its tab (a whisper tab with a two-word character name, for example): the name is always held inside its tab and cut short ("...") if it must be, and a name the game couldn't measure at first gets its full tab on the next frame.
 - The chat part's standalone addon is now called Hubbub (it was Chinwag before its first release). In the addon list the chat part is now "Fathom Chat (Hubbub)". Its chat command is now /hubbub (it was /chinwag). Your chat settings are kept.
 
 ### Settings
