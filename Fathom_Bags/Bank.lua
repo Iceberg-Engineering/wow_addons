@@ -226,6 +226,11 @@ function Bank.Views()
         else
             addTabs(out, "CharacterBankTab_", "character", L["Tab %d"])
         end
+        -- A bag-slot bank not bought yet: its own empty view comes first,
+        -- whatever the warband bank adds (it holds the Purchase line).
+        if #out == 0 and Bank.BagSlotBank() and ns.BankSlots.OpenWanted() then
+            out[1] = { kind = "character", bags = {}, label = L["Bank"], empty = true }
+        end
         addTabs(out, "AccountBankTab_", "account", L["Warband tab %d"])
     else
         out[1] = { kind = "bank", bags = Bank.ClassicBags(), label = L["Bank"] }
@@ -270,7 +275,7 @@ end
 -- bank), "reagent" (an older reagent bank), or nil (no button).
 function Bank.DepositKind()
     local v = views[current]
-    if not v then return nil end
+    if not v or v.empty then return nil end
     if (v.kind == "character" or v.kind == "account") and C_Bank and C_Bank.AutoDepositItemsIntoBank then
         return v.kind
     end
@@ -394,7 +399,7 @@ BankWindow = ns.NewWindow({
     end,
     canSort = function()
         local v = views[current]
-        return v ~= nil and ns.Sort.For(v.kind) ~= nil
+        return v ~= nil and not v.empty and ns.Sort.For(v.kind) ~= nil
     end,
     sortTip = L["Sorts your character bank, as the game's own clean-up button does. Not in combat."],
     onBuild = function(win)
@@ -417,7 +422,7 @@ BankWindow = ns.NewWindow({
         if not emptyNote then return 0 end
         emptyNote:SetWidth(width)
         local extra = ns.BankSlots.AnchorEmpty(emptyNote)
-        if #views > 0 then return 0 end
+        if #views > 0 and not (views[current] and views[current].empty) then return 0 end
         if extra > 0 then
             emptyNote:SetText(L["Your bank isn't open yet."])
         else
@@ -437,7 +442,7 @@ BankWindow = ns.NewWindow({
                 or L["Moves every reagent in your bags into the bank. Not in combat."])
         end
         deposit:SetShown(kind ~= nil)
-        emptyNote:SetShown(#views == 0)
+        emptyNote:SetShown(#views == 0 or (views[current] and views[current].empty) == true)
     end,
     onHide = function()
         -- Closed with its close button or Esc: end the talk with the
@@ -461,7 +466,7 @@ function Bank.ShowView(i)
     if InCombatLockdown() then
         BankWindow.ShowViewBags()
         local v = views[i]
-        if not BankWindow.Button(v.bags[1], 1) then
+        if v.bags[1] and not BankWindow.Button(v.bags[1], 1) then
             host:Print(L["This bank tab shows its items when combat ends."])
         end
     end
