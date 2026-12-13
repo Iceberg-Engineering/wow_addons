@@ -830,9 +830,15 @@ local function boundWidth(self)
     if not pw or pw <= 0 then return nil end
     return pw - (l[2] or 0) + (r[2] or 0)
 end
-function Frame:GetUnboundedStringWidth() return #(tostring(self.text or "")) * charWidth(self) end
+-- A Battle.net name ("|K...|k" escape) is shown as the real name: the
+-- unbounded width comes back tiny (0.83), GetStringWidth is the real one.
+local function isBnetText(self) return tostring(self.text or ""):find("|K", 1, true) ~= nil end
+function Frame:GetUnboundedStringWidth()
+    if isBnetText(self) then return 0.83 end
+    return #(tostring(self.text or "")) * charWidth(self)
+end
 function Frame:GetStringWidth()
-    local raw, bound = self:GetUnboundedStringWidth(), boundWidth(self)
+    local raw, bound = #(tostring(self.text or "")) * charWidth(self), boundWidth(self)
     if bound and bound > 0 and raw > bound then return bound end
     return raw
 end
