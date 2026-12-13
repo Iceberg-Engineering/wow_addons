@@ -11,38 +11,41 @@
 -- its ID is in C_Bank.FetchPurchasedBankTabIDs(Enum.BankType.Character);
 -- its inventory slot is ContainerIDToInventoryID(bag ID) (bag 7 is 65 on
 -- WoW Forever; Slots.InvSlot), with C_Bank.BankBagTypeAndIDToInvSlot(type,
--- bag ID) (69 there, where nothing is worn) only as the fallback. Bags are put on, swapped and
--- taken off with the same calls as your own (PutItemInBag,
--- PickupBagFromSlot): not protected, so they work in combat. Showing or
--- hiding the row lays the bank window out again, which in combat waits
--- until combat ends (the window's Layout).
+-- bag ID) (69 there, where nothing is worn) only as the fallback. Bags are
+-- put on, swapped and taken off with the same calls as your own
+-- (PutItemInBag, PickupBagFromSlot): not protected, so they work in combat.
+-- Showing or hiding the row lays the bank window out again, which in combat
+-- waits until combat ends (the window's Layout).
 --
--- Buying. The slots not bought are shown locked. The next one's tooltip
--- shows its price, C_Bank.FetchNextPurchasableBankTabData(type).tabCost
--- (red when it can't be paid: canAfford false, or less gold than that). A
--- click on it asks a yes/no question in a panel of Fathom's own inside the
--- bank window (as the All characters window asks before forgetting a
--- character), never one of the game's popups: they are shared with
--- protected confirmations, so Fathom writes nothing to them.
--- C_Bank.PurchaseBankTab runs only on Yes, and only when you are out of
--- combat and still at the banker, the bank can buy a tab (CanPurchaseBankTab,
--- not HasMaxBankTabs), the slot is still the next one, the price is the one
--- asked and the gold is enough; and not again until the game has answered
--- the last purchase (FetchNumPurchasedBankTabs higher than at the purchase,
--- signalled by BANK_TABS_CHANGED or PLAYERBANKSLOTS_CHANGED; or a few
--- seconds). The call is wrapped so a refusal can't throw; if the game
--- blocks it for an addon it shows ADDON_ACTION_BLOCKED and buys nothing.
--- After the wait the count is read again: higher, all is well; else Fathom
--- says there is no answer yet and asks nothing more until the count rises
--- or the bank is closed and opened again (a late answer can't let a second
--- Yes buy at the old price). The
--- question goes away when the bank closes, the view changes, the slot or
--- its price changes, or combat starts; Esc closes it. A later locked slot
--- only says to buy the one before it first. A client that can't say which
--- slots are bought shows every slot as a plain slot and buys nothing. The
--- row listens to PLAYER_MONEY only while it shows, to redraw and to
--- refresh the tooltip under the pointer. Every value the game returns goes
--- through ns.plain.
+-- Buying. Fathom never calls C_Bank.PurchaseBankTab: the game refuses it
+-- from addon code (ADDON_ACTION_FORBIDDEN). The slots not bought are shown
+-- locked; the next one's tooltip shows its price,
+-- C_Bank.FetchNextPurchasableBankTabData(type).tabCost (red when it can't
+-- be paid: canAfford false, or less gold than that), and says to use the
+-- Purchase button. Under the row, as in the game's own bank, are the cost
+-- and a Purchase button (Kit look). It is only a picture and a tooltip: over
+-- it lies a SecureActionButtonTemplate button of Fathom's (type "click",
+-- clickbutton the game's own purchase button, BankPanel.PurchaseButton, else
+-- BankPanel.PurchasePrompt.TabCostFrame.PurchaseButton), so a click is the
+-- game's secure click on its own button, which asks its own confirmation.
+-- Nothing is written on the game's frames and no StaticPopup is touched.
+--
+-- The secure button is a child of UIParent, anchored to UIParent only (a
+-- protected frame parented or anchored to the bank window would make the
+-- window protected too), placed over the picture from its screen position,
+-- and put right again while it shows (the window moves, scales). It is made,
+-- placed, shown, hidden and has its attributes set out of combat only; at
+-- combat start a plain frame of Fathom's over it takes the mouse, and
+-- leaves again with combat. It is on only when: the row shows on the
+-- character bank, the bank can buy a tab (CanPurchaseBankTab, not
+-- HasMaxBankTabs), a next slot and its price are known, you are at the
+-- banker, the price can be paid, and the game's button exists. Otherwise
+-- the Purchase picture shows greyed, with the reason in its tooltip, and the
+-- secure button is hidden with no attributes. A click on a locked slot says
+-- the same in chat. A client that can't say which slots are bought shows
+-- every slot as a plain slot and has no buying. The row listens to
+-- PLAYER_MONEY only while it shows, to redraw and to refresh the tooltip
+-- under the pointer. Every value the game returns goes through ns.plain.
 
 local _, ns = ...
 local host = ns.host
@@ -55,18 +58,18 @@ ns.BankSlots = BankSlots
 local Kit = host:Kit()
 
 local LOCK_ICON = "Interface\\Buttons\\LockButton-Locked-Up"
-BankSlots.PENDING_SECONDS = 5 -- a purchase the game hasn't answered counts for this long at most
 BankSlots.DEFAULT_SLOTS = 8 -- bank bag slots, when the client doesn't say (tabs 2 to 9)
+BankSlots.WATCH = 0.2 -- seconds between looks at where the Purchase picture is
 
 local wanted = false
-local row, toggle, panel
-local pendingToken = 0
-local pendingFrom = 0 -- FetchNumPurchasedBankTabs' count when the purchase was made
-local pending = false -- PurchaseBankTab was called and the game hasn't answered yet
--- The wait ran out with no answer: no new question or purchase until the
--- count of bought tabs is above pendingFrom or the bank has closed, so a
--- late answer can't let a second Yes buy at the old price.
-local unanswered = false
+local row, toggle, bankWin
+local visual, costText -- the Purchase picture and the cost beside it (plain, in the row)
+local overlay, cover, watcher -- the secure button, the plain frame that shields it in combat, the timer
+local placedLine = false -- the last layout made room for the Purchase line
+local needLayout = false -- the line changed in combat: lay out when it ends
+local laying = false
+local attrTarget -- the game's button the secure button's clickbutton is now
+local placed = {} -- where the secure button was put: left, bottom, scale, width, height
 
 local function bank() return ns.Bank end
 local function charType() return ns.BankType("character") end
@@ -83,9 +86,8 @@ end
 -- Which bank bag slots are bought and which is next: { bought, next, nextBag,
 -- total, can, afford }. bought: the character tabs bought (the bank counts
 -- one); next: the number of the first slot not bought, nil when all are;
--- can: the bank can buy a tab now (CanPurchaseBankTab, not HasMaxBankTabs);
--- afford: the game's canAfford for the next one (nil: unknown). nil when
--- this client can't say.
+-- can: the bank can buy a tab now (CanPurchaseBankTab, not HasMaxBankTabs).
+-- nil when this client can't say.
 function BankSlots.Info()
     if not row or not (C_Bank and C_Bank.FetchPurchasedBankTabIDs) then return nil end
     local set = bank().PurchasedIDs()
@@ -129,9 +131,6 @@ local function money()
     return type(m) == "number" and m or nil
 end
 
--- Can this client buy a slot at all?
-local function canBuy() return C_Bank ~= nil and type(C_Bank.PurchaseBankTab) == "function" end
-
 -- Is the next slot out of reach for the gold (the game's canAfford, or less
 -- gold than the price)?
 local function poor(cost)
@@ -140,197 +139,235 @@ local function poor(cost)
     return have ~= nil and cost ~= nil and have < cost
 end
 
+-- The game's own purchase button, which the secure button clicks: the bank
+-- panel's, else the one in its purchase prompt. nil while the game has made
+-- neither (BankPanel may not exist until the bank first opens). Only read.
+local function isButton(b) return type(b) == "table" and type(b.Click) == "function" and b or nil end
+function BankSlots.GameButton()
+    local panel = _G.BankPanel
+    if type(panel) ~= "table" then return nil end
+    local b = isButton(panel.PurchaseButton)
+    if b then return b end
+    local prompt = panel.PurchasePrompt
+    local cost = type(prompt) == "table" and prompt.TabCostFrame
+    return type(cost) == "table" and isButton(cost.PurchaseButton) or nil
+end
+
+-- Why the Purchase button can't be used now (a sentence), nil when it can.
+local function reason(cost)
+    if not bank().atBanker then return L["Talk to a banker to buy it."] end
+    if poor(cost) then return L["You don't have enough gold."] end
+    if not BankSlots.GameButton() then return L["Buy it in the game's bank window."] end
+    return nil
+end
+
 local function state(b)
     local info = BankSlots.Info()
     b.locked = info ~= nil and not info.set[b.bag]
     b.next = info ~= nil and info.next == b.bank
 end
 
+-- A tooltip's price line, red when it can't be paid.
+local function priceLine(cost)
+    local r, g, bl
+    if poor(cost) then r, g, bl = host:Color("bad") else r, g, bl = 1, 1, 1 end
+    GameTooltip:AddLine(ns.MoneyText(cost), r, g, bl)
+end
+
+-- Can this next slot be bought at all (the bank can, a price is known)?
+local function buyable(info)
+    return info ~= nil and info.next ~= nil and info.can and BankSlots.Cost(info) ~= nil
+end
+
 local function enter(b)
     if not b.locked then return false end
     local info = BankSlots.Info()
-    if not (b.next and info and info.can and canBuy()) then
+    if not (b.next and buyable(info)) then
         GameTooltip:SetText(L["Bank slot not bought"], 1, 1, 1, 1, true)
-        if info and b.next == false and canBuy() then
+        if info and b.next == false and info.can then
             GameTooltip:AddLine(L["Buy the slot before it first."], nil, nil, nil, true)
         end
         return true
     end
     GameTooltip:SetText(L["Buy a bank bag slot"], 1, 1, 1, 1, true)
     local cost = BankSlots.Cost(info)
-    if cost then
-        local short = poor(cost)
-        local r, g, bl
-        if short then r, g, bl = host:Color("bad") else r, g, bl = 1, 1, 1 end
-        GameTooltip:AddLine(ns.MoneyText(cost), r, g, bl)
-        if not bank().atBanker then
-            GameTooltip:AddLine(L["Talk to a banker to buy it."], nil, nil, nil, true)
-        elseif short then
-            GameTooltip:AddLine(L["You don't have enough gold."], nil, nil, nil, true)
-        else
-            GameTooltip:AddLine(L["Click to buy."], nil, nil, nil, true)
-        end
-    end
+    priceLine(cost)
+    GameTooltip:AddLine(reason(cost) or L["Use the Purchase button."], nil, nil, nil, true)
     return true
 end
 
----------------------------------------------------------------------------
--- Buying
----------------------------------------------------------------------------
-
--- The question, in the bank window. Yes and No; Esc closes it.
-local function buildPanel(win)
-    local p = CreateFrame("Frame", nil, win)
-    p:SetSize(300, 100)
-    p:SetPoint("CENTER")
-    p:SetFrameLevel((win:GetFrameLevel() or 1) + 20)
-    p:EnableMouse(true)
-    Kit.fill(p, "BACKGROUND", Kit.SURFACE2):SetAllPoints()
-    Kit.border(p, Kit.ACCENT)
-    p.label = Kit.text(p, "body", 12, Kit.INK)
-    p.label:SetPoint("TOPLEFT", 12, -10)
-    p.label:SetWidth(276)
-    p.yes = Kit.button(p, L["Yes"], function() BankSlots.Confirm(p.data) end, true)
-    p.yes:SetPoint("BOTTOMRIGHT", -12, 8)
-    p.no = Kit.button(p, L["No"], function() p:Hide() end)
-    p.no:SetPoint("RIGHT", p.yes, "LEFT", -8, 0)
-    -- Esc closes the question, not the window; only out of combat (the
-    -- client allows the choice only then). Combat start closes the question.
-    p:SetScript("OnShow", function(self)
-        pcall(self.RegisterEvent, self, "PLAYER_REGEN_DISABLED")
-        if InCombatLockdown() then return end
-        self:EnableKeyboard(true)
-        self:SetPropagateKeyboardInput(true)
-    end)
-    p:SetScript("OnHide", function(self)
-        self:UnregisterAllEvents()
-        self.data = nil
-        if not InCombatLockdown() then self:EnableKeyboard(false) end
-    end)
-    p:SetScript("OnEvent", function(self) self:Hide() end)
-    p:SetScript("OnKeyDown", function(self, key)
-        if InCombatLockdown() then return end
-        if key == "ESCAPE" then
-            self:SetPropagateKeyboardInput(false)
-            self:Hide()
-        else
-            self:SetPropagateKeyboardInput(true)
-        end
-    end)
-    p:Hide()
-    panel = p
-end
-
--- Close the question (the bank closed, the view changed, combat started).
-function BankSlots.Cancel()
-    if panel and panel:IsShown() then panel:Hide() end
-end
-
--- The question goes when its slot or price is no longer the one asked.
-function BankSlots.Recheck()
-    if not (panel and panel:IsShown() and panel.data) then return end
-    local info = BankSlots.Info()
-    if not (info and info.can and info.next == panel.data.slot and BankSlots.Cost(info) == panel.data.cost) then
-        panel:Hide()
-    end
-end
-
--- From a click on the next slot: say why not, or ask. Buys nothing itself.
-function BankSlots.Ask(index)
-    if not (panel and canBuy()) or pending or unanswered then return false end
-    if InCombatLockdown() then
-        host:Print(L["You can't buy a bank slot in combat."])
-        return false
-    end
-    if not bank().atBanker then
-        host:Print(L["Talk to a banker to buy a bank slot."])
-        return false
-    end
-    local info = BankSlots.Info()
-    if not (info and info.can and info.next == index) then return false end
-    local cost = BankSlots.Cost(info)
-    if not cost then return false end
-    if poor(cost) then
-        host:Print(L["You don't have enough gold for a bank slot."])
-        return false
-    end
-    panel.data = { slot = index, cost = cost }
-    panel.label:SetText(L["Buy a bank bag slot for %s?"]:format(ns.MoneyText(cost)))
-    panel:SetHeight((panel.label:GetStringHeight() or 16) + 52)
-    panel:Show()
-    return true
-end
-
--- Yes was clicked: look again, then buy.
-function BankSlots.Confirm(data)
-    if panel then panel:Hide() end
-    if type(data) ~= "table" or not canBuy() or pending or unanswered then return false end
-    if InCombatLockdown() then
-        host:Print(L["You can't buy a bank slot in combat."])
-        return false
-    end
-    if not bank().atBanker then
-        host:Print(L["Talk to a banker to buy a bank slot."])
-        return false
-    end
-    local info = BankSlots.Info()
-    if not (info and info.can and info.next == data.slot) then return false end -- (changed meanwhile)
-    local cost = BankSlots.Cost(info)
-    if not cost or cost ~= data.cost then return false end -- (the price changed)
-    if poor(cost) then
-        host:Print(L["You don't have enough gold for a bank slot."])
-        return false
-    end
-    pending, pendingFrom = true, info.bought
-    pendingToken = pendingToken + 1
-    local token = pendingToken
-    C_Timer.After(BankSlots.PENDING_SECONDS, function()
-        if pendingToken ~= token or not pending then return end
-        pending = false
-        -- The answer may have come without an event we heard.
-        local now = BankSlots.Info()
-        if now and now.bought > pendingFrom then return end
-        -- No answer (yet): a call blocked for addons shows
-        -- ADDON_ACTION_BLOCKED and does nothing else; a slow game may still
-        -- answer, so nothing is asked until it has or the bank closes.
-        unanswered = true
-        host:Print(L["No answer from the game yet; check the game's bank window."])
-    end)
-    -- Never an error from the call, whatever the game does with it.
-    if not pcall(C_Bank.PurchaseBankTab, charType()) then
-        pending = false
-        pendingToken = pendingToken + 1
-        host:Print(L["The game did not buy the bank slot. Buy it in the game's bank window."])
-        return false
-    end
-    return true
-end
-
--- The game answered (BANK_TABS_CHANGED, PLAYERBANKSLOTS_CHANGED, from
--- Bank.lua). Only a higher count of bought tabs than at the purchase is
--- the answer; the timer ends the wait if none comes.
-function BankSlots.Answered()
-    if not (pending or unanswered) then return end
-    local info = BankSlots.Info()
-    if not (info and info.bought > pendingFrom) then return end
-    pending, unanswered = false, false
-    pendingToken = pendingToken + 1
-end
--- The banker closed: a purchase never answered is let go.
-function BankSlots.BankClosed()
-    unanswered = false
-end
-function BankSlots.Unanswered() return unanswered end
-function BankSlots.Pending() return pending end
-
+-- A click on a locked slot buys nothing: it points to the Purchase button.
 local function click(b)
     local info = BankSlots.Info()
-    if not (info and canBuy()) then return end
-    if b.next then
-        BankSlots.Ask(b.bank)
-    else
-        host:Print(L["Buy the slot before it first."])
+    if not info then return end
+    if not b.next then
+        if info.can then host:Print(L["Buy the slot before it first."]) end
+        return
     end
+    if not buyable(info) then return end
+    local why = reason(BankSlots.Cost(info))
+    host:Print(why or L["Use the Purchase button."])
+end
+
+---------------------------------------------------------------------------
+-- The Purchase button
+---------------------------------------------------------------------------
+
+-- The tooltip of the picture and of the secure button over it.
+local function showTip(owner)
+    local info = BankSlots.Info()
+    local cost = buyable(info) and BankSlots.Cost(info) or nil
+    if not cost then return end
+    GameTooltip:SetOwner(owner, "ANCHOR_TOP")
+    GameTooltip:SetText(L["Buy a bank bag slot"], 1, 1, 1, 1, true)
+    priceLine(cost)
+    GameTooltip:AddLine(reason(cost) or L["The game asks you to confirm."], nil, nil, nil, true)
+    GameTooltip:Show()
+end
+
+-- Put the secure button and its shield over the picture, from the picture's
+-- place on the screen; true when they are there. Out of combat only.
+local function reposition()
+    local left, bottom = visual:GetLeft(), visual:GetBottom()
+    if not (left and bottom) then return false end
+    local scale = (visual:GetEffectiveScale() or 1) / (UIParent:GetEffectiveScale() or 1)
+    local w, h = visual:GetWidth(), visual:GetHeight()
+    if placed.left == left and placed.bottom == bottom and placed.scale == scale and placed.w == w and placed.h == h then
+        return true
+    end
+    placed.left, placed.bottom, placed.scale, placed.w, placed.h = left, bottom, scale, w, h
+    local strata = bankWin:GetFrameStrata()
+    local level = (bankWin:GetFrameLevel() or 1) + 50
+    for i, f in ipairs({ overlay, cover }) do
+        f:ClearAllPoints()
+        f:SetScale(scale)
+        f:SetSize(w, h)
+        f:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", left, bottom)
+        f:SetFrameStrata(strata)
+        f:SetFrameLevel(level + (i - 1) * 5)
+    end
+    return true
+end
+
+-- The secure button: a SecureActionButtonTemplate button, as the dialogue
+-- key's proxy (Fathom_QoL/DialogKey.lua) but visible to the mouse. Out of
+-- combat only.
+local function makeOverlay()
+    if overlay or InCombatLockdown() then return overlay end
+    overlay = CreateFrame("Button", nil, UIParent, "SecureActionButtonTemplate")
+    overlay:RegisterForClicks("AnyDown", "AnyUp")
+    overlay:Hide()
+    overlay:SetScript("OnEnter", function(self)
+        local f = visual:GetScript("OnEnter")
+        if f then f(visual) end
+        showTip(self)
+    end)
+    overlay:SetScript("OnLeave", function()
+        local f = visual:GetScript("OnLeave")
+        if f then f(visual) end
+        GameTooltip:Hide()
+    end)
+    return overlay
+end
+
+-- The secure button on or off, with its attributes. Out of combat only.
+local function syncOverlay(active)
+    if active and makeOverlay() then
+        local target = BankSlots.GameButton()
+        if attrTarget ~= target then
+            overlay:SetAttribute("type", "click")
+            overlay:SetAttribute("clickbutton", target)
+            attrTarget = target
+        end
+        if reposition() then
+            overlay:Show()
+            return
+        end
+    end
+    if overlay then
+        if overlay:IsShown() then overlay:Hide() end
+        if attrTarget then
+            overlay:SetAttribute("clickbutton", nil)
+            overlay:SetAttribute("type", nil)
+            attrTarget = nil
+        end
+    end
+end
+
+-- Does the Purchase line belong in the layout (the row shows on the
+-- character bank, and a slot can be bought)?
+local function lineWanted()
+    if not (row and wanted and toggle and bank().Current()) then return false end
+    local v = bank().Current()
+    if v.kind ~= "character" then return false end
+    return buyable(BankSlots.Info())
+end
+
+-- Bring the Purchase line up to date: the picture, the cost, the secure
+-- button. Plain frames anywhere, the secure button out of combat only.
+function BankSlots.Update()
+    if not visual then return end
+    local line = lineWanted()
+    local shown = line and placedLine and row.frame:IsVisible()
+    visual:SetShown(shown)
+    costText:SetShown(shown)
+    local why
+    if shown then
+        local info = BankSlots.Info()
+        local cost = BankSlots.Cost(info)
+        why = reason(cost)
+        costText.token = poor(cost) and Kit.BAD or Kit.INK
+        costText:SetTextColor(host:Color(costText.token))
+        costText:SetText(L["Cost: %s"]:format(ns.MoneyText(cost)))
+        Kit.SetEnabled(visual, why == nil, why)
+    end
+    if line ~= placedLine and not laying and row.frame:IsVisible() then
+        if InCombatLockdown() then needLayout = true else ns.BankWindow.Layout() end
+    end
+    if InCombatLockdown() then return end
+    syncOverlay(shown and why == nil)
+end
+
+local function buildLine(win)
+    visual = Kit.button(row.frame, L["Purchase"], function()
+        -- Only reached with the secure button off: say why.
+        local info = BankSlots.Info()
+        if buyable(info) then host:Print(reason(BankSlots.Cost(info)) or L["Use the Purchase button."]) end
+    end)
+    visual:Hide()
+    visual:HookScript("OnEnter", function(self) if not (overlay and overlay:IsShown()) then showTip(self) end end)
+    visual:HookScript("OnLeave", function() GameTooltip:Hide() end)
+    costText = Kit.text(row.frame, "body", 12, Kit.INK, "RIGHT")
+    costText:SetPoint("RIGHT", visual, "LEFT", -8, 0)
+    costText:Hide()
+    -- The plain frame that takes the mouse over the secure button in combat.
+    cover = CreateFrame("Frame", nil, UIParent)
+    cover:EnableMouse(true)
+    cover:Hide()
+    watcher = CreateFrame("Frame", nil, UIParent)
+    local since = 0
+    watcher:SetScript("OnUpdate", function(_, elapsed)
+        since = since + elapsed
+        if since < BankSlots.WATCH then return end
+        since = 0
+        -- Moved, scaled or first laid out: the secure button follows.
+        if not InCombatLockdown() and row and row.frame:IsVisible() and visual:IsShown() then BankSlots.Update() end
+    end)
+    watcher:RegisterEvent("PLAYER_REGEN_DISABLED")
+    watcher:RegisterEvent("PLAYER_REGEN_ENABLED")
+    watcher:SetScript("OnEvent", function(_, event)
+        if event == "PLAYER_REGEN_DISABLED" then
+            cover:SetShown(overlay ~= nil and overlay:IsShown())
+        else
+            cover:Hide()
+            BankSlots.Update()
+            if needLayout then
+                needLayout = false
+                ns.BankWindow.Layout()
+            end
+        end
+    end)
+    bankWin = win
 end
 
 ---------------------------------------------------------------------------
@@ -359,12 +396,13 @@ function BankSlots.Build(win)
     row = Slots.NewRow(win, specs, {
         events = { "BAG_CONTAINER_UPDATE", "ITEM_LOCK_CHANGED", "PLAYER_EQUIPMENT_CHANGED", "PLAYER_MONEY" },
         state = state, enter = enter, click = click, lockedIcon = LOCK_ICON,
+        after = function() BankSlots.Update() end,
     })
     toggle = Slots.Toggle(win, { Slots.BACKPACK_ICON },
         function() return wanted and L["Hide bank bag slots"] or L["Show bank bag slots"] end,
         L["Shows or hides your bank's bag slots, so you can swap a bag or buy a slot."],
         function() BankSlots.ToggleWanted() end, Slots.ToggleLeave(paint))
-    buildPanel(win)
+    buildLine(win)
     paint()
 end
 
@@ -385,7 +423,16 @@ function BankSlots.Anchor(win, y, width, size)
     if not row then return 0 end
     local show = onBank()
     toggle:SetShown(show)
-    return Slots.Place(row, win, y, width, size, wanted and show)
+    laying = true
+    placedLine = show and lineWanted()
+    visual:ClearAllPoints()
+    visual:SetPoint("TOPRIGHT", row.frame, "BOTTOMRIGHT", 0, -4)
+    costText:SetWidth(math.max(40, width - visual:GetWidth() - 8))
+    local h = Slots.Place(row, win, y, width, size, wanted and show)
+    laying = false
+    if h > 0 and placedLine then h = h + visual:GetHeight() + 4 else placedLine = false end
+    BankSlots.Update()
+    return h
 end
 
 function BankSlots.Wanted() return wanted end
@@ -398,25 +445,34 @@ function BankSlots.SetWanted(on)
 end
 function BankSlots.ToggleWanted() BankSlots.SetWanted(not wanted) end
 
--- Draw the slots again (a bank bag put on or taken off), only while shown.
+-- Draw the slots again (a bank bag put on or taken off, a slot bought),
+-- only while shown.
 function BankSlots.Draw()
-    BankSlots.Recheck()
     if row and row.frame:IsShown() then row.Draw() end
+    BankSlots.Update()
 end
 
--- The view changed: the question goes, and the icon shows or hides at once
--- (a plain frame of Fathom's own, fine in combat; the row itself is placed
--- by the layout, which waits for the end of combat, so only hiding it can't
--- wait).
+-- The window closed or the view changed: the Purchase line follows at once
+-- (plain frames; the secure button out of combat).
+function BankSlots.Sync()
+    BankSlots.Update()
+end
+
+-- The view changed: the icon shows or hides at once (a plain frame of
+-- Fathom's own, fine in combat; the row itself is placed by the layout,
+-- which waits for the end of combat, so only hiding it can't wait).
 function BankSlots.SyncView()
-    BankSlots.Cancel()
     if not row then return end
     local show = onBank()
     toggle:SetShown(show)
     if not show then row.frame:Hide() end
+    BankSlots.Update()
 end
 
-function BankSlots.Panel() return panel end
 function BankSlots.Buttons() return row and row.buttons or {} end
 function BankSlots.Toggle() return toggle end
 function BankSlots.Row() return row and row.frame end
+function BankSlots.Purchase() return visual end -- the picture
+function BankSlots.Secure() return overlay end -- the secure button (nil until first needed)
+function BankSlots.Cover() return cover end
+function BankSlots.CostText() return costText end

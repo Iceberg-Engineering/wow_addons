@@ -3388,7 +3388,8 @@ end
 -- 8 -> 66: where a bank bag is worn) and PurchaseBankTab. It returns the state S, which the suite
 -- changes: S.bought (bag IDs bought, in order), S.cost, S.canPurchase,
 -- S.afford (nil: money >= cost), S.delay (PurchaseBankTab answers only when
--- S.answer() is called), S.purchases (calls made), S.throw (the call
+-- S.answer() is called), S.purchases (calls that bought), S.calls (every
+-- call; addon code must make none), S.throw (the call
 -- errors) and S.blocked (the call does nothing, as a call blocked for
 -- addons). S.answer() buys the next tab and fires BANK_TABS_CHANGED and
 -- PLAYERBANKSLOTS_CHANGED. The suite sets the bags' sizes (T.world.bags).
@@ -3398,7 +3399,7 @@ function T.bagSlotBank(o)
     T.installForever()
     for i = 1, 9 do Enum.BagIndex["CharacterBankTab_" .. i] = 5 + i end
     for i = 1, 5 do Enum.BagIndex["AccountBankTab_" .. i] = o.warband and 14 + i or nil end
-    local S = { bought = { 6, 7 }, cost = 10000, canPurchase = true, purchases = 0, delay = false }
+    local S = { bought = { 6, 7 }, cost = 10000, canPurchase = true, purchases = 0, calls = 0, delay = false }
     function S.answer()
         local nextID = 6 + #S.bought
         S.bought[#S.bought + 1] = nextID
@@ -3429,6 +3430,7 @@ function T.bagSlotBank(o)
         end
     end
     B.PurchaseBankTab = function()
+        S.calls = S.calls + 1 -- (every call, even a refused one)
         if S.throw then error("purchase refused") end
         if S.blocked then return end
         S.purchases = S.purchases + 1

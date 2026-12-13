@@ -434,7 +434,7 @@ BankWindow = ns.NewWindow({
         -- Closed with its close button or Esc: end the talk with the
         -- banker, as the game's bank does. (The banker closing closes
         -- the window too; nothing more to do then.)
-        ns.BankSlots.Cancel()
+        ns.BankSlots.Sync()
         if Bank.atBanker and not closing then endInteraction() end
     end,
 })
@@ -496,10 +496,9 @@ end
 function Bank.OnClose()
     if not Bank.atBanker then return end
     Bank.atBanker = false
-    ns.BankSlots.Cancel()
-    ns.BankSlots.BankClosed()
     ns.Deposit.Update()
     hide()
+    ns.BankSlots.Sync() -- (the Purchase button goes with the window)
     ns.CloseBagsFor(Bank.OPENER)
     -- (BANKFRAME_CLOSED comes before the game hides its bank: a pending
     -- hide waits for that, through the OnHide hook below.)
@@ -625,10 +624,10 @@ events:SetScript("OnEvent", function(_, event, a1)
     elseif event == "PLAYER_INTERACTION_MANAGER_FRAME_HIDE" then
         if isBanker(a1) then Bank.OnClose() end
     else
-        -- A bank slot bought (the count of bought tabs goes up).
+        -- A bank slot bought, by the game's own Purchase button.
         if event == "PLAYERBANKBAGSLOTS_CHANGED" or event == "BANK_TABS_CHANGED"
             or event == "PLAYERBANKSLOTS_CHANGED" then
-            ns.BankSlots.Answered()
+            ns.BankSlots.Draw() -- (a slot bought: the row, the price and the Purchase button)
         end
         BankWindow.MarkAll()
         Bank.Changed()

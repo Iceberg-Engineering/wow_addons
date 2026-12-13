@@ -48,16 +48,18 @@ In Fathom's bank window, put bags on, swap and take off the bank's bag slots, an
 1. The bag icon shows and hides the bank's slot row; the bank window lays out again.
 2. Drop a bag on an empty bank bag slot: it goes on, and its slots show in the bank grid.
 3. Swap a bank bag for another bag; take a bag off into your bags.
-4. A locked slot's tooltip shows the price; No buys nothing; Yes buys it, and the gold goes down.
-5. With too little gold: the slot says so and buys nothing.
-6. In combat: the slots still work, and the row's layout waits until combat ends.
-7. `/reload` at the banker, and a profile switch: no errors.
-8. Taint check: `/console taintLog 1`; buy a slot, say No once, then abandon a quest and delete an item; `Logs/taint.log` must have no Fathom_Bags lines.
-9. Click the next slot, then start combat: the question goes away. Open the question, start combat, Yes is not reachable; nothing is bought.
-10. Walk away from the banker with the question open: it goes away.
+4. A locked slot's tooltip shows the price. Under the row are "Cost: ..." and a Purchase button. Press Purchase: the game's own confirmation opens; No buys nothing; Yes buys it, the gold goes down and the row updates. A click on the locked slot itself buys nothing and says to use the Purchase button.
+5. With too little gold: the Purchase button is greyed, the cost is red, and its tooltip says so; pressing it does nothing. Away from the banker (window open): greyed with "Talk to a banker to buy it.".
+6. In combat: the slots still work, and the row's layout waits until combat ends. The Purchase button does nothing in combat, and works again after.
+7. `/reload` at the banker, and a profile switch: no errors. Open the bank in combat: no error, and the Purchase button appears when combat ends.
+8. Taint check: `/console taintLog 1`; press Purchase and say No once, then Yes, then abandon a quest and delete an item; `Logs/taint.log` must have no Fathom_Bags lines, and no `ADDON_ACTION_FORBIDDEN` for Fathom_Bags.
+9. Press Purchase, then start combat with the game's confirmation open: nothing is bought without your Yes. Drag the bank window with the pointer, then press Purchase: it is still over the picture and works.
+10. Walk away from the banker with the confirmation open: it goes away, and the Purchase button goes with the window.
 11. Show the bag window's row and the bank's row together: both work and neither covers the other.
-12. With QoL's dialogue key on, press Space with the question open: nothing is bought.
+12. With QoL's dialogue key on, press Space with the game's confirmation open: it presses the game's Yes (the key's normal behaviour; it buys the slot).
 13. The bank's Reagents view: no bag icon and no row; back on the bank view: both again (also in combat).
+14. The game's bank hidden ("Fathom's alone", Bank shown set to Fathom): press Purchase. The game's confirmation still opens, or the button is greyed with "Buy it in the game's bank window.". Note which, and whether the slot is bought on Yes.
+15. A bag in your first bought bank bag slot shows in Fathom's row (icon and tooltip); take it off and put it on again: the right slot is used, in the row and in the bank grid.
 
 ## Revision (2026-12-13): WoW Forever's bank
 
@@ -110,3 +112,14 @@ The first build targeted the older bank's API (`GetNumBankSlots`, `GetBankSlotCo
 
 ### Part 3 (Algot): the secure click
 Replace the confirm panel in `Fathom_Bags/BankSlots.lua` with the secure button, and update the tests, changelog and DESIGN to match. Every check runs again after it.
+
+## Revision 3 (2026-12-13): the game refuses addon buying
+
+On WoW Forever, Fathom's call to `C_Bank.PurchaseBankTab` from the in-window Yes/No panel was refused: `ADDON_ACTION_FORBIDDEN`, from Fathom_Bags, even inside `pcall`. So addon code never calls it. The game has `BankPanel.PurchaseButton` and `BankPanel.PurchasePrompt.TabCostFrame.PurchaseButton` (both buttons, both shown, with the game's bank open).
+
+- **Decision (maintainer).** A visible Purchase button under the row, with the cost beside it, as in the game's "Bag Slots" area. Over it lies one `SecureActionButtonTemplate` button, `type` "click", `clickbutton` the game's button (the first, else the second). A click is the game's own click, which asks its own confirmation. Clicking a locked slot buys nothing.
+- **Removed:** the Yes/No panel, the rechecks, the pending and "No answer" state, and every call to `PurchaseBankTab`.
+- **Placement and combat.** The secure button is a child of UIParent, anchored to UIParent only (not to the window, which would make the window protected), put over the picture from its screen position. Made, placed, shown, hidden and its attributes set out of combat only; a plain shield takes the mouse in combat.
+- **When it can't be used,** the picture shows greyed with the reason in its tooltip (and the secure button hidden, no attributes); when no slot can be bought there is no line.
+- **Bag icons.** A bank bag is worn at `ContainerIDToInventoryID(bag)` (65 for bag 7), not at the slot `BankBagTypeAndIDToInvSlot` gives (69, nothing worn there).
+- **Not known without the game:** that the click through the secure button opens the game's confirmation when the game's bank is hidden (row 14); that `type` "click" through a `SecureActionButtonTemplate` raises no taint (row 8); the confirmation's popup name.
