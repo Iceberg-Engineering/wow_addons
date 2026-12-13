@@ -92,6 +92,24 @@ T.check(wf.unread[danaIdx], "Dana's tab keeps its unread mark")
 T.check(wf.unread[lastTab], "Eli's tab is marked unread")
 T.eq(#wf.views, #ww.tabs, "a view for each tab")
 
+-- A tab put in without a view of its own: adding the next person's tab
+-- draws the whole window again, and that already gives every tab the
+-- line, so it isn't added a second time.
+ww.tabs[#ww.tabs + 1] = Core.NewTab("More whispers", { "WHISPER" })
+local moreIdx = #ww.tabs
+whisper("Juno Hart", "only once from Juno")
+local function count(view, text)
+    local n = 0
+    for _, l in ipairs(view.smfLines) do
+        if type(l.text) == "string" and l.text:find(text, 1, true) then n = n + 1 end
+    end
+    return n
+end
+T.eq(count(wf.views[moreIdx], "only once from Juno"), 1, "a redrawn window's tab has the line once")
+T.eq(count(wf.views[allIdx], "only once from Juno"), 1, "and so has the plain tab")
+T.eq(count(wf.views[#ww.tabs], "only once from Juno"), 1, "and Juno's own tab")
+T.eq(#wf.views, #ww.tabs, "a view for each tab")
+
 -- Moving a person to the window ("Move to whisper window") into the
 -- existing window: the open tab stays faded, the new tab is selected.
 T.fadeOut(wf.views[1])

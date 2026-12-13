@@ -237,8 +237,9 @@ function Windows.Add(text, r, g, b, rec)
         elseif added then
             -- A new person's tab in "One window": that window again (its
             -- other tabs keep their unread marks), this line included.
-            Windows.AddTab(wi)
-            madeWi, newTi = nil, ti -- the new tab's view has the line; the window's other tabs still get it below
+            -- The new tab's view has the line; the window's other tabs still
+            -- get it below, unless the whole window was drawn again.
+            if Windows.AddTab(wi) then madeWi = wi else newTi = ti end
             local f = frames[wi]
             if f and (ti ~= profile.windows[wi].selected or not f:IsShown()) then
                 f.unread[ti] = true
@@ -772,12 +773,14 @@ end
 -- the other views are not cleared and drawn again, so the lines that have
 -- faded in the open tab stay faded. A spare view (left by a tab that was
 -- removed or moved) is reused. Falls back to drawing the whole window when
--- there are fewer views than tabs before this one.
+-- there are fewer views than tabs before this one; returns true then.
 function Windows.AddTab(wi)
     local f, w = frames[wi], profile and profile.windows[wi]
-    if not (f and w) then return Windows.Redraw(wi) end
-    local ti = #w.tabs
-    if ti < 1 or #f.views < ti - 1 then return Windows.Redraw(wi) end
+    local ti = w and #w.tabs or 0
+    if not (f and w) or ti < 1 or #f.views < ti - 1 then
+        Windows.Redraw(wi)
+        return true
+    end
     local v = f.views[ti] or makeView(f)
     f.views[ti] = v
     replay(v, w.tabs[ti])
