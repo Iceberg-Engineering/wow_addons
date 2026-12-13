@@ -1,9 +1,9 @@
 ---
 feature: bank-bag-slots
-phase: building
+phase: checking
 parts_total: 1
 parts_done: 1
-checks: check=pending build=pending
+checks: check=pending build=pending review=pending tests=pending security=pending
 needs_you:
 finish: pr
 ---
