@@ -331,7 +331,9 @@ end
 -- opts: width, primary (accent button), plain (no box), tooltip, template
 -- (a frame template the button is made from, as InsecureActionButtonTemplate;
 -- then the button has no click script of its own, and onClick is not used:
--- the template's OnClick stays, and the caller hooks PostClick).
+-- the template's OnClick stays, and the caller hooks PostClick. Greying
+-- with Kit.SetEnabled then does not stop the template's click: the caller
+-- must clear the template's attributes itself).
 -- Without opts.width it is as wide as its label plus room on each side
 -- (never under 24), and without opts.height at least as tall as the label;
 -- a font change measures it again (fonts change live).
