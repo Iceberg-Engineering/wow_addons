@@ -275,10 +275,12 @@ function T.widgetMethods(obj)
     end
     return obj
 end
+local SMF = {} -- ScrollingMessageFrame's own methods (filled in below)
 local frameMT = {
     __index = function(self, k)
         if type(k) ~= "string" or not k:find("^%u") then return nil end
         local kind = rawget(self, "kind") or "Frame"
+        if kind == "ScrollingMessageFrame" and SMF[k] then return guard(kind, k, SMF[k]) end
         if not Frame[k] and (T.strictFrames or rawget(self, "plain")) and not KNOWN_NOOPS[k] then return nil end
         return guard(kind, k, Frame[k] or noop)
     end,
@@ -1154,6 +1156,25 @@ function Frame:SetBlendMode(mode) self.blendMode = mode end
 function Frame:Clear()
     self.cleared = (self.cleared or 0) + 1
     self.cooldown = nil
+    if self.kind == "ScrollingMessageFrame" then self.smfLines = {} end
+end
+-- A ScrollingMessageFrame keeps its lines in v.smfLines ({ text, faded });
+-- a new line is fully visible, Clear drops them all, and T.fadeOut(v)
+-- fades what is there (the game does that with time, when SetFading is on).
+function SMF:AddMessage(text)
+    self.smfLines = self.smfLines or {}
+    self.smfLines[#self.smfLines + 1] = { text = text, faded = false }
+end
+function SMF:SetFading(on) self.fading = on and true or false end
+function SMF:SetTimeVisible(n) self.timeVisible = n end
+function SMF:SetFadeDuration(n) self.fadeDuration = n end
+function T.fadeOut(view)
+    for _, l in ipairs(view.smfLines or {}) do l.faded = true end
+end
+function T.fadedLines(view)
+    local faded, total = 0, #(view.smfLines or {})
+    for _, l in ipairs(view.smfLines or {}) do if l.faded then faded = faded + 1 end end
+    return faded, total
 end
 -- The countdown numbers the Cooldown widget draws itself (2.7).
 function Frame:SetHideCountdownNumbers(hide) self.hideCountdownNumbers = hide and true or false end
