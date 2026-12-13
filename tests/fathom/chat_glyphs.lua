@@ -200,12 +200,43 @@ T.advance(5)
 tabB:SetWidth(40)
 f:Show()
 T.eq(tabB:GetWidth(), math.ceil(#"Mira Ashvale" * 6 * 1.6) + 18, "a window shown again measures its tabs")
+-- A series for one window's entry, and another entry takes the frame (a
+-- profile switch) while its names are unmeasured too: the new entry gets
+-- its own full series.
 T.world.fontWidths[mono] = 0
 ns.Windows.Relayout(1)
+T.advance(0.05)
+local pSw = ns.Core.Sanitize({})
+pSw.windows[1].tabs = { ns.Core.NewTab("Kris Dunmore", { "SAY" }) }
+ns.Windows.Build(pSw)
+T.advance(0.2)
+T.world.fontWidths[mono] = 1.6
+T.advance(5)
+T.eq(f.tabs[1]:GetWidth(), math.ceil(#"Kris Dunmore" * 6 * 1.6) + 18, "a profile switched to mid-series still gets its tab at full width")
+ns.Windows.Build(profile)
+-- A tab added late in a series gets the whole series, not what is left.
+w1.tabs = { ns.Core.NewTab("Mira Ashvale", { "SAY" }) }
+T.world.fontWidths[mono] = 0
+ns.Windows.Relayout(1)
+T.advance(0)
+T.advance(0.1)
+T.advance(0.2)
+T.advance(0.3) -- (the series is on its last look)
+w1.tabs[2] = ns.Core.NewTab("Nia Brightwat", { "SAY" })
+ns.Windows.Relayout(1)
+T.advance(0.6) -- (a leftover last look alone would have ended by now)
+T.world.fontWidths[mono] = 1.6
+T.advance(5)
+T.eq(f.tabs[2]:GetWidth(), math.ceil(#"Nia Brightwat" * 6 * 1.6) + 18, "a tab added late gets the full series")
+w1.tabs = { ns.Core.NewTab("Mira Ashvale", { "SAY" }) }
+T.world.fontWidths[mono] = 0
+ns.Windows.Relayout(1)
+T.advance(5)
 -- The look is dropped when the window is not the same any more (another
 -- profile was switched to) by the time it comes.
+afterCalls = 0
 ns.Windows.Relayout(1)
-T.check(afterCalls > 0, "asked again for a new layout")
+T.eq(afterCalls, 1, "asked again for a new layout")
 local p2 = ns.Core.Sanitize({})
 T.world.fontWidths[mono] = 1.6 -- (the new profile measures fine: no look of its own)
 ns.Windows.Build(p2)
