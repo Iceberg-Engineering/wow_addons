@@ -1109,13 +1109,94 @@ T.check(usable(), "and on again")
 S.canPurchase = false
 BS.Draw()
 T.check(not pv:IsShown() and not costText:IsShown() and off(), "CanPurchaseBankTab false: no Purchase line")
-T.check(bwin.height < withLine, "and no room for it in the window")
+T.check(not BS.OneLine(), "and nothing laid out for it")
 btn[4].scripts.OnEnter(btn[4])
 T.check(not GameTooltip:Text():find("Purchase", 1, true), "the slot doesn't offer it")
 btn[4].scripts.OnLeave(btn[4])
 S.canPurchase = true
 BS.Draw()
 T.check(usable() and bwin.height == withLine, "back with it")
+
+-- Where the line goes: on the slots' own line, right-aligned and centred on
+-- the slots, when they and the cost and the button fit the width; otherwise
+-- on a line under them.
+do
+    local frame = BS.Row()
+    local slot = 37
+    local function need()
+        return 8 * slot + 7 * 4 + 12 + costText:GetStringWidth() + 8 + pv:GetWidth()
+    end
+    T.check(BS.OneLine(), "a wide window: the Purchase line is on the slots' line")
+    local pt = pv.points[1]
+    T.check(pt[1] == "RIGHT" and pt[2] == frame and pt[3] == "TOPRIGHT" and pt[4] == 0, "right-aligned to the row's right edge")
+    T.eq(pt[5], -slot / 2, "vertically centred on the slots")
+    local cp = costText.points[1]
+    T.check(cp[1] == "RIGHT" and cp[2] == pv and cp[3] == "LEFT", "the cost sits left of the button")
+    local one = BS.Anchor(bwin, 60, 590, slot)
+    T.check(BS.OneLine() and one == slot + 6, "the row is no taller than the slots: " .. one)
+    local n = need()
+    T.check(BS.Anchor(bwin, 60, n, slot) == one and BS.OneLine(), "exactly wide enough: still one line")
+    local two = BS.Anchor(bwin, 60, n - 1, slot)
+    pt = pv.points[1]
+    T.check(not BS.OneLine() and pt[1] == "TOPRIGHT" and pt[3] == "BOTTOMRIGHT", "one pixel less: its own line under the slots")
+    T.check(two == slot + 6 + pv:GetHeight() + 4, "and the row is taller by the button and a gap: " .. two)
+    T.check(two > one, "(taller than on one line)")
+    -- A bigger text size needs more: the same width now drops it.
+    F.Kit.textScale = function() return 1.3 end
+    F.bus.Fire("SIZES_CHANGED", 1)
+    F.Kit.Refont()
+    T.check(need() > n, "bigger text asks for more width")
+    BS.Anchor(bwin, 60, n, slot)
+    T.check(not BS.OneLine(), "so a width that fitted at 100% text drops it at 130%")
+    F.Kit.textScale = realScale
+    F.bus.Fire("SIZES_CHANGED", 1)
+    F.Kit.Refont()
+    BS.Anchor(bwin, 60, 590, slot)
+    -- The window narrowed and widened again: laid out again at each.
+    ns.host:GetDB().bankColumns = 7
+    F.settingsPages.Bags.onChange(ns.host, "bankColumns", 7)
+    T.check(not BS.OneLine() and bwin.width <= 330, "the narrowest window: two lines")
+    ns.host:GetDB().bankColumns = 14
+    F.settingsPages.Bags.onChange(ns.host, "bankColumns", 14)
+    T.check(BS.OneLine(), "the widest again: one line")
+    -- The line hidden: no room, and the row is the slots' height only.
+    S.canPurchase = false
+    BS.Draw()
+    T.eq(BS.Anchor(bwin, 60, 590, slot), slot + 6, "no line to place: the slots' height only")
+    S.canPurchase = true
+    BS.Draw()
+    BS.Anchor(bwin, 60, 590, slot)
+    T.check(usable(), "back")
+end
+
+-- A drop can come as a receive-drag and a click both: the bag goes on once
+-- (a second put would swap the old bag straight back).
+do
+    G.calls = {}
+    G.worn[66] = 7001
+    G.cursor = 7002
+    btn[2].scripts.OnReceiveDrag(btn[2])
+    btn[2].scripts.OnClick(btn[2], "LeftButton")
+    T.eq(table.concat(G.calls, ","), "PutItemInBag(66)", "a swap by drop then click: one put")
+    T.eq(G.cursor, 7001, "the old bag stays on the cursor")
+    T.eq(G.worn[66], 7002, "and the new bag stays on")
+    -- Onto an empty slot: the click after the drop must not take it off.
+    T.advance(0.1)
+    G.calls = {}
+    G.cursor = nil
+    btn[2].scripts.OnClick(btn[2], "LeftButton") -- pick it up
+    T.advance(0.1)
+    G.calls = {}
+    G.cursor = 7002
+    btn[2].scripts.OnReceiveDrag(btn[2])
+    btn[2].scripts.OnClick(btn[2], "LeftButton")
+    T.eq(table.concat(G.calls, ","), "PutItemInBag(66)", "onto an empty slot: put on, not picked up again")
+    T.advance(0.1)
+    G.calls = {}
+    G.cursor = nil
+    G.worn[66] = nil
+    T.advance(Bank.THROTTLE)
+end
 local hasMax = C_Bank.HasMaxBankTabs
 C_Bank.HasMaxBankTabs = function() return true end
 BS.Draw()
