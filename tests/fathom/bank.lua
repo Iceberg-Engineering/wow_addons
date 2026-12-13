@@ -900,9 +900,23 @@ BW, Bank = ns.BankWindow, ns.Bank
 local BS = ns.BankSlots
 T.world.money = 50000
 T.check(Bank.BagSlotBank() and Bank.IsModern(), "WoW Forever's bank is a bag-slot bank")
+T.eq(Bank.Layout(), "one", "the default there is one grid")
+T.eq(ns.host:GetDB().bank.layout, nil, "and nothing is stored until the player chooses")
 T.banker(true)
 bwin = BW.Frame()
 v = Bank.GetViews()
+T.eq(#v, 2, "the character bank as one view, and the warband bank")
+T.eq(table.concat(v[1].bags, ","), "6,7,8", "every bought tab's bag in one view, the bank first")
+T.eq(v[1].kind, "character", "a view of the character bank")
+T.eq(v[2].kind, "account", "the warband bank stays its own view")
+T.eq(BW.slots, 48 + 8, "the bank and the bank bag in one grid")
+T.eq(BW.Button(6, 1):GetParent():GetID(), 6, "the bank's slots are under bag 6")
+T.eq(BW.Button(7, 1):GetParent():GetID(), 7, "and the bank bag's under bag 7")
+local x, y = BW.Button(7, 1).points[1][4], BW.Button(7, 1).points[1][5]
+T.check(x == (48 % 14) * 41 and y == -math.floor(48 / 14) * 41, "the bank bag follows the bank in the grid: " .. x .. "," .. y)
+-- No character tab buttons; a view button for the warband bank only exists
+-- with more than one view.
+T.check(findButton(bwin, "Tab 1") == nil and findButton(bwin, "Tab 2") == nil, "no tab buttons for the character bank")
 
 local toggle = BS.Toggle()
 T.check(toggle ~= nil and toggle:GetParent() == bwin, "a bank bag slots icon in the bank window")
@@ -919,7 +933,7 @@ T.check(btn[3].locked and btn[3].next, "the next slot is locked, and the next")
 T.check(btn[4].locked and not btn[4].next, "the slots after it are locked")
 T.check(not btn[1].locked and not btn[2].locked, "bought slots are not locked")
 T.eq(btn[3].icon.texture, "Interface\\Buttons\\LockButton-Locked-Up", "a lock on a slot not bought")
-local slotsNow = #Bank.GetViews() -- (a view per bag with slots)
+local slotsNow = BW.slots
 for _, e in ipairs({ "BAG_CONTAINER_UPDATE", "ITEM_LOCK_CHANGED", "PLAYER_EQUIPMENT_CHANGED", "PLAYER_MONEY" }) do
     T.check(BS.Row():IsEventRegistered(e), "the row listens to " .. e .. " while it shows")
 end
@@ -935,7 +949,7 @@ btn[2]:Click()
 T.eq(table.concat(G.calls, ","), "PutItemInBag(70)", "a bag put on an empty bank slot, at its inventory slot")
 G.calls = {}
 T.advance(Bank.THROTTLE)
-T.eq(#Bank.GetViews(), slotsNow + 1, "the new bank bag shows as a tab")
+T.eq(BW.slots, slotsNow + 8, "the bank grid shows the new bank bag's slots")
 T.eq(btn[2].icon.texture, 7001, "and the slot its icon")
 G.cursor = 7002
 btn[2]:Click()
@@ -943,14 +957,14 @@ T.eq(table.concat(G.calls, ","), "PutItemInBag(70)", "a swap puts the bag on")
 G.calls = {}
 T.advance(Bank.THROTTLE)
 T.eq(G.cursor, 7001, "the old bag is on the cursor")
-T.eq(#Bank.GetViews(), slotsNow + 1, "still there with the new bag")
+T.eq(BW.slots, slotsNow + 6, "the grid has the new bag's size")
 T.eq(btn[2].icon.texture, 7002, "and its icon")
 G.cursor = nil
 btn[2]:Click()
 T.eq(table.concat(G.calls, ","), "PickupBagFromSlot(70)", "a click with nothing on the cursor picks the bag up")
 G.calls = {}
 T.advance(Bank.THROTTLE)
-T.eq(#Bank.GetViews(), slotsNow, "the bag's tab goes")
+T.eq(BW.slots, slotsNow, "the bag's slots leave the grid")
 T.eq(btn[2].icon.texture, nil, "and its icon")
 G.cursor = nil
 btn[1].scripts.OnDragStart(btn[1])
@@ -970,6 +984,10 @@ T.eq(#G.calls, 0, "nor by a drop")
 G.cursor = nil
 btn[4].scripts.OnDragStart(btn[4])
 T.eq(#G.calls, 0, "a drag on a locked slot picks nothing up")
+
+-- Search runs over every bag of the one view.
+T.eq(BW.SetSearch("ore"), 2, "search finds items in the bank and in the bank bag")
+BW.SetSearch("")
 
 -- The tooltips of the locked slots.
 local coin = ns.MoneyText(10000)
@@ -1021,6 +1039,7 @@ T.check(not asked(), "and the question closes")
 T.eq(#S.bought, 4, "one more tab bought")
 T.eq(T.world.money, 40000, "and the gold is gone")
 T.advance(Bank.THROTTLE)
+T.eq(table.concat(Bank.GetViews()[1].bags, ","), "6,7,8,9", "the new slot's bag joins the view")
 T.check(GameTooltip:Text():find("Empty bag slot", 1, true), "the tooltip under the pointer follows the purchase: " .. GameTooltip:Text())
 btn[3].scripts.OnLeave(btn[3])
 T.check(not btn[3].locked and btn[4].next, "the next slot is now the one after")
@@ -1171,13 +1190,13 @@ local wbtn = findButton(bwin, "Warband tab 1")
 wbtn:Click()
 T.check(not asked(), "the question closes when the view changes")
 T.check(not toggle:IsShown() and not BS.Row():IsShown(), "on the warband view: no icon and no row")
-findButton(bwin, "Gear"):Click()
+findButton(bwin, "Bank"):Click()
 T.check(toggle:IsShown() and BS.Row():IsShown(), "back on the character bank: both")
 -- In combat the layout waits, but the icon follows the view at once.
 T.enterCombat()
 wbtn:Click()
 T.check(not toggle:IsShown() and not BS.Row():IsShown(), "in combat, on the warband view: no icon and no row")
-findButton(bwin, "Gear"):Click()
+findButton(bwin, "Bank"):Click()
 T.check(toggle:IsShown(), "back on the character bank in combat: the icon")
 T.leaveCombat()
 T.check(toggle:IsShown() and BS.Row():IsShown(), "after combat: icon and row")
@@ -1317,18 +1336,85 @@ btn[8]:Click()
 T.check(not asked(), "and nothing to buy")
 setBought(2)
 
+---------------------------------------------------------------------------
+-- The bank layout setting: one grid or tabs
+---------------------------------------------------------------------------
+G.worn[70], G.cursor = nil, nil
+T.world.bags[8] = { size = 0 }
+T.world.bags[7] = bag(8, { [1] = item(7010, "Tin Ore", 1, { count = 4, classID = 7 }) })
+T.banker(true)
+T.fire("PLAYERBANKSLOTS_CHANGED", 8)
+T.advance(Bank.THROTTLE)
+local pageEntry = entry(F, "Bank layout")
+T.check(pageEntry and pageEntry.type == "dropdown", "the Bags page has a Bank layout choice")
+T.eq(#pageEntry.choices, 2, "with two choices")
+T.eq(pageEntry.choices[1].value, "one", "all in one")
+T.eq(pageEntry.choices[2].value, "tabs", "and tabs")
+T.eq(pageEntry.choices[1].text, "All in one", "named plainly")
+T.eq(pageEntry.get(), "one", "it shows the default for this client")
+-- Tabs: a view per bag with slots, as on any bank with tabs.
+pageEntry.set("tabs")
+T.eq(ns.host:GetDB().bank.layout, "tabs", "the choice is stored")
+T.eq(pageEntry.get(), "tabs", "and read back")
+v = Bank.GetViews()
+T.eq(#v, 3, "tabs: a view per character bag with slots, and the warband tab")
+T.eq(table.concat(v[1].bags, ","), "6", "the first tab is the bank")
+T.eq(table.concat(v[2].bags, ","), "7", "the second is the bank bag")
+T.eq(BW.slots, 48, "one tab's slots in the grid")
+T.check(findButton(bwin, "Gear") ~= nil, "tab buttons are back")
+T.check(toggle:IsShown(), "the bag slots icon shows on a character tab too")
+findButton(bwin, "Tab 2"):Click()
+T.eq(BW.slots, 8, "the bank bag's tab")
+T.check(toggle:IsShown() and BS.Row():IsShown(), "and the row")
+-- Back to one grid, with the window open.
+pageEntry.set("one")
+v = Bank.GetViews()
+T.eq(#v, 2, "one: the character bank is one view again")
+T.eq(BW.slots, 48 + 8, "with every bag in the grid")
+T.eq(select(2, Bank.Current()), 1, "on the first view")
+-- A switch in combat waits for combat to end.
+T.enterCombat()
+pageEntry.set("tabs")
+T.eq(#Bank.GetViews(), 2, "in combat: the views stay")
+T.leaveCombat()
+T.eq(#Bank.GetViews(), 3, "and change when combat ends")
+T.eq(BW.slots, 48, "the grid with them")
+-- The deposit and right-click target follow the view's kind, not a bag.
+pageEntry.set("one")
+T.eq(ns.Deposit.BankType(), 0, "right-click stores into the character bank from the one view")
+wbtn = findButton(bwin, "Warband tab 1")
+wbtn:Click()
+T.eq(ns.Deposit.BankType(), 2, "and into the warband bank from its view")
+findButton(bwin, "Bank"):Click()
+T.eq(Bank.DepositKind(), "character", "the deposit button deposits into the character bank from the one view")
+T.banker(false)
+-- Nothing stored but the player's choice.
+ns.host:GetDB().bank.layout = nil
+T.eq(Bank.Layout(), "one", "unset again: the client's default")
+ns.host:GetDB().bank.layout = "sideways"
+T.eq(Bank.Layout(), "one", "an unknown value counts as unset")
+
 -- The normal client (bank tabs, no bag slots): tabs by default, no row.
 F, ns = setup()
 BW, Bank = ns.BankWindow, ns.Bank
 T.check(not Bank.BagSlotBank(), "the normal client has no bag-slot bank")
+T.eq(Bank.Layout(), "tabs", "the default there is tabs")
 T.banker(true)
 T.eq(#Bank.GetViews(), 3, "a view per tab, as before")
 T.eq(ns.BankSlots.Toggle(), nil, "and no bank bag slots icon")
+T.eq(entry(F, "Bank layout").get(), "tabs", "the page shows tabs")
+-- The choice works there too.
+entry(F, "Bank layout").set("one")
+v = Bank.GetViews()
+T.eq(#v, 2, "all in one: the character tabs as one view, and the warband tab")
+T.eq(table.concat(v[1].bags, ","), "6,7", "the bought tabs' bags")
+T.eq(ns.BankSlots.Toggle(), nil, "still no bank bag slots icon")
 T.banker(false)
 
 -- An older client: no C_Bank, so not a bag-slot bank; no row.
 F, ns = setup({ before = classic })
 T.check(not ns.Bank.BagSlotBank(), "the older bank is not a bag-slot bank")
+T.eq(ns.Bank.Layout(), "tabs", "its layout is tabs (it has one view)")
 T.banker(true)
 T.eq(ns.BankSlots.Toggle(), nil, "and has no bank bag slots icon")
 T.banker(false)
