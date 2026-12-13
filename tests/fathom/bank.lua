@@ -996,6 +996,7 @@ T.check(not GameTooltip.shown or GameTooltip.owner == nil, "no tooltip after the
 -- Buying: a panel in the bank window, nothing before Yes.
 local panel
 local function asked() return panel:IsShown() end
+btn[3].scripts.OnEnter(btn[3])
 btn[3]:Click()
 panel = BS.Panel()
 T.check(panel ~= nil and panel:GetParent() == bwin, "the question is a panel in the bank window")
@@ -1008,6 +1009,8 @@ T.check(not asked(), "and the question closes")
 T.eq(G.bought, 3, "one more bought")
 T.eq(T.world.money, 40000, "and the gold is gone")
 T.advance(Bank.THROTTLE)
+T.check(GameTooltip:Text():find("Empty bag slot", 1, true), "the tooltip under the pointer follows the purchase: " .. GameTooltip:Text())
+btn[3].scripts.OnLeave(btn[3])
 T.check(not btn[3].locked and btn[4].next, "the next slot is now the one after")
 T.eq(popupsMade + popupsShown, 0, "none of the game's popups is made or shown")
 -- No.
@@ -1154,6 +1157,40 @@ T.fire("PLAYERBANKBAGSLOTS_CHANGED")
 T.advance(Bank.THROTTLE)
 T.world.money = 40000
 
+-- An event without one more slot bought is no answer.
+G.delay = true
+btn[4].scripts.OnEnter(btn[4])
+btn[4]:Click()
+panel.yes:Click()
+T.check(BS.Pending(), "pending until the game answers")
+T.fire("PLAYERBANKBAGSLOTS_CHANGED")
+T.advance(Bank.THROTTLE)
+T.check(BS.Pending(), "an event without a higher count doesn't end the wait")
+G.answer()
+T.advance(Bank.THROTTLE)
+T.check(not BS.Pending(), "a higher count does")
+-- The first purchase's timer doesn't end the second's wait (a slow game).
+T.world.money = 200000
+G.cost[5] = 25000
+btn[5]:Click()
+panel.yes:Click()
+T.check(BS.Pending(), "second purchase pending")
+T.advance(2)
+G.answer()
+T.advance(Bank.THROTTLE)
+T.check(not BS.Pending(), "answered after 2 s")
+btn[6]:Click()
+panel.yes:Click()
+T.check(BS.Pending(), "the next purchase pending")
+T.advance(3.2)
+T.check(BS.Pending(), "the earlier purchase's timer leaves it pending")
+T.advance(2)
+T.check(not BS.Pending(), "its own timer ends it")
+G.delay = false
+G.bought = 3
+T.fire("PLAYERBANKBAGSLOTS_CHANGED")
+T.advance(Bank.THROTTLE)
+
 -- The icon and row on the reagent and bank views.
 local rbtn = findButton(bwin, "Reagents")
 T.check(toggle:IsShown() and BS.Row():IsShown(), "on the bank view: icon and row")
@@ -1191,6 +1228,24 @@ toggle:Click()
 -- The bag window's row and the bank's together.
 ns.Window.SetBagSlotsWanted(true)
 T.check(ns.Window.BagSlotButtons()[1]:GetParent():IsShown() and BS.Row():IsShown(), "both rows shown together")
+-- The tooltip under the pointer follows a change, on the bag window's row
+-- too, and a slot the pointer left without a leave doesn't reopen it.
+local bagBtn = ns.Window.BagSlotButtons()[2]
+bagBtn.scripts.OnEnter(bagBtn)
+T.check(GameTooltip:Text():find("Empty bag slot", 1, true), "bag slot: an empty slot")
+G.worn[101] = 9001
+T.fire("PLAYER_EQUIPMENT_CHANGED")
+T.eq(GameTooltip:Text(), "inventory player 101", "the bag window's tooltip follows a bag put on")
+GameTooltip:Hide()
+GameTooltip.shown = false
+G.worn[101] = nil
+ns.Window.BagSlotButtons()[2]:GetParent().scripts.OnEvent(ns.Window.BagSlotButtons()[2]:GetParent())
+T.check(not GameTooltip.shown, "the bag window's slot doesn't reopen a tooltip the pointer left")
+btn[3].scripts.OnEnter(btn[3])
+GameTooltip:Hide()
+GameTooltip.shown = false
+BS.Row().scripts.OnEvent(BS.Row())
+T.check(not GameTooltip.shown, "nor the bank's")
 ns.Window.SetBagSlotsWanted(false)
 
 -- Without the buying calls: every slot plain, nothing to buy.

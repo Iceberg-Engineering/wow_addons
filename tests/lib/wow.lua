@@ -3618,6 +3618,7 @@ function T.installTooltip()
     tip.AddLine = function(self, text) self.lines[#self.lines + 1] = text end
     tip.AddDoubleLine = function(self, l, r) self.lines[#self.lines + 1] = tostring(l) .. " | " .. tostring(r) end
     tip.Hide = function(self) self.shown, self.owner = false, nil end
+    tip.IsOwned = function(self, f) return self.owner ~= nil and self.owner == f end
     tip.Text = function(self) return table.concat(self.lines, "\n") end
     T.widgetMethods(tip)
     T.tooltip = tip

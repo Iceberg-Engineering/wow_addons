@@ -20,7 +20,7 @@
 -- when you are out of combat and still at the banker, the slot is still the
 -- next one, the price is the one asked and the gold is enough; and not
 -- again until the game has answered the last purchase
--- (PLAYERBANKBAGSLOTS_CHANGED, or a few seconds). The question goes away
+-- (PLAYERBANKBAGSLOTS_CHANGED with one more slot bought, or a few seconds). The question goes away
 -- when the bank closes, the view changes, the slot or its price changes, or
 -- combat starts; Esc closes it. A later locked slot only says to buy the one
 -- before it first. A client without these calls shows every slot as a plain
@@ -44,6 +44,7 @@ BankSlots.PENDING_SECONDS = 5 -- a purchase the game hasn't answered counts for 
 local wanted = false
 local row, toggle, panel
 local pendingToken = 0
+local pendingFrom = 0 -- GetNumBankSlots' count when the purchase was made
 local pending = false -- PurchaseSlot was called and the game hasn't answered yet
 
 local function bank() return ns.Bank end
@@ -217,7 +218,7 @@ function BankSlots.Confirm(data)
         host:Print(L["You don't have enough gold for a bank slot."])
         return false
     end
-    pending = true
+    pending, pendingFrom = true, info.bought
     pendingToken = pendingToken + 1
     local token = pendingToken
     C_Timer.After(BankSlots.PENDING_SECONDS, function()
@@ -228,7 +229,12 @@ function BankSlots.Confirm(data)
 end
 
 -- The game answered (PLAYERBANKBAGSLOTS_CHANGED, from Bank.lua).
+-- Only a higher count than at the purchase is the answer; the timer ends
+-- the wait if none comes.
 function BankSlots.Answered()
+    if not pending then return end
+    local info = BankSlots.Info()
+    if not (info and info.bought > pendingFrom) then return end
     pending = false
     pendingToken = pendingToken + 1
 end
