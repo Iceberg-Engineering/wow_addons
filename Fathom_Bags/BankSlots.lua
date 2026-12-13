@@ -9,8 +9,9 @@
 --
 -- A slot is bag ID Enum.BagIndex.CharacterBankTab_1 + i. It is bought when
 -- its ID is in C_Bank.FetchPurchasedBankTabIDs(Enum.BankType.Character);
--- its inventory slot is C_Bank.BankBagTypeAndIDToInvSlot(type, bag ID),
--- which also answers for a slot not bought. Bags are put on, swapped and
+-- its inventory slot is ContainerIDToInventoryID(bag ID) (bag 7 is 65 on
+-- WoW Forever; Slots.InvSlot), with C_Bank.BankBagTypeAndIDToInvSlot(type,
+-- bag ID) (69 there, where nothing is worn) only as the fallback. Bags are put on, swapped and
 -- taken off with the same calls as your own (PutItemInBag,
 -- PickupBagFromSlot): not protected, so they work in combat. Showing or
 -- hiding the row lays the bank window out again, which in combat waits
