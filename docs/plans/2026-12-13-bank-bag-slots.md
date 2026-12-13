@@ -65,7 +65,7 @@ In Fathom's bank window, put bags on, swap and take off the bank's bag slots, an
 18. A character with no bank bought: the window shows the Purchase line with Free; Purchase opens the game's confirmation; after Yes the bank shows. Do it again with Fathom's bank alone (the game's bank hidden). The Purchase button's tooltip reads as opening the bank ("Open your bank"), not as buying a bag slot. (Which of the game's two purchase buttons is shown there, and whether the click works with the bank unbought, are for the game to settle.)
 19. Drop a non-bag item, and a bag that holds items, on a full and on an empty bank bag slot. Note what the game does each time (refuses, swaps, takes it, nothing) and whether Fathom's row matches.
 20. For n = 2..5, run `/dump C_Container.GetContainerItemID(-2,n), GetInventoryItemID("player",63+n)`. Each pair must match; note where they don't.
-21. A character with no bank bought, on an account with a warband bank (if WoW Forever has one): the bank window's first tab is the empty bank, with "Your bank isn't open yet." and the Purchase line; the warband tab is next to it.
+21. A character with no bank bought, on an account with a warband bank (if WoW Forever has one): the bank window's first tab is the empty bank, with "Your bank isn't open yet." and the Purchase line; the warband tab is next to it. With the empty view shown, right-click on an item in your bags says the bank can't be used here (the item stays); note whether that is what you want.
 
 ## Revision (2026-12-13): WoW Forever's bank
 
