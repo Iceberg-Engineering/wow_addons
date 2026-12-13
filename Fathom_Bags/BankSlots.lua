@@ -23,29 +23,26 @@
 -- C_Bank.FetchNextPurchasableBankTabData(type).tabCost (red when it can't
 -- be paid: canAfford false, or less gold than that), and says to use the
 -- Purchase button. Under the row, as in the game's own bank, are the cost
--- and a Purchase button (Kit look). It is only a picture and a tooltip: over
--- it lies a SecureActionButtonTemplate button of Fathom's (type "click",
--- clickbutton the game's own purchase button, BankPanel.PurchaseButton, else
--- BankPanel.PurchasePrompt.TabCostFrame.PurchaseButton), so a click is the
--- game's secure click on its own button, which asks its own confirmation.
--- Nothing is written on the game's frames and no StaticPopup is touched.
---
--- The secure button is a child of UIParent, anchored to UIParent only (a
--- protected frame parented or anchored to the bank window would make the
--- window protected too), placed over the picture from its screen position,
--- and put right again while it shows (the window moves, scales). It is made,
--- placed, shown, hidden and has its attributes set out of combat only; at
--- combat start a plain frame of Fathom's over it takes the mouse, and
--- leaves again with combat. It is on only when: the row shows on the
--- character bank, the bank can buy a tab (CanPurchaseBankTab, not
--- HasMaxBankTabs), a next slot and its price are known, you are at the
--- banker, the price can be paid, and the game's button exists. Otherwise
--- the Purchase picture shows greyed, with the reason in its tooltip, and the
--- secure button is hidden with no attributes. A click on a locked slot says
--- the same in chat. A client that can't say which slots are bought shows
--- every slot as a plain slot and has no buying. The row listens to
--- PLAYER_MONEY only while it shows, to redraw and to refresh the tooltip
--- under the pointer. Every value the game returns goes through ns.plain.
+-- and a Purchase button: a button of Fathom's made from
+-- InsecureActionButtonTemplate (as the dialogue key's proxy,
+-- Fathom_QoL/DialogKey.lua; not protected, so it sits in the bank window
+-- like any other button), type "click", clickbutton the game's own purchase
+-- button, BankPanel.PurchaseButton, else
+-- BankPanel.PurchasePrompt.TabCostFrame.PurchaseButton. A click is the
+-- template's own click on the game's button, which asks its own
+-- confirmation. Nothing is written on the game's frames (they are only
+-- read) and no StaticPopup is touched. The template clicks only out of
+-- combat. The button has its attributes only while it can be used: you are
+-- out of combat, at the banker, the bank can buy a tab (CanPurchaseBankTab,
+-- not HasMaxBankTabs), a next slot and its price are known, the price can
+-- be paid, and the game's button exists. Otherwise it is greyed, with
+-- type and clickbutton cleared and the reason in its tooltip ("Not in
+-- combat.", ...); with no slot to buy the line isn't there. A click on a
+-- locked slot says the same in chat. A client that can't say which slots
+-- are bought shows every slot as a plain slot and has no buying. The row
+-- listens to PLAYER_MONEY only while it shows, to redraw and to refresh
+-- the tooltip under the pointer. Every value the game returns goes through
+-- ns.plain.
 
 local _, ns = ...
 local host = ns.host
@@ -59,17 +56,14 @@ local Kit = host:Kit()
 
 local LOCK_ICON = "Interface\\Buttons\\LockButton-Locked-Up"
 BankSlots.DEFAULT_SLOTS = 8 -- bank bag slots, when the client doesn't say (tabs 2 to 9)
-BankSlots.WATCH = 0.2 -- seconds between looks at where the Purchase picture is
 
 local wanted = false
-local row, toggle, bankWin
-local visual, costText -- the Purchase picture and the cost beside it (plain, in the row)
-local overlay, cover, watcher -- the secure button, the plain frame that shields it in combat, the timer
+local row, toggle
+local visual, costText, events -- the Purchase button, the cost beside it, the combat listener
 local placedLine = false -- the last layout made room for the Purchase line
 local needLayout = false -- the line changed in combat: lay out when it ends
 local laying = false
-local attrTarget -- the game's button the secure button's clickbutton is now
-local placed = {} -- where the secure button was put: left, bottom, scale, width, height
+local attrTarget -- the game's button the Purchase button's clickbutton is now
 
 local function bank() return ns.Bank end
 local function charType() return ns.BankType("character") end
@@ -155,6 +149,7 @@ end
 
 -- Why the Purchase button can't be used now (a sentence), nil when it can.
 local function reason(cost)
+    if InCombatLockdown() then return L["Not in combat."] end
     if not bank().atBanker then return L["Talk to a banker to buy it."] end
     if poor(cost) then return L["You don't have enough gold."] end
     if not BankSlots.GameButton() then return L["Buy it in the game's bank window."] end
@@ -213,7 +208,7 @@ end
 -- The Purchase button
 ---------------------------------------------------------------------------
 
--- The tooltip of the picture and of the secure button over it.
+-- The Purchase button's tooltip.
 local function showTip(owner)
     local info = BankSlots.Info()
     local cost = buyable(info) and BankSlots.Cost(info) or nil
@@ -225,73 +220,13 @@ local function showTip(owner)
     GameTooltip:Show()
 end
 
--- Put the secure button and its shield over the picture, from the picture's
--- place on the screen; true when they are there. Out of combat only.
-local function reposition()
-    local left, bottom = visual:GetLeft(), visual:GetBottom()
-    if not (left and bottom) then return false end
-    local scale = (visual:GetEffectiveScale() or 1) / (UIParent:GetEffectiveScale() or 1)
-    local w, h = visual:GetWidth(), visual:GetHeight()
-    if placed.left == left and placed.bottom == bottom and placed.scale == scale and placed.w == w and placed.h == h then
-        return true
-    end
-    placed.left, placed.bottom, placed.scale, placed.w, placed.h = left, bottom, scale, w, h
-    local strata = bankWin:GetFrameStrata()
-    local level = (bankWin:GetFrameLevel() or 1) + 50
-    for i, f in ipairs({ overlay, cover }) do
-        f:ClearAllPoints()
-        f:SetScale(scale)
-        f:SetSize(w, h)
-        f:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", left, bottom)
-        f:SetFrameStrata(strata)
-        f:SetFrameLevel(level + (i - 1) * 5)
-    end
-    return true
-end
-
--- The secure button: a SecureActionButtonTemplate button, as the dialogue
--- key's proxy (Fathom_QoL/DialogKey.lua) but visible to the mouse. Out of
--- combat only.
-local function makeOverlay()
-    if overlay or InCombatLockdown() then return overlay end
-    overlay = CreateFrame("Button", nil, UIParent, "SecureActionButtonTemplate")
-    overlay:RegisterForClicks("AnyDown", "AnyUp")
-    overlay:Hide()
-    overlay:SetScript("OnEnter", function(self)
-        local f = visual:GetScript("OnEnter")
-        if f then f(visual) end
-        showTip(self)
-    end)
-    overlay:SetScript("OnLeave", function()
-        local f = visual:GetScript("OnLeave")
-        if f then f(visual) end
-        GameTooltip:Hide()
-    end)
-    return overlay
-end
-
--- The secure button on or off, with its attributes. Out of combat only.
-local function syncOverlay(active)
-    if active and makeOverlay() then
-        local target = BankSlots.GameButton()
-        if attrTarget ~= target then
-            overlay:SetAttribute("type", "click")
-            overlay:SetAttribute("clickbutton", target)
-            attrTarget = target
-        end
-        if reposition() then
-            overlay:Show()
-            return
-        end
-    end
-    if overlay then
-        if overlay:IsShown() then overlay:Hide() end
-        if attrTarget then
-            overlay:SetAttribute("clickbutton", nil)
-            overlay:SetAttribute("type", nil)
-            attrTarget = nil
-        end
-    end
+-- The attributes on while the button can be used, off otherwise. Not
+-- protected, so also in combat (where the template clicks nothing anyway).
+local function setAttributes(target)
+    if attrTarget == target then return end
+    visual:SetAttribute("type", target and "click" or nil)
+    visual:SetAttribute("clickbutton", target)
+    attrTarget = target
 end
 
 -- Does the Purchase line belong in the layout (the row shows on the
@@ -303,8 +238,7 @@ local function lineWanted()
     return buyable(BankSlots.Info())
 end
 
--- Bring the Purchase line up to date: the picture, the cost, the secure
--- button. Plain frames anywhere, the secure button out of combat only.
+-- Bring the Purchase line up to date: the button, the cost, its attributes.
 function BankSlots.Update()
     if not visual then return end
     local line = lineWanted()
@@ -321,53 +255,67 @@ function BankSlots.Update()
         costText:SetText(L["Cost: %s"]:format(ns.MoneyText(cost)))
         Kit.SetEnabled(visual, why == nil, why)
     end
+    setAttributes(shown and why == nil and BankSlots.GameButton() or nil)
     if line ~= placedLine and not laying and row.frame:IsVisible() then
         if InCombatLockdown() then needLayout = true else ns.BankWindow.Layout() end
     end
-    if InCombatLockdown() then return end
-    syncOverlay(shown and why == nil)
 end
 
-local function buildLine(win)
-    visual = Kit.button(row.frame, L["Purchase"], function()
-        -- Only reached with the secure button off: say why.
+-- The Purchase button: a Kit-looking button made from
+-- InsecureActionButtonTemplate, type "click" (as the dialogue key's proxy).
+-- RegisterForClicks("AnyDown", "AnyUp"): the template's OnClick acts on the
+-- edge SecureActionButton_ShouldUseOnKeyDown says (the press with
+-- ActionButtonUseKeyDown on, else the release) and ignores the other, so
+-- one click is one purchase button click on either setting.
+local function makeButton(parent)
+    local b = CreateFrame("Button", nil, parent, "InsecureActionButtonTemplate")
+    b:RegisterForClicks("AnyDown", "AnyUp")
+    b:SetHeight(Kit.px(24))
+    local bg = Kit.fill(b, "BACKGROUND", Kit.SURFACE2)
+    bg:SetAllPoints()
+    local edge = Kit.Border(b, Kit.CONTROL)
+    b.label = Kit.text(b, "bodyBold", 12, Kit.INK)
+    b.label:SetPoint("CENTER", 0, 0)
+    b.label:SetText(L["Purchase"])
+    b:SetWidth(math.max(24, 24 + b.label:GetStringWidth()))
+    b:SetScript("OnEnter", function(self)
+        if not self.off then
+            bg:SetColorTexture(host:Color(Kit.LINE2))
+            Kit.SetBorder(edge, Kit.ACCENT)
+        end
+        showTip(self)
+    end)
+    b:SetScript("OnLeave", function()
+        bg:SetColorTexture(host:Color(Kit.SURFACE2))
+        Kit.SetBorder(edge, Kit.CONTROL)
+        GameTooltip:Hide()
+    end)
+    -- Reached with the attributes off (the click does nothing else): say why.
+    b:HookScript("PostClick", function()
+        if attrTarget then return end
         local info = BankSlots.Info()
         if buyable(info) then host:Print(reason(BankSlots.Cost(info)) or L["Use the Purchase button."]) end
     end)
+    return b
+end
+
+local function buildLine()
+    visual = makeButton(row.frame)
     visual:Hide()
-    visual:HookScript("OnEnter", function(self) if not (overlay and overlay:IsShown()) then showTip(self) end end)
-    visual:HookScript("OnLeave", function() GameTooltip:Hide() end)
     costText = Kit.text(row.frame, "body", 12, Kit.INK, "RIGHT")
     costText:SetPoint("RIGHT", visual, "LEFT", -8, 0)
     costText:Hide()
-    -- The plain frame that takes the mouse over the secure button in combat.
-    cover = CreateFrame("Frame", nil, UIParent)
-    cover:EnableMouse(true)
-    cover:Hide()
-    watcher = CreateFrame("Frame", nil, UIParent)
-    local since = 0
-    watcher:SetScript("OnUpdate", function(_, elapsed)
-        since = since + elapsed
-        if since < BankSlots.WATCH then return end
-        since = 0
-        -- Moved, scaled or first laid out: the secure button follows.
-        if not InCombatLockdown() and row and row.frame:IsVisible() and visual:IsShown() then BankSlots.Update() end
-    end)
-    watcher:RegisterEvent("PLAYER_REGEN_DISABLED")
-    watcher:RegisterEvent("PLAYER_REGEN_ENABLED")
-    watcher:SetScript("OnEvent", function(_, event)
-        if event == "PLAYER_REGEN_DISABLED" then
-            cover:SetShown(overlay ~= nil and overlay:IsShown())
-        else
-            cover:Hide()
-            BankSlots.Update()
-            if needLayout then
-                needLayout = false
-                ns.BankWindow.Layout()
-            end
+    -- Combat greys the button (and ends it): plain updates.
+    events = CreateFrame("Frame")
+    events:RegisterEvent("PLAYER_REGEN_DISABLED")
+    events:RegisterEvent("PLAYER_REGEN_ENABLED")
+    events:SetScript("OnEvent", function()
+        BankSlots.Update()
+        if needLayout and not InCombatLockdown() then
+            needLayout = false
+            ns.BankWindow.Layout()
         end
     end)
-    bankWin = win
 end
 
 ---------------------------------------------------------------------------
@@ -402,7 +350,7 @@ function BankSlots.Build(win)
         function() return wanted and L["Hide bank bag slots"] or L["Show bank bag slots"] end,
         L["Shows or hides your bank's bag slots, so you can swap a bag or buy a slot."],
         function() BankSlots.ToggleWanted() end, Slots.ToggleLeave(paint))
-    buildLine(win)
+    buildLine()
     paint()
 end
 
@@ -452,8 +400,7 @@ function BankSlots.Draw()
     BankSlots.Update()
 end
 
--- The window closed or the view changed: the Purchase line follows at once
--- (plain frames; the secure button out of combat).
+-- The window closed: the Purchase line goes with it.
 function BankSlots.Sync()
     BankSlots.Update()
 end
@@ -472,7 +419,5 @@ end
 function BankSlots.Buttons() return row and row.buttons or {} end
 function BankSlots.Toggle() return toggle end
 function BankSlots.Row() return row and row.frame end
-function BankSlots.Purchase() return visual end -- the picture
-function BankSlots.Secure() return overlay end -- the secure button (nil until first needed)
-function BankSlots.Cover() return cover end
+function BankSlots.Purchase() return visual end -- the Purchase button
 function BankSlots.CostText() return costText end
