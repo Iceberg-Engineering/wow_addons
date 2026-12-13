@@ -10,17 +10,23 @@
 -- combat. Showing or hiding the row lays the bank window out again, which
 -- in combat waits until combat ends (the window's Layout).
 --
--- Buying. GetNumBankSlots gives how many slots are bought, so the rest are
--- shown locked. The next one's tooltip shows its price, GetBankSlotCost,
--- red when you can't pay it. A click on it asks a yes/no popup of Fathom's
--- own (StaticPopupDialogs, named from the host's prefix so two builds can't
--- collide); PurchaseSlot runs only on Yes, and only if you are still at the
--- banker, the slot is still the next one and the price is the one shown
--- (else it asks again with the new price). It never runs in combat. Any
--- other locked slot says to buy the one before it first. A client without
--- these calls shows every slot as a plain slot and buys nothing. The row
--- listens to PLAYER_MONEY (the price's colour) only while it shows.
--- Every value the game returns goes through ns.plain.
+-- Buying. GetNumBankSlots gives how many slots are bought (and whether all
+-- are), so the rest are shown locked. The next one's tooltip shows its
+-- price, GetBankSlotCost, red when you can't pay it. A click on it asks a
+-- yes/no question in a panel of Fathom's own inside the bank window (as the
+-- All characters window asks before forgetting a character), never one of
+-- the game's popups: they are shared with protected confirmations, so
+-- Fathom writes nothing to them. PurchaseSlot runs only on Yes, and only
+-- when you are out of combat and still at the banker, the slot is still the
+-- next one, the price is the one asked and the gold is enough; and not
+-- again until the game has answered the last purchase
+-- (PLAYERBANKBAGSLOTS_CHANGED, or a few seconds). The question goes away
+-- when the bank closes, the view changes, the slot or its price changes, or
+-- combat starts; Esc closes it. A later locked slot only says to buy the one
+-- before it first. A client without these calls shows every slot as a plain
+-- slot and buys nothing. The row listens to PLAYER_MONEY only while it
+-- shows, to redraw and to refresh the tooltip under the pointer. Every value
+-- the game returns goes through ns.plain.
 
 local _, ns = ...
 local host = ns.host
@@ -30,12 +36,15 @@ local Slots = ns.Slots
 local BankSlots = {}
 ns.BankSlots = BankSlots
 
+local Kit = host:Kit()
+
 local LOCK_ICON = "Interface\\Buttons\\LockButton-Locked-Up"
-local POPUP = (host.prefix or "FATHOM"):upper() .. "_BUY_BANK_SLOT"
-BankSlots.POPUP = POPUP
+BankSlots.PENDING_SECONDS = 5 -- a purchase the game hasn't answered counts for this long at most
 
 local wanted = false
-local row, toggle
+local row, toggle, panel
+local pendingToken = 0
+local pending = false -- PurchaseSlot was called and the game hasn't answered yet
 
 local function bank() return ns.Bank end
 
@@ -47,6 +56,7 @@ function BankSlots.Info()
     n, full = ns.plain(n), ns.plain(full)
     if type(n) ~= "number" then return nil end
     local total = #row.buttons
+    if full == true then n = total end
     local nxt = not (full == true or n >= total) and n + 1 or nil
     return { bought = n, next = nxt, total = total }
 end
@@ -104,25 +114,66 @@ end
 -- Buying
 ---------------------------------------------------------------------------
 
-local function define()
-    if type(_G.StaticPopupDialogs) ~= "table" then return false end
-    if not _G.StaticPopupDialogs[POPUP] then
-        _G.StaticPopupDialogs[POPUP] = {
-            text = L["Buy a bank bag slot for %s?"],
-            button1 = _G.YES or L["Yes"],
-            button2 = _G.NO or L["No"],
-            timeout = 0,
-            whileDead = false,
-            hideOnEscape = true,
-            OnAccept = function(_, data) BankSlots.Confirm(data) end,
-        }
+-- The question, in the bank window. Yes and No; Esc closes it.
+local function buildPanel(win)
+    local p = CreateFrame("Frame", nil, win)
+    p:SetSize(300, 100)
+    p:SetPoint("CENTER")
+    p:SetFrameLevel((win:GetFrameLevel() or 1) + 20)
+    p:EnableMouse(true)
+    Kit.fill(p, "BACKGROUND", Kit.SURFACE2):SetAllPoints()
+    Kit.border(p, Kit.ACCENT)
+    p.label = Kit.text(p, "body", 12, Kit.INK)
+    p.label:SetPoint("TOPLEFT", 12, -10)
+    p.label:SetWidth(276)
+    p.yes = Kit.button(p, L["Yes"], function() BankSlots.Confirm(p.data) end, true)
+    p.yes:SetPoint("BOTTOMRIGHT", -12, 8)
+    p.no = Kit.button(p, L["No"], function() p:Hide() end)
+    p.no:SetPoint("RIGHT", p.yes, "LEFT", -8, 0)
+    -- Esc closes the question, not the window; only out of combat (the
+    -- client allows the choice only then). Combat start closes the question.
+    p:SetScript("OnShow", function(self)
+        pcall(self.RegisterEvent, self, "PLAYER_REGEN_DISABLED")
+        if InCombatLockdown() then return end
+        self:EnableKeyboard(true)
+        self:SetPropagateKeyboardInput(true)
+    end)
+    p:SetScript("OnHide", function(self)
+        self:UnregisterAllEvents()
+        self.data = nil
+        if not InCombatLockdown() then self:EnableKeyboard(false) end
+    end)
+    p:SetScript("OnEvent", function(self) self:Hide() end)
+    p:SetScript("OnKeyDown", function(self, key)
+        if InCombatLockdown() then return end
+        if key == "ESCAPE" then
+            self:SetPropagateKeyboardInput(false)
+            self:Hide()
+        else
+            self:SetPropagateKeyboardInput(true)
+        end
+    end)
+    p:Hide()
+    panel = p
+end
+
+-- Close the question (the bank closed, the view changed, combat started).
+function BankSlots.Cancel()
+    if panel and panel:IsShown() then panel:Hide() end
+end
+
+-- The question goes when its slot or price is no longer the one asked.
+function BankSlots.Recheck()
+    if not (panel and panel:IsShown() and panel.data) then return end
+    local info = BankSlots.Info()
+    if not (info and info.next == panel.data.slot and BankSlots.Cost(info) == panel.data.cost) then
+        panel:Hide()
     end
-    return type(_G.StaticPopup_Show) == "function"
 end
 
 -- From a click on the next slot: say why not, or ask. Buys nothing itself.
 function BankSlots.Ask(index)
-    if not canBuy() then return false end
+    if not (panel and canBuy()) or pending then return false end
     if InCombatLockdown() then
         host:Print(L["You can't buy a bank slot in combat."])
         return false
@@ -139,14 +190,21 @@ function BankSlots.Ask(index)
         host:Print(L["You don't have enough gold for a bank slot."])
         return false
     end
-    if not define() then return false end
-    _G.StaticPopup_Show(POPUP, ns.MoneyText(cost), nil, { slot = index, cost = cost })
+    panel.data = { slot = index, cost = cost }
+    panel.label:SetText(L["Buy a bank bag slot for %s?"]:format(ns.MoneyText(cost)))
+    panel:SetHeight((panel.label:GetStringHeight() or 16) + 52)
+    panel:Show()
     return true
 end
 
 -- Yes was clicked: look again, then buy.
 function BankSlots.Confirm(data)
-    if type(data) ~= "table" or not canBuy() then return false end
+    if panel then panel:Hide() end
+    if type(data) ~= "table" or not canBuy() or pending then return false end
+    if InCombatLockdown() then
+        host:Print(L["You can't buy a bank slot in combat."])
+        return false
+    end
     if not bank().atBanker then
         host:Print(L["Talk to a banker to buy a bank slot."])
         return false
@@ -154,20 +212,27 @@ function BankSlots.Confirm(data)
     local info = BankSlots.Info()
     if not (info and info.next == data.slot) then return false end -- (changed meanwhile)
     local cost, have = BankSlots.Cost(info), money()
-    if not cost then return false end
-    if cost ~= data.cost then
-        -- The price changed: ask again with the new one, once the game has
-        -- closed this popup.
-        C_Timer.After(0, function() BankSlots.Ask(data.slot) end)
-        return false
-    end
+    if not cost or cost ~= data.cost then return false end -- (the price changed)
     if have ~= nil and have < cost then
         host:Print(L["You don't have enough gold for a bank slot."])
         return false
     end
+    pending = true
+    pendingToken = pendingToken + 1
+    local token = pendingToken
+    C_Timer.After(BankSlots.PENDING_SECONDS, function()
+        if pendingToken == token then pending = false end
+    end)
     _G.PurchaseSlot()
     return true
 end
+
+-- The game answered (PLAYERBANKBAGSLOTS_CHANGED, from Bank.lua).
+function BankSlots.Answered()
+    pending = false
+    pendingToken = pendingToken + 1
+end
+function BankSlots.Pending() return pending end
 
 local function click(b)
     local info = BankSlots.Info()
@@ -191,13 +256,14 @@ function BankSlots.Build(win)
     local ids, specs = bank().ClassicBags(), {}
     for i = 2, #ids do specs[#specs + 1] = { bag = ids[i], bank = i - 1 } end
     row = Slots.NewRow(win, specs, {
-        events = { "ITEM_LOCK_CHANGED", "PLAYER_EQUIPMENT_CHANGED", "PLAYERBANKBAGSLOTS_CHANGED", "PLAYER_MONEY" },
+        events = { "BAG_CONTAINER_UPDATE", "ITEM_LOCK_CHANGED", "PLAYER_EQUIPMENT_CHANGED", "PLAYER_MONEY" },
         state = state, enter = enter, click = click, lockedIcon = LOCK_ICON,
     })
     toggle = Slots.Toggle(win, { Slots.BACKPACK_ICON },
         function() return wanted and L["Hide bank bag slots"] or L["Show bank bag slots"] end,
         L["Shows or hides your bank's bag slots, so you can swap a bag or buy a slot."],
         function() BankSlots.ToggleWanted() end, Slots.ToggleLeave(paint))
+    buildPanel(win)
     paint()
 end
 
@@ -233,9 +299,23 @@ function BankSlots.ToggleWanted() BankSlots.SetWanted(not wanted) end
 
 -- Draw the slots again (a bank bag put on or taken off), only while shown.
 function BankSlots.Draw()
+    BankSlots.Recheck()
     if row and row.frame:IsShown() then row.Draw() end
 end
 
+-- The view changed: the question goes, and the icon shows or hides at once
+-- (a plain frame of Fathom's own, fine in combat; the row itself is placed
+-- by the layout, which waits for the end of combat, so only hiding it can't
+-- wait).
+function BankSlots.SyncView()
+    BankSlots.Cancel()
+    if not row then return end
+    local show = onBank()
+    toggle:SetShown(show)
+    if not show then row.frame:Hide() end
+end
+
+function BankSlots.Panel() return panel end
 function BankSlots.Buttons() return row and row.buttons or {} end
 function BankSlots.Toggle() return toggle end
 function BankSlots.Row() return row and row.frame end
