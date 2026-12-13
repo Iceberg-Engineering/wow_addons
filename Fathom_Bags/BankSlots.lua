@@ -12,8 +12,9 @@
 -- its inventory slot is ContainerIDToInventoryID(bag ID) (bag 7 is 65 on
 -- WoW Forever; Slots.InvSlot), and only that: C_Bank's
 -- BankBagTypeAndIDToInvSlot gives another bank bag's slot there (69). Bags are
--- put on, swapped and taken off with the same calls as your own
--- (PutItemInBag, PickupBagFromSlot): not protected, so they work in combat.
+-- put on, swapped and taken off with PickupContainerItem on container -2
+-- (Enum.BagIndex.Characterbanktab, slot n = bag - 5), as the game's bank
+-- window does; PutItemInBag refuses a swap there (Slots.lua): not protected, so they work in combat.
 -- Showing or hiding the row lays the bank window out again, which in combat
 -- waits until combat ends (the window's Layout).
 --
