@@ -127,3 +127,12 @@ On WoW Forever, Fathom's call to `C_Bank.PurchaseBankTab` from the in-window Yes
 - **Not known without the game:** that the click through the secure button opens the game's confirmation when the game's bank is hidden (row 14); that `type` "click" through an `InsecureActionButtonTemplate` raises no taint and clicks the game's button on the first press (row 8); the confirmation's popup name.
 
 **Review fixes (Algot).** The Purchase button greys while `BankPanel:GetActiveBankType()` gives a bank other than the character bank (nil or a missing function: left as it is; rows 16 and 17 of the checklist decide). `PLAYER_REGEN_DISABLED` counts as combat at once. A greyed click says why on one edge only. The button is `Kit.Button` with a `template` option. The bank call `BankBagTypeAndIDToInvSlot` is not used, not even as a fallback. Checklist row 8 is explicit about the taint check, and rows 16 and 17 are new.
+
+## Revision 4 (2026-12-13): swapping a bank bag goes through container -2
+
+Read in game by the maintainer: on WoW Forever `PutItemInBag(65)` works on an empty bank bag slot and so does taking a bag off, but a drop on an occupied slot calls `PutItemInBag(65)` once and the game silently refuses it (the dragged bag goes back to the bags). The game's own bank window swaps with `C_Container.PickupContainerItem(1, 4)` then `PickupContainerItem(-2, 2)`.
+
+- **Container -2** is `Enum.BagIndex.Characterbanktab`. `GetContainerNumSlots(-2)` is 0, but `GetContainerItemID(-2, n)` is character bank tab n: n = bag - `CharacterBankTab_1` + 1 (bag 7 is slot 2, holding the bag worn at inventory slot 65). A slot 4 with an item that is not a bought tab was seen; only bought tabs are used.
+- **Decision.** On a bag-slot bank, put, swap and pick-up on a bank bag slot call `PickupContainerItem(Enum.BagIndex.Characterbanktab, n)` (with an item on the cursor it drops or swaps, without one it picks up). `CharacterBankTab` is tried as a fallback name; without either the old `PutItemInBag` and `PickupBagFromSlot` stay, as they do for the bag window's own slots. Icons and tooltips stay on the inventory slot, which works.
+- **The once-per-frame guard stays** (cheap, and a double drop-plus-click would still swap back); it was not the cause of the failed swap.
+- **Mock.** `T.bagSlotBank` models container -2; `PutItemInBag` on an occupied bank bag slot does nothing, as in game.

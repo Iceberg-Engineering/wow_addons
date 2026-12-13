@@ -890,11 +890,17 @@ local function forever()
         T.fire("PLAYERBANKSLOTS_CHANGED", inv - 58)
         T.fire("BAG_CONTAINER_UPDATE")
     end
+    -- As on WoW Forever: PutItemInBag works on an empty bank bag slot, and
+    -- does nothing on an occupied one (the dragged bag stays where it was);
+    -- the swap is PickupContainerItem(-2, n) (S.state, T.bagSlotBank).
     _G.PutItemInBag = function(inv)
         G.calls[#G.calls + 1] = "PutItemInBag(" .. inv .. ")"
-        G.worn[inv], G.cursor = G.cursor, G.worn[inv] -- (a swap when one is worn)
+        if inv >= 59 and G.worn[inv] then return end
+        G.worn[inv], G.cursor = G.cursor, G.worn[inv]
         resize(inv, G.worn[inv])
     end
+    S.state = G
+    S.changed = function(inv) resize(inv, G.worn[inv]) end
     _G.PickupBagFromSlot = function(inv)
         G.calls[#G.calls + 1] = "PickupBagFromSlot(" .. inv .. ")"
         G.cursor, G.worn[inv] = G.worn[inv], nil
@@ -960,17 +966,28 @@ T.eq(ns.Slots.InvSlot(7, 1), 65, "bank bag slot 1: inventory slot 65")
 T.eq(ns.Slots.InvSlot(8, 2), 66, "slot 2: 66")
 T.eq(ns.Slots.InvSlot(9, 3), 67, "and one not bought too")
 
--- Putting on, swapping and taking off a bank bag.
+-- Putting on, swapping and taking off a bank bag: on WoW Forever with
+-- PickupContainerItem on container -2 (slot n = bag - 5: bag 8 is slot 3),
+-- never PutItemInBag, which refuses a swap into an occupied slot there.
+local function tabCalls()
+    local c = table.concat(S.log, ",")
+    S.log = {}
+    return c
+end
+T.eq(ns.EnumValue("BagIndex", "Characterbanktab"), -2, "the game's container -2")
 G.cursor = 7001
 btn[2]:Click()
-T.eq(table.concat(G.calls, ","), "PutItemInBag(66)", "a bag put on an empty bank slot, at its inventory slot")
+T.eq(tabCalls(), "PickupContainerItem(-2,3)", "a bag put on an empty bank slot: the container call, slot 3 for bag 8")
+T.eq(#G.calls, 0, "PutItemInBag is not called")
+T.eq(G.worn[66], 7001, "the bag is on")
 G.calls = {}
 T.advance(Bank.THROTTLE)
 T.eq(BW.slots, slotsNow + 8, "the bank grid shows the new bank bag's slots")
 T.eq(btn[2].icon.texture, 7001, "and the slot its icon")
 G.cursor = 7002
 btn[2]:Click()
-T.eq(table.concat(G.calls, ","), "PutItemInBag(66)", "a swap puts the bag on")
+T.eq(tabCalls(), "PickupContainerItem(-2,3)", "a drop on an occupied slot swaps with the container call")
+T.eq(#G.calls, 0, "(PutItemInBag would do nothing there, as in game)")
 G.calls = {}
 T.advance(Bank.THROTTLE)
 T.eq(G.cursor, 7001, "the old bag is on the cursor")
@@ -978,14 +995,15 @@ T.eq(BW.slots, slotsNow + 6, "the grid has the new bag's size")
 T.eq(btn[2].icon.texture, 7002, "and its icon")
 G.cursor = nil
 btn[2]:Click()
-T.eq(table.concat(G.calls, ","), "PickupBagFromSlot(66)", "a click with nothing on the cursor picks the bag up")
+T.eq(tabCalls(), "PickupContainerItem(-2,3)", "a click with nothing on the cursor picks the bag up")
+T.eq(G.cursor, 7002, "it is on the cursor")
 G.calls = {}
 T.advance(Bank.THROTTLE)
 T.eq(BW.slots, slotsNow, "the bag's slots leave the grid")
 T.eq(btn[2].icon.texture, nil, "and its icon")
 G.cursor = nil
 btn[1].scripts.OnDragStart(btn[1])
-T.eq(table.concat(G.calls, ","), "PickupBagFromSlot(65)", "a drag picks the bag up")
+T.eq(tabCalls(), "PickupContainerItem(-2,2)", "a drag picks the bag up (bag 7 is slot 2)")
 G.calls = {}
 G.cursor = nil
 G.worn[65] = 7001
@@ -995,9 +1013,28 @@ T.advance(Bank.THROTTLE)
 -- A locked slot takes no bag, and none is picked up from it.
 G.cursor = 7001
 btn[4]:Click()
-T.eq(#G.calls, 0, "a bag dropped on a locked slot goes nowhere")
+T.eq(#G.calls + #S.log, 0, "a bag dropped on a locked slot goes nowhere")
 btn[4].scripts.OnReceiveDrag(btn[4])
-T.eq(#G.calls, 0, "nor by a drop")
+btn[4].scripts.OnDragStart(btn[4])
+T.eq(#G.calls + #S.log, 0, "nor by a drop or a drag")
+G.cursor = nil
+-- Without container -2 (the enum has no Characterbanktab), the old calls.
+do
+    local saved = Enum.BagIndex.Characterbanktab
+    Enum.BagIndex.Characterbanktab = nil
+    G.calls, S.log = {}, {}
+    G.worn[66], G.cursor = nil, 7001
+    btn[2]:Click()
+    T.eq(table.concat(G.calls, ","), "PutItemInBag(66)", "no container -2: PutItemInBag as before")
+    T.eq(#S.log, 0, "and no container call")
+    T.advance(0.1)
+    G.calls, G.cursor = {}, nil
+    btn[2]:Click()
+    T.eq(table.concat(G.calls, ","), "PickupBagFromSlot(66)", "and PickupBagFromSlot")
+    Enum.BagIndex.Characterbanktab = saved
+    G.calls, S.log, G.cursor, G.worn[66] = {}, {}, nil, nil
+    T.advance(Bank.THROTTLE)
+end
 G.cursor = nil
 btn[4].scripts.OnDragStart(btn[4])
 T.eq(#G.calls, 0, "a drag on a locked slot picks nothing up")
@@ -1227,7 +1264,7 @@ do
     G.cursor = 7002
     btn[2].scripts.OnReceiveDrag(btn[2])
     btn[2].scripts.OnClick(btn[2], "LeftButton")
-    T.eq(table.concat(G.calls, ","), "PutItemInBag(66)", "a swap by drop then click: one put")
+    T.eq(tabCalls(), "PickupContainerItem(-2,3)", "a swap by drop then click: one call")
     T.eq(G.cursor, 7001, "the old bag stays on the cursor")
     T.eq(G.worn[66], 7002, "and the new bag stays on")
     -- Onto an empty slot: the click after the drop must not take it off.
@@ -1236,11 +1273,11 @@ do
     G.cursor = nil
     btn[2].scripts.OnClick(btn[2], "LeftButton") -- pick it up
     T.advance(0.1)
-    G.calls = {}
+    G.calls, S.log = {}, {}
     G.cursor = 7002
     btn[2].scripts.OnReceiveDrag(btn[2])
     btn[2].scripts.OnClick(btn[2], "LeftButton")
-    T.eq(table.concat(G.calls, ","), "PutItemInBag(66)", "onto an empty slot: put on, not picked up again")
+    T.eq(tabCalls(), "PickupContainerItem(-2,3)", "onto an empty slot: put on, not picked up again")
     T.advance(0.1)
     G.calls = {}
     G.cursor = nil
@@ -1362,7 +1399,7 @@ G.cursor = 7001
 G.calls = {}
 T.enterCombat()
 btn[2]:Click()
-T.eq(table.concat(G.calls, ","), "PutItemInBag(66)", "a bank bag can be put on in combat")
+T.eq(tabCalls(), "PickupContainerItem(-2,3)", "a bank bag can be put on in combat")
 G.cursor = nil
 G.calls = {}
 T.leaveCombat()

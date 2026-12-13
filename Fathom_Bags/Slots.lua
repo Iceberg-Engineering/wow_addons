@@ -6,8 +6,9 @@
 -- the game's bag button, whose fields Fathom may not write): a click or a
 -- drop with an item on the cursor puts it there (PutItemInBag,
 -- PutItemInBackpack), a click or a drag with none picks the bag up
--- (PickupBagFromSlot). None of these is protected, so the slots work in
--- combat; only placing the row waits for the end of combat (the window's
+-- (PickupBagFromSlot); a bank bag slot on WoW Forever does all three with
+-- PickupContainerItem on container -2 (bankTab). None of these is protected,
+-- so the slots work in combat; only placing the row waits for the end of combat (the window's
 -- Layout). A bag's inventory slot, a bank bag's too (on a bag-slot bank,
 -- Bank.BagSlotBank), is found with ContainerIDToInventoryID.
 --
@@ -53,12 +54,29 @@ local function cursorHasItem()
     return f ~= nil and f() and true or false
 end
 
--- One put per slot per frame, as a guard against a possible double event: a
--- drop might reach a button as OnReceiveDrag and as OnClick both, and a
--- second put on a slot that was just swapped would swap the old bag straight
--- back. Not confirmed as the cause of the failed swap on WoW Forever (in game
--- the dragged bag went back into the bags, where a double put would leave it
--- on the cursor); the in-game pass settles it.
+-- A bank bag slot on WoW Forever is character bank tab n of container
+-- Enum.BagIndex.Characterbanktab (-2): slot n = bag - CharacterBankTab_1 + 1
+-- (bag 7 is slot 2; slot 1 is the bank itself). There PutItemInBag refuses a
+-- swap into an occupied slot (the game drops the dragged bag back into the
+-- bags), and the game's own bank window puts on, swaps and picks up with
+-- C_Container.PickupContainerItem(-2, n): with an item on the cursor it drops
+-- or swaps, without one it picks up. Returns n, or nil for a slot of the bag
+-- window's row, and on a client without the container or the call (those keep
+-- PutItemInBag and PickupBagFromSlot).
+local function bankTab(self)
+    if not self.bank then return nil end
+    local f = api("PickupContainerItem")
+    local container = ns.EnumValue("BagIndex", "Characterbanktab") or ns.EnumValue("BagIndex", "CharacterBankTab")
+    local first = ns.EnumValue("BagIndex", "CharacterBankTab_1")
+    if not (f and container and first) then return nil end
+    return container, self.bag - first + 1, f
+end
+
+-- One put per slot per frame, as a guard against a double event: a drop
+-- might reach a button as OnReceiveDrag and as OnClick both, and a second put
+-- on a slot that was just swapped would swap the old bag straight back (it
+-- didn't cause the failed swap on WoW Forever: that was PutItemInBag itself,
+-- see bankTab).
 local function putOnce(self)
     local now = type(GetTime) == "function" and GetTime() or nil
     if now and self.putAt == now then return false end
@@ -71,6 +89,17 @@ function Slots.Put(self)
     if self.bag == 0 then
         local put = api("PutItemInBackpack")
         if put and cursorHasItem() and putOnce(self) then put() end
+        return
+    end
+    local container, n, pickupItem = bankTab(self)
+    if container then
+        -- (the same call drops, swaps or picks up, as the cursor has an item)
+        if cursorHasItem() then
+            if putOnce(self) then pickupItem(container, n) end
+        else
+            local now = type(GetTime) == "function" and GetTime() or nil
+            if not (now and self.putAt == now) then pickupItem(container, n) end
+        end
         return
     end
     local inv = Slots.InvSlot(self.bag, self.bank)
@@ -88,6 +117,11 @@ end
 -- A drag with an item on the cursor does nothing.
 function Slots.Pickup(self)
     if self.locked or cursorHasItem() then return end
+    local container, n, pickupItem = bankTab(self)
+    if container then
+        pickupItem(container, n)
+        return
+    end
     local inv = Slots.InvSlot(self.bag, self.bank)
     local f = api("PickupBagFromSlot")
     if inv and f then f(inv) end

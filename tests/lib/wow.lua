@@ -3398,6 +3398,7 @@ function T.bagSlotBank(o)
     local W = T.world
     T.installForever()
     for i = 1, 9 do Enum.BagIndex["CharacterBankTab_" .. i] = 5 + i end
+    Enum.BagIndex.Characterbanktab = -2 -- (as the game spells it)
     for i = 1, 5 do Enum.BagIndex["AccountBankTab_" .. i] = o.warband and 14 + i or nil end
     local S = { bought = { 6, 7 }, cost = 10000, canPurchase = true, purchases = 0, calls = 0, delay = false }
     if o.noTabs then S.bought, S.cost = {}, 0 end -- (a character with no bank bought: tab 1 is free)
@@ -3428,6 +3429,28 @@ function T.bagSlotBank(o)
         container.ContainerIDToInventoryID = function(id)
             if id >= 7 and id <= 14 then return 58 + id end
             if own then return own(id) end
+        end
+    end
+    -- Container -2, as in game: slot n is character bank tab n (bag n + 5),
+    -- and the bag worn in bag b is at inventory slot 58 + b. With a bag on
+    -- the cursor PickupContainerItem(-2, n) puts it on, swapping when one is
+    -- worn; without one it picks the worn bag up. The suite gives
+    -- S.state = { cursor =, worn = { [inv] = bag } } and S.changed(inv),
+    -- told after every change. S.log lists the calls made on -2.
+    S.log = {}
+    S.state = { worn = {} }
+    if container then
+        local pickup = container.PickupContainerItem
+        container.PickupContainerItem = function(bag, n, ...)
+            if bag ~= -2 then
+                if pickup then return pickup(bag, n, ...) end
+                return
+            end
+            S.log[#S.log + 1] = "PickupContainerItem(-2," .. tostring(n) .. ")"
+            local st, inv = S.state, 63 + n
+            if n < 1 or n > #S.bought or n == 1 then return end -- (tab 1 is the bank itself; not bought: nothing)
+            st.cursor, st.worn[inv] = st.worn[inv], st.cursor
+            if S.changed then S.changed(inv) end
         end
     end
     B.PurchaseBankTab = function()
