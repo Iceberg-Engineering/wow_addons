@@ -21,6 +21,7 @@
 --   state(b)  called when drawing a button: set b.locked (a slot not bought)
 --   enter(b)  the tooltip of a button; return true when it showed one
 --   click(b)  the click of a locked button
+--   after(row) after every draw
 local _, ns = ...
 local host = ns.host
 local L = host.L
@@ -129,6 +130,7 @@ local function draw(row)
         b.icon:SetDesaturated(dim)
         b:SetAlpha(b.locked and not b.next and 0.5 or 1)
     end
+    if row.opts.after then row.opts.after(row) end
 end
 
 local function enter(self)
