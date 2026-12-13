@@ -370,6 +370,7 @@ BankWindow = ns.NewWindow({
         -- Closed with its close button or Esc: end the talk with the
         -- banker, as the game's bank does. (The banker closing closes
         -- the window too; nothing more to do then.)
+        ns.BankSlots.Cancel()
         if Bank.atBanker and not closing then endInteraction() end
     end,
 })
@@ -383,6 +384,7 @@ function Bank.ShowView(i)
     if not views[i] then return end
     current = i
     highlightTabs()
+    ns.BankSlots.SyncView()
     if InCombatLockdown() then
         BankWindow.ShowViewBags()
         local v = views[i]
@@ -430,6 +432,7 @@ end
 function Bank.OnClose()
     if not Bank.atBanker then return end
     Bank.atBanker = false
+    ns.BankSlots.Cancel()
     ns.Deposit.Update()
     hide()
     ns.CloseBagsFor(Bank.OPENER)
@@ -545,6 +548,7 @@ events:SetScript("OnEvent", function(_, event, a1)
     elseif event == "PLAYER_INTERACTION_MANAGER_FRAME_HIDE" then
         if isBanker(a1) then Bank.OnClose() end
     else
+        if event == "PLAYERBANKBAGSLOTS_CHANGED" then ns.BankSlots.Answered() end
         BankWindow.MarkAll()
         Bank.Changed()
         ns.InvStore.OnBankChanged()

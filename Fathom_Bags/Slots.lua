@@ -87,7 +87,10 @@ function Slots.WornIcon(inv)
     return ns.plain(tex("player", inv)) or nil
 end
 
-function Slots.Leave() GameTooltip:Hide() end
+function Slots.Leave(self)
+    if self and self.row then self.row.hover = nil end
+    GameTooltip:Hide()
+end
 
 ---------------------------------------------------------------------------
 -- A row
@@ -119,6 +122,7 @@ end
 
 local function enter(self)
     local row = self.row
+    row.hover = self -- (drawn again by the row's events, so the tooltip follows)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
     if row.opts.enter and row.opts.enter(self) then
         GameTooltip:Show()
@@ -179,7 +183,12 @@ function Slots.NewRow(win, specs, opts)
         draw(row)
     end)
     frame:SetScript("OnHide", function(self) self:UnregisterAllEvents() end)
-    frame:SetScript("OnEvent", function() draw(row) end)
+    frame:SetScript("OnEvent", function()
+        draw(row)
+        -- The tooltip under the pointer follows the change (gold spent, a
+        -- slot bought).
+        if row.hover and row.hover:IsShown() then enter(row.hover) end
+    end)
     function row.Draw() draw(row) end
     return row
 end
