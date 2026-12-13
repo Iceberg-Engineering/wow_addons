@@ -30,6 +30,7 @@ local host = ns.host
 local L = host.L
 local Kit = host:Kit()
 local Item = ns.Item
+local Slots = ns.Slots
 
 local PAD = 10
 
@@ -804,224 +805,49 @@ local function db() return host:GetDB() end
 -- protected. Showing or hiding the row lays the window out again, so in
 -- combat that waits until combat ends (W.Layout); the slots themselves
 -- work in combat.
-local BACKPACK_ICON = "Interface\\Buttons\\Button-Backpack-Up"
+local BACKPACK_ICON = Slots.BACKPACK_ICON
 -- The All characters icon (InvWindow.lua), left of the bag slots icon; the
 -- second where this client has no first.
 local CHARS_ICON = "Interface\\Icons\\INV_Misc_GroupNeedMore"
 local CHARS_ICON_FALLBACK = "Interface\\Icons\\INV_Misc_Bag_10_Blue"
 local slotsWanted = false
-local slotRow, slotToggle -- the row (a plain frame) and the search row's icon button
+local slotRow, slotToggle -- the row (Slots.NewRow) and the search row's icon button
 local charsToggle         -- the search row's All characters icon
 local slotButtons = {}    -- one per bag, in the window's bag order
-
-local api = ns.api -- C_Container first, then the old global (Setup.lua)
-
--- The inventory slot a bag is worn in (nil for the backpack).
-local function invSlot(bag)
-    if bag == 0 then return nil end
-    local f = api("ContainerIDToInventoryID")
-    if not f then return nil end
-    local id = ns.plain(f(bag))
-    return type(id) == "number" and id or nil
-end
-
-local function cursorHasItem()
-    local f = api("CursorHasItem")
-    return f ~= nil and f() and true or false
-end
-
--- Put the item on the cursor into this slot, or pick its bag up.
-local function slotPut(self)
-    if self.bag == 0 then
-        local put = api("PutItemInBackpack")
-        if put and cursorHasItem() then put() end
-        return
-    end
-    local inv = invSlot(self.bag)
-    if not inv then return end
-    if cursorHasItem() then
-        local put = api("PutItemInBag")
-        if put then put(inv) end
-    else
-        local pickup = api("PickupBagFromSlot")
-        if pickup then pickup(inv) end
-    end
-end
-
--- A drag with an item on the cursor does nothing.
-local function slotPickup(self)
-    if cursorHasItem() then return end
-    local inv = invSlot(self.bag)
-    local f = api("PickupBagFromSlot")
-    if inv and f then f(inv) end
-end
-
--- The icon of the bag worn in inventory slot inv, or nil.
-local function wornIcon(inv)
-    local tex = api("GetInventoryItemTexture")
-    if not (inv and tex) then return nil end
-    return ns.plain(tex("player", inv)) or nil
-end
-
-local function slotEnter(self)
-    GameTooltip:SetOwner(self, "ANCHOR_TOP")
-    local inv = invSlot(self.bag)
-    if self.bag == 0 then
-        GameTooltip:SetText(L["Backpack"], 1, 1, 1, 1, true)
-    elseif wornIcon(inv) then
-        GameTooltip:SetInventoryItem("player", inv)
-    else
-        GameTooltip:SetText(L["Empty bag slot. Drop a bag here to put it on."], 1, 1, 1, 1, true)
-    end
-    GameTooltip:Show()
-end
-
-local function slotLeave() GameTooltip:Hide() end
-
--- Each slot's icon from the bag worn there (dimmed while picked up).
-local function drawSlots()
-    local locked = api("IsInventoryItemLocked")
-    for _, b in ipairs(slotButtons) do
-        local icon, dim = nil, false
-        if b.bag == 0 then
-            icon = BACKPACK_ICON
-        else
-            local inv = invSlot(b.bag)
-            if inv then
-                icon = wornIcon(inv)
-                dim = locked and ns.plain(locked(inv)) == true or false
-            end
-        end
-        b.icon:SetTexture(icon)
-        b.icon:SetDesaturated(dim)
-    end
-end
-
--- A toggle's look: on (the player's choice, so in combat too, while the
--- row waits for combat to end; or the All characters window open) is the
--- icon in colour with an accent border; off is the icon greyed with the
--- control border. Only our own frame's textures; the border's token
--- survives a theme change.
-local function paintOne(b, on)
-    if not b then return end
-    b.icon:SetDesaturated(not on)
-    if not b.hover then
-        Kit.SetBorder(b.edge, on and Kit.ACCENT or Kit.CONTROL)
-    end
-end
 
 local function charsOpen() return ns.InvWindow ~= nil and ns.InvWindow.IsShown() end
 
 local function paintToggle()
-    paintOne(slotToggle, slotsWanted)
-    paintOne(charsToggle, charsOpen())
+    Slots.Paint(slotToggle, slotsWanted)
+    Slots.Paint(charsToggle, charsOpen())
 end
 
-local function toggleEnter(self)
-    self.hover = true
-    self.bg:SetColorTexture(Kit.color(Kit.LINE2))
-    Kit.SetBorder(self.edge, Kit.ACCENT)
-    GameTooltip:SetOwner(self, "ANCHOR_TOP")
-    GameTooltip:SetText(self.title(), 1, 1, 1, 1, true)
-    GameTooltip:AddLine(self.tip, nil, nil, nil, true)
-    GameTooltip:Show()
-end
-
-local function toggleLeave(self)
-    self.hover = false
-    self.bg:SetColorTexture(Kit.color(Kit.SURFACE2))
-    paintToggle()
-    GameTooltip:Hide()
-end
-
--- A square icon in the search row, left of Sort: the same height and top
--- as Sort, so they line up (anchorRows places it). icons: the texture
--- files to try, in order (the first this client has).
-local function squareToggle(win, icons, title, tip, onClick)
-    local b = CreateFrame("Button", nil, win)
-    local size = Kit.px(24)
-    b:SetSize(size, size)
-    b.bg = Kit.fill(b, "BACKGROUND", Kit.SURFACE2)
-    b.bg:SetAllPoints()
-    b.edge = Kit.border(b, Kit.CONTROL)
-    b.icon = b:CreateTexture(nil, "ARTWORK")
-    b.icon:SetPoint("TOPLEFT", 3, -3)
-    b.icon:SetPoint("BOTTOMRIGHT", -3, 3)
-    for _, file in ipairs(icons) do
-        -- (SetTexture says false for a file the client doesn't have.)
-        if b.icon:SetTexture(file) ~= false and b.icon:GetTexture() ~= nil then break end
-    end
-    b.title, b.tip = title, tip
-    b:SetScript("OnClick", onClick)
-    b:SetScript("OnEnter", toggleEnter)
-    b:SetScript("OnLeave", toggleLeave)
-    return b
-end
+local toggleLeave = Slots.ToggleLeave(paintToggle)
 
 local function buildToggle(win)
-    slotToggle = squareToggle(win, { BACKPACK_ICON },
+    slotToggle = Slots.Toggle(win, { BACKPACK_ICON },
         function() return slotsWanted and L["Hide bag slots"] or L["Show bag slots"] end,
         L["Shows or hides your bags, so you can swap one: drop a bag on a slot, or drag one off."],
-        function() ns.Window.ToggleBagSlots() end) -- (Window: set below)
-    charsToggle = squareToggle(win, { CHARS_ICON, CHARS_ICON_FALLBACK },
+        function() ns.Window.ToggleBagSlots() end, toggleLeave) -- (Window: set below)
+    charsToggle = Slots.Toggle(win, { CHARS_ICON, CHARS_ICON_FALLBACK },
         function() return L["All characters"] end,
         L["Every character's bags and bank, and your warband bank. Read-only."],
-        function() ns.InvWindow.Toggle() end) -- (InvWindow.lua)
+        function() ns.InvWindow.Toggle() end, toggleLeave) -- (InvWindow.lua)
     paintToggle()
 end
 
 local function buildSlots(win)
-    slotRow = CreateFrame("Frame", nil, win)
-    slotRow:Hide()
-    for _, bag in ipairs((ns.BagIDs())) do
-        local b = CreateFrame("Button", nil, slotRow)
-        b.bag = bag
-        Kit.fill(b, "BACKGROUND", Kit.SURFACE2):SetAllPoints()
-        Kit.border(b, Kit.CONTROL)
-        b.icon = b:CreateTexture(nil, "ARTWORK")
-        b.icon:SetPoint("TOPLEFT", 2, -2)
-        b.icon:SetPoint("BOTTOMRIGHT", -2, 2)
-        b:RegisterForDrag("LeftButton")
-        b:SetScript("OnClick", slotPut)
-        b:SetScript("OnReceiveDrag", slotPut)
-        b:SetScript("OnDragStart", slotPickup)
-        b:SetScript("OnEnter", slotEnter)
-        b:SetScript("OnLeave", slotLeave)
-        slotButtons[#slotButtons + 1] = b
-    end
-    -- A bag put on, taken off or picked up: the icons are drawn again,
-    -- only while the row shows.
-    slotRow:SetScript("OnShow", function(self)
-        for _, e in ipairs({ "BAG_CONTAINER_UPDATE", "ITEM_LOCK_CHANGED", "PLAYER_EQUIPMENT_CHANGED" }) do
-            pcall(self.RegisterEvent, self, e)
-        end
-        drawSlots()
-    end)
-    slotRow:SetScript("OnHide", function(self) self:UnregisterAllEvents() end)
-    slotRow:SetScript("OnEvent", drawSlots)
+    local specs = {}
+    for _, bag in ipairs((ns.BagIDs())) do specs[#specs + 1] = { bag = bag } end
+    slotRow = Slots.NewRow(win, specs)
+    slotButtons = slotRow.buttons
 end
 
 -- Place the row under the search box (out of combat, from W.Layout);
 -- returns its height, 0 while hidden.
 local function anchorSlots(win, y, width, size)
     if not slotRow then return 0 end
-    if not slotsWanted then
-        slotRow:Hide()
-        return 0
-    end
-    local n, gap = #slotButtons, 4
-    size = math.max(16, math.min(size, math.floor((width - gap * (n - 1)) / math.max(1, n))))
-    slotRow:ClearAllPoints()
-    slotRow:SetPoint("TOPLEFT", win, "TOPLEFT", PAD, -y)
-    slotRow:SetSize(width, size)
-    for i, b in ipairs(slotButtons) do
-        b:ClearAllPoints()
-        b:SetSize(size, size)
-        b:SetPoint("TOPLEFT", slotRow, "TOPLEFT", (i - 1) * (size + gap), 0)
-    end
-    slotRow:Show()
-    drawSlots()
-    return size + 6
+    return Slots.Place(slotRow, win, y, width, size, slotsWanted)
 end
 
 local Window
@@ -1098,7 +924,7 @@ function Window.BagSlotsWanted() return slotsWanted end
 function Window.SetBagSlotsWanted(on)
     slotsWanted = on and true or false
     paintToggle()
-    if slotToggle and slotToggle.hover then toggleEnter(slotToggle) end -- (the tooltip's title)
+    if slotToggle and slotToggle.hover then Slots.ToggleEnter(slotToggle) end -- (the tooltip's title)
     if InCombatLockdown() then host:Print(L["Your bag slots show or hide when combat ends."]) end
     Window.Layout()
 end

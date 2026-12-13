@@ -318,7 +318,12 @@ BankWindow = ns.NewWindow({
     passive = true,
     shared = true,
     minWidth = 320,
-    anchorExtra = anchorTabs,
+    anchorExtra = function(win, y, width, size)
+        local h = anchorTabs(win, y, width)
+        return h + ns.BankSlots.Anchor(win, y + h, width, size)
+    end,
+    -- The bank bag slots icon (older bank only; BankSlots.lua).
+    rowButtons = function() return ns.BankSlots.RowButtons() end,
     sort = function()
         local v = views[current]
         if v then ns.Sort.Run(v.kind) end
@@ -329,6 +334,7 @@ BankWindow = ns.NewWindow({
     end,
     sortTip = L["Sorts your character bank, as the game's own clean-up button does. Not in combat."],
     onBuild = function(win)
+        ns.BankSlots.Build(win)
         deposit = Kit.button(win, L["Deposit reagents"], function() Bank.Deposit() end)
         deposit:SetPoint("BOTTOMRIGHT", -PAD, 6)
         deposit:Hide()
@@ -511,6 +517,7 @@ local function changed()
     else
         BankWindow.OnBagsChanged()
     end
+    ns.BankSlots.Draw() -- (a bank bag put on or taken off: its icon)
 end
 function Bank.Changed()
     if pending then return end
