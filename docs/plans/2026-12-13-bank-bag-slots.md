@@ -69,6 +69,7 @@ The first build targeted the older bank's API (`GetNumBankSlots`, `GetBankSlotCo
   - `FetchNumPurchasedBankTabs` gives 2 and `FetchMaxNumBankTabs` gives 9. `CanPurchaseBankTab` is true and `HasMaxBankTabs` is false.
   - `FetchNextPurchasableBankTabData` gives `tabCost` 10000 (1 gold) and `canAfford`.
   - `FetchPurchasedBankTabIDs` gives 6 (48 slots) and 7 (8 slots, the bag that is on).
+- **Inventory slots.** `C_Bank.BankBagTypeAndIDToInvSlot(0, 7)` gives 69 and `(0, 8)` gives 70, so it takes `(bankType, bagID)` and answers for unbought slots too.
 - **What it means.** On WoW Forever, bank "tab" 1 (bag 6) is the bank itself, and tabs 2 to 9 (bags 7 to 14) are the 8 bank bag slots. Buying a "tab" buys a bag slot, and the bag worn in that slot gives the tab its size. Fathom shows them as tabs today, which is wrong for this bank.
 
 ### Decisions (maintainer)
@@ -87,7 +88,6 @@ The first build targeted the older bank's API (`GetNumBankSlots`, `GetBankSlotCo
 - **The older-bank API code from the first build** (`GetNumBankSlots` and so on) is replaced, because no supported client has that bank.
 - **Not known yet:**
   - whether `C_Bank.PurchaseBankTab` is protected for addons on WoW Forever. If it is blocked, the slot falls back to "Buy it in the game's bank window";
-  - whether `BankBagTypeAndIDToInvSlot` takes `(bankType, bagID)`;
   - which event comes after a bag swap.
 
 ### Parts
