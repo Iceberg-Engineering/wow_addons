@@ -3,7 +3,7 @@ feature: bank-bag-slots
 phase: checking
 parts_total: 1
 parts_done: 1
-checks: check=pending build=pending review=pending tests=pending security=pending
+checks: check=pass build=pass review=pass tests=pass security=pass
 needs_you:
 finish: pr
 ---
