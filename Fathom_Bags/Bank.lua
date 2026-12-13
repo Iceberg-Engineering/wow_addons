@@ -406,15 +406,24 @@ BankWindow = ns.NewWindow({
         emptyNote:SetPoint("TOPLEFT", BankWindow.Grid(), "TOPLEFT", 0, -4)
         emptyNote:SetWidth(300)
         emptyNote:SetJustifyH("LEFT")
-        emptyNote:SetText(L["You have no bank tabs yet. Buy one in the game's bank, which shows next to this window unless you picked {name}'s bank alone under Bags in /fathom."])
         emptyNote:Hide()
     end,
     -- The note in an empty bank, as wide as the window, sets a least
     -- height for the grid so it fits at any text size.
+    -- On a bag-slot bank with nothing bought yet, the note is one line and
+    -- the cost and Purchase button go under it (BankSlots.AnchorEmpty; the
+    -- first tab is free but has to be "bought"); elsewhere the old note.
     minGridHeight = function(width)
-        if #views > 0 or not emptyNote then return 0 end
+        if not emptyNote then return 0 end
         emptyNote:SetWidth(width)
-        return (emptyNote:GetStringHeight() or 16) + 8
+        local extra = ns.BankSlots.AnchorEmpty(emptyNote)
+        if #views > 0 then return 0 end
+        if extra > 0 then
+            emptyNote:SetText(L["Your bank isn't open yet."])
+        else
+            emptyNote:SetText(L["You have no bank tabs yet. Buy one in the game's bank, which shows next to this window unless you picked {name}'s bank alone under Bags in /fathom."])
+        end
+        return (emptyNote:GetStringHeight() or 16) + 8 + extra
     end,
     onFooter = function()
         local sortButton = BankWindow.SortButton()
@@ -469,6 +478,7 @@ local pendingHide = false -- the game's bank is to hide when the banker closes
 local function show()
     if Bank.UpdateViews() then BankWindow.MarkStale() end
     BankWindow.SetShown(true)
+    ns.BankSlots.Update() -- (the empty view's Purchase line shows with the window)
     -- The game's bank, hidden, never opens the bags (its OnShow doesn't
     -- run), so Fathom's bank opens Fathom's bags, and closes them again
     -- with the banker if it opened them.
@@ -627,6 +637,10 @@ events:SetScript("OnEvent", function(_, event, a1)
         -- A bank slot bought, by the game's own Purchase button.
         if event == "PLAYERBANKBAGSLOTS_CHANGED" or event == "BANK_TABS_CHANGED"
             or event == "PLAYERBANKSLOTS_CHANGED" then
+            -- The first tab bought: the empty view gives way to the bank
+            -- (the views are read again here, so the line's layout and the
+            -- bank's are one).
+            if #views == 0 and Bank.UpdateViews() then BankWindow.MarkStale() end
             ns.BankSlots.Draw() -- (a slot bought: the row, the price and the Purchase button)
         end
         BankWindow.MarkAll()

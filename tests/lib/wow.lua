@@ -3380,7 +3380,7 @@ end
 -- after T.reset): interface 16001 (T.installForever), the character tabs
 -- are bags 6 to 14 (tab 1 the bank itself, tabs 2 to 9 its 8 bag slots), no
 -- warband tabs unless o.warband (bags 15 to 19), and C_Bank has the calls
--- WoW Forever has: FetchPurchasedBankTabIDs, FetchNumPurchasedBankTabs,
+-- WoW Forever has (o.noTabs: nothing bought yet, tab 1 costs 0): FetchPurchasedBankTabIDs, FetchNumPurchasedBankTabs,
 -- FetchMaxNumBankTabs (9), CanPurchaseBankTab, HasMaxBankTabs,
 -- FetchNextPurchasableBankTabData ({ tabCost, canAfford }),
 -- BankBagTypeAndIDToInvSlot (bag 7 -> 69, 8 -> 70, also for tabs not
@@ -3400,6 +3400,7 @@ function T.bagSlotBank(o)
     for i = 1, 9 do Enum.BagIndex["CharacterBankTab_" .. i] = 5 + i end
     for i = 1, 5 do Enum.BagIndex["AccountBankTab_" .. i] = o.warband and 14 + i or nil end
     local S = { bought = { 6, 7 }, cost = 10000, canPurchase = true, purchases = 0, calls = 0, delay = false }
+    if o.noTabs then S.bought, S.cost = {}, 0 end -- (a character with no bank bought: tab 1 is free)
     function S.answer()
         local nextID = 6 + #S.bought
         S.bought[#S.bought + 1] = nextID
