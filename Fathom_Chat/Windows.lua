@@ -553,17 +553,23 @@ end
 -- per window. A tab's name is always held to its tab.
 local MEASURE_WAITS = { 0, 0.1, 0.2, 0.3, 0.4 } -- (seconds between tries)
 local layoutTabs
-local function measureLater(f, w, try)
+-- f.measuring is the running series' token ({ w = the window's entry, bad =
+-- how many names were unmeasured }). A new series (another entry in this
+-- frame, or more unmeasured names than before) replaces it, and the old
+-- series then just stops.
+local function measureLater(f, tok, try)
     if try > #MEASURE_WAITS or not (C_Timer and C_Timer.After) then
-        f.measuring = nil
+        if f.measuring == tok then f.measuring = nil end
         return
     end
-    f.measuring = true
     C_Timer.After(MEASURE_WAITS[try], function()
+        if f.measuring ~= tok then return end
         local cur = frames[f.index]
         local cw = profile and profile.windows[f.index]
-        if cur ~= f or cw ~= w then f.measuring = nil return end
-        if layoutTabs(f, w) then measureLater(f, w, try + 1) else f.measuring = nil end
+        if cur ~= f or cw ~= tok.w then f.measuring = nil return end
+        local bad = layoutTabs(f, tok.w)
+        if f.measuring ~= tok then return end -- (a layout began a new series)
+        if bad > 0 then measureLater(f, tok, try + 1) else f.measuring = nil end
     end)
 end
 
@@ -572,7 +578,7 @@ function layoutTabs(f, w)
     local right = f.settings:GetWidth() + 2 + 2
     if f.close:IsShown() then right = right + f.close:GetWidth() + 2 end
     local room = (f:GetWidth() or 0) - x - right - 2 - f.add:GetWidth() - 4
-    local want, total, unmeasured = {}, 0, false
+    local want, total, bad = {}, 0, 0
     for ti, tab in ipairs(w.tabs) do
         local b = f.tabs[ti] or makeTabButton(f, ti)
         f.tabs[ti] = b
@@ -582,11 +588,18 @@ function layoutTabs(f, w)
         b.label:SetWidth(0) -- (unbounded while measured)
         b.label:SetText(tab.name)
         local lw = UI.LineWidth(b.label)
-        if tab.name ~= "" and lw < #tab.name then unmeasured = true end
+        if tab.name ~= "" and lw < #tab.name then bad = bad + 1 end
         want[ti] = math.max(40, math.ceil(lw) + 18)
         total = total + want[ti]
     end
-    if unmeasured and not f.measuring then measureLater(f, w, 1) end
+    local m = f.measuring
+    if bad > 0 and (not m or m.w ~= w or bad > m.bad) then
+        m = { w = w, bad = bad }
+        f.measuring = m
+        measureLater(f, m, 1)
+    elseif m and m.w == w then
+        m.bad = bad
+    end
     -- Too wide: a cap that the wide tabs are cut to, the narrow ones kept.
     local cap
     if total > room and #w.tabs > 0 then
@@ -615,7 +628,7 @@ function layoutTabs(f, w)
     for ti = #w.tabs + 1, #f.tabs do f.tabs[ti]:Hide() end
     f.add:ClearAllPoints()
     f.add:SetPoint("LEFT", f.bar, "BOTTOMLEFT", x + 2, UI.px(22) / 2)
-    return unmeasured
+    return bad
 end
 
 local boxes = {} -- [game input box] = Hubbub's background frame behind it

@@ -45,7 +45,7 @@ All notable changes to Fathom. Versions follow [Semantic Versioning](https://sem
 ### Chat
 
 - With fading on, the open tab's faded lines no longer come back when a new person's whisper tab is added to the whisper window ("One window", or "Move to whisper window" for a tab): only the new tab is drawn, the other tabs are left as they are.
-- A chat tab's name no longer spills out past the window's left edge when it is longer than its tab (a whisper tab with a two-word character name, for example): the name is always held inside its tab and cut short ("...") if it must be, and a name the game can't measure at first (a new window or tab) gets its full tab as soon as it can, tried again for up to a second or two.
+- A chat tab's name no longer spills out past the window's left edge when it is longer than its tab (a whisper tab with a two-word character name, for example): the name is always held inside its tab and cut short ("...") if it must be, and a name the game can't measure at first (a new window or tab) gets its full tab as soon as it can (tried again for about a second), and a chat window is measured again when it is shown.
 - The chat part's standalone addon is now called Hubbub (it was Chinwag before its first release). In the addon list the chat part is now "Fathom Chat (Hubbub)". Its chat command is now /hubbub (it was /chinwag). Your chat settings are kept.
 
 ### Settings
