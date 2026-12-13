@@ -52,7 +52,7 @@ In Fathom's bank window, put bags on, swap and take off the bank's bag slots, an
 5. With too little gold: the Purchase button is greyed, the cost is red, and its tooltip says so; pressing it does nothing. Away from the banker (window open): greyed with "Talk to a banker to buy it.".
 6. In combat: the slots still work, and the row's layout waits until combat ends. The Purchase button is greyed with "Not in combat." and works again after.
 7. `/reload` at the banker, and a profile switch: no errors. Open the bank in combat: no error, and the Purchase button appears when combat ends.
-8. Taint check: `/console taintLog 1`; press Purchase and say No once, then Yes, then abandon a quest and delete an item; `Logs/taint.log` must have no Fathom_Bags lines, and no `ADDON_ACTION_FORBIDDEN` for Fathom_Bags.
+8. Taint check: `/console taintLog 1`; press Purchase and say No once, then Yes, buying a slot through to the end; then delete an item and check that its confirmation still works (it asks, and deletes on a yes); abandon a quest too. `Logs/taint.log` must have no Fathom_Bags lines, and no `ADDON_ACTION_FORBIDDEN` for Fathom_Bags.
 9. Press Purchase, then start combat with the game's confirmation open: nothing is bought without your Yes. Drag the bank window, then press Purchase: it works.
 10. Walk away from the banker with the confirmation open: it goes away, and the Purchase button goes with the window.
 11. Show the bag window's row and the bank's row together: both work and neither covers the other.
@@ -60,6 +60,8 @@ In Fathom's bank window, put bags on, swap and take off the bank's bag slots, an
 13. The bank's Reagents view: no bag icon and no row; back on the bank view: both again (also in combat).
 14. The game's bank hidden ("Fathom's alone", Bank shown set to Fathom): press Purchase. The game's confirmation still opens, or the button is greyed with "Buy it in the game's bank window.". Note which, and whether the slot is bought on Yes.
 15. A bag in your first bought bank bag slot shows in Fathom's row (icon and tooltip); take it off and put it on again: the right slot is used, in the row and in the bank grid.
+16. With both banks shown and the game's bank window on another bank (the warband bank, if there is one), and again with the game's bank hidden, press Purchase and read the game's confirmation, its text and its cost. It must be a character bank slot at Fathom's price. If the game's window shows the warband bank, Fathom's Purchase button should be greyed with "Show the character bank in the game's bank window."; note what it does and what `BankPanel:GetActiveBankType()` answers (`/dump BankPanel:GetActiveBankType()`).
+17. With the confirmation open, run `/run for i=1,4 do local f=_G["StaticPopup"..i] if f and f:IsShown() then print(i,f.which) end end`. Record the popup's name (`which`).
 
 ## Revision (2026-12-13): WoW Forever's bank
 
@@ -122,3 +124,5 @@ On WoW Forever, Fathom's call to `C_Bank.PurchaseBankTab` from the in-window Yes
 - **Combat and states.** The attributes are set only while the button can be used; otherwise it is greyed, with `type` and `clickbutton` cleared and the reason in its tooltip ("Not in combat.", the banker, the gold, "Buy it in the game's bank window."). With no slot to buy the line isn't there.
 - **Bag icons.** A bank bag is worn at `ContainerIDToInventoryID(bag)` (65 for bag 7), not at the slot `BankBagTypeAndIDToInvSlot` gives (69, nothing worn there).
 - **Not known without the game:** that the click through the secure button opens the game's confirmation when the game's bank is hidden (row 14); that `type` "click" through an `InsecureActionButtonTemplate` raises no taint and clicks the game's button on the first press (row 8); the confirmation's popup name.
+
+**Review fixes (Algot).** The Purchase button greys while `BankPanel:GetActiveBankType()` gives a bank other than the character bank (nil or a missing function: left as it is; rows 16 and 17 of the checklist decide). `PLAYER_REGEN_DISABLED` counts as combat at once. A greyed click says why on one edge only. The button is `Kit.Button` with a `template` option. The bank call `BankBagTypeAndIDToInvSlot` is not used, not even as a fallback. Checklist row 8 is explicit about the taint check, and rows 16 and 17 are new.
