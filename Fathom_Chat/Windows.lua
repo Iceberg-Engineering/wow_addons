@@ -540,19 +540,34 @@ end
 -- right ("...", and the close cross), which widen with a wide font. When
 -- the tabs don't fit, the wide ones give way first and their names are cut
 -- short ("...").
-local function layoutTabs(f, w)
+--
+-- A name is measured with its font set again and its width unbounded; if a
+-- name still measures nothing (the font isn't ready yet), the tabs are laid
+-- out once more on the next frame. A tab's name is always held to its tab.
+local function layoutTabs(f, w, again)
     local x = 4
     local right = f.settings:GetWidth() + 2 + 2
     if f.close:IsShown() then right = right + f.close:GetWidth() + 2 end
     local room = (f:GetWidth() or 0) - x - right - 2 - f.add:GetWidth() - 4
-    local want, total = {}, 0
+    local want, total, unmeasured = {}, 0, false
     for ti, tab in ipairs(w.tabs) do
         local b = f.tabs[ti] or makeTabButton(f, ti)
         f.tabs[ti] = b
+        b.label:SetWordWrap(false)
+        UI.FontAgain(b.label)
         b.label:SetWidth(0) -- (unbounded while measured)
         b.label:SetText(tab.name)
-        want[ti] = math.max(40, math.ceil(UI.LineWidth(b.label)) + 18)
+        local lw = UI.LineWidth(b.label)
+        if tab.name ~= "" and lw < #tab.name then unmeasured = true end
+        want[ti] = math.max(40, math.ceil(lw) + 18)
         total = total + want[ti]
+    end
+    if unmeasured and not again and C_Timer and C_Timer.After then
+        C_Timer.After(0, function()
+            local cur = frames[f.index]
+            local cw = profile and profile.windows[f.index]
+            if cur == f and cw == w then layoutTabs(f, w, true) end
+        end)
     end
     -- Too wide: a cap that the wide tabs are cut to, the narrow ones kept.
     local cap
@@ -572,7 +587,7 @@ local function layoutTabs(f, w)
         local width = cap and math.min(want[ti], cap) or want[ti]
         b:SetWidth(width)
         b.label:SetWordWrap(false)
-        if width < want[ti] then b.label:SetWidth(width - 8) end
+        b.label:SetWidth(width - 8) -- never wider than its tab
         b:ClearAllPoints()
         b:SetPoint("BOTTOMLEFT", f.bar, "BOTTOMLEFT", x, 0)
         x = x + b:GetWidth()

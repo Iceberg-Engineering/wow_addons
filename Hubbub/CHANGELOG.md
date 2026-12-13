@@ -2,6 +2,10 @@
 
 All notable changes to Hubbub. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.1.1 (unreleased)
+
+- A chat tab's name no longer spills out past the window's left edge when it is longer than its tab (a whisper tab with a two-word character name, for example): the name is always held inside its tab and cut short ("...") if it must be, and a name the game couldn't measure at first gets its full tab on the next frame.
+
 ## 0.1.0 (2026-11-28)
 
 - Renamed from Chinwag before its first release.
