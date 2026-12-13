@@ -548,7 +548,7 @@ function Bank.Apply()
         -- combat: the buttons move under their bags out of combat only,
         -- and the views must not change before they do.
         local function refresh()
-            -- A question about a slot goes with the views it was asked in.
+            -- The Purchase line follows the views.
             if Bank.UpdateViews() then ns.BankSlots.SyncView() end
             if BankWindow.IsLaidOut() then
                 BankWindow.MarkStale()

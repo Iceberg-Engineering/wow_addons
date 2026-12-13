@@ -8,9 +8,8 @@
 -- PutItemInBackpack), a click or a drag with none picks the bag up
 -- (PickupBagFromSlot). None of these is protected, so the slots work in
 -- combat; only placing the row waits for the end of combat (the window's
--- Layout). A bag's inventory slot is found with ContainerIDToInventoryID; a
--- bank bag's (on a bag-slot bank, Bank.BagSlotBank) with
--- C_Bank.BankBagTypeAndIDToInvSlot(Enum.BankType.Character, bag ID).
+-- Layout). A bag's inventory slot, a bank bag's too (on a bag-slot bank,
+-- Bank.BagSlotBank), is found with ContainerIDToInventoryID.
 --
 -- The row's buttons are described by specs, { bag = id, bank = n }: bank is
 -- the bank bag slot's number (1 for the first, character tab 2), for a bank
@@ -35,30 +34,18 @@ local api = ns.api -- C_Container first, then the old global (Setup.lua)
 local BACKPACK_ICON = "Interface\\Buttons\\Button-Backpack-Up"
 Slots.BACKPACK_ICON = BACKPACK_ICON
 
--- The inventory slot a bag is worn in (nil for the backpack). bankIndex: set
--- for a bank bag slot, whose slot the client's bank call gives.
+-- The inventory slot a bag is worn in (nil for the backpack), from
+-- ContainerIDToInventoryID alone. bankIndex: set for a bank bag slot, whose
+-- slot counts only past the equipment slots (above 19). C_Bank's
+-- BankBagTypeAndIDToInvSlot is not used: on WoW Forever it points at another
+-- bank bag's slot (69 for bag 7, worn at 65).
 function Slots.InvSlot(bag, bankIndex)
     if bag == 0 then return nil end
-    if bankIndex then
-        -- The bag worn in a bank bag slot is at ContainerIDToInventoryID(bag)
-        -- (WoW Forever: bag 7 is 65, checked in game). The bank call
-        -- BankBagTypeAndIDToInvSlot gives another number there (69), where
-        -- nothing is worn, so it only serves when the first gives none.
-        -- Either counts only past the equipment slots (above 19).
-        local f = api("ContainerIDToInventoryID")
-        local id = f and ns.plain(f(bag))
-        if type(id) == "number" and id > 19 then return id end
-        local g = C_Bank and C_Bank.BankBagTypeAndIDToInvSlot
-        if type(g) ~= "function" then return nil end
-        id = ns.plain(g(ns.BankType("character"), bag))
-        return type(id) == "number" and id > 19 and id or nil
-    end
     local f = api("ContainerIDToInventoryID")
-    if f then
-        local id = ns.plain(f(bag))
-        if type(id) == "number" then return id end
-    end
-    return nil
+    local id = f and ns.plain(f(bag))
+    if type(id) ~= "number" then return nil end
+    if bankIndex and id <= 19 then return nil end
+    return id
 end
 
 local function cursorHasItem()

@@ -4,6 +4,9 @@
 -- and no sorting or C_Bank, and on WoW Forever's bag-slot bank (tab 1 the
 -- bank, tabs 2 to 9 its bag slots: the bag slots row and buying a slot).
 local T = dofile("tests/lib/wow.lua")
+dofile("tests/lib/staticpopup.lua")(T)
+dofile("tests/lib/questinfo.lua")(T)
+dofile("tests/lib/dialogs.lua")(T)
 -- Every game frame this suite hides is checked against what its code calls
 -- on its parent (tests/lib/parents.lua), before each reset and at the end.
 T.auditHeld = true
@@ -1412,22 +1415,25 @@ local vs = ns.Bank.GetViews()
 T.check(#vs == 1 and vs[1].kind == "account", "the character bank unusable: the warband view only (" .. #vs .. ")")
 T.banker(false)
 
--- R3 (Ester): the bag is worn at ContainerIDToInventoryID (65 for bag 7);
--- the bank call (69, nothing worn there) only serves when that gives none,
--- for the character bank type only, and past the equipment slots.
+-- R3 (Ester): the bag is worn at ContainerIDToInventoryID (65 for bag 7)
+-- and nowhere else: C_Bank.BankBagTypeAndIDToInvSlot (69 there, another
+-- bank bag's slot) is never used, not even as a fallback; an answer inside
+-- the equipment slots (19 and below) is none.
 F, ns = setup({ before = forever })
 T.eq(ns.Slots.InvSlot(7, 1), 65, "the bag is worn at ContainerIDToInventoryID: slot 65, not 69")
 local slotCall, containerCall = C_Bank.BankBagTypeAndIDToInvSlot, C_Container.ContainerIDToInventoryID
+local bankCalls = 0
+C_Bank.BankBagTypeAndIDToInvSlot = function() bankCalls = bankCalls + 1 return 69 end
+T.eq(ns.Slots.InvSlot(7, 1), 65, "with the bank call there, still 65")
 C_Container.ContainerIDToInventoryID = function() return nil end
-T.eq(ns.Slots.InvSlot(7, 1), 69, "without it the bank call's slot, with the character bank type passed")
+T.eq(ns.Slots.InvSlot(7, 1), nil, "without an answer from the container call: none, no fallback to the bank call")
 C_Container.ContainerIDToInventoryID = function() return 12 end
-T.eq(ns.Slots.InvSlot(7, 1), 69, "an answer inside the equipment slots is not taken: the bank call")
-C_Bank.BankBagTypeAndIDToInvSlot = function() return 12 end
-T.eq(ns.Slots.InvSlot(7, 1), nil, "and an answer from the bank call inside the equipment slots is none")
-C_Bank.BankBagTypeAndIDToInvSlot = function() return 19 end
+T.eq(ns.Slots.InvSlot(7, 1), nil, "an answer inside the equipment slots is not taken")
+C_Container.ContainerIDToInventoryID = function() return 19 end
 T.eq(ns.Slots.InvSlot(7, 1), nil, "19 too")
-C_Bank.BankBagTypeAndIDToInvSlot = function() return "x" end
+C_Container.ContainerIDToInventoryID = function() return "x" end
 T.eq(ns.Slots.InvSlot(7, 1), nil, "and a non-number")
+T.eq(bankCalls, 0, "C_Bank.BankBagTypeAndIDToInvSlot was never called")
 C_Bank.BankBagTypeAndIDToInvSlot, C_Container.ContainerIDToInventoryID = slotCall, containerCall
 
 -- The normal client (bank tabs, no bag slots): tabs by default, no row.
@@ -1462,5 +1468,156 @@ F, ns = setup({ before = function()
     T.world.forever = false
 end })
 T.check(not ns.Bank.BagSlotBank(), "interface 120105 with the call: not a bag-slot bank")
+
+---------------------------------------------------------------------------
+-- The Purchase button's real click (the template's own, tests/lib/dialogs.lua
+-- as the dialogue key's tests use it), the game's bank type, combat start
+---------------------------------------------------------------------------
+F, ns = setup({ before = function()
+    T.installDialogs(T.installQuestInfo()) -- (before the button is made: the template's OnClick)
+    forever()
+end })
+Bank, BW, BS = ns.Bank, ns.BankWindow, ns.BankSlots
+T.world.money = 50000
+T.banker(true)
+bwin = BW.Frame()
+btn, toggle = BS.Buttons(), BS.Toggle()
+pv, costText = BS.Purchase(), BS.CostText()
+T.check(not BS.Listening(), "the combat events aren't registered while the line can't show")
+toggle:Click()
+T.check(usable() and BS.Listening(), "the row shown: the button on, and the combat events registered")
+toggle:Click()
+T.check(not BS.Listening(), "the row hidden: the events are unregistered again")
+toggle:Click()
+
+-- 1. The bank the game's own panel shows: its button buys for that one.
+local shownType = 0
+local typeSelf
+_G.BankPanel.GetActiveBankType = function(self) typeSelf = self return shownType end
+BS.Draw()
+T.check(usable() and typeSelf == _G.BankPanel, "the game's panel shows the character bank (0): on, asked as a method")
+shownType = 2
+BS.Draw()
+T.check(pv:IsShown() and pv.off and off(), "the game's panel shows the warband bank: greyed, no attributes")
+pv.scripts.OnEnter(pv)
+T.check(GameTooltip:Text():find("Show the character bank in the game's bank window.", 1, true), "its tooltip says to show the character bank: " .. GameTooltip:Text())
+pv.scripts.OnLeave(pv)
+btn[3]:Click()
+T.check(printed():find("Show the character bank in the game's bank window.", 1, true), "and so does a click on the slot")
+shownType = nil
+BS.Draw()
+T.check(usable(), "the panel can't say (nil): left as it is, on")
+_G.BankPanel.GetActiveBankType = nil
+shownType = 2
+BS.Draw()
+T.check(usable(), "no GetActiveBankType: left as it is, on")
+_G.BankPanel.GetActiveBankType = function() error("boom") end
+T.check(pcall(BS.Draw) and usable(), "a GetActiveBankType that errors: no error, left as it is")
+_G.BankPanel.GetActiveBankType = function() return T.Secret.new(2) end
+BS.Draw()
+T.check(usable(), "a secret answer is not read: left as it is")
+_G.BankPanel.GetActiveBankType = function() return "x" end
+BS.Draw()
+T.check(usable(), "a non-number: left as it is")
+_G.BankPanel.GetActiveBankType = nil
+
+-- 2. Combat starts: PLAYER_REGEN_DISABLED comes before the lockdown, so
+-- InCombatLockdown is still false; the button greys at once.
+T.check(not InCombatLockdown(), "(the lockdown hasn't started)")
+T.fire("PLAYER_REGEN_DISABLED")
+T.check(pv.off and off(), "PLAYER_REGEN_DISABLED: greyed at once, no attributes")
+pv.scripts.OnEnter(pv)
+T.check(GameTooltip:Text():find("Not in combat.", 1, true), "with 'Not in combat.': " .. GameTooltip:Text())
+pv.scripts.OnLeave(pv)
+T.fire("PLAYER_REGEN_ENABLED")
+T.check(usable(), "PLAYER_REGEN_ENABLED: on again")
+-- Being in combat (UnitAffectingCombat) counts too.
+_G.UnitAffectingCombat = function() return true end
+BS.Draw()
+T.check(pv.off and off(), "UnitAffectingCombat true: greyed")
+_G.UnitAffectingCombat = nil
+BS.Draw()
+T.check(usable(), "and on again when it isn't")
+
+-- 3 and 4. The real click: the template's OnClick and Fathom's PostClick,
+-- on the press and the release, with ActionButtonUseKeyDown on and off.
+local function press(cvar, b)
+    T.world.cvars.ActionButtonUseKeyDown = cvar
+    b = b or pv
+    for _, down in ipairs({ true, false }) do
+        b.scripts.OnClick(b, "LeftButton", down)
+        if b.scripts.PostClick then b.scripts.PostClick(b, "LeftButton", down) end
+    end
+end
+local function messages() return #T.world.printed end
+G.promptClicks = 0
+G.promptButton.scripts.OnClick = function() G.promptClicks = G.promptClicks + 1 end
+for _, cvar in ipairs({ "1", "0" }) do
+    G.gameClicks = 0
+    local before = messages()
+    press(cvar)
+    T.eq(G.gameClicks, 1, "an active click is one click on the game's button (ActionButtonUseKeyDown " .. cvar .. ")")
+    T.eq(messages(), before, "and says nothing (" .. cvar .. ")")
+end
+-- No BankPanel.PurchaseButton: the fallback gets the click.
+local first = _G.BankPanel.PurchaseButton
+_G.BankPanel.PurchaseButton = nil
+BS.Draw()
+T.check(usable(G.promptButton), "(the fallback is on)")
+for _, cvar in ipairs({ "1", "0" }) do
+    G.gameClicks, G.promptClicks = 0, 0
+    press(cvar)
+    T.check(G.promptClicks == 1 and G.gameClicks == 0, "the fallback button gets one click (" .. cvar .. ")")
+end
+_G.BankPanel.PurchaseButton = first
+BS.Draw()
+T.check(usable(), "(the first choice again)")
+-- Greyed (too little gold): the template runs and clicks nothing; one
+-- message per click, whichever edge the setting acts on.
+T.world.money = 100
+T.fire("PLAYER_MONEY")
+T.check(pv.off and off(), "(greyed)")
+for _, cvar in ipairs({ "1", "0" }) do
+    G.gameClicks, G.promptClicks = 0, 0
+    local before = messages()
+    press(cvar)
+    T.check(G.gameClicks == 0 and G.promptClicks == 0, "a greyed button gives no click on the game's buttons (" .. cvar .. ")")
+    T.eq(messages() - before, 1, "and one message per click, not two (" .. cvar .. "): " .. printed())
+    T.check(printed():find("You don't have enough gold.", 1, true), "saying why")
+end
+-- Without SecureActionButton_ShouldUseOnKeyDown: the release only.
+local shouldUse = _G.SecureActionButton_ShouldUseOnKeyDown
+_G.SecureActionButton_ShouldUseOnKeyDown = nil
+local before = messages()
+pv.scripts.PostClick(pv, "LeftButton", true)
+T.eq(messages(), before, "no ShouldUseOnKeyDown: the press says nothing")
+pv.scripts.PostClick(pv, "LeftButton", false)
+T.eq(messages() - before, 1, "and the release says it")
+_G.SecureActionButton_ShouldUseOnKeyDown = shouldUse
+T.world.money = 50000
+T.fire("PLAYER_MONEY")
+T.check(usable(), "(on again)")
+
+-- 5. It looks and sizes as a Kit button: measured again on show and with
+-- its label, and it clears its hover highlight when it greys.
+local w0 = pv:GetWidth()
+pv.label:SetText("A much longer label for the purchase button")
+pv.scripts.OnShow(pv)
+T.check(pv:GetWidth() > w0, "measured again on show: wider with a longer label")
+pv:SetLabel("Purchase")
+T.eq(pv:GetWidth(), w0, "and back with its own words")
+T.check(type(pv.Fit) == "function" and type(pv.unhover) == "function", "Kit.Button's Fit and unhover")
+local unhovered = 0
+local realUnhover = pv.unhover
+pv.unhover = function() unhovered = unhovered + 1 realUnhover() end
+pv.scripts.OnEnter(pv)
+T.fire("PLAYER_REGEN_DISABLED")
+T.check(pv.off and unhovered > 0, "greyed under the pointer: the hover highlight is cleared")
+pv.scripts.OnLeave(pv)
+pv.unhover = realUnhover
+T.fire("PLAYER_REGEN_ENABLED")
+T.check(usable(), "(on again)")
+T.banker(false)
+
 
 T.done("bank")
