@@ -183,7 +183,7 @@ function Windows.PopOutWhisper(chatType, target, source)
     if made then Windows.Build(profile, true) end
     if added then
         profile.windows[wi].selected = ti
-        Windows.Redraw(wi)
+        Windows.AddTab(wi)
     end
     raise(wi)
 end
@@ -237,7 +237,7 @@ function Windows.Add(text, r, g, b, rec)
         elseif added then
             -- A new person's tab in "One window": that window again (its
             -- other tabs keep their unread marks), this line included.
-            Windows.Redraw(wi)
+            Windows.AddTab(wi)
             madeWi = wi
             local f = frames[wi]
             if f and (ti ~= profile.windows[wi].selected or not f:IsShown()) then
@@ -609,13 +609,15 @@ local function boxShown()
 end
 
 -- Room at the bottom of window 1 for the input box while it's open inside.
-local function setInset(f)
+local function setInset(f, only)
     if not (f and profile) then return end
     local inset = (f.index == 1 and profile.editBox == "inside" and boxShown()) and 32 or 6
     for _, v in ipairs(f.views) do
-        v:ClearAllPoints()
-        v:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -(UI.px(22) + 6))
-        v:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -8, inset)
+        if not only or v == only then
+            v:ClearAllPoints()
+            v:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -(UI.px(22) + 6))
+            v:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -8, inset)
+        end
     end
     f.toEnd:ClearAllPoints()
     f.toEnd:SetPoint("BOTTOMRIGHT", -16, inset - 2)
@@ -693,8 +695,10 @@ function Windows.LineFamily(file, size, flags)
     return family
 end
 
-local function applyLook(f)
-    setInset(f)
+-- only: one view to give the look to (a tab just added); the others, and
+-- their faded lines, are left as they are.
+local function applyLook(f, only)
+    setInset(f, only)
     local file, flags = Windows.LineFont(profile)
     if not Windows.Usable(file, profile.fontSize, flags) then
         -- Refused: the game's chat font's own file.
@@ -702,13 +706,15 @@ local function applyLook(f)
     end
     local family = Windows.LineFamily(file, profile.fontSize, flags)
     for _, v in ipairs(f.views) do
-        if family then v:SetFontObject(family)
-        else pcall(v.SetFont, v, file, profile.fontSize, flags) end
-        v:SetShadowColor(0, 0, 0, 0.9)
-        v:SetShadowOffset(1, -1)
-        v:SetFading(profile.fade)
-        v:SetTimeVisible(profile.fadeAfter)
-        v:SetFadeDuration(3)
+        if not only or v == only then
+            if family then v:SetFontObject(family)
+            else pcall(v.SetFont, v, file, profile.fontSize, flags) end
+            v:SetShadowColor(0, 0, 0, 0.9)
+            v:SetShadowOffset(1, -1)
+            v:SetFading(profile.fade)
+            v:SetTimeVisible(profile.fadeAfter)
+            v:SetFadeDuration(3)
+        end
     end
     f.bg:SetColorTexture(color(UI.BG, profile.bgAlpha))
     f.barBg:SetColorTexture(color(UI.SURFACE, math.min(1, profile.bgAlpha + 0.25)))
@@ -758,6 +764,23 @@ local function draw(wi, keepUnread)
     layoutTabs(f, w)
     applyLook(f)
     f:SetShown(not Windows.hideAll)
+    Windows.Select(wi, w.selected)
+end
+
+-- A tab added at the end of window `wi`: only its view is made and filled;
+-- the other views are not cleared and drawn again, so the lines that have
+-- faded in the open tab stay faded. Falls back to drawing the whole window
+-- when the tabs and views don't line up.
+function Windows.AddTab(wi)
+    local f, w = frames[wi], profile and profile.windows[wi]
+    if not (f and w) then return Windows.Redraw(wi) end
+    local ti = #w.tabs
+    if ti < 1 or #f.views ~= ti - 1 then return Windows.Redraw(wi) end
+    local v = makeView(f)
+    f.views[ti] = v
+    replay(v, w.tabs[ti])
+    layoutTabs(f, w)
+    applyLook(f, v)
     Windows.Select(wi, w.selected)
 end
 
