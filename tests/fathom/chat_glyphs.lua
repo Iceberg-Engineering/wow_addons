@@ -268,6 +268,21 @@ do
     T.check(seen and seen[1] ~= "Fonts\\FRIZQT__.TTF" and seen[2] ~= 7, "the font is set before the name is measured")
 end
 
+-- A Battle.net whisper tab (its name a |K...|k escape): the unbounded width
+-- comes back tiny, GetStringWidth is the real one. The tab gets its full
+-- width at once and starts no series of looks.
+T.world.fontWidths[mono] = 1.6
+local bnetName = "|Kq1|k"
+w1.tabs = { ns.Core.NewTab(bnetName, { "SAY" }) }
+afterCalls = 0
+ns.Windows.Relayout(1)
+local tabBn = f.tabs[1]
+T.check(tabBn.label:GetUnboundedStringWidth() < #bnetName, "the mock's unbounded width of a |K name is tiny")
+local bnReal = #bnetName * 6 * 1.6
+T.eq(tabBn:GetWidth(), math.ceil(bnReal) + 18, "a Battle.net whisper tab has its full width at once")
+T.eq(afterCalls, 0, "and starts no series of looks")
+T.advance(5)
+T.eq(tabBn:GetWidth(), math.ceil(bnReal) + 18, "and keeps it")
 w1.tabs = saved
 Th.ResetFonts()
 ns.Windows.Relayout(1)

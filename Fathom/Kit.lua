@@ -195,11 +195,20 @@ Kit.FontAgain = refont
 
 -- The width a text takes on one line. GetStringWidth stops at the width a
 -- string was given (SetWidth or two anchors), so a label held by its
--- control would measure no wider than the control it is to size.
+-- control would measure no wider than the control it is to size. The
+-- unbounded width can come back far too small for a Battle.net name (a
+-- "|K...|k" escape the game shows as the real name), where GetStringWidth is
+-- right, so the larger of the two counts. (GetStringWidth is never wider than
+-- the unbounded width for a string held to a width, so this changes nothing
+-- for other texts.)
 local function lineWidth(fs)
     local w = fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth()
-    if type(w) ~= "number" then w = fs:GetStringWidth() end
-    return tonumber(w) or 0
+    local s = fs:GetStringWidth()
+    if type(w) ~= "number" then w = s end
+    w = tonumber(w) or 0
+    s = tonumber(s) or 0
+    if s > w then w = s end
+    return w
 end
 Kit.LineWidth = lineWidth
 
