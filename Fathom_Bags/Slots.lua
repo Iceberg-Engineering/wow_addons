@@ -8,11 +8,13 @@
 -- PutItemInBackpack), a click or a drag with none picks the bag up
 -- (PickupBagFromSlot). None of these is protected, so the slots work in
 -- combat; only placing the row waits for the end of combat (the window's
--- Layout). A bag's inventory slot is found with ContainerIDToInventoryID,
--- for a bank bag then with _G.BankButtonIDToInvSlotID where the client has it.
+-- Layout). A bag's inventory slot is found with ContainerIDToInventoryID; a
+-- bank bag's (on a bag-slot bank, Bank.BagSlotBank) with
+-- C_Bank.BankBagTypeAndIDToInvSlot(Enum.BankType.Character, bag ID).
 --
 -- The row's buttons are described by specs, { bag = id, bank = n }: bank is
--- the bank bag slot's number (1 to NUM_BANKBAGSLOTS), for a bank bag only.
+-- the bank bag slot's number (1 for the first, character tab 2), for a bank
+-- bag only.
 -- opts, all optional, let the bank window add what it needs without this file
 -- knowing about it:
 --   events    the events the row listens to while it shows
@@ -32,18 +34,19 @@ local api = ns.api -- C_Container first, then the old global (Setup.lua)
 local BACKPACK_ICON = "Interface\\Buttons\\Button-Backpack-Up"
 Slots.BACKPACK_ICON = BACKPACK_ICON
 
--- The inventory slot a bag is worn in (nil for the backpack). bankIndex: the
--- bank bag slot's number, used when the client has no
--- ContainerIDToInventoryID for it.
+-- The inventory slot a bag is worn in (nil for the backpack). bankIndex: set
+-- for a bank bag slot, whose slot the client's bank call gives.
 function Slots.InvSlot(bag, bankIndex)
     if bag == 0 then return nil end
+    if bankIndex then
+        local f = C_Bank and C_Bank.BankBagTypeAndIDToInvSlot
+        if type(f) ~= "function" then return nil end
+        local id = ns.plain(f(ns.BankType("character"), bag))
+        return type(id) == "number" and id or nil
+    end
     local f = api("ContainerIDToInventoryID")
     if f then
         local id = ns.plain(f(bag))
-        if type(id) == "number" then return id end
-    end
-    if bankIndex and type(_G.BankButtonIDToInvSlotID) == "function" then
-        local id = ns.plain(_G.BankButtonIDToInvSlotID(bankIndex, true))
         if type(id) == "number" then return id end
     end
     return nil

@@ -6,7 +6,10 @@
 -- What it shows depends on the client, read from its constants:
 --   - bank tabs (Enum.BagIndex.CharacterBankTab_1 and on): one tab at a
 --     time, with a row of tab buttons, and the warband bank's tabs
---     (AccountBankTab_1 and on) after them where this character can use it;
+--     (AccountBankTab_1 and on) after them where this character can use it.
+--     WoW Forever's bank is a "bag-slot bank" (Bank.BagSlotBank): tab 1
+--     is the bank itself and tabs 2 to 9 are its bank bag slots
+--     (BankSlots.lua has the row of bag slots);
 --   - an older bank: the bank itself (-1) and the bank bag slots after your
 --     bags, in one grid, and the reagent bank as a second view where it is
 --     unlocked.
@@ -23,7 +26,8 @@
 -- have no catcher, and their right-click would use the item. Hiding the
 -- game's bank is not yet confirmed in game, so the bank starts as "both":
 -- the game's bank and Fathom's side by side. Buying bank tabs and changing
--- a tab's settings stay in the game's bank window.
+-- a tab's settings stay in the game's bank window (a bag-slot bank's slots
+-- are bought in Fathom's window, BankSlots.lua).
 --
 -- The game's BankFrame is never moved under the hidden frame while it
 -- shows at a banker: its OnHide ends the talk with the banker. Picked
@@ -74,6 +78,20 @@ end
 
 function Bank.IsModern() return ns.EnumValue("BagIndex", "CharacterBankTab_1") ~= nil end
 
+-- WoW Forever's bank: the client has C_Bank.BankBagTypeAndIDToInvSlot and
+-- an interface below 20000 (as InvStore's SurnameClient reads it). There
+-- character tab 1 is the bank itself and the other character tabs are the
+-- bank's bag slots: buying a "tab" buys a slot, and the bag worn in it
+-- gives that bag ID its size. Every other client is unchanged.
+function Bank.BagSlotBank()
+    if not (C_Bank and type(C_Bank.BankBagTypeAndIDToInvSlot) == "function" and Bank.IsModern()) then return false end
+    local get = _G.GetBuildInfo
+    if type(get) ~= "function" then return false end
+    local _, _, _, iface = get()
+    iface = ns.plain(iface)
+    return type(iface) == "number" and iface < 20000
+end
+
 local function canUse(kind)
     if not (C_Bank and C_Bank.CanUseBank) then return true end
     return ns.plain(C_Bank.CanUseBank(bankType(kind))) ~= false
@@ -117,6 +135,20 @@ local function addTabs(out, prefix, kind, label)
             out[#out + 1] = { kind = kind, bags = { id }, label = names[id] or label:format(i) }
         end
     end
+end
+
+-- The bag IDs of the character tabs that are bought, as a set; nil when the
+-- client can't say.
+function Bank.PurchasedIDs()
+    if not (C_Bank and C_Bank.FetchPurchasedBankTabIDs) then return nil end
+    local ok, ids = pcall(C_Bank.FetchPurchasedBankTabIDs, bankType("character"))
+    if not (ok and type(ids) == "table") then return nil end
+    local set = {}
+    for _, id in ipairs(ids) do
+        id = ns.plain(id)
+        if type(id) == "number" then set[id] = true end
+    end
+    return set
 end
 
 -- An older client's bank: the bank (-1), then NUM_BANKBAGSLOTS bank bag
@@ -548,7 +580,11 @@ events:SetScript("OnEvent", function(_, event, a1)
     elseif event == "PLAYER_INTERACTION_MANAGER_FRAME_HIDE" then
         if isBanker(a1) then Bank.OnClose() end
     else
-        if event == "PLAYERBANKBAGSLOTS_CHANGED" then ns.BankSlots.Answered() end
+        -- A bank slot bought (the count of bought tabs goes up).
+        if event == "PLAYERBANKBAGSLOTS_CHANGED" or event == "BANK_TABS_CHANGED"
+            or event == "PLAYERBANKSLOTS_CHANGED" then
+            ns.BankSlots.Answered()
+        end
         BankWindow.MarkAll()
         Bank.Changed()
         ns.InvStore.OnBankChanged()

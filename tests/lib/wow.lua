@@ -3376,6 +3376,58 @@ function T.olderBankClient(bags)
     for id, b in pairs(bags or {}) do T.world.bags[id] = b or nil end
 end
 
+-- Turn the mock into WoW Forever's bank (call it from setup's `before`,
+-- after T.reset): interface 16001 (T.installForever), the character tabs
+-- are bags 6 to 14 (tab 1 the bank itself, tabs 2 to 9 its 8 bag slots), no
+-- warband tabs unless o.warband (bags 15 to 19), and C_Bank has the calls
+-- WoW Forever has: FetchPurchasedBankTabIDs, FetchNumPurchasedBankTabs,
+-- FetchMaxNumBankTabs (9), CanPurchaseBankTab, HasMaxBankTabs,
+-- FetchNextPurchasableBankTabData ({ tabCost, canAfford }),
+-- BankBagTypeAndIDToInvSlot (bag 7 -> 69, 8 -> 70, also for tabs not
+-- bought) and PurchaseBankTab. It returns the state S, which the suite
+-- changes: S.bought (bag IDs bought, in order), S.cost, S.canPurchase,
+-- S.afford (nil: money >= cost), S.delay (PurchaseBankTab answers only when
+-- S.answer() is called), S.purchases (calls made), S.throw (the call
+-- errors) and S.blocked (the call does nothing, as a call blocked for
+-- addons). S.answer() buys the next tab and fires BANK_TABS_CHANGED and
+-- PLAYERBANKSLOTS_CHANGED. The suite sets the bags' sizes (T.world.bags).
+function T.bagSlotBank(o)
+    o = o or {}
+    local W = T.world
+    T.installForever()
+    for i = 1, 9 do Enum.BagIndex["CharacterBankTab_" .. i] = 5 + i end
+    for i = 1, 5 do Enum.BagIndex["AccountBankTab_" .. i] = o.warband and 14 + i or nil end
+    local S = { bought = { 6, 7 }, cost = 10000, canPurchase = true, purchases = 0, delay = false }
+    function S.answer()
+        local nextID = 6 + #S.bought
+        S.bought[#S.bought + 1] = nextID
+        T.fire("BANK_TABS_CHANGED")
+        T.fire("PLAYERBANKSLOTS_CHANGED", nextID)
+    end
+    local B = _G.C_Bank
+    B.FetchPurchasedBankTabIDs = function() return { unpack(S.bought) } end
+    B.FetchNumPurchasedBankTabs = function() return #S.bought end
+    B.FetchMaxNumBankTabs = function() return 9 end
+    B.CanPurchaseBankTab = function() return S.canPurchase end
+    B.HasMaxBankTabs = function() return #S.bought >= 9 end
+    B.FetchNextPurchasableBankTabData = function()
+        if #S.bought >= 9 then return nil end
+        local afford = S.afford
+        if afford == nil then afford = W.money >= S.cost end
+        return { tabCost = S.cost, canAfford = afford }
+    end
+    B.BankBagTypeAndIDToInvSlot = function(_, id) return 62 + id end
+    B.PurchaseBankTab = function()
+        if S.throw then error("purchase refused") end
+        if S.blocked then return end
+        S.purchases = S.purchases + 1
+        W.money = W.money - S.cost
+        if not S.delay then S.answer() end
+    end
+    W.slotBank = S
+    return S
+end
+
 -- Open or close the bank, as the 12.x client does: BANKFRAME_OPENED and
 -- the interaction manager's event with the banker type (CLOSED and HIDE),
 -- then the game shows or hides its BankFrame (when there is one).
