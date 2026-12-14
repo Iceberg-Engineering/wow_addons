@@ -12,7 +12,7 @@ Self-updating macros for your best food and water, healthstone and potion in com
 
 Made for **WoW Forever** (not Classic Era). Reading buff food from tooltips needs an English client.
 
-![Larder's three macros on an action bar, and the list of what each one uses right now](IMAGE_MACROS_URL)
+![Right-click the minimap button, or type /larder status, to see what each macro uses and why](IMAGE_STATUS_URL)
 
 ### What it does
 
@@ -31,7 +31,7 @@ Made for **WoW Forever** (not Classic Era). Reading buff food from tooltips need
 - **Group buff reminder, and one click to cast.** Off until you turn it on with `/larder groupbuffs on` or in the options. Out of combat, a small box lists the buffs you can cast that you, your party or your raid are missing: your class buff (Power Word: Fortitude, Arcane Intellect, Mark of the Wild, a blessing and others you know), your own buff such as Inner Fire, a paladin aura or feral form, and a warlock's healthstone. Left-click the box to cast the next missing buff on the next person in range who needs it, at a rank that suits their level. With 3 or more of one group missing it and the reagent in your bags, it casts the group version instead (Prayer of Fortitude, Arcane Brilliance, Gift of the Wild). Point at the box to see what the next click will cast, and right-drag it to move it. In combat it stays on screen greyed out, and clicks go through it to whatever is under it. Warriors, rogues and shamans have nothing to check.
 - **Never eats your raid food by accident.** Other buff food is only used by Larder Buff, or when you allow it.
 - **Safe in combat.** WoW doesn't let addons change macros in combat, so Larder waits until combat ends. It also waits while the macro window is open.
-- **Minimap button.** Left-click opens the options, right-click shows what each macro uses. Drag it around the edge of the minimap, or hide it in the options or with `/larder minimap off`.
+- **Minimap button.** Left-click opens the options, right-click prints what each macro uses in chat. Drag it around the edge of the minimap, or hide it in the options or with `/larder minimap off`.
 - **Knows new food.** Classic food, water, potions, healthstones and mana gems are built in. Anything else is read from its tooltip, so new WoW Forever items work too.
 
 ![The group buff reminder out of combat, with its orange accent bar: Inner Fire is not on](IMAGE_GROUPBUFFS_URL)
@@ -96,9 +96,10 @@ Take them in game at 1920×1080 with the game's UI scale at its default. Save th
 
 | # | Placeholder | File | What to show |
 | --- | --- | --- | --- |
-| 1 | `IMAGE_MACROS_URL` | `larder-macros.png` | Larder HP, MP and Buff on an action bar, with the right-click on the minimap button listing what each macro uses |
-| 2 | `IMAGE_OPTIONS_URL` | `larder-options.png` | The options window (`/larder config`) on the Settings tab |
-| 3 | | `larder-bufffood.png` | The Buff food tab with a spec's stat weights, for the Images tab only |
-| 4 | | `larder-reminder.png` | The No XP buff reminder in the open world while levelling, for the Images tab only |
-| 5 | `IMAGE_GROUPBUFFS_URL` | `group-buffs.png` | The group buff reminder out of combat (taken) |
-| 6 | `IMAGE_GROUPBUFFS_COMBAT_URL` | `group-buffs-combat.png` | The group buff reminder greyed out in combat (taken) |
+| 1 | `IMAGE_STATUS_URL` | `larder-status.png` (taken) | The chat lines of `/larder status` (a right-click on the minimap button): what each macro uses, the buff food score and the reminders |
+| 2 | `IMAGE_OPTIONS_URL` | `larder-options.png` (taken) | The options window (`/larder config`) on the Settings tab |
+| 3 | | `larder-bufffood.png` (taken) | The Buff food tab with a spec's stat weights, for the Images tab only |
+| 4 | | `larder-macros.png` (taken) | Larder HP, MP and Buff in the macro window, for the Images tab only |
+| 5 | `IMAGE_GROUPBUFFS_URL` | `group-buffs.png` (taken) | The group buff reminder out of combat |
+| 6 | `IMAGE_GROUPBUFFS_COMBAT_URL` | `group-buffs-combat.png` (taken) | The group buff reminder greyed out in combat |
+| 7 | | `larder-reminder.png` | The No XP buff reminder in the open world while levelling, for the Images tab only |
