@@ -1,6 +1,6 @@
 **Fathom** is a complete, lightweight replacement for the game's interface, in parts you switch on one by one: unit frames, party and raid frames, action bars, bags, minimap, tooltips, XP and reputation bars, skins for the game's own windows, marks on your character panel, small quality-of-life helpers, and Hubbub's chat, Huddle's group finder and Larder's macros built in. A part you switch off is never loaded, so it costs no memory and no CPU.
 
-Made for **WoW Forever** (not Classic Era). This is a beta, so tell us what breaks, in the comments here or as an issue on [GitHub](https://github.com/Iceberg-Engineering/wow_addons/issues).
+Made for **WoW Forever** (not Classic Era). Tell us what breaks, in the comments here or as an issue on [GitHub](https://github.com/Iceberg-Engineering/wow_addons/issues).
 
 ![Fathom's player, target, party and action bars in the RaidSage look, over the game world](IMAGE_FATHOM_OVERVIEW_URL)
 
