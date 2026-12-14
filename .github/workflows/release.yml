@@ -144,8 +144,12 @@ jobs:
             gh release upload "$TAG" "$zip" out/SHA256SUMS --clobber
             exit 0
           fi
+          # Only Fathom becomes "Latest", so the badge and /releases/latest
+          # always point at the main addon, not whichever addon released last.
+          latest="--latest=false"
+          [ "$ADDON" = "Fathom" ] && latest="--latest"
           gh release create "$TAG" "$zip" out/SHA256SUMS --verify-tag \
-            --title "${ADDON} ${version}" --notes-file out/notes.md
+            --title "${ADDON} ${version}" --notes-file out/notes.md "$latest"
 
   # Uploads the zip the build job made to CurseForge. Like publish, it runs
   # no code from the tagged tree, and only this job sees CF_API_KEY.
