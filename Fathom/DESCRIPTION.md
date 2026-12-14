@@ -2,7 +2,7 @@
 
 Made for **WoW Forever** (not Classic Era). Tell us what breaks, in the comments here or as an issue on [GitHub](https://github.com/Iceberg-Engineering/wow_addons/issues).
 
-![Fathom's player, target, party and action bars in the RaidSage look, over the game world](IMAGE_FATHOM_OVERVIEW_URL)
+![Fathom in the RaidSage look over the game world, each part labelled: data bars, buffs, minimap, Larder's reminders, party and player frames, the cooldown manager with your keys, chat and the damage meter](IMAGE_FATHOM_OVERVIEW_URL)
 
 ### Fathom's, the game's, both or hidden
 
@@ -25,9 +25,13 @@ Every frame Fathom can replace gives you one choice: **Fathom's**, **the game's*
 - **Quality of life.** Small helpers you tick one by one: one key (Space) for dialogues, quests and popups, which leaves purchases alone; fishing on one key, with your catch sessions; your keys on the game's cooldown manager; a coin on the quest reward that sells for the most; and DELETE typed for you when you destroy an item.
 - **Chat, group finder and macros.** Hubbub's account-wide chat, Huddle's filterable Looking For Group list and Larder's three food and potion macros, built in. Already use the separate addons? Fathom offers to move your settings over.
 
-![Raid frames with incoming heals and absorb shields](IMAGE_FATHOM_RAID_URL)
+![The bag window with item levels and quality borders](IMAGE_FATHOM_BAGS_URL)
 
-![The bag window with search, item levels and quality borders](IMAGE_FATHOM_BAGS_URL)
+![On WoW Forever, the bank as one grid, with its bank bag slots, the cost of the next one and Purchase](IMAGE_FATHOM_BANK_URL)
+
+![The All characters window: every character's bags and bank](IMAGE_FATHOM_ALLCHARS_URL)
+
+![Point at your gold to see your gold on all characters](IMAGE_FATHOM_GOLD_URL)
 
 ### Make it yours
 
@@ -37,9 +41,7 @@ Every frame Fathom can replace gives you one choice: **Fathom's**, **the game's*
 - **Profiles** per character, per spec and per role, picked for you as you swap. Share one as a string; importing shows what it holds first and never overwrites yours.
 - **Edit Mode.** Move Fathom's frames in the game's own Edit Mode. Positions follow your Edit Mode layouts, and Revert undoes Fathom's moves too.
 
-![The Themes page with the colour editor open](IMAGE_FATHOM_THEMES_URL)
-
-![Edit Mode with Fathom's frames ready to move](IMAGE_FATHOM_EDITMODE_URL)
+![The Themes page: pick a look, or copy one and change its colours](IMAGE_FATHOM_THEMES_URL)
 
 ### Light by design
 
