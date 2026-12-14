@@ -15,7 +15,7 @@ name: Release
 #
 # CurseForge: when the addon's TOC has "## X-Curse-Project-ID: <number>",
 # the same zip is also uploaded to that CurseForge project, with the same
-# notes, release type Beta for 0.x (Release from 1.0.0), using the
+# notes, release type Release (every version, 0.x too), using the
 # repository secret CF_API_KEY. The game version is the TOC's first
 # Interface number (WoW Forever's) read as a CurseForge name (16001 is
 # 1.60.1; the later numbers only let the addon load elsewhere), unless
@@ -144,10 +144,8 @@ jobs:
             gh release upload "$TAG" "$zip" out/SHA256SUMS --clobber
             exit 0
           fi
-          flags=""
-          case "$version" in 0.*) flags="--prerelease" ;; esac
           gh release create "$TAG" "$zip" out/SHA256SUMS --verify-tag \
-            --title "${ADDON} ${version}" --notes-file out/notes.md $flags
+            --title "${ADDON} ${version}" --notes-file out/notes.md
 
   # Uploads the zip the build job made to CurseForge. Like publish, it runs
   # no code from the tagged tree, and only this job sees CF_API_KEY.
@@ -214,7 +212,6 @@ jobs:
           fi
 
           release_type=release
-          case "$version" in 0.*) release_type=beta ;; esac
           jq -n --rawfile changelog out/notes.md --arg name "$ADDON $version" \
             --arg type "$release_type" --argjson ids "$ids" \
             '{changelog: $changelog, changelogType: "markdown", displayName: $name, gameVersions: $ids, releaseType: $type}' > metadata.json

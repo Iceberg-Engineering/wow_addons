@@ -1,6 +1,6 @@
 # Larder: CurseForge listing
 
-Not pasted: icon `media/icon-400.png` (400×400). Paste the Summary and Description sections below. Screenshots: take the shots listed at the end, upload them to the project's Images tab and replace the `IMAGE_*_URL` placeholders with their image addresses. Release type: Beta. Licence: MIT, copyright Iceberg Engineering AB.
+Not pasted: icon `media/icon-400.png` (400×400). Paste the Summary and Description sections below. Screenshots: take the shots listed at the end, upload them to the project's Images tab and replace the `IMAGE_*_URL` placeholders with their image addresses. Release type: Release. Licence: MIT, copyright Iceberg Engineering AB.
 
 ## Summary
 
