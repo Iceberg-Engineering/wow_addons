@@ -19,7 +19,7 @@ Don't copy the folders in this repository into your AddOns folder. Fathom's part
 | [Larder](Larder/README.md) | 0.4.0 (beta) | Three self-updating macros: your best food, healthstone or healing potion; your best water, mana gem or mana potion; and the right buff food for your spec. Also a reminder when you're levelling without a bonus-XP buff, and a group buff reminder. | [CurseForge](https://www.curseforge.com/wow/addons/larder), [Releases](../../releases) |
 | [Huddle](Huddle/README.md) | 0.3.0 (beta) | A better Looking For Group list: filter by level, role, dungeon, mood and class, sort by any column, list yourself, and start a role check. | [CurseForge](https://www.curseforge.com/projects/1824975), [Releases](../../releases) |
 | [SealBark](SealBark/README.md) | 0.1.0 (beta) | Paladins: an alert, and a seal's bark, when you fight without a Seal or an Aura. | [Releases](../../releases) |
-| [Hubbub](Hubbub/README.md) | 0.1.0 (beta) | A chat window whose tabs, channels, colours and positions are the same on every character of your account. Also built into Fathom (its Chat part). | [CurseForge](https://www.curseforge.com/projects/1837637), [Releases](../../releases) |
+| [Hubbub](Hubbub/README.md) | 0.1.1 (beta) | A chat window whose tabs, channels, colours and positions are the same on every character of your account. Also built into Fathom (its Chat part). | [CurseForge](https://www.curseforge.com/projects/1837637), [Releases](../../releases) |
 
 ![Huddle's group list, newest first, with the filters on the left](docs/huddle/huddle-list.png)
 
