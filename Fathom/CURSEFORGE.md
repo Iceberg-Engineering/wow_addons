@@ -1,6 +1,6 @@
 # Fathom: CurseForge listing
 
-Not pasted: the icon, `media/icon-400.png` (400×400, the porthole; upload it as the project logo). Paste the Summary below and the whole of DESCRIPTION.md as the description (set the editor to Markdown). Screenshots: take the shots listed below, upload them to the project's Images tab, and replace each `IMAGE_FATHOM_*_URL` placeholder in DESCRIPTION.md with its image address. Shots without a placeholder go in the Images tab only. Suggested categories: Unit Frames (primary), Action Bars, Bags & Inventory, Map & Minimap, Tooltip, Chat & Communication. Release type: Beta (every 0.x release). Licence: MIT, copyright Iceberg Engineering AB.
+Not pasted: the icon, `media/icon-400.png` (400×400, the porthole; upload it as the project logo). Paste the Summary below and the whole of DESCRIPTION.md as the description (set the editor to Markdown). Screenshots: take the shots listed below, upload them to the project's Images tab, and replace each `IMAGE_FATHOM_*_URL` placeholder in DESCRIPTION.md with its image address. Shots without a placeholder go in the Images tab only. Suggested categories: Unit Frames (primary), Action Bars, Bags & Inventory, Map & Minimap, Tooltip, Chat & Communication. Release type: Release. Licence: MIT, copyright Iceberg Engineering AB.
 
 Before pasting for a release: drop any "Not yet" line in DESCRIPTION.md whose item has shipped.
 

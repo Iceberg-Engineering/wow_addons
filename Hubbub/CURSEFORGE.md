@@ -1,6 +1,6 @@
 # Hubbub: CurseForge listing
 
-Not pasted: icon `media/icon-400.png` (400×400). Paste the Summary below and the whole of DESCRIPTION.md as the description (set the editor to Markdown). Screenshots: take the shots listed below, upload them to the project's Images tab and replace the `IMAGE_*_URL` placeholders in DESCRIPTION.md with their image addresses. Licence: MIT, copyright Iceberg Engineering AB. Suggested categories: Chat & Communication (primary), Miscellaneous. Release type: Beta.
+Not pasted: icon `media/icon-400.png` (400×400). Paste the Summary below and the whole of DESCRIPTION.md as the description (set the editor to Markdown). Screenshots: take the shots listed below, upload them to the project's Images tab and replace the `IMAGE_*_URL` placeholders in DESCRIPTION.md with their image addresses. Licence: MIT, copyright Iceberg Engineering AB. Suggested categories: Chat & Communication (primary), Miscellaneous. Release type: Release.
 
 ## Summary
 
