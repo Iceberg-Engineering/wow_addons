@@ -4,7 +4,7 @@ Not pasted: icon `media/icon-400.png` (400×400). Paste the Summary and Descript
 
 ## Summary
 
-Three self-updating macros: your best food and water out of combat, healthstone and potion in combat, and the right buff food for your spec.
+Self-updating macros for your best food and water, healthstone and potion in combat, and buff food for your spec. Plus a one-click group buff reminder.
 
 ## Description
 
@@ -27,11 +27,11 @@ Made for **WoW Forever** (not Classic Era). Reading buff food from tooltips need
 - **Doesn't get stuck.** A healthstone on cooldown is left out so it can't block your potion, and it comes back when it's ready. The potion is repeated so a long fight can use several.
 - **Buff food for your spec.** Larder reads the Well Fed part of each food's tooltip (for example Smoked Sagefish: +4 Spell Damage and +5% XP) and scores it with stat weights for your spec. Your spec is detected from your talents, or you can pick it. Every spec starts with sensible default weights that you can change.
 - **XP food while levelling.** In WoW Forever some food also gives bonus XP from kills. While you level, Larder eats that food first. Once you're Well Fed it switches back to plain food, so buff food isn't wasted.
-- **No XP buff reminder.** While levelling, a small box appears when you're outside a city or inn and not Well Fed (it stays hidden on flight paths), and it shows the food to eat. You can move it, resize it, or turn it off.
-- **Group buff reminder, and one click to cast.** Off until you turn it on with `/larder groupbuffs on` or in the options. Out of combat, a small box lists what you can cast that you or your party or raid are missing: your class buff (Fortitude, Arcane Intellect, Mark of the Wild, a blessing and others you know), your own buff such as Inner Fire, a paladin aura or feral form, and a warlock's healthstone. Left-click the box to cast the next missing buff on the next person in range who needs it, at a rank that suits their level. With 3 or more of one group missing it and the reagent in your bags, it casts the group version instead (Prayer of Fortitude, Arcane Brilliance, Gift of the Wild). Point at the box to see what the next click will cast, and right-drag it to move it. In combat it stays on screen greyed out, and clicks go through it to whatever is under it.
+- **No XP buff reminder.** While levelling, a small box appears when you're outside a city or inn and not Well Fed (it stays hidden on flight paths), and it shows the food Larder Buff would eat. Press your Larder Buff button to eat it. You can move it, resize it, or turn it off.
+- **Group buff reminder, and one click to cast.** Off until you turn it on with `/larder groupbuffs on` or in the options. Out of combat, a small box lists the buffs you can cast that you, your party or your raid are missing: your class buff (Power Word: Fortitude, Arcane Intellect, Mark of the Wild, a blessing and others you know), your own buff such as Inner Fire, a paladin aura or feral form, and a warlock's healthstone. Left-click the box to cast the next missing buff on the next person in range who needs it, at a rank that suits their level. With 3 or more of one group missing it and the reagent in your bags, it casts the group version instead (Prayer of Fortitude, Arcane Brilliance, Gift of the Wild). Point at the box to see what the next click will cast, and right-drag it to move it. In combat it stays on screen greyed out, and clicks go through it to whatever is under it. Warriors, rogues and shamans have nothing to check.
 - **Never eats your raid food by accident.** Other buff food is only used by Larder Buff, or when you allow it.
 - **Safe in combat.** WoW doesn't let addons change macros in combat, so Larder waits until combat ends. It also waits while the macro window is open.
-- **Minimap button.** Left-click opens the options, right-click shows what each macro uses. You can drag it or hide it.
+- **Minimap button.** Left-click opens the options, right-click shows what each macro uses. Drag it around the edge of the minimap, or hide it in the options or with `/larder minimap off`.
 - **Knows new food.** Classic food, water, potions, healthstones and mana gems are built in. Anything else is read from its tooltip, so new WoW Forever items work too.
 
 ![The group buff reminder out of combat, with its orange accent bar: Inner Fire is not on](IMAGE_GROUPBUFFS_URL)
@@ -50,7 +50,7 @@ Characters without mana (warriors, rogues) don't get Larder MP.
 
 ![Larder's options window on the Settings tab](IMAGE_OPTIONS_URL)
 
-`/larder config`, or a left-click on the minimap button, opens a clean dark window with three tabs. **Settings** has a switch for every option (the group buff reminder too), the reminder size, and what each macro uses right now. **Buff food** has your spec and its stat weights, ready to edit. **About** shows the version and our other addons.
+`/larder config`, or a left-click on the minimap button, opens a clean dark window with three tabs. **Settings** has a switch for most options (the group buff reminder too), the reminder size, what each macro uses right now and a Rebuild now button. The bandage setting and the ignore list are only in the commands below. **Buff food** has your spec and its stat weights, ready to edit. **About** shows the version and our other addons.
 
 ### Commands
 
@@ -68,7 +68,7 @@ Characters without mana (warriors, rogues) don't get Larder MP.
 | `/larder buffmacro on` / `off` | Keep the Larder Buff macro updated (default on) |
 | `/larder spec auto` / `<spec>` | The spec used to rate buff food |
 | `/larder weights` | Show the stat weights for your spec |
-| `/larder weight <stat> <number>` | Change one weight (0 to 10), or use `default` to reset it |
+| `/larder weight <stat> <number>` | Change one weight for your spec (0 to 10), or use `default` to reset it. Stats: str, agi, sta, int, spi, ap, sp, heal, mp5, hp5 |
 | `/larder xpchoice spec` / `health` | Between XP foods, pick by your spec's stats (default) or by most health |
 | `/larder minimap on` / `off` | Show or hide the minimap button |
 | `/larder xpreminder size <50-300>` | Size of the No XP buff reminder in percent |
@@ -81,8 +81,8 @@ Settings are saved per character.
 
 ### Good to know
 
-- Larder owns its three macros by name. Changes you make to them by hand are overwritten on the next update.
-- Tooltip reading only works on English clients. On other languages, Larder uses its built-in item list and can't spot buff food. The No XP buff reminder works in every language.
+- Larder owns its three macros by name. Changes you make to them by hand are overwritten on the next update. If you turn off Larder Buff, delete its macro yourself in `/macro`.
+- Tooltip reading only works on English clients. On other languages, Larder uses its built-in item list and can't spot buff food or bonus-XP food. The No XP buff reminder and the group buff reminder work in every language.
 - Bandages are only a last resort, and only ones your First Aid skill allows. Runes and items that put you to sleep (such as Dreamless Sleep Potion) are never used.
 - If your character macro slots are full, Larder creates account macros instead.
 
