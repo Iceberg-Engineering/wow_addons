@@ -32,3 +32,6 @@ Take them in game at 1920×1080, the game's UI scale at its default, Fathom's wi
 | 12 | | `fathom-tooltip.png` | A player's tooltip with class colour, target, health bar, item level and spec |
 | 13 | | `fathom-skins.png` | The character panel, spellbook and quest tracker in the theme |
 | 14 | | `fathom-text130.png` | The settings window at 130% text size, to show it stays readable |
+| 15 | | `fathom-bankslots.png` | On WoW Forever, the bank as one grid with its bank bag slots row open, the cost and Purchase button at its right end |
+| 16 | | `fathom-allchars.png` | The All characters window with a character picked and the gold tooltip on the bag window's gold (blur or crop out character names) |
+| 17 | | `fathom-shottimer.png` | The shot timer filling under the player frame while a wand or Auto Shot is on |
