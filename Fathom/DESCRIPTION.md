@@ -15,10 +15,10 @@ Every frame Fathom can replace gives you one choice: **Fathom's**, **the game's*
 - **Setup guide.** On your first login: pick a look, the parts you want, where the frames sit (Damage, Healer or Tank layout) and whether each role gets its own profile. `/fathom wizard` opens it again.
 - **Unit frames.** Player, target, target-of-target, focus and pet, with health and power in class or reaction colours, cast bars for you, your target and focus (with a shield on casts you can't interrupt, and Evoker empower stages), a bar for combo points, holy power, soul shards, chi, arcane charges and essence, a shot timer for Auto Shot, wands, and Shoot or Throw (on WoW Forever with the Auto Shot clip window marked), the target's and focus's buffs and debuffs, kept up to date in combat by the game, and, if you want them, how far away your target is ("8-28 yd") and a personal resource bar under the middle of the screen. Vehicles are handled as the game does.
 - **Party and raid frames.** Party, and raid up to 40 sorted by group or role, with role icons, raid markers and who is offline or dead. Your heals over time, the debuffs that matter and the ones you can dispel, with the whole frame outlined in the debuff's colour, kept up to date in combat by the game. Range fading, ready check and status icons. Heal prediction and absorbs, and click-casting with the game's Click Bindings or Clique, on someone who joins mid-fight too.
-- **Action bars.** Bars 1 to 8, pet and stance bars, bar 1 paging with your stance or form, and a keybind mode: point at a button and press a key. The game's vehicle bar still shows in a vehicle, and in pet battles your keys work the battle as usual.
+- **Action bars.** Bars 1 to 8, plus 9 and 10 if you want them, pet and stance bars, bar 1 paging with your stance or form, and a keybind mode: point at a button and press a key. The game's vehicle bar still shows in a vehicle, and in pet battles your keys work the battle as usual.
 - **Bags and bank.** One bag window with search, item level, quality borders, new-item glow, upgrade arrows and Sell junk, and a row of your bag slots to put bags on and take them off; a bank window with your warband bank; the game's own sort and optional categories. On WoW Forever your whole bank shows as one grid, and its bank bag slots let you put on, swap and buy bank bags without opening the game's bank. An All characters window (`/fathom chars`) shows what every character on your account carries, and pointing at your gold shows your gold on all of them. Fathom steps aside for Bagnon and other bag addons.
 - **Minimap.** Square or round, any size, with clock, coordinates, frame rate, latency, durability, zone, difficulty, calendar, tracking and mail, and a drawer for other addons' minimap buttons.
-- **Tooltips.** In your theme, with class colours, guild, target and a health bar, other players' item level and spec (asked politely, never in combat), and how many of an item you have on all your characters (shows your alts' names, so you can turn it off).
+- **Tooltips.** In your theme, with class colours, guild, target and a health bar, other players' item level and spec (asked politely, never in combat), and how many of an item you have on all your characters (on by default, with the bags part on; it shows your alts' names, so you can turn it off).
 - **Data bars.** XP with rested XP and the XP from quests ready to turn in, reputation with renown and paragon, your PvP rank and honor, and the game's own micro menu and bag buttons in bars you can size and fade.
 - **Skins.** The game's quest tracker (Questie-safe, or hidden), world map (with coordinates and an always-windowed option), character panel, talent window, spellbook, loot window and roll frames, the damage meter, and your buffs and debuffs (the game's own icons, so they work in combat and right-click still cancels a buff) in your theme, and error messages, raid warnings and toasts in your theme's font, moved or hidden. Each window is a tick, and unticking it gives the game's look back with no reload; the quest tracker, your buffs and debuffs and the alert text have a choice instead (your theme, the game's look or hidden).
 - **Gear.** Item level, durability and a mark for a missing enchant on your character panel's slots.
@@ -47,7 +47,7 @@ Each part loads only when it is switched on (the group finder only when you firs
 
 ### Not yet
 
-- Range and out-of-mana colouring and cooldown text on the action bars. Cooldown sweeps may not draw in combat yet.
+- Cooldown sweeps on the action bars may not draw in combat yet.
 - Heal prediction and absorbs are built to work in combat, but still to be confirmed in game.
 - Nameplates stay the game's.
 
@@ -71,7 +71,7 @@ Each part loads only when it is switched on (the group finder only when you firs
 | `/fathom bind` | Keybind mode: point at an action button and press a key |
 | `/fathom chars` | Show or hide every character's bags and bank (with the bags part on) |
 | `/fathom fishing` | Show your catch sessions |
-| `/fathom minimap on` / `off` | Show or hide the minimap button |
+| `/fathom minimap button on` / `off` | Show or hide the minimap button |
 | `/fathom perf` | Memory and CPU per part |
 | `/fathom takeover` | Offer again to move standalone Hubbub, Huddle and Larder into Fathom |
 
