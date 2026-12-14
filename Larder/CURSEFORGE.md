@@ -28,7 +28,7 @@ Made for **WoW Forever** (not Classic Era). Reading buff food from tooltips need
 - **Buff food for your spec.** Larder reads the Well Fed part of each food's tooltip (for example Smoked Sagefish: +4 Spell Damage and +5% XP) and scores it with stat weights for your spec. Your spec is detected from your talents, or you can pick it. Every spec starts with sensible default weights that you can change.
 - **XP food while levelling.** In WoW Forever some food also gives bonus XP from kills. While you level, Larder eats that food first. Once you're Well Fed it switches back to plain food, so buff food isn't wasted.
 - **No XP buff reminder.** While levelling, a small box appears when you're outside a city or inn and not Well Fed (it stays hidden on flight paths), and it shows the food to eat. You can move it, resize it, or turn it off.
-- **Group buff reminder.** Off until you turn it on with `/larder groupbuffs on` or in the options. Out of combat, a small box lists the buffs you can cast that you or your group are missing, and a click casts the next one. In combat it greys out and clicks go through it.
+- **Group buff reminder, and one click to cast.** Off until you turn it on with `/larder groupbuffs on` or in the options. Out of combat, a small box lists what you can cast that you or your party or raid are missing: your class buff (Fortitude, Arcane Intellect, Mark of the Wild, a blessing and others you know), your own buff such as Inner Fire, a paladin aura or feral form, and a warlock's healthstone. Left-click the box to cast the next missing buff on the next person in range who needs it, at a rank that suits their level. With 3 or more of one group missing it and the reagent in your bags, it casts the group version instead (Prayer of Fortitude, Arcane Brilliance, Gift of the Wild). Point at the box to see what the next click will cast, and right-drag it to move it. In combat it stays on screen greyed out, and clicks go through it to whatever is under it.
 - **Never eats your raid food by accident.** Other buff food is only used by Larder Buff, or when you allow it.
 - **Safe in combat.** WoW doesn't let addons change macros in combat, so Larder waits until combat ends. It also waits while the macro window is open.
 - **Minimap button.** Left-click opens the options, right-click shows what each macro uses. You can drag it or hide it.
@@ -50,12 +50,13 @@ Characters without mana (warriors, rogues) don't get Larder MP.
 
 ![Larder's options window on the Settings tab](IMAGE_OPTIONS_URL)
 
-`/larder config`, or a left-click on the minimap button, opens a clean dark window with three tabs. **Settings** has a switch for every option, the reminder size, and what each macro uses right now. **Buff food** has your spec and its stat weights, ready to edit. **About** shows the version and our other addons.
+`/larder config`, or a left-click on the minimap button, opens a clean dark window with three tabs. **Settings** has a switch for every option (the group buff reminder too), the reminder size, and what each macro uses right now. **Buff food** has your spec and its stat weights, ready to edit. **About** shows the version and our other addons.
 
 ### Commands
 
 | Command | What it does |
 | --- | --- |
+| `/larder help` | One line per command |
 | `/larder config` (or `options`) | Open the options window |
 | `/larder` or `/larder status` | Show which items each macro uses |
 | `/larder rebuild` | Rebuild the macros now |
