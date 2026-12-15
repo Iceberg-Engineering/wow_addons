@@ -134,7 +134,6 @@ local function orderedActivities(list)
     local copy = {}
     for i, id in ipairs(list) do copy[i] = id end
     table.sort(copy, function(a, b)
-        local ia, ib = Core.ActivityInfo(a), Core.ActivityInfo(b)
         local oa, ob = Core.ActivityNumber(a, "orderIndex"), Core.ActivityNumber(b, "orderIndex")
         if oa ~= ob then return oa < ob end
         local na, nb = Core.ActivityName(a), Core.ActivityName(b)
