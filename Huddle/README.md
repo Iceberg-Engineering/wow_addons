@@ -12,10 +12,12 @@ A better **Looking For Group** list for WoW Forever. Huddle shows the same peopl
   - **Roles:** Tank, Healer, Damage. For a player, the roles they can play. For a group, the roles it still needs.
   - **Mood:** Learning, Relaxed, Competitive, Carry Offered (the mood people pick when they list).
   - **Class:** any mix of classes. A group matches if anyone in it is of that class.
+  - **Near the dungeon only:** hides groups whose leader is not in the dungeon's entrance zone or the zone next to it (off by default).
   - **Hide unlisted:** hides listings that were taken down since the search (on by default).
   - A search box for names, notes and dungeon names.
 - **Category and dungeons** at the top choose what to search for. Leave dungeons on "Any dungeon" to get everything in the category, then narrow it down.
-- **Sorting:** click a column (Name, Lvl, Class, Roles, Dungeon, Mood, Size, Listed). Click it again to flip the order. Your own listing stays at the top and unlisted ones at the bottom.
+- **Sorting:** click a column (Name, Lvl, Class, Roles, Dungeon, Zone, Mood, Size, Listed). Click it again to flip the order. Your own listing stays at the top and unlisted ones at the bottom.
+- **Zone:** the zone the leader is in, tagged **[D]** when it is near the dungeon's entrance and **[me]** when it is your own zone. Sorting by Zone puts near the dungeon first, then near you. A dungeon Huddle has no zone data for shows the zone and no tag.
 - **Send Message** and **Group Invite** work like the game's buttons. For a group, the invite button becomes **Ask to join**. Double-click a row to whisper, right-click for a menu, hover for the details (all dungeons, note, members).
 - **Role Check** at the bottom left while you're in a group: as leader or assistant, ask everyone to pick their role, like the button on the game's own listing tab.
 - Filters, sorting and the window position are saved.

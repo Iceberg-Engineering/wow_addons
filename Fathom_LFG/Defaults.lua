@@ -14,6 +14,7 @@ local function defaultFilters()
         activities = {},
         text = "",
         hideDelisted = true,
+        nearDungeon = false,
     }
 end
 ns.DefaultFilters = defaultFilters

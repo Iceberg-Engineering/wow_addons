@@ -2,6 +2,11 @@
 
 All notable changes to Huddle. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.4.0 (unreleased)
+
+- A **Zone** column shows the zone the group's leader (or the player) is in, as the game reports it. A tag in front of it says how near they are: **[D]** when the leader is in the dungeon's entrance zone or the zone next to it, **[me]** when they are in your own zone. Sort by Zone to get near the dungeon first, then near you, then the rest. Dungeons Huddle has no zone data for (a new one, say) show the zone and no tag. The window is a little wider to fit the column.
+- A **Near the dungeon only** filter hides groups whose leader is not near their dungeon. It is off by default and saved with the other filters.
+
 ## 0.3.0 (2026-11-25)
 
 - A **Role Check** button, like the one on the game's own listing tab. It shows at the bottom left of Huddle's window while you're in a group, on the list and on your listing page. The group leader or an assistant presses it to ask everyone to pick their role; for anyone else it is greyed out and says why.

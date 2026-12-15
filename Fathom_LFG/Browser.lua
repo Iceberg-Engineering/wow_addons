@@ -6,7 +6,7 @@ local _, ns = ...
 local UI, Core = ns.UI, ns.Core
 local color = UI.color
 
-local WIDTH, HEIGHT, PAD = 890, 548, 14
+local WIDTH, HEIGHT, PAD = 1030, 548, 14
 local SIDEBAR = 226
 -- Filter chips sit in a fixed grid so long labels can't push past the sidebar.
 local CHIP3 = math.floor((SIDEBAR - 2 * PAD - 8) / 3)
@@ -27,10 +27,16 @@ local COLUMNS = {
     { key = "class", title = "Class", x = 178, w = 36 },
     { key = "role", title = "Roles", x = 216, w = 58 },
     { key = "dungeon", title = "Dungeon", x = 278, w = 144 },
-    { key = "mood", title = "Mood", x = 426, w = 86 },
-    { key = "size", title = "Size", x = 516, w = 40, justify = "CENTER" },
-    { key = "age", title = "Listed", x = 560, w = 46, justify = "RIGHT" },
+    { key = "zone", title = "Zone", x = 426, w = 136 },
+    { key = "mood", title = "Mood", x = 566, w = 86 },
+    { key = "size", title = "Size", x = 656, w = 40, justify = "CENTER" },
+    { key = "age", title = "Listed", x = 700, w = 46, justify = "RIGHT" },
 }
+
+local ZONE_TAG = 28 -- room for the tag in front of the zone name
+local ZONE_TAGS = { dungeon = "[D]", me = "[me]" }
+local ZONE_TAG_COLORS = { dungeon = UI.GOOD, me = UI.ACCENT_HI }
+local ZONE_TAG_TIPS = { dungeon = "near the dungeon", me = "in your zone" }
 
 local ROLE_ATLAS = {
     tank = "groupfinder-icon-role-micro-tank",
@@ -258,6 +264,10 @@ local function showTooltip(owner, row)
         local mr, mg, mb = color(MOOD_COLORS[row.mood] or UI.INK)
         tip:AddLine(Core.MoodName(row.mood), mr, mg, mb)
     end
+    if row.area then
+        local near = Core.Near(row)
+        tip:AddLine("Leader in " .. row.area .. (near and (" (" .. ZONE_TAG_TIPS[near] .. ")") or ""), 0.75, 0.75, 0.75)
+    end
     if row.newPlayer then tip:AddLine("New player friendly", 0.5, 0.9, 0.5) end
     if row.delisted then tip:AddLine("No longer listed", 0.6, 0.6, 0.6) end
     if #row.activities > 0 then
@@ -337,9 +347,13 @@ local function makeRow(list, i)
         b.roleIcons[k] = t
     end
     b.dungeon = columnText(b, COLUMNS[5], "body", 12)
-    b.mood = columnText(b, COLUMNS[6], "body", 12)
-    b.size = columnText(b, COLUMNS[7], "mono", 11.5)
-    b.age = columnText(b, COLUMNS[8], "mono", 11)
+    -- The zone: a short tag first ([D] near the dungeon, [me] near me; text,
+    -- so it reads without telling the colours apart), then the zone name.
+    b.tag = columnText(b, { x = COLUMNS[6].x, w = ZONE_TAG }, "mono", 10.5)
+    b.zone = columnText(b, { x = COLUMNS[6].x + ZONE_TAG, w = COLUMNS[6].w - ZONE_TAG }, "body", 12)
+    b.mood = columnText(b, COLUMNS[7], "body", 12)
+    b.size = columnText(b, COLUMNS[8], "mono", 11.5)
+    b.age = columnText(b, COLUMNS[9], "mono", 11)
 
     b:SetScript("OnEnter", function(self)
         if not self.sel:IsShown() then self.hover:Show() end
@@ -410,6 +424,11 @@ local function paintRow(b, row)
 
     b.dungeon:SetText(row.activity)
     b.dungeon:SetTextColor(color(dim and UI.DIM or "73B3FF"))
+    local near = Core.Near(row)
+    b.tag:SetText(near and ZONE_TAGS[near] or "")
+    b.tag:SetTextColor(color(dim and UI.DIM or (near and ZONE_TAG_COLORS[near]) or UI.MUTED))
+    b.zone:SetText(row.area or "")
+    b.zone:SetTextColor(color(dim and UI.DIM or (near and UI.INK) or UI.MUTED))
     local mood = Core.MoodName(row.mood)
     b.mood:SetText(mood or "")
     b.mood:SetTextColor(color(dim and UI.DIM or (MOOD_COLORS[row.mood] or UI.MUTED)))
@@ -476,6 +495,7 @@ local function updateControls()
     if not frame.search:HasFocus() and frame.search:GetText() ~= (f.text or "") then frame.search:SetText(f.text or "") end
     frame.searchHint:SetShown(frame.search:GetText() == "" and not frame.search:HasFocus())
     frame.hideDelisted.refresh()
+    frame.nearDungeon.refresh()
 
     setEnabled(frame.searchButton, not ns.searching, "Waiting for the last search to answer.")
     frame.searchButton:setLabel(ns.searching and "Searching..." or "Search")
@@ -782,11 +802,19 @@ local function build()
         end)
     f.hideDelisted:SetPoint("TOPLEFT", PAD, y)
 
+    y = y - UI.px(30)
+    f.nearDungeon = UI.toggle(side, "Near the dungeon only", SIDEBAR - 2 * PAD, function() return filters().nearDungeon end,
+        function(on)
+            filters().nearDungeon = on
+            ns.Refresh()
+        end)
+    f.nearDungeon:SetPoint("TOPLEFT", PAD, y)
+
     local clear = UI.button(side, "Clear filters", function() ns.ResetFilters() end)
     clear:SetPoint("BOTTOMLEFT", PAD, 8)
     -- At the bigger text sizes the filters need more room: the window grows
     -- so Clear filters stays under them (the list gets the extra rows).
-    local sideNeeded = -y + f.hideDelisted:GetHeight() + 8 + clear:GetHeight() + 8
+    local sideNeeded = -y + f.nearDungeon:GetHeight() + 8 + clear:GetHeight() + 8
     f:SetHeight(math.max(HEIGHT, math.ceil(sideNeeded - (LIST_TOP + 6) + FOOTER)) + f.headerShift)
 
     -- List
