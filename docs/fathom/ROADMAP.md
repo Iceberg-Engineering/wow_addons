@@ -251,8 +251,8 @@ Linus wants Huddle (`Fathom_LFG`, and the standalone Huddle built from it) to sh
 
 | # | Item | Depends on | Status |
 | --- | --- | --- | --- |
-| H1 | **(Linus)** runs the probe's Huddle location check after a search in Huddle, in a zone with a dungeon entrance, and pastes the "Huddle location:" lines back; the findings go into DESIGN.md (Probe findings, "Huddle location check"). The check is built in `Fathom_Probe` | 1.4 | Not started (check built; in-game run pending) |
-| H2 | Huddle shows where each listed player is and the distance to the dungeon, sortable and filterable. Scope and design follow from H1's findings | H1 | Not started (waits on H1) |
+| H1 | **(Linus)** runs the probe's Huddle location check after a search in Huddle, in a zone with a dungeon entrance, and pastes the "Huddle location:" lines back; the findings go into DESIGN.md (Probe findings, "Huddle location check"). The check is built in `Fathom_Probe` | 1.4 | Done 2026-12-15: each member's zone (`areaName`) is readable, no position or distance; see DESIGN |
+| H2 | Huddle shows where each listed player is and the distance to the dungeon, sortable and filterable. Scope and design follow from H1's findings: the zone is there, a distance is not | H1 | Planning |
 
 ## Round 6: towards 1.0
 
