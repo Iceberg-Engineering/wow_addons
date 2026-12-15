@@ -1164,6 +1164,15 @@ local function suite(build)
         check(all:find("* Lead", 1, true) and all:find("Zap", 1, true), "tooltip lists the members, leader marked")
         check(all:find("Looking for: Tank", 1, true), "tooltip says which roles the group wants")
         check(all:find("The Deadmines", 1, true), "tooltip names the dungeon")
+        -- A secret full name: the dungeon line falls back to the short name.
+        W.activities[10].fullName = SECRET
+        local okTip = pcall(groupRow.scripts.OnEnter, groupRow)
+        check(okTip, "a secret dungeon full name doesn't break the tooltip")
+        local secretTip = tip:Text()
+        check(secretTip:find("Deadmines", 1, true) and not secretTip:find("The Deadmines", 1, true),
+            "a secret dungeon full name: the tooltip shows the short name")
+        W.activities[10].fullName = "The Deadmines"
+        groupRow.scripts.OnEnter(groupRow)
         check(all:find("Listed ", 1, true), "tooltip says how long it has been listed")
         check(all:find(ns.Core.MoodName(3), 1, true), "tooltip gives the group's mood")
         check(tip:IsShown() and tip.owner == groupRow, "and the tooltip shows, on the row")
@@ -1438,6 +1447,28 @@ local function suite(build)
         eq(draft.picks[12], true, "dungeons picked for the search are picked to list")
         eq(draft.roles.healer, true, "roles start from the game's saved roles")
         eq(LFGListingComment:GetParent(), page.noteHolder, "the game's note box moves into the page")
+
+        -- Level suggestions: a plain range shows; a secret one counts as none.
+        local function wcRow()
+            for _, r in ipairs(L.GetRows()) do if r.id == 12 then return r end end
+        end
+        W.activities[12].minLevelSuggestion, W.activities[12].maxLevelSuggestion = 20, 35
+        L.Render()
+        eq(wcRow().levels:GetText(), "20-35", "a dungeon row shows its level range")
+        W.activities[12].minLevelSuggestion = SECRET
+        local okLv = pcall(L.Render)
+        check(okLv, "a secret minimum level doesn't break the page")
+        eq(wcRow() and wcRow().levels:GetText(), "", "a secret minimum level: no range")
+        W.activities[12].minLevelSuggestion, W.activities[12].maxLevelSuggestion = 20, SECRET
+        okLv = pcall(L.Render)
+        check(okLv, "a secret maximum level doesn't break the page")
+        eq(wcRow() and wcRow().levels:GetText(), "20+", "a secret maximum level counts as none: the minimum only")
+        W.activities[12].minLevelSuggestion = SECRET
+        okLv = pcall(L.Render)
+        check(okLv, "both levels secret don't break the page")
+        eq(wcRow() and wcRow().levels:GetText(), "", "both levels secret: no range")
+        W.activities[12].minLevelSuggestion, W.activities[12].maxLevelSuggestion = nil, nil
+        L.Render()
         eq(page.post.enabled, false, "can't list without a mood")
         check(page.status:GetText():find("mood"), "says a mood is missing")
 
