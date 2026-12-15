@@ -680,6 +680,7 @@ local function locationChecks()
     local PREFIX = "Huddle location: "
     local sampleIds, sampleCount = {}, 0 -- result IDs by position, only passed as arguments
     local infoReturns = {}               -- what GetSearchResultInfo returned, by position
+    local leaderReturns = {}             -- what GetSearchResultLeaderInfo returned, by position
 
     -- Client error text with digit and hex runs masked, so no ID or map gets saved.
     local maskedError = maskedErrorText
@@ -790,6 +791,7 @@ local function locationChecks()
             if sampleCount == 0 then return "no search results" end
             local text, kept = callAll(sampleIds, sampleCount, fn, slot)
             if name == "GetSearchResultInfo" then infoReturns = kept end
+            if name == "GetSearchResultLeaderInfo" then leaderReturns = kept end
             return text
         end)
     end
@@ -850,6 +852,103 @@ local function locationChecks()
             end
             table.sort(names)
             return #names == 0 and "none" or table.concat(names, ",")
+        end)
+        -- The follow-up lines compare text inside the closures and record
+        -- only counts: is areaName a zone name or a subzone name?
+        local function plainText(v) return describeOne(v) == "string" and v or nil end
+        local function readString(tbl, key) -- tbl[key] when plain text, else nil
+            if not isReadable(describeOne(tbl)) then return nil end
+            return plainText(tbl[key])
+        end
+        local function callText(fn) -- a game function's plain-text return, else nil
+            if type(fn) ~= "function" then return nil end
+            local ok, ret = pcall(fn)
+            return ok and plainText(ret) or nil
+        end
+        line("leader areaName vs zone map names", function()
+            if sampleCount == 0 then return "no search results" end
+            if type(C_Map) ~= "table" or type(C_Map.GetMapInfo) ~= "function"
+                or type(C_Map.GetMapChildrenInfo) ~= "function" then return "missing" end
+            local mapType = type(Enum) == "table" and type(Enum.UIMapType) == "table" and Enum.UIMapType or nil
+            local zoneType = mapType and mapType.Zone
+            if describeOne(zoneType) ~= "number" then return "no zone map type" end
+            local names, zones, visited = {}, 0, 0
+            local function children(parentId, wantType, deep)
+                local ok, list = pcall(C_Map.GetMapChildrenInfo, parentId, wantType, deep)
+                if ok and isReadable(describeOne(list)) then return list end
+                return {}
+            end
+            local function walk(parentId, wantType, deep, cap, fn)
+                local list = children(parentId, wantType, deep)
+                for i = 1, math.min(#list, cap) do
+                    local entry = list[i]
+                    if isReadable(describeOne(entry)) then fn(entry) end
+                end
+            end
+            -- Continents under the cosmic map (946), then each one's zones; capped.
+            local continentType = mapType.Continent
+            if describeOne(continentType) == "number" then
+                walk(946, continentType, false, 20, function(continent)
+                    visited = visited + 1
+                    if describeOne(continent.mapID) ~= "number" then return end
+                    walk(continent.mapID, zoneType, true, 1000, function(zone)
+                        local name = readString(zone, "name")
+                        if name and zone.mapType == zoneType and name ~= "" and not names[name] then
+                            names[name] = true
+                            zones = zones + 1
+                        end
+                    end)
+                end)
+            end
+            if zones == 0 then return ("no zone maps (continents %d)"):format(visited) end
+            local matched, total = 0, 0
+            for i = 1, sampleCount do
+                local area = readString(leaderReturns[i], "areaName")
+                if area then
+                    total = total + 1
+                    if names[area] then matched = matched + 1 end
+                end
+            end
+            return ("zone-name match %d of %d (zone maps %d)"):format(matched, total, zones)
+        end)
+        line("own listing areaName vs real zone and subzone", function()
+            if sampleCount == 0 then return "no search results" end
+            local zone, sub = callText(GetRealZoneText), callText(_G.GetSubZoneText)
+            local own, zoneMatch, subMatch = 0, 0, 0
+            for i = 1, sampleCount do
+                local info = infoReturns[i]
+                if isReadable(describeOne(info)) and describeOne(info.hasSelf) == "boolean" and info.hasSelf == true then
+                    own = own + 1
+                    local area = readString(leaderReturns[i], "areaName")
+                    if area and zone and area == zone then zoneMatch = zoneMatch + 1 end
+                    if area and sub and area == sub then subMatch = subMatch + 1 end
+                end
+            end
+            if own == 0 then return "no own listing" end
+            return ("own listing %d: equals GetRealZoneText %d, equals GetSubZoneText %d"):format(own, zoneMatch, subMatch)
+        end)
+        line("activity mapID known to C_Map", function()
+            if sampleCount == 0 then return "no search results" end
+            if type(C_Map) ~= "table" or type(C_Map.GetMapInfo) ~= "function" then return "missing" end
+            if type(C_LFGList.GetActivityInfoTable) ~= "function" then return "no activity info (missing)" end
+            local known, unknown, doneIds, noId = 0, 0, {}, 0
+            for i = 1, sampleCount do
+                local info = infoReturns[i]
+                local listed = isReadable(describeOne(info)) and info.activityIDs or nil
+                local activityId = isReadable(describeOne(listed)) and listed[1] or nil
+                if describeOne(activityId) == "number" and not doneIds[activityId] then
+                    doneIds[activityId] = true
+                    local ok, activity = pcall(C_LFGList.GetActivityInfoTable, activityId)
+                    local mapId = ok and isReadable(describeOne(activity)) and activity.mapID or nil
+                    if describeOne(mapId) == "number" then
+                        local mok, mapInfo = pcall(C_Map.GetMapInfo, mapId)
+                        if mok and describeOne(mapInfo) == "table" then known = known + 1 else unknown = unknown + 1 end
+                    else
+                        noId = noId + 1
+                    end
+                end
+            end
+            return ("activities: C_Map knows the mapID %d, does not %d, no mapID %d"):format(known, unknown, noId)
         end)
     end
 
