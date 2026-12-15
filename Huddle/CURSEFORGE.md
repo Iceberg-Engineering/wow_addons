@@ -4,7 +4,7 @@ Not pasted: icon `media/icon-400.png` (400×400). Paste the Summary below and th
 
 ## Summary
 
-A better Looking For Group list: filter by level, role, dungeon, mood and class, and sort by any column.
+A better Looking For Group list: filter by level, role, dungeon, mood and class, see which leaders are in or near the dungeon, and sort by any column.
 
 ## Description
 

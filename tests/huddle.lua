@@ -211,33 +211,38 @@ local function suite(build)
         addPlayer(7, { name = "Unknown", area = "Westfall", activities = { 11 } })
         addPlayer(8, { name = "Unkhere", area = "Durotar", activities = { 11 } })
         local function row(id) return Core.ReadResult(id) end
+        local function near(id) return Core.Near(row(id), GetRealZoneText()) end
         eq(row(1).area, "Westfall", "the leader's zone is read")
-        eq(Core.Near(row(1)), "dungeon", "in the entrance zone")
-        eq(Core.Near(row(2)), "dungeon", "in a zone next to the entrance")
-        eq(Core.Near(row(3)), nil, "far from the dungeon")
-        eq(Core.Near(row(4)), "me", "in my zone")
-        eq(Core.Near(row(5)), nil, "no zone: unknown")
+        eq(near(1), "dungeon", "in the entrance zone")
+        eq(near(2), "dungeon", "in a zone next to the entrance")
+        eq(near(3), nil, "far from the dungeon")
+        eq(near(4), "here", "in my zone")
+        eq(near(5), nil, "no zone: unknown")
         eq(row(5).area, nil, "no zone text")
-        eq(Core.Near(row(6)), "dungeon", "a group, with its leader's zone (Wailing Caverns, Barrens)")
-        eq(Core.Near(row(7)), nil, "unknown dungeon: no tag")
+        eq(near(6), "dungeon", "a group, with its leader's zone (Wailing Caverns, Barrens)")
+        eq(near(7), nil, "unknown dungeon: no tag")
         eq(row(7).area, "Westfall", "unknown dungeon: zone still read")
-        eq(Core.Near(row(8)), "me", "unknown dungeon, but my zone")
+        eq(near(8), "here", "unknown dungeon, but my zone")
         W.zone = "Westfall"
-        eq(Core.Near(row(1)), "dungeon", "near the dungeon wins over near me")
+        eq(near(1), "dungeon", "near the dungeon wins over near me")
         W.zone = "Elwynn Forest"
-        eq(Core.Near(row(1)), "dungeon", "next to the dungeon, and in my zone")
+        eq(near(1), "dungeon", "next to the dungeon, and in my zone")
         W.zone = "Durotar"
         W.mapNames = nil
         ns.Zones.Reset()
-        eq(Core.Near(row(1)), nil, "no map names yet: unknown, no error")
+        eq(near(1), nil, "no map names yet: unknown, no error")
         W.mapNames = { [1436] = "Westfall", [1429] = "Elwynn Forest", [1431] = "Duskwood", [1413] = "The Barrens",
             [1411] = "Durotar" }
-        eq(Core.Near(row(1)), "dungeon", "names are looked up again when they were missing")
+        eq(near(1), nil, "a name that was missing is not asked for again at once")
+        Core.Invalidate()
+        eq(near(1), "dungeon", "but is looked up again with the next search")
 
         -- Hostile or odd zone text.
         local lead = W.results[4].players[1]
         lead.areaName = "Dur|cffff0000otar\n|r"
         eq(row(4).area, "Dur" .. "cffff0000otar" .. "r", "pipes and control characters are removed")
+        lead.areaName = "\194\160 Durotar\194\160\194\160"
+        eq(row(4).area, "Durotar", "no-break spaces are trimmed")
         lead.areaName = ("x"):rep(500)
         eq(#row(4).area, 64, "long text is cut")
         lead.areaName = ("\226\130\172"):rep(30)
@@ -262,6 +267,7 @@ local function suite(build)
         Core.Invalidate()
         local rows = Core.Collect()
         local function order(f, desc)
+            Core.Annotate(rows)
             local out = {}
             for _, r in ipairs(Core.Sort(Core.Filter(rows, f), "zone", desc)) do out[#out + 1] = r.name end
             return table.concat(out, ",")
@@ -494,6 +500,192 @@ local function suite(build)
     -- The window
     ---------------------------------------------------------------------------
 
+    -- The zone sort and filter in use: fresh searches, lockdown, a zone change,
+    -- a reload, the Forever client, secrets, GetMapInfo calls, the [in] tag.
+    local ZONE_NAMES = { [1436] = "Westfall", [1429] = "Elwynn Forest", [1431] = "Duskwood", [1413] = "The Barrens",
+        [1411] = "Durotar", [1412] = "Mulgore", [1440] = "Ashenvale", [1442] = "Stonetalon Mountains",
+        [1441] = "Thousand Needles", [1445] = "Dustwallow Marsh", [1434] = "Stranglethorn Vale" }
+    local function zoneWorld()
+        W.zone = "Durotar"
+        W.activities[10].mapID, W.activities[12].mapID = 36, 43 -- Deadmines, Wailing Caverns
+        W.mapNames = {}
+        for k, v in pairs(ZONE_NAMES) do W.mapNames[k] = v end
+        addPlayer(1, { name = "Atwest", area = "Westfall", activities = { 10 } })
+        addPlayer(2, { name = "Local", area = "Durotar", activities = { 10 } })
+        addPlayer(3, { name = "Elsewhere", area = "Ashenvale", activities = { 10 } })
+        addPlayer(4, { name = "Nozone", activities = { 10 } })
+    end
+    local function shownNames(B)
+        local out = {}
+        for _, r in ipairs(B.GetShown()) do out[#out + 1] = r.name end
+        return table.concat(out, ",")
+    end
+    local function tagFor(name)
+        for _, fr in ipairs(T.frames) do
+            if rawget(fr, "row") and fr.row.name == name and fr:IsShown() then return fr.tag:GetText() end
+        end
+    end
+
+    for _, forever in ipairs({ false, true }) do
+        local mode = forever and "Forever client: " or ""
+        start()
+        if forever then T.installForever() end
+        zoneWorld()
+        slash("")
+        local B, f = ns.Browser, ns.Browser.GetFrame()
+        local zh
+        for _, h in ipairs(f.headers) do if h.key == "zone" then zh = h end end
+        zh.scripts.OnClick(zh)
+        eq(shownNames(B), "Atwest,Local,Elsewhere,Nozone", mode .. "sorted by zone")
+        -- A fresh search keeps the sort and the filter.
+        f.searchButton.scripts.OnClick(f.searchButton)
+        W.results, W.order = {}, {}
+        addPlayer(5, { name = "Far2", area = "Mulgore", activities = { 10 } })
+        addPlayer(6, { name = "Near2", area = "Duskwood", activities = { 10 } })
+        addPlayer(7, { name = "Me2", area = "Durotar", activities = { 10 } })
+        fire("LFG_LIST_SEARCH_RESULTS_RECEIVED"); runTimers()
+        eq(shownNames(B), "Near2,Me2,Far2", mode .. "sort after a fresh search")
+        f.nearDungeon.scripts.OnClick(f.nearDungeon)
+        eq(shownNames(B), "Near2", mode .. "filter after a fresh search")
+        f.searchButton.scripts.OnClick(f.searchButton)
+        addPlayer(8, { name = "Near3", area = "Elwynn Forest", activities = { 10 } })
+        fire("LFG_LIST_SEARCH_RESULTS_RECEIVED"); runTimers()
+        eq(shownNames(B), "Near2,Near3", mode .. "filter after another search")
+        -- Lockdown, then combat ends.
+        W.lockdown, W.combat = true, true
+        fire("PLAYER_REGEN_DISABLED"); B.Render()
+        eq(#B.GetShown(), 0, mode .. "nothing shown while locked")
+        W.lockdown, W.combat = false, false
+        fire("PLAYER_REGEN_ENABLED"); runTimers(); B.Render()
+        eq(shownNames(B), "Near2,Near3", mode .. "sort and filter back after lockdown")
+        eq(ns.GetDB().sortKey, "zone", mode .. "sort kept")
+        eq(ns.GetDB().filters.nearDungeon, true, mode .. "filter kept")
+        -- Moving to another zone re-renders: the tag, sort and filter follow.
+        f.nearDungeon.scripts.OnClick(f.nearDungeon)
+        eq(tagFor("Me2"), "[here]", mode .. "in my zone")
+        W.zone = "Mulgore"
+        fire("ZONE_CHANGED_NEW_AREA"); runTimers()
+        eq(tagFor("Me2"), "", mode .. "after moving: no longer in my zone")
+        eq(tagFor("Far2"), "[here]", mode .. "after moving: the new zone is tagged")
+        eq(shownNames(B), "Near2,Near3,Far2,Me2", mode .. "after moving: re-sorted")
+        W.lockdown = true
+        fire("ZONE_CHANGED_NEW_AREA"); runTimers()
+        eq(#B.GetShown(), 0, mode .. "a zone change in lockdown reads nothing")
+        W.lockdown = false
+    end
+
+    for _, forever in ipairs({ false, true }) do
+        -- A reload with the zone sort and the filter saved.
+        start({ sortKey = "zone", filters = { nearDungeon = true } })
+        if forever then T.installForever() end
+        zoneWorld()
+        W.results[4].info.activityIDs = { 10 }
+        addPlayer(9, { name = "Nextdoor", area = "Duskwood", activities = { 10 } })
+        slash("")
+        eq(shownNames(ns.Browser), "Nextdoor,Atwest", (forever and "Forever client: " or "") .. "a saved filter and sort apply after a reload")
+    end
+
+    do
+        -- One zone name the game doesn't give: GetMapInfo is not asked on every call.
+        start()
+        zoneWorld()
+        W.mapNames[1445] = nil
+        for i = 10, 109 do addPlayer(i, { name = "P" .. i, area = (i % 2 == 0) and "Mulgore" or "Ashenvale", activities = { 12 } }) end
+        Core.Invalidate()
+        local rows = Core.Collect()
+        local calls, orig = 0, C_Map.GetMapInfo
+        C_Map.GetMapInfo = function(...) calls = calls + 1; return orig(...) end
+        Core.Annotate(rows)
+        Core.Sort(Core.Filter(rows, baseFilters()), "zone", false)
+        Core.Annotate(rows)
+        Core.Sort(Core.Filter(rows, baseFilters()), "zone", true)
+        C_Map.GetMapInfo = orig
+        check(calls <= 12, "GetMapInfo asked a handful of times, not per row (" .. calls .. ")")
+        local zc, oz = 0, GetRealZoneText
+        GetRealZoneText = function() zc = zc + 1; return oz() end
+        Core.Annotate(rows)
+        Core.Sort(Core.Filter(rows, baseFilters()), "zone", false)
+        GetRealZoneText = oz
+        eq(zc, 1, "GetRealZoneText read once per render")
+    end
+
+    do
+        -- Secret values.
+        start()
+        zoneWorld()
+        W.activities[10].mapID = SECRET
+        Core.ClearCache()
+        local ok, res = pcall(function() local r = Core.ReadResult(1); Core.Annotate({ r }); return r.near end)
+        check(ok, "a secret mapID doesn't error: " .. tostring(res))
+        eq(res, nil, "a secret mapID: unknown")
+        W.activities[10].mapID = 36
+        Core.ClearCache()
+        local oz = GetRealZoneText
+        GetRealZoneText = function() return SECRET end
+        local r2
+        ok, res = pcall(function() r2 = Core.ReadResult(2); Core.Annotate({ r2 }); return r2.near end)
+        GetRealZoneText = oz
+        check(ok, "a secret own zone doesn't error: " .. tostring(res))
+        eq(res, nil, "a secret own zone: not near me")
+        W.results[1].players[1].areaName = SECRET
+        W.results[1].players[1].name = SECRET
+        ok, res = pcall(Core.ReadResult, 1)
+        check(ok, "a secret zone and a secret name don't error")
+        check(ok and res and res.area == nil, "a secret zone and name: row kept (the name is the result's), zone unknown")
+        W.activities[10].fullName = SECRET
+        Core.ClearCache()
+        W.results[1].players[1].areaName = "Westfall"
+        ok, res = pcall(function() local r = Core.ReadResult(1); Core.Annotate({ r }); return r.near end)
+        check(ok, "a secret activity name doesn't error")
+        W.activities[10].fullName = "The Deadmines"
+        W.lockdown, W.lockdownTables = true, true
+        check(pcall(Core.Collect), "collecting while everything is secret doesn't error")
+        W.lockdown, W.lockdownTables = false, false
+    end
+
+    do
+        -- In the dungeon itself.
+        start()
+        zoneWorld()
+        W.mapNames[1431] = "Duskwood"
+        local function nearOf(area, acts)
+            addPlayer(50, { name = "Inside", area = area, activities = acts or { 10 } })
+            local r = Core.ReadResult(50)
+            Core.Annotate({ r })
+            return r.near
+        end
+        eq(nearOf("The Deadmines"), "in", "the dungeon's full name")
+        eq(nearOf("the deadmines"), "in", "any case")
+        eq(nearOf("Deadmines"), "in", "the short name")
+        eq(nearOf("The Deadmines (Heroic)"), "in", "a difficulty note")
+        eq(nearOf("Deadmines - Heroic"), "in", "a dash tail")
+        eq(nearOf("Wailing Caverns"), nil, "another dungeon's name: not in")
+        eq(nearOf("Wailing Caverns", { 12 }), "in", "the listing's own dungeon")
+        eq(nearOf("The Deadmines", { 10, 12 }), "in", "one of several dungeons")
+        W.activities[11].shortName = ""
+        Core.ClearCache()
+        eq(nearOf("", { 11 }), nil, "no zone text: unknown")
+        -- Sort and filter: in, near, here, the rest.
+        W.results, W.order = {}, {}
+        addPlayer(1, { name = "Atwest", area = "Westfall", activities = { 10 } })
+        addPlayer(2, { name = "Inside", area = "The Deadmines", activities = { 10 } })
+        addPlayer(3, { name = "Local", area = "Durotar", activities = { 10 } })
+        addPlayer(4, { name = "Elsewhere", area = "Ashenvale", activities = { 10 } })
+        Core.Invalidate()
+        local rows = Core.Collect()
+        Core.Annotate(rows)
+        local f = baseFilters()
+        local out = {}
+        for _, r in ipairs(Core.Sort(Core.Filter(rows, f), "zone", false)) do out[#out + 1] = r.name end
+        eq(table.concat(out, ","), "Inside,Atwest,Local,Elsewhere", "in the dungeon sorts above near it")
+        f.nearDungeon = true
+        out = {}
+        for _, r in ipairs(Core.Sort(Core.Filter(rows, f), "zone", false)) do out[#out + 1] = r.name end
+        eq(table.concat(out, ","), "Inside,Atwest", "Near the dungeon only keeps [in]")
+        slash("")
+        eq(tagFor("Inside"), "[in]", "the [in] tag")
+    end
+
     do
         -- The Zone column, its tags, the sort and the filter checkbox.
         start()
@@ -512,7 +704,7 @@ local function suite(build)
         eq(tag, "[D]", "near the dungeon: tag")
         eq(zone, "Westfall", "and the zone")
         tag, zone = tagOf("Local")
-        eq(tag, "[me]", "near me: tag")
+        eq(tag, "[here]", "in my zone: tag")
         tag, zone = tagOf("Elsewhere")
         eq(tag, "", "far: no tag")
         eq(zone, "Ashenvale", "far: the zone")
