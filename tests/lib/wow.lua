@@ -2924,10 +2924,12 @@ function T.reset()
         return y, x, 0, instance
     end
     -- GetRealZoneText(instanceMapID): the instance's zone name, W.instanceZones[id]
-    -- ("" when unknown); W.instanceZoneError makes it raise.
+    -- ("" when unknown); W.instanceZoneError makes it raise; W.instanceZoneIgnoresArg
+    -- answers with the player's zone, as a client that ignores the argument would.
     _G.GetRealZoneText = function(id)
         if id ~= nil then
             if W.instanceZoneError then error("bad instance map") end
+            if W.instanceZoneIgnoresArg then return W.zone or "Elwynn Forest" end -- a client that reads no argument
             return W.instanceZones and W.instanceZones[id] or ""
         end
         return W.zone or "Elwynn Forest"
