@@ -224,6 +224,29 @@ local function bool(v)
     return v and true or false
 end
 
+local AREA_MAX = 64
+
+-- The leader's zone text, from another player's client: text only, no
+-- control characters or "|" (game markup), at most AREA_MAX bytes (cut at a
+-- character boundary), or nil when it is missing, empty or not text.
+local function cleanArea(v)
+    if isSecret(v) or type(v) ~= "string" then return nil end -- secret-ok: checked first
+    local s = v:gsub("[%c|]", ""):gsub("^%s+", ""):gsub("%s+$", "")
+    if #s > AREA_MAX then
+        s = s:sub(1, AREA_MAX)
+        -- Drop a UTF-8 character that the cut left half there.
+        local i = #s
+        while i > 1 and s:byte(i) >= 0x80 and s:byte(i) < 0xC0 do i = i - 1 end
+        local lead = s:byte(i)
+        local need = lead >= 0xF0 and 4 or lead >= 0xE0 and 3 or lead >= 0xC0 and 2 or 1
+        if i + need - 1 > #s then s = s:sub(1, i - 1) end
+        s = s:gsub("%s+$", "")
+    end
+    if s == "" then return nil end
+    return s
+end
+Core.CleanArea = cleanArea
+
 -- One search result as a plain table, or nil if it can't be read.
 function Core.ReadResult(id)
     local result = C_LFGList.GetSearchResultInfo(id)
@@ -240,6 +263,7 @@ function Core.ReadResult(id)
     else
         who = C_LFGList.GetSearchResultLeaderInfo(id)
     end
+    local area = who and cleanArea(who.areaName)
     if who and (isSecret(who.level) or isSecret(who.classFilename) or isSecret(who.name)) then who = nil end -- secret-ok: checked first
 
     local row = {
@@ -247,6 +271,8 @@ function Core.ReadResult(id)
         name = result.leaderName or (who and who.name) or nil, -- secret-ok: checked first
         level = who and who.level or nil, -- secret-ok: checked first
         class = who and who.classFilename or nil, -- secret-ok: checked first
+        area = area, -- the leader's zone, or nil when unknown
+        areaLower = area and area:lower() or nil,
         solo = solo,
         size = size,
         mood = (not isSecret(result.generalPlaystyle)) and result.generalPlaystyle or nil, -- secret-ok: checked first
@@ -311,6 +337,29 @@ function Core.ReadResult(id)
     end
     row.activityLower = row.activity:lower()
     return row
+end
+
+-- How near the leader is, from zone names only (the game gives no position):
+-- "dungeon" when the leader's zone is the zone of one of the listing's
+-- dungeon entrances or next to it, "me" when it is the zone you are in,
+-- nil when neither or unknown. Near the dungeon wins. The only place that
+-- decides this; if areaName turns out to be a subzone, change it here.
+function Core.Near(row)
+    local zone = row.areaLower
+    if not zone then return nil end
+    for _, a in ipairs(row.activities) do
+        local info = Core.ActivityInfo(a)
+        local map = info and info.mapID
+        if type(map) == "number" and not isSecret(map) then -- secret-ok: checked first
+            local set = ns.Zones.NearDungeon(map)
+            if set and set[zone] then return "dungeon" end
+        end
+    end
+    local here = GetRealZoneText and GetRealZoneText()
+    if type(here) == "string" and not isSecret(here) and here ~= "" and here:lower() == zone then -- secret-ok: checked first
+        return "me"
+    end
+    return nil
 end
 
 -- The people in a listing (for the tooltip): { {name, level, class, role}, ... }.
@@ -386,7 +435,7 @@ end
 Core.AnyTrue = anyTrue
 
 -- Does a row pass the filters? f = {show, minLevel, maxLevel, roles, moods,
--- classes, activities, text, hideDelisted}. Your own listing always shows.
+-- classes, activities, text, hideDelisted, nearDungeon}. Your own listing always shows.
 function Core.Matches(row, f, text)
     if row.self then return true end
     if f.hideDelisted and row.delisted then return false end
@@ -424,6 +473,8 @@ function Core.Matches(row, f, text)
         end
         if not ok then return false end
     end
+
+    if f.nearDungeon and Core.Near(row) ~= "dungeon" then return false end
 
     text = text or Core.FilterText(f)
     if text ~= "" then
@@ -475,6 +526,13 @@ Core.SORT_KEYS = {
     class = function(r) return r.class and Core.ClassName(r.class):lower() or nil end,
     role = function(r) local k = roleRank(r); return k < 4 and k or nil end,
     dungeon = function(r) return r.activity ~= "" and r.activityLower or nil end,
+    -- Near the dungeon, then near me, then the rest, then by zone name; no
+    -- zone sorts last.
+    zone = function(r)
+        if not r.areaLower then return nil end
+        local near = Core.Near(r)
+        return (near == "dungeon" and "1" or near == "me" and "2" or "3") .. r.areaLower
+    end,
     mood = function(r) return r.mood end,
     size = function(r) return r.size end,
     age = function(r) return r.listedAt and -r.listedAt end, -- older = larger

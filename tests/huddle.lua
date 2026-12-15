@@ -84,7 +84,7 @@ local function suite(build)
             players = { {
                 name = o.name, level = o.level or 36, classFilename = o.class or "WARRIOR", isLeader = true,
                 lfgRoles = { tank = o.tank or false, healer = o.healer or false, dps = o.dps ~= false },
-                assignedRole = "DAMAGER",
+                assignedRole = "DAMAGER", areaName = o.area,
             } },
             counts = { TANK = 0, HEALER = 0, DAMAGER = 1, NOROLE = 0, TANK_REMAINING = 1, HEALER_REMAINING = 1, DAMAGER_REMAINING = 2 },
         }
@@ -95,7 +95,7 @@ local function suite(build)
     local function addGroup(id, o)
         local players = {}
         for i, m in ipairs(o.members) do
-            players[i] = { name = m[1], level = m[2], classFilename = m[3], assignedRole = m[4], isLeader = i == 1,
+            players[i] = { name = m[1], level = m[2], classFilename = m[3], assignedRole = m[4], isLeader = i == 1, areaName = i == 1 and o.area or nil,
                 lfgRoles = { tank = false, healer = false, dps = true } }
         end
         W.results[id] = {
@@ -185,6 +185,115 @@ local function suite(build)
         W.lockdown = false
         eq(Core.ReadResult(99), nil, "unknown result")
         eq(#Core.Collect(), 2, "collects every readable result")
+    end
+
+    ---------------------------------------------------------------------------
+    -- The leader's zone, near the dungeon, near me
+    ---------------------------------------------------------------------------
+
+    do
+        start()
+        W.zone = "Durotar"
+        W.activities[10].mapID, W.activities[12].mapID = 36, 43 -- Deadmines, Wailing Caverns
+        W.mapNames = { [1436] = "Westfall", [1429] = "Elwynn Forest", [1431] = "Duskwood", [1413] = "The Barrens",
+            [1411] = "Durotar", [1412] = "Mulgore", [1440] = "Ashenvale", [1442] = "Stonetalon Mountains",
+            [1441] = "Thousand Needles", [1445] = "Dustwallow Marsh" }
+        local counts = { TANK_REMAINING = 1, HEALER_REMAINING = 1, DAMAGER_REMAINING = 1 }
+        -- Deadmines (10): the entrance is in Westfall.
+        addPlayer(1, { name = "Atwest", area = "Westfall", activities = { 10 } })
+        addPlayer(2, { name = "Nextdoor", area = "Duskwood", activities = { 10 } })
+        addPlayer(3, { name = "Faraway", area = "The Barrens", activities = { 10 } })
+        addPlayer(4, { name = "Local", area = "Durotar", activities = { 10 } })
+        addPlayer(5, { name = "Nowhere", activities = { 10 } })
+        addGroup(6, { members = { { "Grplead", 30, "MAGE", "DAMAGER" }, { "B", 30, "MAGE", "DAMAGER" } },
+            activities = { 12 }, mood = 2, area = "The Barrens", counts = counts })
+        -- A dungeon the table doesn't have (id 11 has no map ID).
+        addPlayer(7, { name = "Unknown", area = "Westfall", activities = { 11 } })
+        addPlayer(8, { name = "Unkhere", area = "Durotar", activities = { 11 } })
+        local function row(id) return Core.ReadResult(id) end
+        eq(row(1).area, "Westfall", "the leader's zone is read")
+        eq(Core.Near(row(1)), "dungeon", "in the entrance zone")
+        eq(Core.Near(row(2)), "dungeon", "in a zone next to the entrance")
+        eq(Core.Near(row(3)), nil, "far from the dungeon")
+        eq(Core.Near(row(4)), "me", "in my zone")
+        eq(Core.Near(row(5)), nil, "no zone: unknown")
+        eq(row(5).area, nil, "no zone text")
+        eq(Core.Near(row(6)), "dungeon", "a group, with its leader's zone (Wailing Caverns, Barrens)")
+        eq(Core.Near(row(7)), nil, "unknown dungeon: no tag")
+        eq(row(7).area, "Westfall", "unknown dungeon: zone still read")
+        eq(Core.Near(row(8)), "me", "unknown dungeon, but my zone")
+        W.zone = "Westfall"
+        eq(Core.Near(row(1)), "dungeon", "near the dungeon wins over near me")
+        W.zone = "Elwynn Forest"
+        eq(Core.Near(row(1)), "dungeon", "next to the dungeon, and in my zone")
+        W.zone = "Durotar"
+        W.mapNames = nil
+        ns.Zones.Reset()
+        eq(Core.Near(row(1)), nil, "no map names yet: unknown, no error")
+        W.mapNames = { [1436] = "Westfall", [1429] = "Elwynn Forest", [1431] = "Duskwood", [1413] = "The Barrens",
+            [1411] = "Durotar" }
+        eq(Core.Near(row(1)), "dungeon", "names are looked up again when they were missing")
+
+        -- Hostile or odd zone text.
+        local lead = W.results[4].players[1]
+        lead.areaName = "Dur|cffff0000otar\n|r"
+        eq(row(4).area, "Dur" .. "cffff0000otar" .. "r", "pipes and control characters are removed")
+        lead.areaName = ("x"):rep(500)
+        eq(#row(4).area, 64, "long text is cut")
+        lead.areaName = ("\226\130\172"):rep(30)
+        local cut = row(4).area
+        check(#cut <= 64 and #cut % 3 == 0, "a cut never leaves half a character")
+        for _, bad in ipairs({ "", "   ", 12, true, {}, "|\n" }) do
+            lead.areaName = bad
+            eq(row(4).area, nil, "unknown zone: " .. type(bad) .. " " .. tostring(type(bad) == "string" and #bad or bad))
+        end
+        lead.areaName = SECRET
+        eq(row(4).area, nil, "a secret zone is unknown")
+        check(row(4) ~= nil, "a secret zone leaves the row")
+        lead.areaName = "Durotar"
+        W.lockdown = true
+        eq(Core.Collect(), nil, "nothing read while locked")
+        W.lockdown = false
+
+        -- Sorting: near the dungeon, near me, the rest, no zone last.
+        ns.Zones.Reset()
+        W.mapNames = { [1436] = "Westfall", [1429] = "Elwynn Forest", [1431] = "Duskwood", [1413] = "The Barrens",
+            [1411] = "Durotar" }
+        Core.Invalidate()
+        local rows = Core.Collect()
+        local function order(f, desc)
+            local out = {}
+            for _, r in ipairs(Core.Sort(Core.Filter(rows, f), "zone", desc)) do out[#out + 1] = r.name end
+            return table.concat(out, ",")
+        end
+        local f = baseFilters()
+        eq(order(f, false), "Nextdoor,Grplead,Atwest,Local,Unkhere,Faraway,Unknown,Nowhere",
+            "dungeon, me, rest by zone name, no zone last")
+        eq(order(f, true), "Unknown,Faraway,Local,Unkhere,Atwest,Grplead,Nextdoor,Nowhere",
+            "descending reverses it, no zone still last")
+        check(Core.SORT_KEYS.zone, "zone is a sort key")
+
+        -- The filter.
+        f.nearDungeon = true
+        eq(order(f, false), "Nextdoor,Grplead,Atwest", "only groups near their dungeon")
+        W.results[5].info.hasSelf = true
+        Core.Invalidate()
+        rows = Core.Collect()
+        eq(order(f, false), "Nowhere,Nextdoor,Grplead,Atwest", "your own listing always shows")
+    end
+
+    do
+        -- The filter is saved with the others, and old files load.
+        start({ filters = { show = "all", hideDelisted = true } })
+        eq(ns.GetDB().filters.nearDungeon, false, "an old saved file: filter off")
+        start({ filters = { nearDungeon = "yes" } })
+        eq(ns.GetDB().filters.nearDungeon, false, "a bad saved value: off")
+        start({ filters = { nearDungeon = true } })
+        eq(ns.GetDB().filters.nearDungeon, true, "a saved filter is kept")
+        eq(build.saved().filters.nearDungeon, true, "and lives in the saved variables")
+        ns.ResetFilters()
+        eq(ns.GetDB().filters.nearDungeon, false, "Clear filters turns it off")
+        eq(ns.DefaultFilters().nearDungeon, false, "off by default")
     end
 
     ---------------------------------------------------------------------------
@@ -384,6 +493,46 @@ local function suite(build)
     ---------------------------------------------------------------------------
     -- The window
     ---------------------------------------------------------------------------
+
+    do
+        -- The Zone column, its tags, the sort and the filter checkbox.
+        start()
+        W.zone = "Durotar"
+        W.activities[10].mapID, W.activities[12].mapID = 36, 43 -- Deadmines, Wailing Caverns
+        W.mapNames = { [1436] = "Westfall", [1429] = "Elwynn Forest", [1431] = "Duskwood", [1411] = "Durotar" }
+        addPlayer(1, { name = "Atwest", area = "Westfall", activities = { 10 } })
+        addPlayer(2, { name = "Local", area = "Durotar", activities = { 10 } })
+        addPlayer(3, { name = "Elsewhere", area = "Ashenvale", activities = { 10 } })
+        addPlayer(4, { name = "Nozone", activities = { 10 } })
+        slash("")
+        local B = ns.Browser
+        local f = B.GetFrame()
+        local function tagOf(name) local fr = rowFor(name); return fr.tag:GetText(), fr.zone:GetText() end
+        local tag, zone = tagOf("Atwest")
+        eq(tag, "[D]", "near the dungeon: tag")
+        eq(zone, "Westfall", "and the zone")
+        tag, zone = tagOf("Local")
+        eq(tag, "[me]", "near me: tag")
+        tag, zone = tagOf("Elsewhere")
+        eq(tag, "", "far: no tag")
+        eq(zone, "Ashenvale", "far: the zone")
+        tag, zone = tagOf("Nozone")
+        eq(tag .. zone, "", "unknown zone: empty")
+        local zoneHeader
+        for _, h in ipairs(f.headers) do if h.key == "zone" then zoneHeader = h end end
+        check(zoneHeader ~= nil, "a Zone column header")
+        zoneHeader.scripts.OnClick(zoneHeader)
+        local names = {}
+        for _, r in ipairs(B.GetShown()) do names[#names + 1] = r.name end
+        eq(table.concat(names, ","), "Atwest,Local,Elsewhere,Nozone", "Zone header: dungeon, me, rest, unknown last")
+        eq(ns.GetDB().sortKey, "zone", "the sort is saved")
+        f.nearDungeon.scripts.OnClick(f.nearDungeon)
+        eq(#B.GetShown(), 1, "Near the dungeon only hides the rest")
+        eq(ns.GetDB().filters.nearDungeon, true, "and is saved")
+        eq(f.count:GetText(), "1 shown (3 hidden by filters)", "the count says so")
+        slash("clear")
+        eq(#B.GetShown(), 4, "Clear filters shows them again")
+    end
 
     do
         start()

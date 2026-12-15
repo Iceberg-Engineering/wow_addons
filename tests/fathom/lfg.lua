@@ -44,6 +44,23 @@ T.eq((ns.UI.textBox(UIParent, 80):GetFont()), STANDARD_TEXT_FONT, "text box fall
 T.eq((ns.UI.numberBox(UIParent, 40):GetFont()), STANDARD_TEXT_FONT, "number box falls back too")
 T.world.refusedFonts[F.theme.fonts.body] = nil
 T.world.refusedFonts[F.theme.fonts.mono] = nil
+-- Roadmap H2: the zone data is part of the module, and the near-the-dungeon
+-- filter is a default that is not saved until changed.
+T.check(ns.Zones and ns.Zones.ENTRANCES[43], "the zone data is loaded with the module")
+T.eq(ns.GetDB().filters.nearDungeon, false, "near the dungeon only: off by default")
+T.world.activities[12].mapID = 43 -- Wailing Caverns
+T.world.mapNames = { [1413] = "The Barrens", [1411] = "Durotar" }
+T.world.zone = "Durotar"
+T.world.results[1] = { info = { leaderName = "Lead", numMembers = 1, isDelisted = false, activityIDs = { 12 },
+    hasSelf = false, comment = "", age = 10 },
+    players = { { name = "Lead", level = 20, classFilename = "MAGE", isLeader = true, areaName = "The Barrens",
+        lfgRoles = { dps = true } } } }
+T.eq(ns.Core.Near(ns.Core.ReadResult(1)), "dungeon", "Wailing Caverns with its leader in the Barrens: near the dungeon")
+T.world.zone = "Teldrassil"
+T.world.results[1].players[1].areaName = "Teldrassil"
+T.eq(ns.Core.Near(ns.Core.ReadResult(1)), "me", "the leader in my zone: near me")
+T.world.results[1] = nil
+T.world.activities[12].mapID = nil
 T.fire("PLAYER_LOGOUT")
 T.saveVariables("FathomDB", "FathomCharDB")
 local saved = T.world.sv.FathomDB.global.LFG

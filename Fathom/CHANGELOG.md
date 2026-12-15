@@ -2,6 +2,13 @@
 
 All notable changes to Fathom. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.5.0 (unreleased)
+
+### Looking For Group (Huddle)
+
+- A **Zone** column shows the zone the group's leader (or the player) is in, as the game reports it. A tag in front of it says how near they are: **[D]** when the leader is in the dungeon's entrance zone or the zone next to it, **[me]** when they are in your own zone. Sort by Zone to get near the dungeon first, then near you, then the rest. Dungeons Huddle has no zone data for (a new one, say) show the zone and no tag. The window is a little wider to fit the column.
+- A **Near the dungeon only** filter hides groups whose leader is not near their dungeon. It is off by default and saved with the other filters.
+
 ## 0.4.0 (2026-12-14)
 
 ### Unit frames

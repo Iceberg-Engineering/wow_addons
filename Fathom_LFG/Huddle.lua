@@ -68,6 +68,7 @@ function ns.GetDB()
         for _, k in ipairs({ "minLevel", "maxLevel" }) do
             if f[k] ~= nil and type(f[k]) ~= "number" then f[k] = nil end
         end
+        if type(f.nearDungeon) ~= "boolean" then f.nearDungeon = false end
         if type(f.text) ~= "string" then f.text = "" end
         if f.show ~= "all" and f.show ~= "players" and f.show ~= "groups" then f.show = "all" end
         db.filters = f
