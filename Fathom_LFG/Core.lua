@@ -77,11 +77,25 @@ function Core.ActivityInfo(id)
     return activityCache[id] or nil
 end
 
+-- A text or number field of an activity as plain, or nil: a secret value,
+-- or one of the wrong kind or empty, is no value at all.
+local function plainText(v)
+    if isSecret(v) or type(v) ~= "string" or v == "" then return nil end -- secret-ok: checked first
+    return v
+end
+local function plainNumber(v)
+    if isSecret(v) or type(v) ~= "number" then return 0 end -- secret-ok: checked first
+    return v
+end
+function Core.ActivityNumber(id, field)
+    local info = Core.ActivityInfo(id)
+    return info and plainNumber(info[field]) or 0
+end
+
 function Core.ActivityName(id)
     local info = Core.ActivityInfo(id)
     if not info then return "?" end
-    if info.shortName and info.shortName ~= "" then return info.shortName end
-    return info.fullName or "?"
+    return plainText(info.shortName) or plainText(info.fullName) or "?"
 end
 
 -- Lists of categories and activities change only when the game says so
@@ -121,7 +135,7 @@ local function orderedActivities(list)
     for i, id in ipairs(list) do copy[i] = id end
     table.sort(copy, function(a, b)
         local ia, ib = Core.ActivityInfo(a), Core.ActivityInfo(b)
-        local oa, ob = ia and ia.orderIndex or 0, ib and ib.orderIndex or 0
+        local oa, ob = Core.ActivityNumber(a, "orderIndex"), Core.ActivityNumber(b, "orderIndex")
         if oa ~= ob then return oa < ob end
         local na, nb = Core.ActivityName(a), Core.ActivityName(b)
         if na ~= nb then return na < nb end
@@ -149,8 +163,9 @@ local function levelFiltered(list)
     local out = {}
     for _, id in ipairs(list) do
         local info = Core.ActivityInfo(id)
-        local tooLow = info and (info.minLevelSuggestion or 0) > 0 and info.minLevelSuggestion > level
-        local tooHigh = info and (info.maxLevelSuggestion or 0) > 0 and info.maxLevelSuggestion < level
+        local minL, maxL = Core.ActivityNumber(id, "minLevelSuggestion"), Core.ActivityNumber(id, "maxLevelSuggestion")
+        local tooLow = info and minL > 0 and minL > level
+        local tooHigh = info and maxL > 0 and maxL < level
         if listed[id] or not (tooLow or tooHigh) then out[#out + 1] = id end
     end
     return out
@@ -341,7 +356,8 @@ function Core.ReadResult(id)
     local max = 0
     for _, a in ipairs(acts) do
         local ainfo = Core.ActivityInfo(a)
-        if ainfo and (ainfo.maxNumPlayers or 0) > max then max = ainfo.maxNumPlayers end
+        local players = ainfo and Core.ActivityNumber(a, "maxNumPlayers") or 0
+        if players > max then max = players end
     end
     row.max = max > 0 and max or nil
     if #acts == 1 then
@@ -385,7 +401,10 @@ local function namesOf(id)
         local map = info.mapID
         if GetRealZoneText and type(map) == "number" and not isSecret(map) then -- secret-ok: checked first
             local ok, zone = pcall(GetRealZoneText, map)
-            if ok then add(zone) end
+            -- A client that ignores the argument answers with your own zone:
+            -- that is no dungeon name.
+            local own = GetRealZoneText()
+            if ok and plainText(zone) and not (plainText(own) and plainName(own) == plainName(zone)) then add(zone) end
         end
     end
     activityNames[id] = { info = info, set = set }
@@ -558,7 +577,8 @@ function Core.Matches(row, f, text)
             for _, id in ipairs(row.activities) do
                 hay = hay .. "\n" .. Core.ActivityName(id):lower()
                 local info = Core.ActivityInfo(id)
-                if info and info.fullName then hay = hay .. "\n" .. info.fullName:lower() end
+                local full = info and plainText(info.fullName)
+                if full then hay = hay .. "\n" .. full:lower() end
             end
             row.hay = hay
         end
@@ -839,8 +859,7 @@ function Core.CheckListing(draft)
     if Core.InHomeGroup() then
         local size = groupSize()
         for _, id in ipairs(ids) do
-            local info = Core.ActivityInfo(id)
-            local max = info and info.maxNumPlayers or 0
+            local max = Core.ActivityNumber(id, "maxNumPlayers")
             if max > 0 and max <= size then
                 return false, ("Your group is already full for %s."):format(Core.ActivityName(id))
             end

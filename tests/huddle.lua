@@ -690,18 +690,47 @@ local function suite(build)
         W.instanceZoneError = nil
         W.activities[10].mapID = 36
         Core.ClearCache()
+        -- A client that ignores the argument answers with your own zone: no
+        -- false [in] for a leader standing in it.
+        W.instanceZoneIgnoresArg = true
+        W.zone = "Durotar"
+        Core.ClearCache()
+        local here = Core.Near((function() addPlayer(52, { name = "Samezone", area = "Durotar", activities = { 10 } }); return Core.ReadResult(52) end)(), "Durotar")
+        eq(here, "here", "a client that ignores the argument: your zone stays [here], not [in]")
+        W.zone = "durotar"
+        Core.ClearCache()
+        eq(Core.Near(Core.ReadResult(52), "durotar"), "here", "the same, whatever the case")
+        W.instanceZoneIgnoresArg = nil
+        W.zone = "Durotar"
+        Core.ClearCache()
         -- No zone text, and a note-only name, are never "in".
         W.activities[11].fullName = "(Heroic)"
         Core.ClearCache()
         eq(nearOf("(Heroic)", { 11 }), nil, "a name that is only a note is skipped")
         W.activities[11].fullName = "The Drowned City"
         Core.ClearCache()
+        -- A secret name or size never reaches a comparison.
+        W.activities[11].shortName = SECRET
+        Core.ClearCache()
+        eq(Core.ActivityName(11), "The Drowned City", "a secret short name falls back to the full name")
+        W.activities[11].fullName = SECRET
+        eq(Core.ActivityName(11), "?", "both names secret: the placeholder")
+        W.activities[11].fullName, W.activities[11].shortName = "The Drowned City", ""
+        W.activities[11].maxNumPlayers = SECRET
+        W.activities[11].orderIndex = SECRET
+        Core.ClearCache()
+        eq(Core.ActivityNumber(11, "maxNumPlayers"), 0, "a secret size counts as unknown")
+        addPlayer(53, { name = "Sized", area = "Westfall", activities = { 11 } })
+        local okSize, sized = pcall(Core.ReadResult, 53)
+        check(okSize and sized and sized.max == nil, "a secret size: the row is read without one")
+        check(pcall(Core.Activities, 2), "a secret order index doesn't break the dungeon list")
+        W.activities[11].maxNumPlayers, W.activities[11].orderIndex = 5, 1
         -- Both activity names secret: the row is still read.
         W.activities[11].fullName, W.activities[11].shortName = SECRET, SECRET
         Core.ClearCache()
         addPlayer(51, { name = "Secretive", area = "Westfall", activities = { 11 } })
         local okRead, secretive = pcall(Core.ReadResult, 51)
-        check(okRead and secretive and secretive.activity == "", "both names secret: the row is read, dungeon text empty")
+        check(okRead and secretive and secretive.activity == "?", "both names secret: the row is read, with the placeholder")
         W.activities[11].fullName, W.activities[11].shortName = "The Drowned City", ""
         Core.ClearCache()
         -- Sort and filter: in, near, here, the rest.
