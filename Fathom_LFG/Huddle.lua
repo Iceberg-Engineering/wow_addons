@@ -356,6 +356,7 @@ events:RegisterEvent("GROUP_ROSTER_UPDATE")
 events:RegisterEvent("PARTY_LEADER_CHANGED") -- who may start a role check
 events:RegisterEvent("PLAYER_LEVEL_UP")
 events:RegisterEvent("CVAR_UPDATE")
+events:RegisterEvent("ZONE_CHANGED_NEW_AREA") -- your zone is part of "in your zone"
 events:RegisterEvent("PLAYER_REGEN_ENABLED") -- the listing page can borrow the note box again
 events:SetScript("OnEvent", function(_, event, arg1)
     if event == "ADDON_LOADED" then

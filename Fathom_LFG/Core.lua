@@ -225,13 +225,27 @@ local function bool(v)
 end
 
 local AREA_MAX = 64
+local NBSP = "\194\160" -- a no-break space (UTF-8)
+
+-- Spaces and no-break spaces off both ends.
+local function trimSpace(s)
+    local changed = true
+    while changed do
+        changed = false
+        local t = s:gsub("^%s+", ""):gsub("%s+$", "")
+        if t:sub(1, 2) == NBSP then t = t:sub(3) end
+        if t:sub(-2) == NBSP then t = t:sub(1, -3) end
+        if t ~= s then s, changed = t, true end
+    end
+    return s
+end
 
 -- The leader's zone text, from another player's client: text only, no
 -- control characters or "|" (game markup), at most AREA_MAX bytes (cut at a
 -- character boundary), or nil when it is missing, empty or not text.
 local function cleanArea(v)
     if isSecret(v) or type(v) ~= "string" then return nil end -- secret-ok: checked first
-    local s = v:gsub("[%c|]", ""):gsub("^%s+", ""):gsub("%s+$", "")
+    local s = trimSpace(v:gsub("[%c|]", ""))
     if #s > AREA_MAX then
         s = s:sub(1, AREA_MAX)
         -- Drop a UTF-8 character that the cut left half there.
@@ -240,7 +254,7 @@ local function cleanArea(v)
         local lead = s:byte(i)
         local need = lead >= 0xF0 and 4 or lead >= 0xE0 and 3 or lead >= 0xC0 and 2 or 1
         if i + need - 1 > #s then s = s:sub(1, i - 1) end
-        s = s:gsub("%s+$", "")
+        s = trimSpace(s)
     end
     if s == "" then return nil end
     return s
@@ -339,27 +353,71 @@ function Core.ReadResult(id)
     return row
 end
 
--- How near the leader is, from zone names only (the game gives no position):
--- "dungeon" when the leader's zone is the zone of one of the listing's
--- dungeon entrances or next to it, "me" when it is the zone you are in,
--- nil when neither or unknown. Near the dungeon wins. The only place that
--- decides this; if areaName turns out to be a subzone, change it here.
-function Core.Near(row)
-    local zone = row.areaLower
-    if not zone then return nil end
-    for _, a in ipairs(row.activities) do
-        local info = Core.ActivityInfo(a)
-        local map = info and info.mapID
-        if type(map) == "number" and not isSecret(map) then -- secret-ok: checked first
-            local set = ns.Zones.NearDungeon(map)
-            if set and set[zone] then return "dungeon" end
+-- A dungeon's name as a zone name may spell it: lower case, without a
+-- "(Heroic)" style note or a " - ..." tail, and without a leading "the".
+local function plainName(text)
+    local t = text:lower():gsub("%b()", ""):gsub("%s+%-.*$", ""):gsub("^%s+", ""):gsub("%s+$", "")
+    return (t:gsub("^the%s+", ""))
+end
+
+-- The plain names of an activity (full and short), or an empty list.
+local activityNames = {}
+local function namesOf(id)
+    local info = Core.ActivityInfo(id)
+    local kept = activityNames[id]
+    if kept and kept.info == info then return kept.set end
+    local set = {}
+    if info then
+        for _, v in ipairs({ info.fullName, info.shortName }) do
+            if type(v) == "string" and not isSecret(v) and v ~= "" then -- secret-ok: checked first
+                set[plainName(v)] = true
+            end
         end
     end
-    local here = GetRealZoneText and GetRealZoneText()
+    activityNames[id] = { info = info, set = set }
+    return set
+end
+
+-- How near the leader is, from zone names only (the game gives no position):
+-- "in" when the zone is the dungeon itself (the zone text is the dungeon's
+-- name, maybe with a note such as "(Heroic)"), "dungeon" when it is the zone
+-- of one of the listing's dungeon entrances or next to it, "here" when it is
+-- the zone you are in, nil when none or unknown. In beats near, near beats
+-- here. `here` is GetRealZoneText(), read once by the caller. The only place
+-- that decides; if areaName turns out to be a subzone, change it here.
+function Core.Near(row, here)
+    local zone = row.areaLower
+    if not zone then return nil end
+    local plain = plainName(zone)
+    local near
+    for _, a in ipairs(row.activities) do
+        if namesOf(a)[plain] then return "in" end
+        local info = Core.ActivityInfo(a)
+        local map = info and info.mapID
+        if not near and type(map) == "number" and not isSecret(map) then -- secret-ok: checked first
+            local set = ns.Zones.NearDungeon(map)
+            if set and set[zone] then near = "dungeon" end
+        end
+    end
+    if near then return near end
     if type(here) == "string" and not isSecret(here) and here ~= "" and here:lower() == zone then -- secret-ok: checked first
-        return "me"
+        return "here"
     end
     return nil
+end
+
+local NEAR_RANK = { ["in"] = "1", dungeon = "2", here = "3" }
+
+-- Works out row.near (and the key the Zone sort uses) for every row, once.
+-- Call before Filter and Sort whenever the rows or your zone may have changed.
+function Core.Annotate(rows)
+    local here = GetRealZoneText and GetRealZoneText()
+    if isSecret(here) then here = nil end
+    for _, row in ipairs(rows) do
+        local near = Core.Near(row, here)
+        row.near = near
+        row.zoneKey = row.areaLower and ((near and NEAR_RANK[near] or "4") .. row.areaLower) or nil
+    end
 end
 
 -- The people in a listing (for the tooltip): { {name, level, class, role}, ... }.
@@ -401,6 +459,7 @@ end
 -- Forget the read rows (all, or just result id, which is read again now).
 function Core.Invalidate(id)
     if isSecret(id) then id = nil end -- an event argument; drop everything
+    if not id then ns.Zones.Reset() end -- new results: look the zone names up again
     if id and cachedRows then
         for i, row in ipairs(cachedRows) do
             if row.id == id then
@@ -474,7 +533,7 @@ function Core.Matches(row, f, text)
         if not ok then return false end
     end
 
-    if f.nearDungeon and Core.Near(row) ~= "dungeon" then return false end
+    if f.nearDungeon and row.near ~= "dungeon" and row.near ~= "in" then return false end
 
     text = text or Core.FilterText(f)
     if text ~= "" then
@@ -526,13 +585,9 @@ Core.SORT_KEYS = {
     class = function(r) return r.class and Core.ClassName(r.class):lower() or nil end,
     role = function(r) local k = roleRank(r); return k < 4 and k or nil end,
     dungeon = function(r) return r.activity ~= "" and r.activityLower or nil end,
-    -- Near the dungeon, then near me, then the rest, then by zone name; no
-    -- zone sorts last.
-    zone = function(r)
-        if not r.areaLower then return nil end
-        local near = Core.Near(r)
-        return (near == "dungeon" and "1" or near == "me" and "2" or "3") .. r.areaLower
-    end,
+    -- In the dungeon, near it, in my zone, the rest, then by zone name; no
+    -- zone sorts last. Needs Core.Annotate first.
+    zone = function(r) return r.zoneKey end,
     mood = function(r) return r.mood end,
     size = function(r) return r.size end,
     age = function(r) return r.listedAt and -r.listedAt end, -- older = larger

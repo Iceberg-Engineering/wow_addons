@@ -48,19 +48,38 @@ T.world.refusedFonts[F.theme.fonts.mono] = nil
 -- filter is a default that is not saved until changed.
 T.check(ns.Zones and ns.Zones.ENTRANCES[43], "the zone data is loaded with the module")
 T.eq(ns.GetDB().filters.nearDungeon, false, "near the dungeon only: off by default")
+local keepNames, keepZone = T.world.mapNames, T.world.zone
 T.world.activities[12].mapID = 43 -- Wailing Caverns
 T.world.mapNames = { [1413] = "The Barrens", [1411] = "Durotar" }
 T.world.zone = "Durotar"
+-- The zone tables hold only known zones, and no border is listed twice.
+do
+    local Z = ns.Zones
+    for inst, zones in pairs(Z.ENTRANCES) do
+        for _, id in ipairs(zones) do T.check(Z.KNOWN[id], "entrance zone " .. id .. " of instance " .. inst .. " is a known zone") end
+    end
+    local seen = {}
+    for _, pair in ipairs(Z.BORDERS) do
+        for _, id in ipairs(pair) do T.check(Z.KNOWN[id], "border zone " .. id .. " is a known zone") end
+        T.check(pair[1] ~= pair[2], "a zone doesn't border itself")
+        local key = math.min(pair[1], pair[2]) .. "-" .. math.max(pair[1], pair[2])
+        T.check(not seen[key], "border " .. key .. " is listed once")
+        seen[key] = true
+    end
+    T.check(Z.ENTRANCES[389] and Z.ENTRANCES[389][1] == 1454, "Ragefire Chasm: Orgrimmar")
+    T.check(not seen["1446-1451"] and not seen["1431-1435"], "the removed borders stay removed")
+end
 T.world.results[1] = { info = { leaderName = "Lead", numMembers = 1, isDelisted = false, activityIDs = { 12 },
     hasSelf = false, comment = "", age = 10 },
     players = { { name = "Lead", level = 20, classFilename = "MAGE", isLeader = true, areaName = "The Barrens",
         lfgRoles = { dps = true } } } }
-T.eq(ns.Core.Near(ns.Core.ReadResult(1)), "dungeon", "Wailing Caverns with its leader in the Barrens: near the dungeon")
+T.eq(ns.Core.Near(ns.Core.ReadResult(1), GetRealZoneText()), "dungeon", "Wailing Caverns with its leader in the Barrens: near the dungeon")
 T.world.zone = "Teldrassil"
 T.world.results[1].players[1].areaName = "Teldrassil"
-T.eq(ns.Core.Near(ns.Core.ReadResult(1)), "me", "the leader in my zone: near me")
+T.eq(ns.Core.Near(ns.Core.ReadResult(1), GetRealZoneText()), "here", "the leader in my zone: here")
 T.world.results[1] = nil
 T.world.activities[12].mapID = nil
+T.world.mapNames, T.world.zone = keepNames, keepZone
 T.fire("PLAYER_LOGOUT")
 T.saveVariables("FathomDB", "FathomCharDB")
 local saved = T.world.sv.FathomDB.global.LFG

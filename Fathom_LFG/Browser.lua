@@ -6,7 +6,7 @@ local _, ns = ...
 local UI, Core = ns.UI, ns.Core
 local color = UI.color
 
-local WIDTH, HEIGHT, PAD = 1030, 548, 14
+local WIDTH, HEIGHT, PAD = 1000, 548, 14
 local SIDEBAR = 226
 -- Filter chips sit in a fixed grid so long labels can't push past the sidebar.
 local CHIP3 = math.floor((SIDEBAR - 2 * PAD - 8) / 3)
@@ -22,21 +22,21 @@ local ARROW = "Interface\\Buttons\\Arrow-Down-Up"
 
 -- Columns: key (sort key), title, x, width.
 local COLUMNS = {
-    { key = "name", title = "Name", x = 8, w = 128 },
-    { key = "level", title = "Lvl", x = 140, w = 34, justify = "CENTER" },
-    { key = "class", title = "Class", x = 178, w = 36 },
-    { key = "role", title = "Roles", x = 216, w = 58 },
-    { key = "dungeon", title = "Dungeon", x = 278, w = 144 },
-    { key = "zone", title = "Zone", x = 426, w = 136 },
-    { key = "mood", title = "Mood", x = 566, w = 86 },
-    { key = "size", title = "Size", x = 656, w = 40, justify = "CENTER" },
-    { key = "age", title = "Listed", x = 700, w = 46, justify = "RIGHT" },
+    { key = "name", title = "Name", x = 8, w = 122 },
+    { key = "level", title = "Lvl", x = 134, w = 34, justify = "CENTER" },
+    { key = "class", title = "Class", x = 172, w = 36 },
+    { key = "role", title = "Roles", x = 210, w = 58 },
+    { key = "dungeon", title = "Dungeon", x = 272, w = 130 },
+    { key = "zone", title = "Zone", x = 406, w = 148 },
+    { key = "mood", title = "Mood", x = 558, w = 76 },
+    { key = "size", title = "Size", x = 638, w = 40, justify = "CENTER" },
+    { key = "age", title = "Listed", x = 682, w = 46, justify = "RIGHT" },
 }
 
-local ZONE_TAG = 28 -- room for the tag in front of the zone name
-local ZONE_TAGS = { dungeon = "[D]", me = "[me]" }
-local ZONE_TAG_COLORS = { dungeon = UI.GOOD, me = UI.ACCENT_HI }
-local ZONE_TAG_TIPS = { dungeon = "near the dungeon", me = "in your zone" }
+local ZONE_TAG = 44 -- room for the tag in front of the zone name
+local ZONE_TAGS = { ["in"] = "[in]", dungeon = "[D]", here = "[here]" }
+local ZONE_TAG_COLORS = { ["in"] = "73B3FF", dungeon = UI.GOOD, here = UI.ACCENT_HI }
+local ZONE_TAG_TIPS = { ["in"] = "in the dungeon", dungeon = "near the dungeon", here = "in your zone" }
 
 local ROLE_ATLAS = {
     tank = "groupfinder-icon-role-micro-tank",
@@ -265,8 +265,8 @@ local function showTooltip(owner, row)
         tip:AddLine(Core.MoodName(row.mood), mr, mg, mb)
     end
     if row.area then
-        local near = Core.Near(row)
-        tip:AddLine("Leader in " .. row.area .. (near and (" (" .. ZONE_TAG_TIPS[near] .. ")") or ""), 0.75, 0.75, 0.75)
+        local near = row.near
+        tip:AddLine((row.solo and "In " or "Leader in ") .. row.area .. (near and (" (" .. ZONE_TAG_TIPS[near] .. ")") or ""), 0.75, 0.75, 0.75)
     end
     if row.newPlayer then tip:AddLine("New player friendly", 0.5, 0.9, 0.5) end
     if row.delisted then tip:AddLine("No longer listed", 0.6, 0.6, 0.6) end
@@ -424,7 +424,7 @@ local function paintRow(b, row)
 
     b.dungeon:SetText(row.activity)
     b.dungeon:SetTextColor(color(dim and UI.DIM or "73B3FF"))
-    local near = Core.Near(row)
+    local near = row.near
     b.tag:SetText(near and ZONE_TAGS[near] or "")
     b.tag:SetTextColor(color(dim and UI.DIM or (near and ZONE_TAG_COLORS[near]) or UI.MUTED))
     b.zone:SetText(row.area or "")
@@ -539,6 +539,7 @@ function Browser.Render()
     lockedOut = all == nil
     all = all or {}
     allCount = #all
+    Core.Annotate(all)
     shown = Core.Sort(Core.Filter(all, d.filters), d.sortKey, d.sortDesc)
     if selectedId and not selectedRow() then selectedId = nil end
     totalFound = total
