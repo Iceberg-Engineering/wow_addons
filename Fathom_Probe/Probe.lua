@@ -885,10 +885,11 @@ local function locationChecks()
                     if isReadable(describeOne(entry)) then fn(entry) end
                 end
             end
-            -- Continents under the cosmic map (946), then each one's zones; capped.
+            -- Continents anywhere under the cosmic map (946; on some clients they sit
+            -- under a World map, so search all descendants), then their zones; capped.
             local continentType = mapType.Continent
             if describeOne(continentType) == "number" then
-                walk(946, continentType, false, 20, function(continent)
+                walk(946, continentType, true, 20, function(continent)
                     visited = visited + 1
                     if describeOne(continent.mapID) ~= "number" then return end
                     walk(continent.mapID, zoneType, true, 1000, function(zone)
