@@ -140,8 +140,8 @@ end
 -- Drawing
 ---------------------------------------------------------------------------
 
-local function levelRange(info)
-    local lo, hi = info and info.minLevelSuggestion or 0, info and info.maxLevelSuggestion or 0
+local function levelRange(id) -- plain numbers only: a secret suggestion counts as 0
+    local lo, hi = Core.ActivityNumber(id, "minLevelSuggestion"), Core.ActivityNumber(id, "maxLevelSuggestion")
     if lo > 0 and hi > 0 then return ("%d-%d"):format(lo, hi) end
     if lo > 0 then return lo .. "+" end
     return ""
@@ -156,7 +156,7 @@ local function paintRow(b, id)
     b:Show()
     local on = draft.picks[id] == true
     b.name:SetText(Core.ActivityName(id))
-    b.levels:SetText(levelRange(Core.ActivityInfo(id)))
+    b.levels:SetText(levelRange(id))
     b.box:SetColorTexture(color(on and UI.ACCENT or UI.SURFACE))
     b.tick:SetShown(on)
 end
