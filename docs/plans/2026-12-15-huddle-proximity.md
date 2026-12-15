@@ -1,9 +1,9 @@
 ---
 feature: huddle-proximity
-phase: building
+phase: checking
 parts_total: 2
-parts_done: 0
-checks: check=pending build=pending review=pending tests=pending integration=pending security=pending
+parts_done: 2
+checks: check=pass build=pass review=pass tests=pass integration=pass security=pass
 needs_you:
 finish: pr
 ---
