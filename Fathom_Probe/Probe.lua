@@ -680,6 +680,7 @@ local function locationChecks()
     local PREFIX = "Huddle location: "
     local sampleIds, sampleCount = {}, 0 -- result IDs by position, only passed as arguments
     local infoReturns = {}               -- what GetSearchResultInfo returned, by position
+    local allIds = {}                    -- every result ID of the list, only passed as arguments
     local leaderReturns = {}             -- what GetSearchResultLeaderInfo returned, by position
 
     -- Client error text with digit and hex runs masked, so no ID or map gets saved.
@@ -813,10 +814,13 @@ local function locationChecks()
             local kind = describeOne(list)
             if not isReadable(kind) then return "none (list is " .. kind .. ")" end
             if type(list[1]) == "nil" then return "none: search in Huddle first, then /probe again" end
-            for i = 1, 5 do
+            for i = 1, 500 do
                 if type(list[i]) == "nil" then break end
-                sampleIds[i] = list[i]
-                sampleCount = i
+                allIds[i] = list[i]
+                if i <= 5 then
+                    sampleIds[i] = list[i]
+                    sampleCount = i
+                end
             end
             return sampleCount .. " sampled (" .. getterName .. ")"
         end)
@@ -867,66 +871,100 @@ local function locationChecks()
         end
         line("leader areaName vs zone map names", function()
             if sampleCount == 0 then return "no search results" end
-            if type(C_Map) ~= "table" or type(C_Map.GetMapInfo) ~= "function"
-                or type(C_Map.GetMapChildrenInfo) ~= "function" then return "missing" end
+            if type(C_Map) ~= "table" or type(C_Map.GetMapChildrenInfo) ~= "function" then return "missing" end
             local mapType = type(Enum) == "table" and type(Enum.UIMapType) == "table" and Enum.UIMapType or nil
             local zoneType = mapType and mapType.Zone
             if describeOne(zoneType) ~= "number" then return "no zone map type" end
-            local names, zones, visited = {}, 0, 0
-            local function children(parentId, wantType, deep)
-                local ok, list = pcall(C_Map.GetMapChildrenInfo, parentId, wantType, deep)
-                if ok and isReadable(describeOne(list)) then return list end
-                return {}
-            end
-            local function walk(parentId, wantType, deep, cap, fn)
-                local list = children(parentId, wantType, deep)
+            local continentType = mapType.Continent
+            local names, zones = {}, 0
+            local function walk(parentId, wantType, cap, fn)
+                local ok, list = pcall(C_Map.GetMapChildrenInfo, parentId, wantType, true)
+                if not ok or not isReadable(describeOne(list)) then return end
                 for i = 1, math.min(#list, cap) do
                     local entry = list[i]
                     if isReadable(describeOne(entry)) then fn(entry) end
                 end
             end
-            -- Continents anywhere under the cosmic map (946; on some clients they sit
-            -- under a World map, so search all descendants), then their zones; capped.
-            local continentType = mapType.Continent
-            if describeOne(continentType) == "number" then
-                walk(946, continentType, true, 20, function(continent)
-                    visited = visited + 1
-                    if describeOne(continent.mapID) ~= "number" then return end
-                    walk(continent.mapID, zoneType, true, 1000, function(zone)
-                        local name = readString(zone, "name")
-                        if name and zone.mapType == zoneType and name ~= "" and not names[name] then
-                            names[name] = true
-                            zones = zones + 1
-                        end
-                    end)
-                end)
-            end
-            if zones == 0 then return ("no zone maps (continents %d)"):format(visited) end
-            local matched, total = 0, 0
-            for i = 1, sampleCount do
-                local area = readString(leaderReturns[i], "areaName")
-                if area then
-                    total = total + 1
-                    if names[area] then matched = matched + 1 end
+            -- Continents: anywhere under the cosmic map (946), else under 947, and
+            -- the continent above the player's own map, whatever the top map is.
+            local continents, continentCount = {}, 0
+            local function addContinent(id)
+                if describeOne(id) == "number" and not continents[id] and continentCount < 20 then
+                    continents[id] = true
+                    continentCount = continentCount + 1
                 end
             end
-            return ("zone-name match %d of %d (zone maps %d)"):format(matched, total, zones)
+            if describeOne(continentType) == "number" then
+                walk(946, continentType, 20, function(c) addContinent(c.mapID) end)
+                if continentCount == 0 then walk(947, continentType, 20, function(c) addContinent(c.mapID) end) end
+                if type(C_Map.GetBestMapForUnit) == "function" and type(C_Map.GetMapInfo) == "function" then
+                    local ok, id = pcall(C_Map.GetBestMapForUnit, "player")
+                    for _ = 1, 10 do
+                        if not ok or describeOne(id) ~= "number" then break end
+                        local iok, mapInfo = pcall(C_Map.GetMapInfo, id)
+                        if not iok or not isReadable(describeOne(mapInfo)) then break end
+                        if describeOne(mapInfo.mapType) == "number" and mapInfo.mapType == continentType then
+                            addContinent(id)
+                            break
+                        end
+                        id = mapInfo.parentMapID
+                    end
+                end
+            end
+            for id in pairs(continents) do
+                walk(id, zoneType, 1000, function(zone)
+                    local name = readString(zone, "name")
+                    if name and describeOne(zone.mapType) == "number" and zone.mapType == zoneType
+                        and name ~= "" and not names[name] then
+                        names[name] = true
+                        zones = zones + 1
+                    end
+                end)
+            end
+            if zones == 0 then return ("no zone maps (continents %d)"):format(continentCount) end
+            local matched, other, empty = 0, 0, 0
+            for i = 1, sampleCount do
+                local area = readString(leaderReturns[i], "areaName")
+                if area == "" then
+                    empty = empty + 1
+                elseif area then
+                    if names[area] then matched = matched + 1 else other = other + 1 end
+                end
+            end
+            return ("zone-name match %d of %d (zone maps %d); not a zone name %d; areaName empty %d"):format(
+                matched, matched + other, zones, other, empty)
         end)
         line("own listing areaName vs real zone and subzone", function()
             if sampleCount == 0 then return "no search results" end
+            local infoFn, leaderFn = C_LFGList.GetSearchResultInfo, C_LFGList.GetSearchResultLeaderInfo
+            if type(infoFn) ~= "function" or type(leaderFn) ~= "function" then return "missing" end
             local zone, sub = callText(GetRealZoneText), callText(_G.GetSubZoneText)
-            local own, zoneMatch, subMatch = 0, 0, 0
-            for i = 1, sampleCount do
+            local own, zoneMatch, subMatch, areaEmpty = 0, 0, 0, 0
+            -- The whole list, not only the sample; the first five reuse the sample's reads.
+            for i = 1, math.min(#allIds, 500) do
                 local info = infoReturns[i]
+                if i > sampleCount then
+                    local ok, ret = pcall(infoFn, allIds[i])
+                    info = ok and ret or nil
+                end
                 if isReadable(describeOne(info)) and describeOne(info.hasSelf) == "boolean" and info.hasSelf == true then
                     own = own + 1
-                    local area = readString(leaderReturns[i], "areaName")
-                    if area and zone and area == zone then zoneMatch = zoneMatch + 1 end
-                    if area and sub and area == sub then subMatch = subMatch + 1 end
+                    local leader = leaderReturns[i]
+                    if i > sampleCount then
+                        local ok, ret = pcall(leaderFn, allIds[i])
+                        leader = ok and ret or nil
+                    end
+                    local area = readString(leader, "areaName")
+                    if area == "" then areaEmpty = areaEmpty + 1 end
+                    if area and area ~= "" and zone and zone ~= "" and area == zone then zoneMatch = zoneMatch + 1 end
+                    if area and area ~= "" and sub and sub ~= "" and area == sub then subMatch = subMatch + 1 end
                 end
             end
             if own == 0 then return "no own listing" end
-            return ("own listing %d: equals GetRealZoneText %d, equals GetSubZoneText %d"):format(own, zoneMatch, subMatch)
+            local function yesNo(flag) return flag and "yes" or "no" end
+            return ("own listing %d: equals GetRealZoneText %d, equals GetSubZoneText %d; areaName empty %d; "
+                .. "GetRealZoneText empty %s, GetSubZoneText empty %s, subzone same as zone %s"):format(own, zoneMatch, subMatch,
+                areaEmpty, yesNo(not zone or zone == ""), yesNo(not sub or sub == ""), yesNo(zone ~= nil and zone == sub))
         end)
         line("activity mapID known to C_Map", function()
             if sampleCount == 0 then return "no search results" end
@@ -950,6 +988,30 @@ local function locationChecks()
                 end
             end
             return ("activities: C_Map knows the mapID %d, does not %d, no mapID %d"):format(known, unknown, noId)
+        end)
+        -- Is the activity's mapID one of the Classic instance map IDs? Counts only.
+        line("activity mapID is a known Classic instance ID", function()
+            if sampleCount == 0 then return "no search results" end
+            if type(C_LFGList.GetActivityInfoTable) ~= "function" then return "missing" end
+            local classic = {}
+            for _, id in ipairs({ 36, 43, 33, 48, 34, 90, 47, 129, 189, 70, 209, 349, 109, 230, 229, 429, 289,
+                329, 309, 409, 469, 249, 509, 531, 533 }) do classic[id] = true end
+            local known, total, doneIds = 0, 0, {}
+            for i = 1, sampleCount do
+                local info = infoReturns[i]
+                local listed = isReadable(describeOne(info)) and info.activityIDs or nil
+                local activityId = isReadable(describeOne(listed)) and listed[1] or nil
+                if describeOne(activityId) == "number" and not doneIds[activityId] then
+                    doneIds[activityId] = true
+                    local ok, activity = pcall(C_LFGList.GetActivityInfoTable, activityId)
+                    local mapId = ok and isReadable(describeOne(activity)) and activity.mapID or nil
+                    if describeOne(mapId) == "number" then
+                        total = total + 1
+                        if classic[mapId] then known = known + 1 end
+                    end
+                end
+            end
+            return ("known %d of %d"):format(known, total)
         end)
     end
 
