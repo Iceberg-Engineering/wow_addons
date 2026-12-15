@@ -273,8 +273,7 @@ local function showTooltip(owner, row)
     if #row.activities > 0 then
         tip:AddLine(" ")
         for _, id in ipairs(row.activities) do
-            local info = Core.ActivityInfo(id)
-            tip:AddLine(info and info.fullName ~= "" and info.fullName or Core.ActivityName(id), 0.45, 0.7, 1)
+            tip:AddLine(Core.ActivityText(id, "fullName") or Core.ActivityName(id), 0.45, 0.7, 1)
         end
     end
     if row.comment and row.comment ~= "" then

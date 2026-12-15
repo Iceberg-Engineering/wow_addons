@@ -91,6 +91,10 @@ function Core.ActivityNumber(id, field)
     local info = Core.ActivityInfo(id)
     return info and plainNumber(info[field]) or 0
 end
+function Core.ActivityText(id, field)
+    local info = Core.ActivityInfo(id)
+    return info and plainText(info[field]) or nil
+end
 
 function Core.ActivityName(id)
     local info = Core.ActivityInfo(id)
