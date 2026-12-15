@@ -1,6 +1,6 @@
 ---
 feature: huddle-proximity
-phase: planning
+phase: building
 parts_total: 2
 parts_done: 0
 checks: check=pending build=pending review=pending tests=pending integration=pending security=pending
