@@ -2923,7 +2923,15 @@ function T.reset()
         if W.worldPosSecret then return Secret.new(y), Secret.new(x), 0, instance end
         return y, x, 0, instance
     end
-    _G.GetRealZoneText = function() return W.zone or "Elwynn Forest" end
+    -- GetRealZoneText(instanceMapID): the instance's zone name, W.instanceZones[id]
+    -- ("" when unknown); W.instanceZoneError makes it raise.
+    _G.GetRealZoneText = function(id)
+        if id ~= nil then
+            if W.instanceZoneError then error("bad instance map") end
+            return W.instanceZones and W.instanceZones[id] or ""
+        end
+        return W.zone or "Elwynn Forest"
+    end
     -- Performance and gear: W.framerate (GetFramerate), W.latency { home,
     -- world } in ms (GetNetStats: bandwidth in, out, then the two),
     -- W.durability[slot] = { current, max } for equipped items that have

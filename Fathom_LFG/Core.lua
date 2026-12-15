@@ -67,6 +67,7 @@ end
 ---------------------------------------------------------------------------
 
 local activityCache = {}
+local activityNames = {} -- plain dungeon names for Core.Near (below)
 
 function Core.ActivityInfo(id)
     if activityCache[id] == nil then
@@ -90,6 +91,7 @@ local cache = {}
 
 function Core.ClearCache()
     cache = {}
+    activityNames = {}
 end
 
 -- Categories that have at least one activity: { {id=, name=}, ... }.
@@ -349,6 +351,8 @@ function Core.ReadResult(id)
     else
         row.activity = ""
     end
+    -- (Both names secret: the text is unusable, so it is left empty.)
+    if type(row.activity) ~= "string" or isSecret(row.activity) then row.activity = "" end -- secret-ok: checked first
     row.activityLower = row.activity:lower()
     return row
 end
@@ -361,17 +365,27 @@ local function plainName(text)
 end
 
 -- The plain names of an activity (full and short), or an empty list.
-local activityNames = {}
 local function namesOf(id)
     local info = Core.ActivityInfo(id)
     local kept = activityNames[id]
     if kept and kept.info == info then return kept.set end
     local set = {}
     if info then
-        for _, v in ipairs({ info.fullName, info.shortName }) do
+        -- A plain loop: a missing fullName must not hide the shortName.
+        local function add(v)
             if type(v) == "string" and not isSecret(v) and v ~= "" then -- secret-ok: checked first
-                set[plainName(v)] = true
+                local n = plainName(v)
+                if n ~= "" then set[n] = true end
             end
+        end
+        add(info.fullName)
+        add(info.shortName)
+        -- On the Classic clients the game also names the instance's zone
+        -- ("Upper Blackrock Spire", "Temple of Ahn'Qiraj").
+        local map = info.mapID
+        if GetRealZoneText and type(map) == "number" and not isSecret(map) then -- secret-ok: checked first
+            local ok, zone = pcall(GetRealZoneText, map)
+            if ok then add(zone) end
         end
     end
     activityNames[id] = { info = info, set = set }
@@ -391,7 +405,7 @@ function Core.Near(row, here)
     local plain = plainName(zone)
     local near
     for _, a in ipairs(row.activities) do
-        if namesOf(a)[plain] then return "in" end
+        if plain ~= "" and namesOf(a)[plain] then return "in" end
         local info = Core.ActivityInfo(a)
         local map = info and info.mapID
         if not near and type(map) == "number" and not isSecret(map) then -- secret-ok: checked first

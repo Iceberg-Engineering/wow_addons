@@ -665,6 +665,45 @@ local function suite(build)
         W.activities[11].shortName = ""
         Core.ClearCache()
         eq(nearOf("", { 11 }), nil, "no zone text: unknown")
+        -- A missing fullName must not hide the shortName.
+        W.activities[11].fullName = nil
+        W.activities[11].shortName = "Drowned"
+        Core.ClearCache()
+        eq(nearOf("Drowned", { 11 }), "in", "the short name counts when there is no full name")
+        W.activities[11].fullName, W.activities[11].shortName = "The Drowned City", ""
+        Core.ClearCache()
+        -- The instance's own zone name, via GetRealZoneText(mapID).
+        W.activities[10].mapID = 229
+        W.instanceZones = { [229] = "Upper Blackrock Spire" }
+        Core.ClearCache()
+        eq(nearOf("Upper Blackrock Spire"), "in", "the instance's zone name")
+        W.instanceZones = { [229] = "" }
+        Core.ClearCache()
+        eq(nearOf("Upper Blackrock Spire"), nil, "an empty instance zone changes nothing")
+        W.instanceZones = { [229] = SECRET }
+        Core.ClearCache()
+        eq(nearOf("Upper Blackrock Spire"), nil, "a secret instance zone changes nothing")
+        W.instanceZones = nil
+        W.instanceZoneError = true
+        Core.ClearCache()
+        eq(nearOf("The Deadmines"), "in", "a raising GetRealZoneText changes nothing")
+        W.instanceZoneError = nil
+        W.activities[10].mapID = 36
+        Core.ClearCache()
+        -- No zone text, and a note-only name, are never "in".
+        W.activities[11].fullName = "(Heroic)"
+        Core.ClearCache()
+        eq(nearOf("(Heroic)", { 11 }), nil, "a name that is only a note is skipped")
+        W.activities[11].fullName = "The Drowned City"
+        Core.ClearCache()
+        -- Both activity names secret: the row is still read.
+        W.activities[11].fullName, W.activities[11].shortName = SECRET, SECRET
+        Core.ClearCache()
+        addPlayer(51, { name = "Secretive", area = "Westfall", activities = { 11 } })
+        local okRead, secretive = pcall(Core.ReadResult, 51)
+        check(okRead and secretive and secretive.activity == "", "both names secret: the row is read, dungeon text empty")
+        W.activities[11].fullName, W.activities[11].shortName = "The Drowned City", ""
+        Core.ClearCache()
         -- Sort and filter: in, near, here, the rest.
         W.results, W.order = {}, {}
         addPlayer(1, { name = "Atwest", area = "Westfall", activities = { 10 } })
