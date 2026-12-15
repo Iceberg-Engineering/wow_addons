@@ -312,6 +312,84 @@ T.advance(2)
 checkTwoSoloResults("combat/none", "case 6")
 T.leaveCombat()
 
+-- 8. The zone-versus-subzone lines: counts only, never a name.
+local L11 = HL .. "leader areaName vs zone map names"
+local L12 = HL .. "own listing areaName vs real zone and subzone"
+local L13 = HL .. "activity mapID known to C_Map"
+local function zoneWorld()
+    twoSoloResults()
+    addResult(103, { area = "Goldshire", name = "Zyxwvu", comment = "Meet at the bridge" })
+    T.world.results[103].info.hasSelf = true
+    T.world.zone, T.world.subzone = "Elwynn Forest", "Goldshire"
+    T.world.mapNames = { [37] = "Elwynn Forest" }
+    _G.Enum.UIMapType = { Cosmic = 0, World = 1, Continent = 2, Zone = 3, Dungeon = 4 }
+    _G.GetSubZoneText = function() return T.world.subzone end
+    C_Map.GetMapChildrenInfo = function(parent, wanted)
+        if parent == 946 and wanted == 2 then return { { mapID = 13, name = "Kalimdor", mapType = 2 } } end
+        if parent == 13 and wanted == 3 then
+            return { { mapID = 37, name = "Westfall", mapType = 3 }, { mapID = 38, name = "Hidden Cave", mapType = 4 } }
+        end
+        return {}
+    end
+end
+freshProbe()
+zoneWorld()
+SlashCmdList.FATHOMPROBE("")
+expect(L11, "zone-name match 1 of 2 (zone maps 1)", nil, "case 8 L11")
+expect(L12, "own listing 1: equals GetRealZoneText 0, equals GetSubZoneText 1", nil, "case 8 L12")
+expect(L13, "activities: C_Map knows the mapID 1, does not 0, no mapID 0", nil, "case 8 L13")
+noHuddleErrors("case 8")
+for _, word in ipairs({ "Westfall", "Goldshire", "Elwynn", "Kalimdor", "Hidden Cave", "Zyxwvu", "bridge" }) do
+    T.check(not allText():find(word, 1, true), "case 8: no name leaks into the records: " .. word)
+end
+-- C_Map does not know the activity's map: counted as unknown.
+freshProbe()
+zoneWorld()
+T.world.mapNames = {}
+SlashCmdList.FATHOMPROBE("")
+expect(L13, "activities: C_Map knows the mapID 0, does not 1, no mapID 0", nil, "case 8 unknown")
+-- It does: counted as known, and its name is not recorded.
+freshProbe()
+zoneWorld()
+T.world.mapNames = { [37] = "Secret place" }
+SlashCmdList.FATHOMPROBE("")
+expect(L13, "activities: C_Map knows the mapID 1, does not 0, no mapID 0", nil, "case 8 known")
+T.check(not allText():find("Secret place", 1, true), "case 8: map name not recorded")
+-- No own listing, no C_Map children, no zone map type, and a lockdown.
+freshProbe()
+zoneWorld()
+T.world.results[103].info.hasSelf = false
+C_Map.GetMapChildrenInfo = function() error("no map 946") end
+SlashCmdList.FATHOMPROBE("")
+expect(L12, "no own listing", nil, "case 8 no own")
+expect(L11, "no zone maps (continents 0)", nil, "case 8 children raise")
+noHuddleErrors("case 8 no own")
+freshProbe()
+zoneWorld()
+_G.Enum.UIMapType = {}
+SlashCmdList.FATHOMPROBE("")
+expect(L11, "no zone map type", nil, "case 8 no type")
+freshProbe()
+zoneWorld()
+C_Map.GetMapChildrenInfo = nil
+SlashCmdList.FATHOMPROBE("")
+expect(L11, "missing", nil, "case 8 no children getter")
+freshProbe()
+zoneWorld()
+T.world.lockdown = true
+SlashCmdList.FATHOMPROBE("")
+noHuddleErrors("case 8 lockdown")
+for _, word in ipairs({ "Westfall", "Goldshire", "Zyxwvu", "bridge" }) do
+    T.check(not allText():find(word, 1, true), "case 8 lockdown: no name leaks: " .. word)
+end
+-- No results: all three say so.
+freshProbe()
+SlashCmdList.FATHOMPROBE("")
+for _, l in ipairs({ L11, L12, L13 }) do expect(l, "no search results", nil, "case 8 no results") end
+_G.GetSubZoneText = nil
+_G.Enum.UIMapType = nil
+C_Map.GetMapChildrenInfo = nil
+
 -- 3. Seven results: five sampled, each call once per sampled ID.
 freshProbe()
 for i = 1, 7 do addResult(200 + i, { name = "P" .. i }) end
