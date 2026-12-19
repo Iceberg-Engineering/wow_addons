@@ -78,3 +78,47 @@ function PP.Assignment(classFile, name)
         and get(get(get(get(_G, "PallyPower_NormalAssignments"), me), classId), name)
     return blessing, number(own) ~= nil or number(greater) ~= blessing
 end
+
+-- Has PallyPower given this paladin any assignment at all (a class or a
+-- player, any blessing number from 1 to 8)? Found only through the same
+-- reads as Assignment, so anything that can't be read answers false and the
+-- reminder uses its own rule. The class numbers come from ClassToID; the
+-- names of per-player assignments from the per-player table (bounded).
+function PP.Managed()
+    if not PP.Present() then return false end
+    local pp = _G.PallyPower
+    local map = get(pp, "ClassToID")
+    if type(map) ~= "table" then return false end
+    local files, n = {}, 0
+    local ok = pcall(function()
+        for file, id in pairs(map) do
+            n = n + 1
+            if n > 64 then return end
+            if type(file) == "string" and type(id) == "number" then files[id] = file end
+        end
+    end)
+    if not ok then return false end
+    for _, file in pairs(files) do
+        if PP.Assignment(file, nil) then return true end
+    end
+    local me = get(pp, "player")
+    if type(me) ~= "string" then return false end
+    local byClass = get(get(_G, "PallyPower_NormalAssignments"), me)
+    if type(byClass) ~= "table" then return false end
+    local found, seen = false, 0
+    pcall(function()
+        for id, names in pairs(byClass) do
+            if type(names) == "table" and files[id] then
+                for name in pairs(names) do
+                    seen = seen + 1
+                    if seen > 512 then return end
+                    if type(name) == "string" and PP.Assignment(files[id], name) then
+                        found = true
+                        return
+                    end
+                end
+            end
+        end
+    end)
+    return found
+end
