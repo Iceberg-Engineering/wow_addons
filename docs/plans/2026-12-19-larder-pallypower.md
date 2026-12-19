@@ -1,6 +1,6 @@
 ---
 feature: larder-pallypower
-phase: planning
+phase: building
 parts_total: 1
 parts_done: 0
 checks: check=pending build=pending review=pending tests=pending integration=pending security=pending
@@ -32,6 +32,7 @@ Larder's group buff reminder (`Fathom_Larder/Group.lua`, roadmap 5.6) gives pala
 - Follow PallyPower whenever it is loaded and has an assignment for this paladin.
 - Otherwise, keep today's rule.
 - Greater Blessings are included, chosen at run time as described below.
+- A failed cast moves on to the next person in line, for every class (the maintainer, 2026-12-19).
 
 ## Part 1: the feature (Algot)
 
@@ -70,6 +71,21 @@ Files:
 - Forever full names.
 - Both builds.
 
+## Failed casts move on (same part, all classes)
+
+The reminder marks a member as "tried" after `UNIT_SPELLCAST_FAILED` for the click's spell, but only for 3 seconds (`MARK`) and only for that event. Then the same person comes back to the top of the line.
+
+- **More failures count.** A failed cast of the click's spell marks its target as tried. That covers:
+  - `UNIT_SPELLCAST_FAILED`, `UNIT_SPELLCAST_FAILED_QUIET` and `UNIT_SPELLCAST_INTERRUPTED`;
+  - and, if the probe or tests show the game sends nothing else, a `UI_ERROR_MESSAGE` that arrives right after the click, such as out of range or line of sight.
+- **A tried member stays skipped** until everyone else in line has been offered once (or a longer time limit, such as 30 s, if that is simpler). A successful buff, or leaving and joining the group again, clears the mark.
+- **Group spells.** A failed group spell marks the unit it was cast on, so the next click picks another member of that subgroup, or another subgroup.
+- **The tooltip** already says "was just tried". Keep that wording.
+- **Tests.**
+  - Each failure event moves the next click to the next member.
+  - The skip ends after the others were offered, and a success clears the mark.
+  - Combat behaves as today: nothing is marked or read.
+
 ## Checks
 
 - `check` and `build`.
@@ -86,4 +102,5 @@ Files:
 4. A per-player override in PallyPower wins for that player.
 5. Greater Blessings: with the spell known, a Symbol of Kings in your bags and two warriors missing the blessing, a click casts Greater Blessing of Might. Without a Symbol of Kings, it casts the normal blessing.
 6. In combat the reminder greys out as before, and there are no errors.
-7. The `addon-zips` artifact is on the PR.
+7. A cast that fails (out of range, out of line of sight, interrupted) moves the next click to the next person, and the failed person comes back after the others.
+8. The `addon-zips` artifact is on the PR.
