@@ -359,14 +359,30 @@ local function fullName(u)
     return type(n) == "string" and n ~= "" and n or nil
 end
 
--- Does PallyPower have any assignment for this paladin? Then it decides
--- who gets a blessing from them; read once per refresh. (Larder's own rule
--- applies only when PallyPower is missing or has none for this paladin.)
+-- Larder follows PallyPower only while another paladin is in the group or
+-- raid: PallyPower keeps its assignments between sessions until they are
+-- cleared, so an old raid's would silence a small group. A class that is
+-- secret or unknown is not a paladin.
+local function otherPaladins()
+    local n = 0
+    for _, u in ipairs((others())) do
+        if classOf(u) == "PALADIN" then n = n + 1 end
+    end
+    return n
+end
+
+-- Does PallyPower have any assignment for this paladin, with another paladin
+-- about? Then it decides who gets a blessing from them (read once per
+-- refresh); also the number of other paladins. (Larder's own rule applies
+-- when PallyPower is missing, has none for this paladin, or this paladin is
+-- the only one.)
 local function ppManaged()
     local PP = ns.PallyPowerReader
-    if not (PP and PP.Present()) then return false end
+    if not (PP and PP.Present()) then return false, 0 end
     local ok, managed = pcall(PP.Managed)
-    return ok and managed == true
+    if not (ok and managed == true) then return false, 0 end
+    local count = otherPaladins()
+    return count > 0, count
 end
 
 -- With PallyPower managing this paladin: the blessing it has them cast on
@@ -405,13 +421,14 @@ function G.Missing(playerClass)
     if not buffs then return nil end
     local out, group, forms = {}, {}, {}
     local spec = specKey()
-    local managed = playerClass == "PALADIN" and ppManaged()
+    local managed, otherCount = false, 0
+    if playerClass == "PALADIN" then managed, otherCount = ppManaged() end
     for _, entry in ipairs(entries) do
         local spell = knowsAny(entry.known or entry.ids)
         if spell and (not entry.specs or entry.specs[spec]) then
             local line = { entry = entry, label = G.Label(entry), icon = icon(entry, spell), missing = 0,
                 names = {}, units = {}, subgroups = {}, levels = {}, levelUnknown = {},
-                assigned = {}, perPlayer = {}, classes = {} }
+                assigned = {}, perPlayer = {}, classes = {}, ppPaladins = managed and otherCount + 1 or nil }
             if entry.kind == "item" then
                 if not hasHealthstone() then out[#out + 1] = line end
             elseif entry.kind == "form" then
@@ -622,14 +639,18 @@ local function pickGroup(entry, low)
     return nil
 end
 
--- Tried members are skipped, except the ones set earlier than `allowed`
--- (a mark's number; the second pass of G.NextCast lets the oldest back in).
-local allowed = 0
+-- Members just buffed are skipped. A member whose cast failed (tried) can
+-- still be offered, but only when nobody else can: `offer` returns true for
+-- an untried member (return it now) and otherwise only notes the oldest
+-- tried one in `best`.
 local function skipped(entry, u)
-    if marked("done", entry, u) then return true end
-    if marked("tried", entry, u) then
-        local o = marks.order[entry] and marks.order[entry][u] or 0
-        return o > allowed
+    return marked("done", entry, u)
+end
+local function offer(best, entry, u, a, b, c, d, e, f, g)
+    if not marked("tried", entry, u) then return true end
+    local o = marks.order[entry] and marks.order[entry][u] or 0
+    if not best.order or o < best.order then
+        best.order, best.v = o, { a, b, c, d, e, f, g }
     end
     return false
 end
@@ -641,7 +662,7 @@ end
 -- per-player assignment, and two or more members of their class miss the
 -- same blessing (the cast buffs the whole class). Returns what NextCast
 -- does, and as a 7th value the members a Greater Blessing covers.
-local function blessingCast(line, spec)
+local function blessingCast(line, spec, best)
     local entry = line.entry
     local plan = {}
     -- The normal spell and blessing number of member i (false: none).
@@ -691,19 +712,21 @@ local function blessingCast(line, spec)
                         end
                     end
                 end
-                if u == "player" or inRange(id, u) then return id, u, line, rank, nil, nil, members end
+                if (u == "player" or inRange(id, u)) and offer(best, entry, u, id, u, line, rank, nil, nil, members) then
+                    return id, u, line, rank, nil, nil, members
+                end
             end
         end
     end
     return nil
 end
 
-local function scan(lines, spec)
+local function scan(lines, spec, best)
     for _, line in ipairs(lines or {}) do
         local entry = line.entry
         if entry.kind == "group" then
             if entry.blessing then
-                local a, b, c, d, e, f, g = blessingCast(line, spec)
+                local a, b, c, d, e, f, g = blessingCast(line, spec, best)
                 if a then return a, b, c, d, e, f, g end
             else
                 if entry.group then
@@ -727,7 +750,8 @@ local function scan(lines, spec)
                             if id then
                                 for _, i in ipairs(list) do
                                     local u = line.units[i]
-                                    if not skipped(entry, u) and (u == "player" or inRange(id, u)) then
+                                    if not skipped(entry, u) and (u == "player" or inRange(id, u))
+                                        and offer(best, entry, u, id, u, line, rank, sg, #list) then
                                         return id, u, line, rank, sg, #list
                                     end
                                 end
@@ -738,13 +762,15 @@ local function scan(lines, spec)
                 for i, u in ipairs(line.units) do
                     if not line.levelUnknown[i] and not skipped(entry, u) then
                         local id, rank = pick(entry, u, line.levels[i], spec)
-                        if id and (u == "player" or inRange(id, u)) then return id, u, line, rank end
+                        if id and (u == "player" or inRange(id, u)) and offer(best, entry, u, id, u, line, rank) then
+                            return id, u, line, rank
+                        end
                     end
                 end
             end
         elseif not skipped(entry, "player") then
             local id, rank = pick(entry, "player", nil, spec)
-            if id then return id, "player", line, rank end
+            if id and offer(best, entry, "player", id, "player", line, rank) then return id, "player", line, rank end
         end
     end
     return nil
@@ -758,30 +784,12 @@ end
 -- A member whose cast failed is skipped (for any line's cast on them, for up
 -- to 30 s) while something else can be cast: another member, or a later
 -- line. Only when nothing else can be offered does the oldest failure come
--- back, so the scan never repeats one failure and blocks the rest.
+-- back (one pass: the castable tried member with the smallest mark order),
+-- so the scan never repeats one failure and blocks the rest.
 function G.NextCast(lines)
-    local spec = specKey()
-    allowed = 0
-    local a, b, c, d, e, f, g = scan(lines, spec)
-    if a ~= nil then return a, b, c, d, e, f, g end
-    -- Nothing castable but tried members (the others are out of range, too
-    -- low, done or none): the oldest failure comes back first, so a round
-    -- goes A, B, C, A, B, C.
-    local seqs = {}
-    for entry, t in pairs(marks.tried) do
-        for u in pairs(t) do
-            if marked("tried", entry, u) and marks.order[entry] and marks.order[entry][u] then
-                seqs[#seqs + 1] = marks.order[entry][u]
-            end
-        end
-    end
-    table.sort(seqs)
-    for _, q in ipairs(seqs) do
-        allowed = q
-        a, b, c, d, e, f, g = scan(lines, spec)
-        if a ~= nil then break end
-    end
-    allowed = 0
+    local best = {}
+    local a, b, c, d, e, f, g = scan(lines, specKey(), best)
+    if a == nil and best.v then return unpack(best.v, 1, 7) end
     return a, b, c, d, e, f, g
 end
 
@@ -870,7 +878,10 @@ local function ShowTooltip(button)
                     GameTooltip:AddLine(line.perPlayer[k] and L["The blessing is assigned to this player by PallyPower."]
                         or L["The blessing is assigned by PallyPower."], r, g, b, true)
                 else
-                    GameTooltip:AddLine(L["The blessing is Larder's default (no PallyPower assignment)."], r, g, b, true)
+                    GameTooltip:AddLine(L["The blessing is Larder's default (no other paladin, or no PallyPower assignment)."], r, g, b, true)
+                end
+                if line.ppPaladins then
+                    GameTooltip:AddLine(L["Following PallyPower (%d paladins)."]:format(line.ppPaladins), r, g, b, true)
                 end
             end
         else
@@ -1027,7 +1038,7 @@ local function Build()
                 if line.subgroups[i] == subgroup then units[#units + 1] = u end
             end
         end
-        pending = { spell = spell, entry = line.entry, unit = unit, units = units }
+        pending = { spell = spell, entry = line.entry, unit = unit, units = units, at = GetTime() }
         press = { spell = spell, unit = unit }
         clickedAt = GetTime()
     end)
@@ -1238,6 +1249,7 @@ local FAILED = {
 -- A red error line counts as the click's failure only this long after the
 -- click, and only while its cast has neither landed nor failed by an event.
 local ERROR_WINDOW = 1.5
+local PENDING_TTL = 5 -- seconds a click's cast is waited for
 
 events:SetScript("OnEvent", function(_, event, _, _, spellID)
     if event == "GROUP_ROSTER_UPDATE" then
@@ -1257,6 +1269,9 @@ events:SetScript("OnEvent", function(_, event, _, _, spellID)
     end
     if event == "PLAYER_REGEN_ENABLED" then SetGreyed(false) end -- before the queued refresh
     if InCombatLockdown() then return end -- leaving combat checks again
+    -- A cast long after its click (the same spell from an action bar, say) is
+    -- not the click's.
+    if pending and GetTime() - pending.at > PENDING_TTL then pending = nil end
     if event == "UI_ERROR_MESSAGE" then
         -- Out of range, line of sight and the like may come as a red error
         -- line alone. It is tied to the click only by time: right after the

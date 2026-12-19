@@ -2391,13 +2391,20 @@ local function suite(build)
     end
     -- A paladin's party: Member1 a priest, Member2 and 3 warriors; the
     -- player has Kings.
-    local function paladinWorld(known, members)
+    -- Another paladin (with Kings) follows the members: PallyPower is only
+    -- followed while one is in the group (`alone`: none).
+    local function paladinWorld(known, members, alone)
         groupWorld("PALADIN", known or { 20217, 19742, 19740 })
         W.extraBuff = { name = "Blessing of Kings", spellId = 20217 }
         fire("UNIT_AURA", "player")
-        party(members or 3)
-        for i = 2, members or 3 do W.units["party" .. i].class = "WARRIOR"; W.units["party" .. i].maxPower = 0 end
+        members = members or 3
+        party(alone and members or members + 1)
+        for i = 2, members do W.units["party" .. i].class = "WARRIOR"; W.units["party" .. i].maxPower = 0 end
         W.units.party1.class = "PRIEST"
+        if not alone then
+            W.units["party" .. members + 1].class = "PALADIN"
+            W.auras["party" .. members + 1] = { { name = "Blessing of Kings", spellId = 20217 } }
+        end
         slash("groupbuffs on")
         advance(1.1)
     end
@@ -2426,7 +2433,7 @@ local function suite(build)
         eq(id, 20217, "no assignment: Kings")
         eq(u, "party1", "no assignment: on the first member")
         hover()
-        eq(tipLine(3), "The blessing is Larder's default (no PallyPower assignment).", "the tooltip names the default")
+        eq(tipLine(3), "The blessing is Larder's default (no other paladin, or no PallyPower assignment).", "the tooltip names the default")
         eq(tipColor(3), rgb(ns.UI.MUTED), "the source line's colour")
         leave()
         check(pp.calls > 0, "PallyPower was asked")
@@ -2521,6 +2528,75 @@ local function suite(build)
         refresh()
         line = ns.GroupBuffs.Missing("PALADIN")[1]
         eq(line and #line.names, 4, "no assignment at all: everyone, by the default")
+        paladinDone()
+    end
+
+    do -- PallyPower is followed only while another paladin is about
+        paladinWorld({ 20217, 19742, 19740 })
+        pallyPower({ [1] = 2 }) -- Might on warriors, kept from an old raid
+        W.auras.party1 = { { name = "Blessing of Kings", spellId = 20217 } }
+        refresh()
+        local line = ns.GroupBuffs.Missing("PALADIN")[1]
+        eq(line and table.concat(line.names, ","), "Member2,Member3", "a second paladin: PallyPower decides")
+        eq((nextCast("PALADIN")), 19740, "Might, as assigned")
+        hover()
+        eq(tipLine(4), "Following PallyPower (2 paladins).", "the tooltip says so, counting the player")
+        eq(tipColor(4), rgb(ns.UI.MUTED), "its colour")
+        leave()
+        -- The other paladin leaves: the stored assignment is ignored.
+        W.units.party4 = nil; W.auras.party4 = nil; W.groupSize = 4
+        refresh()
+        line = ns.GroupBuffs.Missing("PALADIN")[1]
+        eq(line and table.concat(line.names, ","), "Member2,Member3", "(the priest has Kings)")
+        eq((nextCast("PALADIN")), 20217, "alone: Larder's own rule, Kings")
+        W.auras.party2, W.auras.party3 = { { name = "Blessing of Kings", spellId = 20217 } }, { { name = "Blessing of Kings", spellId = 20217 } }
+        W.auras.party1 = {}
+        refresh()
+        eq((nextCast("PALADIN")), 20217, "alone: even the class PallyPower gave nobody gets the default")
+        hover()
+        check(not tipHas("Following PallyPower"), "no 'following' line when alone")
+        leave()
+        -- Back again.
+        W.units.party4 = { name = "Other", class = "PALADIN", level = 60, maxPower = 1000 }
+        W.auras.party4 = { { name = "Blessing of Kings", spellId = 20217 } }
+        W.groupSize = 5
+        refresh()
+        eq((nextCast("PALADIN")), 19740, "a second paladin again: the warriors have Kings, not the Might assigned; the priest is left alone")
+        paladinDone()
+    end
+
+    do -- only a paladin whose class can be read counts
+        paladinWorld({ 20217, 19742, 19740 })
+        pallyPower({ [1] = 2 })
+        W.auras.party1 = { { name = "Blessing of Kings", spellId = 20217 } }
+        W.identitySecret = true
+        refresh()
+        eq((nextCast("PALADIN")), 20217, "the other paladin's class is hidden: not counted, the default")
+        W.identitySecret = false
+        W.units.party4.class = nil
+        refresh()
+        eq((nextCast("PALADIN")), 20217, "a class that is unknown: not a paladin")
+        W.units.party4.class = "PALADIN"
+        refresh()
+        eq((nextCast("PALADIN")), 19740, "readable again: PallyPower")
+        paladinDone()
+    end
+
+    do -- a cast long after the click is not the click's
+        paladinWorld({ 20217, 19742, 19740, 25782 })
+        pallyPower({ [1] = 2 })
+        W.auras.party1 = { { name = "Blessing of Kings", spellId = 20217 } }
+        symbols(1)
+        refresh()
+        local s1 = click()
+        eq(s1, 25782, "a Greater Blessing")
+        fire("UI_ERROR_MESSAGE", 51, "Out of range.")
+        eq(triedCount(), 1, "the error line marks the target")
+        advance(6)
+        castResult("UNIT_SPELLCAST_SUCCEEDED", 25782) -- cast from an action bar
+        local noDone = true
+        for _, t in pairs(ns.GroupBuffs.marks.done) do for _ in pairs(t) do noDone = false end end
+        check(noDone, "6 s after the click: not the click's cast, nobody marked done")
         paladinDone()
     end
 
@@ -2750,12 +2826,12 @@ local function suite(build)
     do -- WoW Forever: Greater Blessings, with full names and a per-player exception
         paladinWorld({ 20217, 19742, 19740, 25782 })
         T.installForever()
+        W.units.party1.class, W.units.party1.maxPower = "WARRIOR", 0
+        W.units.party1.name, W.units.party1.surname = "Cato", "Vale"
         W.units.party2.name, W.units.party2.surname = "Aria", "Stone"
         W.units.party3.name, W.units.party3.surname = "Bram", "Reed"
-        W.units.party4 = { name = "Cato", surname = "Vale", class = "WARRIOR", level = 60, maxPower = 0 }
-        W.auras.party4 = {}
-        W.groupSize = 5
-        W.auras.party1 = { { name = "Blessing of Kings", spellId = 20217 } }
+        W.units.party4.name, W.units.party4.surname = "Dara", "Holt"
+        W.auras.party1 = {}
         symbols(1)
         pallyPower({ [1] = 2 })
         refresh()
@@ -2765,12 +2841,13 @@ local function suite(build)
         pallyPower({ [1] = 2 }, { [1] = { ["Aria Stone"] = 2 } })
         refresh()
         id, u, _, _, _, _, members = nextCast("PALADIN")
-        eq(id, 19740, "Forever: a per-player assignment (by full name): the normal blessing")
+        eq(id, 25782, "Forever: the two others get a Greater Blessing")
+        eq(u, "party1", "Forever: on Cato")
+        eq(#members, 2, "Forever: covering those two, not Aria (full name, per player)")
+        click(); castResult("UNIT_SPELLCAST_SUCCEEDED", 25782)
+        id, u = nextCast("PALADIN")
+        eq(id, 19740, "Forever: Aria's per-player assignment: the normal blessing")
         eq(u, "party2", "Forever: on Aria")
-        click(); castResult("UNIT_SPELLCAST_SUCCEEDED", 19740)
-        id, u, _, _, _, _, members = nextCast("PALADIN")
-        eq(id, 25782, "Forever: the other two get a Greater Blessing")
-        eq(#members, 2, "Forever: covering those two")
         paladinDone()
     end
 
@@ -2787,7 +2864,7 @@ local function suite(build)
         check(ok, "secret names and classes: refresh raises nothing")
         local okc, id = pcall(nextCast, "PALADIN")
         check(okc, "secret names and classes: the next cast raises nothing")
-        eq(id, nil, "PallyPower manages us and the classes are hidden: nothing is guessed")
+        eq(id, 20217, "classes hidden: no other paladin seen, so Larder's own rule (Kings)")
         -- Without an assignment the default rule still works.
         pallyPower()
         local ok2 = pcall(refresh)
