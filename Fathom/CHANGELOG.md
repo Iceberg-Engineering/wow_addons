@@ -9,6 +9,12 @@ All notable changes to Fathom. Versions follow [Semantic Versioning](https://sem
 - A **Zone** column shows the zone the group's leader (or the player) is in, as the game reports it. A tag in front of it says how near they are: **[in]** when the leader is already inside the dungeon, **[D]** when they are in the dungeon's entrance zone or the zone next to it, and **[here]** when they are in your own zone. Sort by Zone to get in the dungeon first, then near it, then your zone, then the rest. Dungeons Huddle has no zone data for (a new one, say) show the zone and no tag. The window is a little wider to fit the column. Zone changes update the list.
 - A **Near the dungeon only** filter hides groups whose leader is neither in nor near their dungeon. It is off by default and saved with the other filters.
 
+### Larder
+
+- Larder's group buff reminder, for paladins: when PallyPower is loaded and has given you a blessing for a class or a player, the reminder follows it. Members count as buffed only when they have the blessing you were assigned (normal or Greater, from any paladin), and a click casts that blessing. A blessing assigned to one player always goes on that player alone; with no assignment for a member, Larder keeps its own choice (Kings, else Wisdom or Might). It only reads PallyPower: it changes nothing there and sends no addon messages. The reminder's tooltip says whether the blessing comes from PallyPower or from Larder.
+- Greater Blessings: a click casts the Greater version once you know it, carry a Symbol of Kings and two or more members of the same class are missing the blessing. Otherwise it casts the normal blessing on one member, as before. This holds with or without PallyPower.
+- Larder's group buff reminder, for every class: a cast that fails (out of range, out of line of sight, interrupted) now moves the next click on to the next person. The person who failed stays behind the others until each of them has been tried, or for 30 seconds, instead of coming back after 3 seconds. A cast that lands, or someone joining or leaving the group, clears it.
+
 ## 0.4.0 (2026-12-14)
 
 ### Unit frames
