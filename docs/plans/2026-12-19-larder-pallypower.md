@@ -1,9 +1,9 @@
 ---
 feature: larder-pallypower
-phase: building
+phase: checking
 parts_total: 1
-parts_done: 0
-checks: check=pending build=pending review=pending tests=pending integration=pending security=pending
+parts_done: 1
+checks: check=pass build=pass review=pass tests=pass integration=pass security=pass ingame=pending
 needs_you:
 finish: pr
 ---
