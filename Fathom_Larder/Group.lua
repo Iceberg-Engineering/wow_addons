@@ -359,19 +359,30 @@ local function fullName(u)
     return type(n) == "string" and n ~= "" and n or nil
 end
 
--- The blessing PallyPower has this paladin cast on this member, when it is
--- loaded, out of combat, has an assignment for them and the paladin knows
--- the blessing: its number in BLESSINGS, and whether it is a per-player
--- assignment. Otherwise nil (the default rule).
-local function assignedFor(u, classFile)
+-- Does PallyPower have any assignment for this paladin? Then it decides
+-- who gets a blessing from them; read once per refresh. (Larder's own rule
+-- applies only when PallyPower is missing or has none for this paladin.)
+local function ppManaged()
     local PP = ns.PallyPowerReader
-    if not (PP and PP.Present()) then return nil end
+    if not (PP and PP.Present()) then return false end
+    local ok, managed = pcall(PP.Managed)
+    return ok and managed == true
+end
+
+-- With PallyPower managing this paladin: the blessing it has them cast on
+-- this member, as its number in BLESSINGS, and whether it is a per-player
+-- assignment. Nil, nil, true: nothing for Larder to cast on them (no
+-- assignment, a blessing Larder doesn't cast such as Sacrifice or Horn, or
+-- one this paladin doesn't know): another paladin's job, left alone.
+-- Without PallyPower's say: nil, nil, false (the default rule).
+local function assignedFor(u, classFile, managed)
+    if not managed then return nil, nil, false end
     classFile = classFile or classOf(u)
-    if not classFile then return nil end
-    local ok, n, per = pcall(PP.Assignment, classFile, fullName(u))
+    if not classFile then return nil, nil, true end
+    local ok, n, per = pcall(ns.PallyPowerReader.Assignment, classFile, fullName(u))
     local b = ok and n and BLESSINGS[n]
-    if not b or not (knowsAny(b.ids) or knowsAny(b.also)) then return nil end
-    return n, per == true
+    if not b or not (knowsAny(b.ids) or knowsAny(b.also)) then return nil, nil, true end
+    return n, per == true, false
 end
 
 local function specKey()
@@ -394,6 +405,7 @@ function G.Missing(playerClass)
     if not buffs then return nil end
     local out, group, forms = {}, {}, {}
     local spec = specKey()
+    local managed = playerClass == "PALADIN" and ppManaged()
     for _, entry in ipairs(entries) do
         local spell = knowsAny(entry.known or entry.ids)
         if spell and (not entry.specs or entry.specs[spec]) then
@@ -406,23 +418,23 @@ function G.Missing(playerClass)
                 if not shapeshifted() then forms[#forms + 1] = line end
             else
                 local m, has = matcher(entry), false
-                local mine, minePer, myClass
+                local myBlessing, myPer, myClass, myAlone
                 if entry.blessing then
                     myClass = ns.PlayerClass and ns.PlayerClass() or nil
-                    mine, minePer = assignedFor("player", myClass)
+                    myBlessing, myPer, myAlone = assignedFor("player", myClass, managed)
                 end
-                local pm = mine and matcher(BLESSINGS[mine]) or m -- (the assigned blessing only)
+                local pm = myBlessing and matcher(BLESSINGS[myBlessing]) or m -- (the assigned blessing only)
                 for _, aura in ipairs(buffs) do
                     if matches(pm, aura.name, aura.spellId) then has = true break end
                 end
                 if entry.kind == "self" then
                     if not has and not (entry.form and shapeshifted()) then out[#out + 1] = line end
                 else
-                    if not has and (not entry.mana or hasMana("player")) then
+                    if not has and not myAlone and (not entry.mana or hasMana("player")) then
                         line.missing = 1
                         line.names[1] = unitName("player")
                         line.units[1] = "player"
-                        line.assigned[1], line.perPlayer[1], line.classes[1] = mine, minePer, myClass
+                        line.assigned[1], line.perPlayer[1], line.classes[1] = myBlessing, myPer, myClass
                     end
                     line.m = m
                     group[#group + 1] = line
@@ -455,15 +467,15 @@ function G.Missing(playerClass)
             if checkable(u) then
                 for i in pairs(found) do found[i] = nil end
                 local mana = hasMana(u)
-                local bIdx, bPer, bClass
+                local bIdx, bPer, bClass, bAlone
                 if blessLine then
                     bClass = classOf(u)
-                    bIdx, bPer = assignedFor(u, bClass)
+                    bIdx, bPer, bAlone = assignedFor(u, bClass, managed)
                     curM = bIdx and matcher(BLESSINGS[bIdx]) or nil
                 end
                 left = 0
                 for i, line in ipairs(group) do
-                    skip[i] = line.entry.mana and not mana or nil
+                    skip[i] = (line.entry.mana and not mana) or (line == blessLine and bAlone) or nil
                     if not skip[i] then left = left + 1 end
                 end
                 if left > 0 and Core.EachUnitBuff(u, visit) then
@@ -510,12 +522,12 @@ end
 -- until a time (GetTime()). Set only by the cast events below. A buffed
 -- member is left out of the next clicks for a few seconds (the aura
 -- refresh follows). A member whose cast failed (out of range, out of line
--- of sight, interrupted) stays behind the others for longer: they come
--- first until every one of them has been tried too, then the round starts
--- again with the same order. A cast that landed, a roster change or the
--- time running out clears the mark.
+-- of sight, interrupted) is skipped for up to 30 s while anyone else (in
+-- this line or a later one) can be offered; see G.NextCast. A cast that
+-- landed, a roster change or the time running out clears the mark.
 local MARKS = { done = 3, tried = 30 }
-local marks = { done = {}, tried = {} }
+local marks = { done = {}, tried = {}, order = {} } -- order: when each tried mark was set (a counter)
+local triedCounter = 0
 local function marked(kind, entry, u)
     local t = marks[kind][entry]
     local untilTime = t and t[u]
@@ -524,6 +536,11 @@ end
 local function mark(kind, entry, u)
     marks[kind][entry] = marks[kind][entry] or {}
     marks[kind][entry][u] = GetTime() + MARKS[kind]
+    if kind == "tried" then
+        triedCounter = triedCounter + 1
+        marks.order[entry] = marks.order[entry] or {}
+        marks.order[entry][u] = triedCounter
+    end
 end
 local function unmark(kind, entry, u)
     if marks[kind][entry] then marks[kind][entry][u] = nil end
@@ -605,34 +622,16 @@ local function pickGroup(entry, low)
     return nil
 end
 
+-- Tried members are skipped, except the ones set earlier than `allowed`
+-- (a mark's number; the second pass of G.NextCast lets the oldest back in).
+local allowed = 0
 local function skipped(entry, u)
-    return marked("done", entry, u) or marked("tried", entry, u)
-end
-
--- Has every member of this line that is still to be buffed been tried, and
--- at least one? Then the round is over: the marks are cleared (EndRound) and
--- the next click starts again, in the same order.
-local function allTried(line)
-    local entry, any = line.entry, false
-    if entry.kind == "group" then
-        for i, u in ipairs(line.units) do
-            if not line.levelUnknown[i] and not marked("done", entry, u) then
-                if not marked("tried", entry, u) then return false end
-                any = true
-            end
-        end
-        return any
+    if marked("done", entry, u) then return true end
+    if marked("tried", entry, u) then
+        local o = marks.order[entry] and marks.order[entry][u] or 0
+        return o > allowed
     end
-    return marked("tried", entry, "player")
-end
-
--- Called where a mark was set or the lines were read again (never from a
--- click's read): the failed members come back once all of them were tried.
-local function endRound(line)
-    if line and allTried(line) then marks.tried[line.entry] = nil end
-end
-local function endRounds(lines)
-    for _, line in ipairs(lines or {}) do endRound(line) end
+    return false
 end
 
 -- The paladin's next blessing: for each member missing one (in the order
@@ -756,11 +755,34 @@ end
 -- count only for a group spell (count: the missing members of that subgroup
 -- that counted toward its 3 or more); members only for a Greater Blessing
 -- (the units it covers). Reads only, sets nothing.
--- Members whose cast failed come after the others: they are skipped until
--- every other member of the line still to be buffed has been tried too (or
--- 30 s have passed); then the round starts again, in the same order.
+-- A member whose cast failed is skipped (for any line's cast on them, for up
+-- to 30 s) while something else can be cast: another member, or a later
+-- line. Only when nothing else can be offered does the oldest failure come
+-- back, so the scan never repeats one failure and blocks the rest.
 function G.NextCast(lines)
-    return scan(lines, specKey())
+    local spec = specKey()
+    allowed = 0
+    local a, b, c, d, e, f, g = scan(lines, spec)
+    if a ~= nil then return a, b, c, d, e, f, g end
+    -- Nothing castable but tried members (the others are out of range, too
+    -- low, done or none): the oldest failure comes back first, so a round
+    -- goes A, B, C, A, B, C.
+    local seqs = {}
+    for entry, t in pairs(marks.tried) do
+        for u in pairs(t) do
+            if marked("tried", entry, u) and marks.order[entry] and marks.order[entry][u] then
+                seqs[#seqs + 1] = marks.order[entry][u]
+            end
+        end
+    end
+    table.sort(seqs)
+    for _, q in ipairs(seqs) do
+        allowed = q
+        a, b, c, d, e, f, g = scan(lines, spec)
+        if a ~= nil then break end
+    end
+    allowed = 0
+    return a, b, c, d, e, f, g
 end
 
 ---------------------------------------------------------------------------
@@ -837,8 +859,8 @@ local function ShowTooltip(button)
             end
             local r, g, b = rgb(UI.ACCENT_HI)
             GameTooltip:AddLine(text, r, g, b, true)
-            if line.entry.blessing then
-                -- Where the choice came from.
+            if line.entry.blessing and ns.PallyPowerReader and ns.PallyPowerReader.Present() then
+                -- Where the choice came from (only with PallyPower loaded).
                 local k = 1
                 for i, u in ipairs(line.units) do
                     if u == unit then k = i break end
@@ -929,6 +951,20 @@ local function FitLater()
     end, "groupBuffs.fit")
 end
 
+-- Is the global cooldown running? A click during it can't cast ("not ready"),
+-- so it arms nothing and a failure then marks nobody. Out of combat the
+-- numbers are readable; a secret or missing answer counts as not running.
+local GCD_SPELL = 61304
+local function onGlobalCooldown()
+    local f = C_Spell and C_Spell.GetSpellCooldown
+    if not f then return false end
+    local ok, cd = pcall(f, GCD_SPELL)
+    if not ok or type(cd) ~= "table" then return false end
+    local start, duration = S.Number(cd.startTime), S.Number(cd.duration)
+    if not start or not duration or start <= 0 or duration <= 0 then return false end
+    return start + duration > GetTime()
+end
+
 local function Build()
     local UI = ns.UI
     local f = CreateFrame("Frame", nil, UIParent)
@@ -973,6 +1009,10 @@ local function Build()
             self:SetAttribute("spell", press.spell)
             self:SetAttribute("unit", press.unit)
             clickedAt = GetTime()
+            return
+        end
+        if onGlobalCooldown() then -- it would only fail: nothing armed, nothing marked
+            press = nil
             return
         end
         pending, press = nil, nil
@@ -1147,7 +1187,6 @@ function G.Refresh()
         return
     end
     last = lines
-    endRounds(lines) -- (someone buffed since: the ones left may all have been tried)
     if #lines == 0 then Hide() else Show(lines) end
 end
 
@@ -1224,9 +1263,9 @@ events:SetScript("OnEvent", function(_, event, _, _, spellID)
         -- click, while its cast has not been answered by an event. The
         -- message itself is never read.
         if not (pending and clickedAt and GetTime() - clickedAt <= ERROR_WINDOW) then return end
+        -- The cast's own event may still follow (a landed cast clears the
+        -- mark and marks who it covered), so the pending cast stays.
         mark("tried", pending.entry, pending.unit)
-        endRounds(last)
-        pending = nil
         Retip()
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" or FAILED[event] then
         -- Out of combat only (above); a secret ID is no buff of ours.
@@ -1244,7 +1283,6 @@ events:SetScript("OnEvent", function(_, event, _, _, spellID)
             else
                 mark("tried", pending.entry, pending.unit)
             end
-            endRounds(last)
             pending = nil
             Retip()
         end

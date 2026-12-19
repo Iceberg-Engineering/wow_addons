@@ -2135,13 +2135,18 @@ local function suite(build)
         spell, unit = click()
         eq(unit, "party3", "range unknown, within interact distance: cast")
         W.interact.party3 = false
+        -- Only the failed one (party1) is in reach: they come back at once.
         spell, unit = click()
-        eq(spell, nil, "range unknown and too far: nobody left, nothing cast")
+        eq(unit, "party1", "range unknown and too far: only the failed member left, offered again")
+        W.range.party1 = false -- (now nobody is in reach)
+        spell, unit = click()
+        eq(spell, nil, "nobody in reach: nothing cast")
         hover()
         eq(tipLine(2), "Next click: nothing. Everyone missing a buff is out of range, too far below the spell's level, or was just tried.",
             "the tooltip says nothing is next")
         eq(tipColor(2), rgb(ns.UI.MUTED), "the nothing line's colour")
         leave()
+        W.range.party1 = true
         -- A secret range answer counts as unknown.
         W.range.party3 = "secret"
         local inRange = C_Spell.IsSpellInRange
@@ -2153,8 +2158,10 @@ local function suite(build)
         spell, unit = click()
         eq(unit, "party3", "a secret range: the interact distance decides")
         W.interact.party3 = false
+        W.range.party1 = false
         spell = click()
         eq(spell, nil, "a secret range and too far: nothing cast")
+        W.range.party1 = true
         C_Spell.IsSpellInRange = inRange
         -- A failure's mark lasts 30 seconds: at 29.9 the failed one is still
         -- skipped (party3 is in range again: "secret" is true to the plain mock).
@@ -2399,6 +2406,13 @@ local function suite(build)
         W.extraBuff = nil
         groupDone()
     end
+    local function triedCount()
+        local n = 0
+        for _, t in pairs(ns.GroupBuffs.marks.tried) do
+            for _ in pairs(t) do n = n + 1 end
+        end
+        return n
+    end
     local function symbols(n)
         W.bags[0] = n > 0 and { { itemID = 21177, stackCount = n } } or {}
         fire("BAG_UPDATE_DELAYED"); advance(1)
@@ -2460,17 +2474,60 @@ local function suite(build)
         W.auras.party3 = { { name = "Blessing of Kings", spellId = 20217 } }
         refresh()
         eq((nextCast("PALADIN")), 19740, "the other warrior keeps the class assignment")
-        -- An assignment of a blessing the paladin doesn't know: today's rule.
+        -- An assignment of a blessing the paladin doesn't know: nothing for Larder to cast.
         pallyPower({ [1] = 6 })
         refresh()
-        eq((nextCast("PALADIN")), 20217, "a blessing this paladin can't cast: the default")
+        eq((nextCast("PALADIN")), nil, "a blessing this paladin can't cast: left alone")
+        paladinDone()
+    end
+
+    do -- PallyPower manages this paladin: whoever it gave them nothing for is left alone
+        paladinWorld({ 20217, 19742, 19740 })
+        pallyPower({ [1] = 2 }) -- only Might on warriors
+        -- The priest has no blessing at all; the player has none either.
+        W.extraBuff = nil; fire("UNIT_AURA", "player")
+        refresh()
+        local line = ns.GroupBuffs.Missing("PALADIN")[1]
+        eq(line and table.concat(line.names, ","), "Member2,Member3", "only the warriors are listed: the priest and the player are left alone")
+        local id, u = nextCast("PALADIN")
+        eq(id, 19740, "Might")
+        eq(u, "party2", "on the first warrior")
+        -- Per-player entries alone also mean PallyPower manages this paladin.
+        pallyPower({}, { [1] = { Member3 = 3 } })
+        refresh()
+        line = ns.GroupBuffs.Missing("PALADIN")[1]
+        eq(line and table.concat(line.names, ","), "Member3", "a per-player assignment alone: only that player")
+        id, u = nextCast("PALADIN")
+        eq(id, 20217, "Kings on Member3")
+        -- Sacrifice (7) and Horn of Lordaeron (8): assigned, but nothing for Larder to cast.
+        for _, n in ipairs({ 7, 8 }) do
+            pallyPower({ [1] = n })
+            refresh()
+            eq((nextCast("PALADIN")), nil, "blessing " .. n .. ": assigned, nothing to cast")
+            eq(#ns.GroupBuffs.Missing("PALADIN"), 0, "blessing " .. n .. ": nobody listed")
+        end
+        -- Another class's assignment: the warriors are alone now.
+        pallyPower({ [3] = 3 })
+        refresh()
+        line = ns.GroupBuffs.Missing("PALADIN")[1]
+        eq(line and table.concat(line.names, ","), "Member1", "Kings on priests only")
+        -- The paladin's own class, assigned: the player is listed.
+        pallyPower({ [5] = 3 })
+        refresh()
+        line = ns.GroupBuffs.Missing("PALADIN")[1]
+        eq(line and table.concat(line.names, ","), "Tester", "an assignment for paladins: the player")
+        -- Without an assignment at all, or when PallyPower can't be read, today's rule for everyone.
+        pallyPower()
+        refresh()
+        line = ns.GroupBuffs.Missing("PALADIN")[1]
+        eq(line and #line.names, 4, "no assignment at all: everyone, by the default")
         paladinDone()
     end
 
     do -- numbers Larder doesn't know, and things that aren't numbers: today's rule
         paladinWorld({ 20217, 19742, 19740, 1038 })
         W.auras.party1 = { { name = "Blessing of Kings", spellId = 20217 } }
-        local bad = { 7, 8, 9, 99, 0, -1, 2.5, "2", true, false, {}, 0 / 0, math.huge }
+        local bad = { 9, 99, 0, -1, 2.5, "2", true, false, {}, 0 / 0, math.huge }
         for i, v in ipairs(bad) do
             pallyPower({ [1] = v })
             refresh()
@@ -2641,7 +2698,7 @@ local function suite(build)
         eq(u, "party2", "on the first")
         eq(#members, 2, "covering both")
         hover()
-        eq(tipLine(3), "The blessing is Larder's default (no PallyPower assignment).", "the default is named")
+        check(not tipHas("The blessing is"), "without PallyPower the tooltip names no source")
         leave()
         symbols(0)
         refresh()
@@ -2683,10 +2740,72 @@ local function suite(build)
         id, u = nextCast("PALADIN")
         eq(id, 19740, "Forever: a first name alone is no key")
         eq(u, "party2", "Forever: the class assignment on Aria")
-        -- The class assignment, and a Greater Blessing for the two warriors.
+        -- The class assignment without Greater Blessings known.
         pallyPower({ [1] = 2 })
         refresh()
         eq((nextCast("PALADIN")), 19740, "Forever: the class assignment")
+        paladinDone()
+    end
+
+    do -- WoW Forever: Greater Blessings, with full names and a per-player exception
+        paladinWorld({ 20217, 19742, 19740, 25782 })
+        T.installForever()
+        W.units.party2.name, W.units.party2.surname = "Aria", "Stone"
+        W.units.party3.name, W.units.party3.surname = "Bram", "Reed"
+        W.units.party4 = { name = "Cato", surname = "Vale", class = "WARRIOR", level = 60, maxPower = 0 }
+        W.auras.party4 = {}
+        W.groupSize = 5
+        W.auras.party1 = { { name = "Blessing of Kings", spellId = 20217 } }
+        symbols(1)
+        pallyPower({ [1] = 2 })
+        refresh()
+        local id, u, _, _, _, _, members = nextCast("PALADIN")
+        eq(id, 25782, "Forever: Greater Might for three warriors")
+        eq(#members, 3, "Forever: covering all three")
+        pallyPower({ [1] = 2 }, { [1] = { ["Aria Stone"] = 2 } })
+        refresh()
+        id, u, _, _, _, _, members = nextCast("PALADIN")
+        eq(id, 19740, "Forever: a per-player assignment (by full name): the normal blessing")
+        eq(u, "party2", "Forever: on Aria")
+        click(); castResult("UNIT_SPELLCAST_SUCCEEDED", 19740)
+        id, u, _, _, _, _, members = nextCast("PALADIN")
+        eq(id, 25782, "Forever: the other two get a Greater Blessing")
+        eq(#members, 2, "Forever: covering those two")
+        paladinDone()
+    end
+
+    do -- secret names and classes (Forever): no error, nothing guessed
+        paladinWorld()
+        T.installForever()
+        local undo = Secret.strictNil("Larder")
+        W.units.party2.surname = "Stone"
+        W.auras.party1 = { { name = "Blessing of Kings", spellId = 20217 } }
+        pallyPower({ [1] = 2 }, { [1] = { ["Member2 Stone"] = 3 } })
+        W.identitySecret = true
+        local printed = #W.printed
+        local ok = pcall(refresh)
+        check(ok, "secret names and classes: refresh raises nothing")
+        local okc, id = pcall(nextCast, "PALADIN")
+        check(okc, "secret names and classes: the next cast raises nothing")
+        eq(id, nil, "PallyPower manages us and the classes are hidden: nothing is guessed")
+        -- Without an assignment the default rule still works.
+        pallyPower()
+        local ok2 = pcall(refresh)
+        check(ok2, "secret names, no assignment: no error")
+        -- A secret spell ID on a failure marks nothing and raises nothing.
+        W.identitySecret = false
+        pallyPower({ [1] = 2 })
+        refresh()
+        local spell = click()
+        local ok3 = pcall(fire, "UNIT_SPELLCAST_FAILED", "player", "Cast-x", Secret.new(spell or 0))
+        check(ok3, "a secret spell ID on a failure: no error")
+        eq(triedCount(), 0, "and it marks nobody")
+        local errors = 0
+        for i = printed + 1, #W.printed do
+            if W.printed[i]:find("hit an error", 1, true) then errors = errors + 1 end
+        end
+        eq(errors, 0, "no error printed")
+        undo()
         paladinDone()
     end
 
@@ -2714,13 +2833,6 @@ local function suite(build)
         names()
         party(members or 2)
         slash("groupbuffs on"); advance(1.1)
-    end
-    local function triedCount()
-        local n = 0
-        for _, t in pairs(ns.GroupBuffs.marks.tried) do
-            for _ in pairs(t) do n = n + 1 end
-        end
-        return n
     end
     for _, event in ipairs({ "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_FAILED_QUIET", "UNIT_SPELLCAST_INTERRUPTED" }) do
         do
@@ -2779,18 +2891,121 @@ local function suite(build)
         groupDone()
     end
 
-    do -- a failed member stays skipped while another still waits, up to 30 seconds
+    do -- a failed member who is the only one in reach is offered again at once
         failWorld()
         click()
         castResult("UNIT_SPELLCAST_FAILED", 10938)
         W.range.party1, W.range.party2 = false, false -- the others can't be reached
-        local spell = click()
-        eq(spell, nil, "the others out of range: the failed one is still skipped")
-        advance(29)
-        eq((click()), nil, "29 s later: still skipped")
-        advance(1.2)
         local _, unit = click()
-        eq(unit, "player", "after 30 s: the failed one again")
+        eq(unit, "player", "the others out of range: the failed one comes back right away")
+        castResult("UNIT_SPELLCAST_FAILED", 10938)
+        W.range.party1 = true
+        _, unit = click()
+        eq(unit, "party1", "party1 in reach: before the failed one")
+        groupDone()
+    end
+
+    do -- a failure lasts 30 seconds at most
+        failWorld()
+        local _, unit = click()
+        eq(unit, "player", "the player first")
+        castResult("UNIT_SPELLCAST_FAILED", 10938)
+        _, unit = click()
+        eq(unit, "party1", "right after: another member before the failed one")
+        advance(29)
+        _, unit = click()
+        eq(unit, "party1", "29 s later: still behind the others")
+        advance(1.2)
+        _, unit = click()
+        eq(unit, "player", "after 30 s: the player first again")
+        groupDone()
+    end
+
+    do -- the last one left in a line fails: the next line comes next, not the same member again
+        groupWorld("PRIEST", with(FORT, 14752, 14818, 14819, 27841))
+        names(); W.spellNames[27841] = "Divine Spirit"
+        W.noFortitude = false
+        W.extraBuff = { name = "Divine Spirit", spellId = 27841 }
+        fire("UNIT_AURA", "player")
+        party(2)
+        W.auras.party1 = { { name = "Divine Spirit", spellId = 27841 } } -- misses Fortitude
+        W.auras.party2 = { { name = "Power Word: Fortitude", spellId = 10938 } } -- misses Divine Spirit
+        slash("groupbuffs on"); advance(1.1)
+        local order = {}
+        for i = 1, 4 do
+            local spell, unit = click()
+            order[i] = tostring(spell) .. "@" .. tostring(unit)
+            castResult("UNIT_SPELLCAST_FAILED", spell)
+        end
+        eq(table.concat(order, " "), "10938@party1 27841@party2 10938@party1 27841@party2", "Fortitude fails: Divine Spirit next, then round again")
+        W.extraBuff = nil
+        groupDone()
+    end
+
+    do -- a self buff that fails: the group line comes next
+        groupWorld("PRIEST", with(FORT, 588))
+        names(); W.spellNames[588] = "Inner Fire"
+        party(1)
+        slash("groupbuffs on"); advance(1.1)
+        local s1, u1 = click()
+        eq(s1, 588, "Inner Fire first")
+        eq(u1, "player", "on the player")
+        castResult("UNIT_SPELLCAST_FAILED", 588)
+        local s2, u2 = click()
+        eq(s2, 10938, "after the failure: the group line")
+        eq(u2, "player", "Fortitude on the player")
+        castResult("UNIT_SPELLCAST_FAILED", 10938)
+        local s3, u3 = click()
+        eq(u3, "party1", "and then the next member")
+        groupDone()
+    end
+
+    do -- an error line then the landed cast: the cast's members are done, no second Greater Blessing
+        paladinWorld({ 20217, 19742, 19740, 25782, 25898 })
+        pallyPower({ [1] = 2 })
+        W.auras.party1 = { { name = "Blessing of Kings", spellId = 20217 } }
+        symbols(2)
+        refresh()
+        local s1, u1 = click()
+        eq(s1, 25782, "a Greater Blessing")
+        fire("UI_ERROR_MESSAGE", 51, "Inventory is full.")
+        castResult("UNIT_SPELLCAST_SUCCEEDED", s1)
+        eq(triedCount(), 0, "the landed cast clears the error line's mark")
+        local s2 = click()
+        eq(s2, nil, "no second Greater Blessing before the refresh (the class is done)")
+        -- An error line, then the failure: the target is tried and the other warrior comes next.
+        refresh()
+        W.auras.party2, W.auras.party3 = {}, {}
+        for k in pairs(ns.GroupBuffs.marks.done) do ns.GroupBuffs.marks.done[k] = nil end
+        refresh()
+        local _, u3 = click()
+        eq(u3, "party2", "the first warrior")
+        fire("UI_ERROR_MESSAGE", 51, "Out of range.")
+        castResult("UNIT_SPELLCAST_FAILED", 25782)
+        _, u3 = click()
+        eq(u3, "party3", "after the failure: the other warrior")
+        paladinDone()
+    end
+
+    do -- a click during the global cooldown arms nothing, so its failure marks nobody
+        failWorld()
+        local cd = { startTime = 0, duration = 0, isEnabled = true }
+        C_Spell.GetSpellCooldown = function(id) if id == 61304 then return cd end end
+        cd.startTime, cd.duration = GetTime() - 0.5, 1.5
+        local spell = click()
+        eq(spell, nil, "during the global cooldown: nothing cast")
+        castResult("UNIT_SPELLCAST_FAILED", 10938) -- "not ready"
+        eq(triedCount(), 0, "so the failure marks nobody")
+        fire("UI_ERROR_MESSAGE", 51, "Ability is not ready yet.")
+        eq(triedCount(), 0, "nor does the error line")
+        cd.startTime = GetTime() - 2
+        local _, unit = click()
+        eq(unit, "player", "after it: the same person, nobody skipped")
+        -- A secret answer counts as not running.
+        cd.startTime, cd.duration = Secret.new(GetTime()), Secret.new(1.5)
+        spell = click()
+        eq(spell, 10938, "a secret cooldown: the click goes through")
+        C_Spell.GetSpellCooldown = nil
         groupDone()
     end
 
@@ -2798,8 +3013,9 @@ local function suite(build)
         failWorld(0)
         click()
         castResult("UNIT_SPELLCAST_FAILED", 10938)
-        -- (only the player missing it: the round starts again at once)
-        eq(triedCount(), 0, "the only one left: the round starts again")
+        -- (only the player missing it: offered again at once)
+        eq(triedCount(), 1, "the only one left: tried, and offered again")
+        eq(select(2, click()), "player", "the only one left comes back")
         failWorld(2)
         click()
         castResult("UNIT_SPELLCAST_FAILED", 10938)
@@ -2818,7 +3034,7 @@ local function suite(build)
         groupDone()
     end
 
-    do -- other classes move on too: a self buff that fails comes back at once (nobody else), a group spell moves to the next
+    do -- a group spell that is interrupted moves to the next member of the subgroup
         groupWorld("MAGE", { 1459, 10157, 23028 })
         W.bags[0] = { { itemID = 17020, stackCount = 5 } } -- Arcane Powder
         fire("BAG_UPDATE_DELAYED"); advance(1)
