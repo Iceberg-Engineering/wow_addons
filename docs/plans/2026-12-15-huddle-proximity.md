@@ -1,11 +1,12 @@
 ---
 feature: huddle-proximity
-phase: checking
+phase: done
 parts_total: 2
 parts_done: 2
 checks: check=pass build=pass review=pass tests=pass integration=pass security=pass ingame=pass
 needs_you:
 finish: pr
+outcome: pr #222
 ---
 
 # Huddle: where listed players are (roadmap H2)
