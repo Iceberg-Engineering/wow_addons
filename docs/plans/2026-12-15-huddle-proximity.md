@@ -3,7 +3,7 @@ feature: huddle-proximity
 phase: checking
 parts_total: 2
 parts_done: 2
-checks: check=pass build=pass review=pass tests=pass integration=pass security=pass
+checks: check=pass build=pass review=pass tests=pass integration=pass security=pass ingame=pass
 needs_you:
 finish: pr
 ---

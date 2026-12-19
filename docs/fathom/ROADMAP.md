@@ -252,7 +252,7 @@ Linus wants Huddle (`Fathom_LFG`, and the standalone Huddle built from it) to sh
 | # | Item | Depends on | Status |
 | --- | --- | --- | --- |
 | H1 | **(Linus)** runs the probe's Huddle location check after a search in Huddle, in a zone with a dungeon entrance, and pastes the "Huddle location:" lines back; the findings go into DESIGN.md (Probe findings, "Huddle location check"). The check is built in `Fathom_Probe` | 1.4 | Done 2026-12-15: each member's zone (`areaName`) is readable, no position or distance; see DESIGN |
-| H2 | Huddle shows where each listed player is and the distance to the dungeon, sortable and filterable. Scope and design follow from H1's findings: the zone is there, a distance is not. Built: a Zone column with a near-the-dungeon and near-me tag, sort by it, and a "Near the dungeon only" filter, from zone names and a table of Classic dungeon entrances (`Fathom_LFG/Zones.lua`) | H1 | In review |
+| H2 | Huddle shows where each listed player is and the distance to the dungeon, sortable and filterable. Scope and design follow from H1's findings: the zone is there, a distance is not. Built: a Zone column with [in], [D] (near the dungeon) and [here] (your zone) tags, sort by it, and a "Near the dungeon only" filter, from zone names and a table of Classic dungeon entrances (`Fathom_LFG/Zones.lua`). In-game pass 2026-12-19: the three tags, sorting and filtering work on WoW Forever | H1 | In review (#222) |
 
 ## Round 6: towards 1.0
 
