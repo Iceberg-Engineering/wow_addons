@@ -9,6 +9,9 @@ Made for **WoW Forever** (not Classic Era).
 - **Filter** by level range (or "Near me"), role, mood (Learning, Relaxed, Competitive, Carry Offered), class, dungeon, players or groups, and free text over names, notes and dungeons.
 - **Sort** by name, level, class, role, dungeon, zone, mood, group size or how long ago they listed. Click a column, click again to flip it.
 - **See where the leader is.** A Zone column shows their zone, tagged [in] when they are inside the dungeon, [D] when they are near its entrance and [here] when they are in your zone. Sort by it, or turn on "Near the dungeon only" to hide the rest.
+
+![Huddle sorted by Zone: leaders inside the dungeon first, then near its entrance](IMAGE_ZONE_URL)
+
 - **Act fast.** Send Message and Group Invite like the game's panel, Ask to join for groups, double-click to whisper, right-click for a menu, hover for every dungeon, the note and who's in the group.
 - **Remembers** your filters, sort and window position.
 - **List yourself or your group** without leaving Huddle: dungeons, mood, roles, "new player friendly" and a note. Update or remove your listing the same way.
