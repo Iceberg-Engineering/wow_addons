@@ -62,6 +62,40 @@ local function with(list, extra)
     return list
 end
 
+-- The paladin's blessings, numbered as PallyPower numbers them (1 Wisdom,
+-- 2 Might, 3 Kings, 4 Salvation, 5 Light, 6 Sanctuary; PallyPower's 7 and 8,
+-- Sacrifice and Horn of Lordaeron, are not blessings Larder casts, so an
+-- assignment of them is treated as none). Each has its normal ranks and its
+-- Greater Blessing ranks, lowest first, { id, level }. Rank levels are
+-- vanilla data, to be confirmed in game on Forever.
+local WISDOM = { 19742, 14, 19850, 24, 19852, 34, 19853, 44, 19854, 54, 25290, 60 }
+local MIGHT = { 19740, 4, 19834, 12, 19835, 22, 19836, 32, 19837, 42, 19838, 52, 25291, 60 }
+local KINGS = { 20217, 20 }
+local SYMBOL_OF_KINGS = 21177
+local BLESSINGS = {
+    { normal = WISDOM, greater = { 25894, 54, 25918, 60 },
+      english = { "Blessing of Wisdom", "Greater Blessing of Wisdom" } },
+    { normal = MIGHT, greater = { 25782, 52, 25916, 60 },
+      english = { "Blessing of Might", "Greater Blessing of Might" } },
+    { normal = KINGS, greater = { 25898, 60 },
+      english = { "Blessing of Kings", "Greater Blessing of Kings" } },
+    { normal = { 1038, 26 }, greater = { 25895, 60 },
+      english = { "Blessing of Salvation", "Greater Blessing of Salvation" } },
+    { normal = { 19977, 40, 19978, 50, 19979, 60 }, greater = { 25890, 60 },
+      english = { "Blessing of Light", "Greater Blessing of Light" } },
+    { normal = { 20911, 30, 20912, 40, 20913, 50, 20914, 60 }, greater = { 25899, 60 },
+      english = { "Blessing of Sanctuary", "Greater Blessing of Sanctuary" } },
+}
+local BLESSING_OF = {} -- normal spell ID -> blessing number
+for n, b in ipairs(BLESSINGS) do
+    b.ids, b.also = {}, {}
+    for i = 1, #b.normal, 2 do b.ids[#b.ids + 1] = b.normal[i]; BLESSING_OF[b.normal[i]] = n end
+    for i = 1, #b.greater, 2 do b.also[#b.also + 1] = b.greater[i] end
+    b.cast = { ranks(b.normal) } -- what `pick` reads (as a class entry's)
+    b.greaterRanks = ranks(b.greater)
+end
+G.BLESSINGS = BLESSINGS -- (tests)
+
 G.CLASSES = {
     PRIEST = {
         { key = "fortitude", kind = "group", english = { "Power Word: Fortitude", "Prayer of Fortitude" },
@@ -99,7 +133,7 @@ G.CLASSES = {
               spellLine({ 5487, 9634 }, { spec = "guardian", norank = true }) } },
     },
     PALADIN = {
-        { key = "blessing", kind = "group", label = "A blessing",
+        { key = "blessing", kind = "group", label = "A blessing", blessing = true,
           english = { "Blessing of Might", "Blessing of Wisdom", "Blessing of Kings", "Blessing of Salvation",
               "Blessing of Light", "Blessing of Sanctuary", "Greater Blessing of Might", "Greater Blessing of Wisdom",
               "Greater Blessing of Kings", "Greater Blessing of Salvation", "Greater Blessing of Light",
@@ -107,11 +141,14 @@ G.CLASSES = {
           ids = { 19740, 19834, 19835, 19836, 19837, 19838, 25291, 19742, 19850, 19852, 19853, 19854, 25290,
               20217, 1038, 19977, 19978, 19979, 20911, 20912, 20913, 20914 },
           also = { 25782, 25916, 25894, 25918, 25898, 25895, 25890, 25899 },
-          -- Kings, else Wisdom on mana users and Might on the rest. Greater
-          -- Blessings only count as buffed (no group field).
-          cast = { ranks({ 20217, 20 }),
-              with(ranks({ 19742, 14, 19850, 24, 19852, 34, 19853, 44, 19854, 54, 25290, 60 }), { who = "mana" }),
-              with(ranks({ 19740, 4, 19834, 12, 19835, 22, 19836, 32, 19837, 42, 19838, 52, 25291, 60 }), { who = "nomana" }) } },
+          -- Without a PallyPower assignment: Kings, else Wisdom on mana
+          -- users and Might on the rest, and any blessing counts as
+          -- buffed. With one (Group.lua, `assignedFor`): the assigned
+          -- blessing, and only it (normal or Greater) counts. Greater
+          -- Blessings: see `blessingCast`.
+          cast = { ranks(KINGS),
+              with(ranks(WISDOM), { who = "mana" }),
+              with(ranks(MIGHT), { who = "nomana" }) } },
         { key = "aura", kind = "self", label = "A paladin aura", form = true,
           english = { "Devotion Aura", "Retribution Aura", "Concentration Aura", "Shadow Resistance Aura",
               "Frost Resistance Aura", "Fire Resistance Aura", "Sanctity Aura" },
@@ -303,6 +340,67 @@ local function unitName(u)
     return type(n) == "string" and n or u
 end
 
+-- The member's class file name, or nil when it can't be read.
+local function classOf(u)
+    local c = S.Plain(select(2, UnitClass(u)))
+    return type(c) == "string" and c or nil
+end
+
+-- The name form PallyPower keys per-player assignments by: the full name
+-- (GetUnitName(unit, true); "First Last" on WoW Forever), else UnitName.
+local function fullName(u)
+    local get = _G.GetUnitName
+    if get then
+        local ok, n = pcall(get, u, true)
+        n = ok and S.Plain(n) or nil
+        if type(n) == "string" and n ~= "" then return n end
+    end
+    local n = S.Plain(UnitName(u))
+    return type(n) == "string" and n ~= "" and n or nil
+end
+
+-- Larder follows PallyPower only while another paladin is in the group or
+-- raid: PallyPower keeps its assignments between sessions until they are
+-- cleared, so an old raid's would silence a small group. A class that is
+-- secret or unknown is not a paladin.
+local function otherPaladins()
+    local n = 0
+    for _, u in ipairs((others())) do
+        if classOf(u) == "PALADIN" then n = n + 1 end
+    end
+    return n
+end
+
+-- Does PallyPower have any assignment for this paladin, with another paladin
+-- about? Then it decides who gets a blessing from them (read once per
+-- refresh); also the number of other paladins. (Larder's own rule applies
+-- when PallyPower is missing, has none for this paladin, or this paladin is
+-- the only one.)
+local function ppManaged()
+    local PP = ns.PallyPowerReader
+    if not (PP and PP.Present()) then return false, 0 end
+    local ok, managed = pcall(PP.Managed)
+    if not (ok and managed == true) then return false, 0 end
+    local count = otherPaladins()
+    return count > 0, count
+end
+
+-- With PallyPower managing this paladin: the blessing it has them cast on
+-- this member, as its number in BLESSINGS, and whether it is a per-player
+-- assignment. Nil, nil, true: nothing for Larder to cast on them (no
+-- assignment, a blessing Larder doesn't cast such as Sacrifice or Horn, or
+-- one this paladin doesn't know): another paladin's job, left alone.
+-- Without PallyPower's say: nil, nil, false (the default rule).
+local function assignedFor(u, classFile, managed)
+    if not managed then return nil, nil, false end
+    classFile = classFile or classOf(u)
+    if not classFile then return nil, nil, true end
+    local ok, n, per = pcall(ns.PallyPowerReader.Assignment, classFile, fullName(u))
+    local b = ok and n and BLESSINGS[n]
+    if not b or not (knowsAny(b.ids) or knowsAny(b.also)) then return nil, nil, true end
+    return n, per == true, false
+end
+
 local function specKey()
     if not ns.ActiveSpec then return nil end
     local _, spec = ns.ActiveSpec()
@@ -323,27 +421,37 @@ function G.Missing(playerClass)
     if not buffs then return nil end
     local out, group, forms = {}, {}, {}
     local spec = specKey()
+    local managed, otherCount = false, 0
+    if playerClass == "PALADIN" then managed, otherCount = ppManaged() end
     for _, entry in ipairs(entries) do
         local spell = knowsAny(entry.known or entry.ids)
         if spell and (not entry.specs or entry.specs[spec]) then
             local line = { entry = entry, label = G.Label(entry), icon = icon(entry, spell), missing = 0,
-                names = {}, units = {}, subgroups = {}, levels = {}, levelUnknown = {} }
+                names = {}, units = {}, subgroups = {}, levels = {}, levelUnknown = {},
+                assigned = {}, perPlayer = {}, classes = {}, ppPaladins = managed and otherCount + 1 or nil }
             if entry.kind == "item" then
                 if not hasHealthstone() then out[#out + 1] = line end
             elseif entry.kind == "form" then
                 if not shapeshifted() then forms[#forms + 1] = line end
             else
                 local m, has = matcher(entry), false
+                local myBlessing, myPer, myClass, myAlone
+                if entry.blessing then
+                    myClass = ns.PlayerClass and ns.PlayerClass() or nil
+                    myBlessing, myPer, myAlone = assignedFor("player", myClass, managed)
+                end
+                local pm = myBlessing and matcher(BLESSINGS[myBlessing]) or m -- (the assigned blessing only)
                 for _, aura in ipairs(buffs) do
-                    if matches(m, aura.name, aura.spellId) then has = true break end
+                    if matches(pm, aura.name, aura.spellId) then has = true break end
                 end
                 if entry.kind == "self" then
                     if not has and not (entry.form and shapeshifted()) then out[#out + 1] = line end
                 else
-                    if not has and (not entry.mana or hasMana("player")) then
+                    if not has and not myAlone and (not entry.mana or hasMana("player")) then
                         line.missing = 1
                         line.names[1] = unitName("player")
                         line.units[1] = "player"
+                        line.assigned[1], line.perPlayer[1], line.classes[1] = myBlessing, myPer, myClass
                     end
                     line.m = m
                     group[#group + 1] = line
@@ -359,9 +467,13 @@ function G.Missing(playerClass)
             if line.missing > 0 then line.subgroups[1], line.levels[1] = mine, myLevel end
         end
         local found, skip, left = {}, {}, 0
+        local blessLine, curM -- the blessing line, and what counts for this member
+        for _, line in ipairs(group) do
+            if line.entry.blessing then blessLine = line end
+        end
         local function visit(name, id)
             for i, line in ipairs(group) do
-                if not found[i] and not skip[i] and matches(line.m, name, id) then
+                if not found[i] and not skip[i] and matches((line == blessLine and curM) or line.m, name, id) then
                     found[i] = true
                     left = left - 1
                 end
@@ -372,9 +484,15 @@ function G.Missing(playerClass)
             if checkable(u) then
                 for i in pairs(found) do found[i] = nil end
                 local mana = hasMana(u)
+                local bIdx, bPer, bClass, bAlone
+                if blessLine then
+                    bClass = classOf(u)
+                    bIdx, bPer, bAlone = assignedFor(u, bClass, managed)
+                    curM = bIdx and matcher(BLESSINGS[bIdx]) or nil
+                end
                 left = 0
                 for i, line in ipairs(group) do
-                    skip[i] = line.entry.mana and not mana or nil
+                    skip[i] = (line.entry.mana and not mana) or (line == blessLine and bAlone) or nil
                     if not skip[i] then left = left + 1 end
                 end
                 if left > 0 and Core.EachUnitBuff(u, visit) then
@@ -387,6 +505,7 @@ function G.Missing(playerClass)
                             line.names[k], line.units[k] = unitName(u), u
                             line.subgroups[k], line.levels[k] = groups[n], level
                             line.levelUnknown[k] = level == nil or nil
+                            if line == blessLine then line.assigned[k], line.perPlayer[k], line.classes[k] = bIdx, bPer, bClass end
                         end
                     end
                 end
@@ -417,9 +536,15 @@ end
 ---------------------------------------------------------------------------
 
 -- Who was just buffed or just tried (a failed cast), per entry and unit,
--- until a time (GetTime()). Set only by the cast events below.
-local MARK = 3
-local marks = { done = {}, tried = {} }
+-- until a time (GetTime()). Set only by the cast events below. A buffed
+-- member is left out of the next clicks for a few seconds (the aura
+-- refresh follows). A member whose cast failed (out of range, out of line
+-- of sight, interrupted) is skipped for up to 30 s while anyone else (in
+-- this line or a later one) can be offered; see G.NextCast. A cast that
+-- landed, a roster change or the time running out clears the mark.
+local MARKS = { done = 3, tried = 30 }
+local marks = { done = {}, tried = {}, order = {} } -- order: when each tried mark was set (a counter)
+local triedCounter = 0
 local function marked(kind, entry, u)
     local t = marks[kind][entry]
     local untilTime = t and t[u]
@@ -427,7 +552,15 @@ local function marked(kind, entry, u)
 end
 local function mark(kind, entry, u)
     marks[kind][entry] = marks[kind][entry] or {}
-    marks[kind][entry][u] = GetTime() + MARK
+    marks[kind][entry][u] = GetTime() + MARKS[kind]
+    if kind == "tried" then
+        triedCounter = triedCounter + 1
+        marks.order[entry] = marks.order[entry] or {}
+        marks.order[entry][u] = triedCounter
+    end
+end
+local function unmark(kind, entry, u)
+    if marks[kind][entry] then marks[kind][entry][u] = nil end
 end
 
 local function fits(rank, level)
@@ -506,60 +639,158 @@ local function pickGroup(entry, low)
     return nil
 end
 
+-- Members just buffed are skipped. A member whose cast failed (tried) can
+-- still be offered, but only when nobody else can: `offer` returns true for
+-- an untried member (return it now) and otherwise only notes the oldest
+-- tried one in `best`.
 local function skipped(entry, u)
-    return marked("done", entry, u) or marked("tried", entry, u)
+    return marked("done", entry, u)
+end
+local function offer(best, entry, u, a, b, c, d, e, f, g)
+    if not marked("tried", entry, u) then return true end
+    local o = marks.order[entry] and marks.order[entry][u] or 0
+    if not best.order or o < best.order then
+        best.order, best.v = o, { a, b, c, d, e, f, g }
+    end
+    return false
 end
 
--- What the next click casts, from the lines the last refresh kept:
--- spellID, unit, line, rank, subgroup, count; or nil. subgroup and count
--- only for a group spell (count: the missing members of that subgroup
--- that counted toward its 3 or more). Reads only, sets nothing.
-function G.NextCast(lines)
-    local spec = specKey()
+-- The paladin's next blessing: for each member missing one (in the order
+-- G.Missing lists them) the blessing PallyPower assigned them, else the
+-- default (Kings, Wisdom or Might). A Greater Blessing replaces the normal
+-- one when this paladin knows it, has a Symbol of Kings, the member has no
+-- per-player assignment, and two or more members of their class miss the
+-- same blessing (the cast buffs the whole class). Returns what NextCast
+-- does, and as a 7th value the members a Greater Blessing covers.
+local function blessingCast(line, spec, best)
+    local entry = line.entry
+    local plan = {}
+    -- The normal spell and blessing number of member i (false: none).
+    local function normalFor(i)
+        local c = plan[i]
+        if c then return c end
+        local u, idx = line.units[i], line.assigned[i]
+        local id, rank
+        if idx then
+            id, rank = pick(BLESSINGS[idx], u, line.levels[i], spec)
+        else
+            id, rank = pick(entry, u, line.levels[i], spec)
+            idx = id and BLESSING_OF[id] or nil
+        end
+        c = { id = id, rank = rank, idx = idx }
+        plan[i] = c
+        return c
+    end
+    -- The members one Greater Blessing for member i would cover.
+    local function coverage(i, idx)
+        local class, members, low = line.classes[i], {}, nil
+        if not class then return members end
+        for j, u in ipairs(line.units) do
+            if line.classes[j] == class and not line.levelUnknown[j] and not line.perPlayer[j]
+                and not marked("done", entry, u) and normalFor(j).idx == idx then
+                members[#members + 1] = u
+                local lv = line.levels[j]
+                if lv and (not low or lv < low) then low = lv end
+            end
+        end
+        return members, low
+    end
+    for i, u in ipairs(line.units) do
+        if not line.levelUnknown[i] and not skipped(entry, u) then
+            local c = normalFor(i)
+            if c.id then
+                local id, rank, members = c.id, c.rank, nil
+                if c.idx and not line.perPlayer[i] then
+                    local covered, low = coverage(i, c.idx)
+                    if #covered >= 2 and hasReagent(SYMBOL_OF_KINGS) then
+                        local list = BLESSINGS[c.idx].greaterRanks
+                        for r = #list, 1, -1 do
+                            if fits(list[r], low) and knows(list[r].id) and usable(list[r].id) then
+                                id, rank, members = list[r].id, #list > 1 and r or nil, covered
+                                break
+                            end
+                        end
+                    end
+                end
+                if (u == "player" or inRange(id, u)) and offer(best, entry, u, id, u, line, rank, nil, nil, members) then
+                    return id, u, line, rank, nil, nil, members
+                end
+            end
+        end
+    end
+    return nil
+end
+
+local function scan(lines, spec, best)
     for _, line in ipairs(lines or {}) do
         local entry = line.entry
         if entry.kind == "group" then
-            if entry.group then
-                local bySub = {}
-                for i, u in ipairs(line.units) do
-                    local sg = line.subgroups[i]
-                    if sg and not line.levelUnknown[i] and not marked("done", entry, u) then
-                        bySub[sg] = bySub[sg] or {}
-                        table.insert(bySub[sg], i)
-                    end
-                end
-                for sg = 1, 8 do
-                    local list = bySub[sg]
-                    if list and #list >= 3 then
-                        local low
-                        for _, i in ipairs(list) do
-                            local lv = line.levels[i]
-                            if lv and (not low or lv < low) then low = lv end
+            if entry.blessing then
+                local a, b, c, d, e, f, g = blessingCast(line, spec, best)
+                if a then return a, b, c, d, e, f, g end
+            else
+                if entry.group then
+                    local bySub = {}
+                    for i, u in ipairs(line.units) do
+                        local sg = line.subgroups[i]
+                        if sg and not line.levelUnknown[i] and not marked("done", entry, u) then
+                            bySub[sg] = bySub[sg] or {}
+                            table.insert(bySub[sg], i)
                         end
-                        local id, rank = pickGroup(entry, low)
-                        if id then
+                    end
+                    for sg = 1, 8 do
+                        local list = bySub[sg]
+                        if list and #list >= 3 then
+                            local low
                             for _, i in ipairs(list) do
-                                local u = line.units[i]
-                                if not marked("tried", entry, u) and (u == "player" or inRange(id, u)) then
-                                    return id, u, line, rank, sg, #list
+                                local lv = line.levels[i]
+                                if lv and (not low or lv < low) then low = lv end
+                            end
+                            local id, rank = pickGroup(entry, low)
+                            if id then
+                                for _, i in ipairs(list) do
+                                    local u = line.units[i]
+                                    if not skipped(entry, u) and (u == "player" or inRange(id, u))
+                                        and offer(best, entry, u, id, u, line, rank, sg, #list) then
+                                        return id, u, line, rank, sg, #list
+                                    end
                                 end
                             end
                         end
                     end
                 end
-            end
-            for i, u in ipairs(line.units) do
-                if not line.levelUnknown[i] and not skipped(entry, u) then
-                    local id, rank = pick(entry, u, line.levels[i], spec)
-                    if id and (u == "player" or inRange(id, u)) then return id, u, line, rank end
+                for i, u in ipairs(line.units) do
+                    if not line.levelUnknown[i] and not skipped(entry, u) then
+                        local id, rank = pick(entry, u, line.levels[i], spec)
+                        if id and (u == "player" or inRange(id, u)) and offer(best, entry, u, id, u, line, rank) then
+                            return id, u, line, rank
+                        end
+                    end
                 end
             end
         elseif not skipped(entry, "player") then
             local id, rank = pick(entry, "player", nil, spec)
-            if id then return id, "player", line, rank end
+            if id and offer(best, entry, "player", id, "player", line, rank) then return id, "player", line, rank end
         end
     end
     return nil
+end
+
+-- What the next click casts, from the lines the last refresh kept:
+-- spellID, unit, line, rank, subgroup, count, members; or nil. subgroup and
+-- count only for a group spell (count: the missing members of that subgroup
+-- that counted toward its 3 or more); members only for a Greater Blessing
+-- (the units it covers). Reads only, sets nothing.
+-- A member whose cast failed is skipped (for any line's cast on them, for up
+-- to 30 s) while something else can be cast: another member, or a later
+-- line. Only when nothing else can be offered does the oldest failure come
+-- back (one pass: the castable tried member with the smallest mark order),
+-- so the scan never repeats one failure and blocks the rest.
+function G.NextCast(lines)
+    local best = {}
+    local a, b, c, d, e, f, g = scan(lines, specKey(), best)
+    if a == nil and best.v then return unpack(best.v, 1, 7) end
+    return a, b, c, d, e, f, g
 end
 
 ---------------------------------------------------------------------------
@@ -574,6 +805,7 @@ local HOVER = 0.6 -- the hover tint's alpha
 local last -- the lines shown, for the tooltip, the clicks and /larder status
 local greyed = false -- the combat colours (PLAYER_REGEN_DISABLED until ENABLED)
 local pending -- what the last click armed: { spell =, entry =, unit =, units = }
+local clickedAt -- GetTime() of the last click that armed something (see UI_ERROR_MESSAGE below)
 local press -- what the click's down half armed: { spell =, unit = }
 local dragging = false -- a right-drag started and not yet stopped
 -- Set by GROUP_ROSTER_UPDATE (in combat too), cleared once G.Missing has
@@ -618,11 +850,13 @@ local function ShowTooltip(button)
         local r, g, b = rgb(UI.MUTED)
         GameTooltip:AddLine(L["Next click: nothing. The group just changed."], r, g, b, true)
     else
-        local spell, unit, line, rank, subgroup, count = G.NextCast(last)
+        local spell, unit, line, rank, subgroup, count, members = G.NextCast(last)
         if spell then
             local name = castName(spell, rank, line)
             local text
-            if subgroup then
+            if members then
+                text = L["Next click: %s on %s, covering their class (%d missing)."]:format(name, whoName(line, unit), #members)
+            elseif subgroup then
                 text = L["Next click: %s on group %d (%d missing)."]:format(name, subgroup, count)
             elseif line.entry.kind == "item" or line.entry.kind == "form" then
                 text = L["Next click: %s"]:format(name)
@@ -633,6 +867,23 @@ local function ShowTooltip(button)
             end
             local r, g, b = rgb(UI.ACCENT_HI)
             GameTooltip:AddLine(text, r, g, b, true)
+            if line.entry.blessing and ns.PallyPowerReader and ns.PallyPowerReader.Present() then
+                -- Where the choice came from (only with PallyPower loaded).
+                local k = 1
+                for i, u in ipairs(line.units) do
+                    if u == unit then k = i break end
+                end
+                r, g, b = rgb(UI.MUTED)
+                if line.assigned[k] then
+                    GameTooltip:AddLine(line.perPlayer[k] and L["The blessing is assigned to this player by PallyPower."]
+                        or L["The blessing is assigned by PallyPower."], r, g, b, true)
+                else
+                    GameTooltip:AddLine(L["The blessing is Larder's default (no other paladin, or no PallyPower assignment)."], r, g, b, true)
+                end
+                if line.ppPaladins then
+                    GameTooltip:AddLine(L["Following PallyPower (%d paladins)."]:format(line.ppPaladins), r, g, b, true)
+                end
+            end
         else
             local r, g, b = rgb(UI.MUTED)
             GameTooltip:AddLine(L["Next click: nothing. Everyone missing a buff is out of range, too far below the spell's level, or was just tried."], r, g, b, true)
@@ -711,6 +962,20 @@ local function FitLater()
     end, "groupBuffs.fit")
 end
 
+-- Is the global cooldown running? A click during it can't cast ("not ready"),
+-- so it arms nothing and a failure then marks nobody. Out of combat the
+-- numbers are readable; a secret or missing answer counts as not running.
+local GCD_SPELL = 61304
+local function onGlobalCooldown()
+    local f = C_Spell and C_Spell.GetSpellCooldown
+    if not f then return false end
+    local ok, cd = pcall(f, GCD_SPELL)
+    if not ok or type(cd) ~= "table" then return false end
+    local start, duration = S.Number(cd.startTime), S.Number(cd.duration)
+    if not start or not duration or start <= 0 or duration <= 0 then return false end
+    return start + duration > GetTime()
+end
+
 local function Build()
     local UI = ns.UI
     local f = CreateFrame("Frame", nil, UIParent)
@@ -754,22 +1019,28 @@ local function Build()
         if not down and press then
             self:SetAttribute("spell", press.spell)
             self:SetAttribute("unit", press.unit)
+            clickedAt = GetTime()
+            return
+        end
+        if onGlobalCooldown() then -- it would only fail: nothing armed, nothing marked
+            press = nil
             return
         end
         pending, press = nil, nil
-        local spell, unit, line, _, subgroup = G.NextCast(last)
+        local spell, unit, line, _, subgroup, _, members = G.NextCast(last)
         if not spell then return end -- nothing armed: the click does nothing
         self:SetAttribute("spell", spell)
         self:SetAttribute("unit", unit)
-        local units = { unit }
+        local units = members or { unit }
         if subgroup then
             units = {}
             for i, u in ipairs(line.units) do
                 if line.subgroups[i] == subgroup then units[#units + 1] = u end
             end
         end
-        pending = { spell = spell, entry = line.entry, unit = unit, units = units }
+        pending = { spell = spell, entry = line.entry, unit = unit, units = units, at = GetTime() }
         press = { spell = spell, unit = unit }
+        clickedAt = GetTime()
     end)
     button:SetScript("PostClick", function(self, _, down)
         if not down then press = nil end
@@ -969,8 +1240,22 @@ local function buildCastSpells()
 end
 G.castSpells = castSpells -- (tests)
 
+-- The player's casts that failed (out of range, out of line of sight,
+-- interrupted). The client may send any of these for a buff that doesn't
+-- go off; UI_ERROR_MESSAGE is the fallback (see the handler).
+local FAILED = {
+    UNIT_SPELLCAST_FAILED = true, UNIT_SPELLCAST_FAILED_QUIET = true, UNIT_SPELLCAST_INTERRUPTED = true,
+}
+-- A red error line counts as the click's failure only this long after the
+-- click, and only while its cast has neither landed nor failed by an event.
+local ERROR_WINDOW = 1.5
+local PENDING_TTL = 5 -- seconds a click's cast is waited for
+
 events:SetScript("OnEvent", function(_, event, _, _, spellID)
-    if event == "GROUP_ROSTER_UPDATE" then rosterChanged = true end -- in combat too
+    if event == "GROUP_ROSTER_UPDATE" then
+        rosterChanged = true -- in combat too
+        marks.tried = {} -- someone left or joined: a new round
+    end
     if event == "PLAYER_REGEN_DISABLED" then
         SetGreyed(true) -- greyed, mouse off (before the lockdown); stays where it is
         -- A drag still going: stopped now, just before the lockdown starts,
@@ -984,15 +1269,32 @@ events:SetScript("OnEvent", function(_, event, _, _, spellID)
     end
     if event == "PLAYER_REGEN_ENABLED" then SetGreyed(false) end -- before the queued refresh
     if InCombatLockdown() then return end -- leaving combat checks again
-    if event == "UNIT_SPELLCAST_SUCCEEDED" or event == "UNIT_SPELLCAST_FAILED" then
+    -- A cast long after its click (the same spell from an action bar, say) is
+    -- not the click's.
+    if pending and GetTime() - pending.at > PENDING_TTL then pending = nil end
+    if event == "UI_ERROR_MESSAGE" then
+        -- Out of range, line of sight and the like may come as a red error
+        -- line alone. It is tied to the click only by time: right after the
+        -- click, while its cast has not been answered by an event. The
+        -- message itself is never read.
+        if not (pending and clickedAt and GetTime() - clickedAt <= ERROR_WINDOW) then return end
+        -- The cast's own event may still follow (a landed cast clears the
+        -- mark and marks who it covered), so the pending cast stays.
+        mark("tried", pending.entry, pending.unit)
+        Retip()
+    elseif event == "UNIT_SPELLCAST_SUCCEEDED" or FAILED[event] then
         -- Out of combat only (above); a secret ID is no buff of ours.
         local id = S.Number(spellID)
         local ours = pending and id and id == pending.spell
         if ours then
-            -- The click's cast: who got it (a group spell: the subgroup),
-            -- or who it failed on, is left out of the next click for a while.
+            -- The click's cast: who got it (a group spell: the subgroup, a
+            -- Greater Blessing: the class), or who it failed on, is left out
+            -- of the next clicks for a while (a failure: behind the others).
             if event == "UNIT_SPELLCAST_SUCCEEDED" then
-                for _, u in ipairs(pending.units) do mark("done", pending.entry, u) end
+                for _, u in ipairs(pending.units) do
+                    mark("done", pending.entry, u)
+                    unmark("tried", pending.entry, u)
+                end
             else
                 mark("tried", pending.entry, pending.unit)
             end
@@ -1000,7 +1302,7 @@ events:SetScript("OnEvent", function(_, event, _, _, spellID)
             Retip()
         end
         -- A failed cast of the click's spell moves the list on too.
-        if event == "UNIT_SPELLCAST_FAILED" then
+        if FAILED[event] then
             if not ours then return end
         elseif not (id and castSpells[id]) then
             return
@@ -1023,8 +1325,9 @@ function G.Apply()
         -- move the next click on.
         if events.RegisterUnitEvent then
             pcall(events.RegisterUnitEvent, events, "UNIT_SPELLCAST_SUCCEEDED", "player")
-            pcall(events.RegisterUnitEvent, events, "UNIT_SPELLCAST_FAILED", "player")
+            for event in pairs(FAILED) do pcall(events.RegisterUnitEvent, events, event, "player") end
         end
+        pcall(events.RegisterEvent, events, "UI_ERROR_MESSAGE")
         Queue(0.2)
     else
         events:UnregisterAllEvents()
@@ -1063,3 +1366,4 @@ end
 G.GetFrame = function() return box end
 G.GetButton = function() return box and box.button end
 G.events = events -- (tests)
+G.marks = marks -- (tests)
