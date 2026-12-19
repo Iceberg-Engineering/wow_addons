@@ -84,4 +84,36 @@ SlashCmdList[ns.host.prefix:upper()]("help")
 T.check(#T.world.printed > n + 5, "/larder help lists the commands")
 SlashCmdList[ns.host.prefix:upper()]("on")
 T.check(T.world.printed[#T.world.printed]:find("Larder|r: Automatic updates on.", 1, true), "Larder's lines start with a capital")
+
+-- PallyPower (read only): the Fathom module reads it through its own host and
+-- writes nothing to it, and sends no addon messages.
+do
+    local sent = 0
+    _G.C_ChatInfo = { SendAddonMessage = function() sent = sent + 1 end }
+    _G.SendAddonMessage = function() sent = sent + 1 end
+    local assign = { Pally = { [1] = 2 } }
+    local normal = { Pally = { [1] = { Mira = 3 } } }
+    local pp = { player = "Pally", ClassToID = { WARRIOR = 1 } }
+    function pp:GetSpellID(classId, name)
+        local n = normal.Pally[classId] and name and normal.Pally[classId][name] or 0
+        local g = assign.Pally[classId] or 0
+        if n == 0 then n = g end
+        return n, g
+    end
+    _G.PallyPower, _G.PallyPower_Assignments, _G.PallyPower_NormalAssignments = pp, assign, normal
+    local reader = lns.PallyPowerReader
+    T.check(reader ~= nil, "the module has its PallyPower reader")
+    T.eq(select(1, reader.Assignment("WARRIOR", "Rook")), 2, "the class assignment")
+    local blessing, per = reader.Assignment("WARRIOR", "Mira")
+    T.eq(blessing, 3, "the per-player assignment")
+    T.eq(per, true, "flagged per player")
+    T.eq(reader.Assignment("MAGE", "Rook"), nil, "a class PallyPower has no number for")
+    T.eq(assign.Pally[1], 2, "nothing written to the class assignments")
+    T.eq(normal.Pally[1].Mira, 3, "nothing written to the per-player assignments")
+    T.eq(sent, 0, "no addon messages")
+    T.check(next(pp, nil) ~= nil and pp.player == "Pally" and pp.ClassToID.WARRIOR == 1 and pp.ClassToID.MAGE == nil, "PallyPower's own table untouched")
+    _G.PallyPower, _G.PallyPower_Assignments, _G.PallyPower_NormalAssignments = nil, nil, nil
+    _G.C_ChatInfo, _G.SendAddonMessage = nil, nil
+    T.eq(reader.Assignment("WARRIOR", "Rook"), nil, "PallyPower gone: no assignment")
+end
 T.done("larder")

@@ -5,6 +5,7 @@
 ## Author: lisberg
 ## Version: 0.4.0
 ## Dependencies: Fathom
+## OptionalDeps: PallyPower
 ## LoadOnDemand: 1
 ## Category: Inventory
 
@@ -17,5 +18,6 @@ Larder.lua
 UI.lua
 Config.lua
 Indicator.lua
+PallyPower.lua
 Group.lua
 Minimap.lua

@@ -4,6 +4,7 @@
 ## Notes: Keeps macros (Larder HP, Larder MP, Larder Buff) on your best food, water, buff food, healthstone, mana gem and potion.
 ## Author: lisberg
 ## Version: 0.4.0
+## OptionalDeps: PallyPower
 ## SavedVariablesPerCharacter: LarderCharDB
 ## Category: Inventory
 ## X-Curse-Project-ID: 1807119
@@ -20,5 +21,6 @@ Larder.lua
 UI.lua
 Config.lua
 Indicator.lua
+PallyPower.lua
 Group.lua
 Minimap.lua
