@@ -42,7 +42,7 @@ Every frame Fathom can replace gives you one choice: **Fathom's**, **the game's*
 | Quality of life | Small helpers you tick one by one: typing DELETE for you when you destroy an item, and a gold coin on the quest reward that sells for the most (on the game's quest window and DialogueUI's) |
 | Chat, Huddle, Larder | Hubbub's chat, Huddle's group finder and Larder's macros, built in |
 
-See the [design](docs/fathom/DESIGN.md) for how it works and the [roadmap](docs/fathom/ROADMAP.md) for what comes next.
+See the [design](docs/fathom/DESIGN.md) for how it works and the [issues](https://github.com/Iceberg-Engineering/wow_addons/issues) and [milestones](https://github.com/Iceberg-Engineering/wow_addons/milestones) for what comes next (the [roadmap page](docs/fathom/ROADMAP.md) explains how they are used).
 
 ## Changelogs
 

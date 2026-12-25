@@ -148,7 +148,7 @@ No addon sends addon messages to other players, as far as a search on 2026-12-01
 | Document | Path | Keep in step with |
 | --- | --- | --- |
 | Design | `docs/fathom/DESIGN.md` | Architecture, host interface, saved variables, rules, testing, release process |
-| Roadmap | `docs/fathom/ROADMAP.md` | What is built and what comes next |
+| Roadmap | GitHub issues and milestones; `docs/fathom/ROADMAP.md` says how they are used, `docs/fathom/ROADMAP-archive.md` is the frozen old roadmap (history, don't update) | Open and upcoming work: one issue per item, one PR per issue (`Closes #<n>`). Close the issue with the PR; don't add rows to the archive |
 | Root README | `README.md` | The addon list, the parts of Fathom, the development commands |
 | Addon READMEs | `Hubbub/README.md`, `Huddle/README.md`, `Larder/README.md`, `SealBark/README.md` | What a player sees |
 | Changelogs | `Fathom/CHANGELOG.md`, `Hubbub/CHANGELOG.md`, `Huddle/CHANGELOG.md`, `Larder/CHANGELOG.md`, `SealBark/CHANGELOG.md` | Every change a player can notice. New entries go under `## X.Y.Z (unreleased)` at the top. A fix in shared module code gets an entry in Fathom's changelog and in the standalone's. |
