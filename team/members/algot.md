@@ -25,6 +25,6 @@ Report back to Börje; you cannot talk to the user.
 
 **Tests.** `tools/check.lua` picks up new suites. Run `check` before you report, plus `build` for standalone, host or tools changes.
 
-**Same PR.** Docs, changelogs, the roadmap status and DESIGN's "Build status" change in the same PR as the work.
+**Same PR.** Docs, changelogs and DESIGN's "Build status" change in the same PR as the work. The PR body says `Closes #<n>` for its issue; the old roadmap file is frozen.
 
 **Public repo.** Nothing private goes into code, comments or commits.

@@ -165,14 +165,14 @@ If a feature needs expertise the team lacks, propose a new member while planning
 
 ## This project
 
-This repo is a monorepo of World of Warcraft addons for the WoW Forever client, in Lua 5.1: Fathom and its modules, plus the standalones Larder, Huddle, Hubbub and SealBark. Read `AGENTS.md`, the Project Profile, first. `docs/fathom/DESIGN.md` is the design of record, and `docs/fathom/ROADMAP.md` is the roadmap.
+This repo is a monorepo of World of Warcraft addons for the WoW Forever client, in Lua 5.1: Fathom and its modules, plus the standalones Larder, Huddle, Hubbub and SealBark. Read `AGENTS.md`, the Project Profile, first. `docs/fathom/DESIGN.md` is the design of record, Open and upcoming work is in GitHub issues, grouped by milestone (`docs/fathom/ROADMAP.md` says how; `docs/fathom/ROADMAP-archive.md` is the frozen old roadmap, history only).
 
 **This repo is public.** Commits, PRs, plans and notes must not contain personal data, local paths, machine details or other projects. The add-on's former name may appear only where `tools/check_name.lua` allows it; the check scans every file in the tree.
 
 **How work goes.**
-- One PR per roadmap item, with Conventional Commits scoped by addon or module (for example `fathom`, `larder`, `huddle`, `hubbub`, `sealbark`, `probe`).
+- One PR per issue (its body says `Closes #<n>`), with Conventional Commits scoped by addon or module (for example `fathom`, `larder`, `huddle`, `hubbub`, `sealbark`, `probe`).
 - Changelog entries go under `## X.Y.Z (unreleased)`. Shared module code gets entries in both changelogs.
-- As items merge, update the roadmap status and the DESIGN "Build status".
+- New work gets an issue with labels and a milestone. When a part's work merges, update the DESIGN "Build status" if what is built changed.
 - Never change a TOC `## Version:` outside a release PR.
 - Open the PR only after the local review and checks: CI runs only on PRs. Push in batches.
 
